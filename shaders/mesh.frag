@@ -14,7 +14,10 @@ layout(location = 0) out vec4 oColor;
 void main() {
     if (vWorld.y > vParams.z || hash(floor(gl_FragCoord.xy)) >= vTint.a) discard;
     vec3 albedo = mix(vColor.rgb, vTint.rgb, vColor.a) * vParams.w;
-    vec3 c = shade(albedo, normalize(vNormal), vWorld, plane(vWorld - vOrigin));
+    vec3 n = normalize(vNormal);
+    vec2 own = plane(vWorld - vOrigin);
+    vec3 base = settleSnow(albedo, n.y, (vWorld - vOrigin).xz + vWorld.y, 0.85);
+    vec3 c = shade(base, n, vWorld, own, 0.0);
     c = mix(c, albedo * 2.2, vParams.y);
     oColor = vec4(fogOfWar(c, vWorld), 1.0);
 }

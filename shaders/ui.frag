@@ -1,4 +1,6 @@
 #version 450
+#extension GL_GOOGLE_include_directive : require
+#include "noise.glsl"
 layout(set = 2, binding = 0) uniform sampler2D fontMap;
 layout(set = 2, binding = 1) uniform sampler2D glyphMap;
 layout(set = 2, binding = 2) uniform sampler2D minimap;   // rgba, already fogged, one texel per tile
@@ -7,16 +9,53 @@ layout(location = 1) in vec4 vColor;
 layout(location = 2) flat in vec4 vShape;                 // kind, radius, size
 layout(location = 3) in vec2 vPos;
 layout(location = 0) out vec4 oColor;                     // premultiplied
+
+const vec3 INK = vec3(0.06, 0.04, 0.032);
+
+// Signed distance in pixels to the quad's edge, corners rounded.
+float box(float radius) {
+    vec2 half_ = vShape.zw * 0.5, q = abs(vUv * vShape.zw - half_) - half_ + radius;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
+}
+
 void main() {
     int kind = int(vShape.x + 0.5);
     vec4 c = vColor;
-    if (kind == 1) c.a *= texture(fontMap, vUv).r;
-    else if (kind == 2) c.a *= texture(glyphMap, vUv).r;
-    else if (kind == 3) c.rgb *= vec3(0.20, 0.15, 0.11);
-    else if (kind == 4) c.rgb *= texture(minimap, vUv).rgb;
-    else if (kind == 5) {
-        vec2 d = min(vUv, 1.0 - vUv) * vShape.zw;
-        if (min(d.x, d.y) > vShape.y) discard;
+    if (kind == 0) {
+        c.a *= clamp(0.5 - box(min(vShape.y, min(vShape.z, vShape.w) * 0.5)), 0.0, 1.0);
+    } else if (kind == 1) {
+        c.a *= texture(fontMap, vUv).r;
+    } else if (kind == 2) {  // pigment dabbed on with a finger
+        float grit = noise(vPos * 0.45);
+        c.a *= texture(glyphMap, vUv).r * (1.0 - 0.3 * smoothstep(0.62, 0.8, grit));
+        c.rgb *= 0.82 + 0.36 * noise(vPos * 0.17 + 5.0);
+    } else if (kind == 3) {  // a slab of dark stone, knapped round the edges
+        float k = vShape.y / 10.0;
+        vec2 at = vPos / max(k, 0.01);
+        float chip = abs(noise(at * 0.055) - 0.5) * 9.0 + noise(at * 0.21) * 2.2;
+        float d = box(vShape.y) + chip * min(k, min(vShape.z, vShape.w) / 80.0);
+        float mottle = fbm(at * 0.035);
+        vec3 stone = vec3(0.185, 0.138, 0.102) * (0.8 + 0.45 * smoothstep(0.35, 0.65, mottle)) + (noise(at * 0.35) - 0.5) * 0.022;
+        float scratch = 1.0 - smoothstep(0.004, 0.02, abs(noise(vec2(at.x * 0.02 + at.y * 0.035, at.y * 0.012)) - 0.5));
+        stone *= 1.0 - 0.25 * scratch * step(0.5, noise(at * 0.015 + 3.0));
+        float lip = (1.0 - smoothstep(1.5 * k, 5.0 * k, -d));  // bevel catches the light from above
+        stone = mix(stone, vUv.y + vUv.x * 0.3 < 0.6 ? vec3(0.45, 0.34, 0.23) : vec3(0.07, 0.048, 0.036), lip * 0.8);
+        float line = abs(d + 7.5 * k + (noise(at * 0.12) - 0.5) * 2.5 * k) - (0.5 + noise(at * 0.045)) * k;
+        stone = mix(stone, vec3(0.60, 0.43, 0.25), clamp(0.5 - line, 0.0, 1.0) * 0.55 * smoothstep(0.2, 0.45, noise(at * 0.04 + 8.0)));
+        stone = mix(stone, INK, clamp(d + 2.2 * k, 0.0, 1.0));
+        c.rgb *= stone;
+        c.a *= clamp(0.5 - d, 0.0, 1.0);
+    } else if (kind == 4) {
+        c.rgb *= texture(minimap, vUv).rgb * (0.92 + 0.16 * noise(vPos * 0.3));
+        float d = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+        float px = d / max(fwidth(d), 1e-5) + (noise(vPos * 0.11) - 0.5) * 1.8;
+        c.rgb = mix(c.rgb, INK, 1.0 - smoothstep(1.4, 2.6, px));
+    } else if (kind == 5) {  // one brush line round the box, swelling and thinning
+        vec2 e = min(vUv, 1.0 - vUv) * vShape.zw;
+        float d = min(e.x, e.y) + (noise(vPos * 0.06) - 0.5) * vShape.y * 0.9;
+        float width = vShape.y * (0.6 + 0.8 * noise(vPos * 0.035 + 11.0));
+        c.a *= clamp(width - d + 0.5, 0.0, 1.0) * clamp(d + vShape.y * 0.5 + 0.5, 0.0, 1.0);
+        c.rgb *= 0.85 + 0.3 * noise(vPos * 0.3);
     }
     oColor = vec4(c.rgb * c.a, c.a);
 }
