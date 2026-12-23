@@ -15,7 +15,7 @@ namespace game {
 
 class Hud {
 public:
-    explicit Hud(int player) : me_(player) { view_.player = player; }
+    explicit Hud(int player);
 
     void onEvent(const SDL_Event& e, const sim::World& w, const Scene& scene, Camera& cam);
     void onTick(const sim::World& w);                                       // reads w.events() for messages
@@ -42,7 +42,27 @@ private:
         sim::Type place = sim::Type::None;  // ... or a building to put down
         SDL_Keycode hotkey = 0;
     };
-    struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; };
+    struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false; };
+
+    void say(const sim::World& w, std::string text, glm::vec4 color, const sim::Vec2* at = nullptr, bool grave = false);
+    void layoutButtons(const sim::World& w);
+    void press(const sim::World& w, const Button& b);
+    void key(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);
+    void leftDown(const SDL_MouseButtonEvent& b, const sim::World& w, const Scene& scene, Camera& cam);
+    void leftUp(const sim::World& w, const Scene& scene, const Camera& cam);
+    void rightDown(const sim::World& w, const Scene& scene, const Camera& cam);
+    sim::Id pick(const sim::World& w, const Scene& scene, const Camera& cam, glm::vec2 at) const;
+    void order(sim::Command::Kind kind, std::vector<sim::Id> units, glm::vec2 at = {}, sim::Id target = {});
+    std::vector<sim::Id> myPeople(const sim::World& w) const;
+    void centreOn(Camera& cam, const sim::World& w, const std::vector<sim::Id>& ids) const;
+
+    void drawTopBar(engine::Ui& ui, const sim::World& w);
+    void drawSelection(engine::Ui& ui, const sim::World& w);
+    void drawCommands(engine::Ui& ui, const sim::World& w);
+    void drawMinimap(engine::Ui& ui, const Camera& cam);
+    void drawTribe(engine::Ui& ui, const sim::World& w);
+    void drawMessages(engine::Ui& ui, const sim::World& w);
+    void drawOverlay(engine::Ui& ui, const sim::World& w);
 
     int me_;
     ViewState view_;
