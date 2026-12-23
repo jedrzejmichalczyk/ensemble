@@ -128,7 +128,8 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::LowFire: if (mine) phrase({2, 0, -1}, 0.4f, 0.45f); break;
             case Event::Robbed: if (mine && rest(RHorn, 14)) { play(S::Horn, 0.8f, 0, 1.1f, 0.5f); beats("XXX.XXX", 0.16f, 0.5f, 0.7f); } break;
             case Event::Looted: case Event::Recovered: if (mine) { beats("X.xX", 0.18f, 0.55f); play(S::Cheer, 0.5f, 0, 1, 0.2f, 0.6f); } break;
-            case Event::NoWork: case Event::Sick: break;
+            case Event::Stolen: if (mine) phrase({2, 1, -1}, 0.4f, 0.45f); break;
+            case Event::Spoiled: case Event::NoWork: case Event::Sick: break;
         }
     }
 }

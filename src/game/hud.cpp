@@ -287,6 +287,8 @@ void Hud::onTick(const World& w) {
                 break;
             case Event::Recovered: say(w, "A thief is down. " + std::to_string(e.value) + goods(e.type) + " recovered.", kMoss, &e.at); break;
             case Event::Looted: say(w, "Loot: " + std::to_string(e.value) + goods(e.type) + " brought home", kOchre, &e.at); break;
+            case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + ".", kRed); break;
+            case Event::Spoiled: say(w, std::to_string(e.value) + " food has gone bad. More drying racks would keep more.", kOchre); break;
             case Event::Rumour:
                 say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze" : "a cave bear lives") + " to the " + bearing(home, e.at), kOchre, &e.at);
                 break;

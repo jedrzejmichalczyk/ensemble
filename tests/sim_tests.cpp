@@ -334,7 +334,7 @@ static void raidersCarryOffLoot() {
         World w(5);  // no wolves on the way here
         const Id thief = first(w, Type::Hunter, 2)->id;
         const Vec2 camp = first(w, Type::Hearth, 1)->pos, theirs = first(w, Type::Hearth, 2)->pos;
-        Command away{.kind = Command::Move, .player = 1, .at = camp + normalize(camp - theirs) * 14};
+        Command away{.kind = Command::Move, .player = 1, .at = camp + normalize(camp - theirs) * 10};
         for (const Entity& e : w.entities()) if (isHuman(e.type) && e.owner == 1) away.units.push_back(e.id);
         w.apply(away);
         Command march = order(2, Command::AttackMove, thief);

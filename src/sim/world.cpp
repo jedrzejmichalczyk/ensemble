@@ -360,6 +360,7 @@ void World::tick() {
     }
     separate();
     if (dayTick() == kDayTicks * 74 / 100) eveningMeal();
+    if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) {  // a herd that is not hunted out grows back
         const std::vector<uint16_t> before = actors_;
         for (uint16_t s : before) {
@@ -404,6 +405,24 @@ void World::watchForStrangers() {
             emit({.kind = Event::Strangers, .player = p, .at = at, .value = count});
             break;
         }
+    }
+}
+
+int World::foodRoom(int p) const {
+    int room = 0;
+    for (uint16_t s : actors_)
+        if (const Entity& e = ents_[s]; e.owner == p && e.built() && (e.type == Type::Hearth || e.type == Type::DryingRack)) room += kKeeps;
+    return room;
+}
+
+// What does not fit on the racks goes bad, a quarter of it every morning. The frost keeps everything.
+void World::spoil() {
+    for (uint8_t p = 1; p < kPlayers; ++p) {
+        Player& pl = players_[p];
+        const int lost = (pl.food - foodRoom(p)) / 4;
+        if (lost <= 0) continue;
+        pl.food -= lost;
+        emit({.kind = Event::Spoiled, .player = p, .value = lost});
     }
 }
 

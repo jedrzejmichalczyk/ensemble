@@ -43,6 +43,8 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
   the cold comes in. People carry wood to it by themselves as long as the tribe has some.
 - **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter at the top shows how many evenings your food lasts.
   If there is not enough, people are weak; from the second hungry evening on they waste away.
+- **Food goes bad.** The hearth keeps 200 food and every drying rack 200 more. Of the rest a quarter spoils each morning,
+  except in the frost of winter.
 - **Winter comes on day four and lasts two days.** The bushes are bare then. Hunt, fish and live from what you stored.
 - **Hunt.** Hunters carry home what they kill, thirty pieces at a time, and meat keeps in the frost. The elders tell you
   where mammoths and bears live.
@@ -54,10 +56,11 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
   falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
 - **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
   A hunter is a grown gatherer whom you teach.
-- **Raiding pays.** From the first day you may attack the other tribe. March hunters into their camp (A, then click):
-  they fight whoever resists, fill their arms from the stores, up to 80 each, and run home. It is yours once it is home.
-  Racks hold food, stockpiles hold wood and flint, the hearth holds everything. Right-click a building to tear it down
-  instead: slow and dangerous, but a store yields a quarter of what the tribe owns, and the hearth half.
+- **Raiding pays.** From the first day you may attack the other tribe. March hunters into their camp (A, then click a
+  store): they fight whoever resists, fill their arms, up to 120 each, and run home. It is yours once it is home. Racks
+  hold food, stockpiles hold wood and flint, the hearth holds everything. Every tribe hides enough for one evening, so a
+  tribe you leave standing can be robbed again. Right-click a building to tear it down instead: that takes long, but
+  nothing stays hidden in the ruins.
 - **Stop the thieves.** They do the same to you. A loaded raider is slow; bring them down and you get everything back.
 - **The neighbours** leave you in peace for the first year. After that, watch for smoke: they camp near you before they
   attack. Hunters who stand together near the hearth are your best defence.

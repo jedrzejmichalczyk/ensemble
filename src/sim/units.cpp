@@ -198,7 +198,10 @@ void World::separate() {
             h = i;
         }
     auto nudge = [&](Entity& e, Vec2 by) {
-        if (const Vec2 p = e.pos + by; walkable(tileOf(p))) e.pos = p;
+        const Vec2 p = e.pos + by;
+        const Tile a = tileOf(e.pos), b = tileOf(p);
+        // Nobody is squeezed through the gap where two trees touch: there may be no way back.
+        if (walkable(b) && (a.x == b.x || a.y == b.y || (walkable({a.x, b.y}) && walkable({b.x, a.y})))) e.pos = p;
     };
     for (uint16_t i : actors_) {
         Entity& a = ents_[i];
@@ -336,8 +339,8 @@ Entity* World::nearestFoe(const Entity& e, Fixed radius) {
         const bool rival = f.owner != 0 && war && (isHuman(f.type) || (e.aggressive && isBuilding(f.type)));
         if (f.downed() || (!rival && f.type != Type::Wolf && f.type != Type::Lion && f.type != Type::Bear)) continue;
         Fixed d = gap(e.pos, f);
-        if (isBuilding(f.type)) d += prize(e, f) ? 3 : 9;  // people first, then the stores
-        if (d >= 9 + radius) continue;
+        if (isBuilding(f.type) && prize(e, f) && gap(e.home, f) > 8) continue;  // not what they marched for
+        if (isBuilding(f.type)) d += prize(e, f) ? 3 + gap(e.home, f) * 0.5_fx : 12_fx;  // people first, then the stores
         if (d < bestD) { best = &f; bestD = d; }
     }
     return best;
@@ -362,6 +365,27 @@ void World::tickHuman(Entity& e) {
         e.lastWork = habit;
         return;
     }
+    if ((now_ + e.id.v) % 100 == 0)  // shut in among trees or huts: find a gap
+        if (const Entity* fire = nullptr; std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) {
+                const Entity& b = ents_[s];
+                if (b.owner != e.owner || b.type != Type::Hearth) return false;
+                if (reachable(e.pos, b)) { fire = nullptr; return true; }
+                fire = &b;
+                return false;
+            }) == false && fire) {
+            const Tile c = tileOf(e.pos);
+            Fixed near = 5;
+            Vec2 gapAt = e.pos;
+            for (int y = -4; y <= 4; ++y)
+                for (int x = -4; x <= 4; ++x)
+                    if (const Tile t{c.x + x, c.y + y}; Map::inside(t) && walkable(t) && distance(center(t), e.pos) < near && reachable(center(t), *fire)) {
+                        near = distance(center(t), e.pos);
+                        gapAt = center(t);
+                    }
+            e.pos = gapAt;
+            e.path.clear();
+            e.step = 0;
+        }
     switch (e.task) {
         case Task::Idle:
             if (e.type == Type::Hunter && (now_ + e.id.v) % 10 == 0)
@@ -712,6 +736,7 @@ void World::bringHome(Entity& e) {
     if (e.hasLoot()) {
         put(e.owner, e.cargoRes, e.cargo);
         emit({.kind = Event::Looted, .player = e.owner, .at = d->pos, .who = e.id, .target = d->id, .type = signOf(e.cargoRes), .value = e.cargo});
+        emit({.kind = Event::Stolen, .player = static_cast<uint8_t>(3 - e.owner), .at = d->pos, .who = e.id, .type = signOf(e.cargoRes), .value = e.cargo});
         e.cargo = 0;
         idle(e);
         return;
@@ -775,14 +800,19 @@ void World::construct(Entity& e) {
     }
 }
 
-// What a thief would take from this store: mostly food, but not everybody goes for the same.
+// Every tribe hides enough for one evening and a night's fire. The rest is there for the taking.
+int World::open(uint8_t owner, Res r) const {
+    const Player& pl = player(owner);
+    return std::max(0, r == Res::Food ? pl.food - mealFor(owner) : r == Res::Wood ? pl.wood - 40 : pl.stone);
+}
+
+// What a thief would take from this store: food if there is plenty, but one in three has an eye for flint.
 std::optional<Res> World::prize(const Entity& thief, const Entity& store) const {
     if (!store.owner || store.owner == thief.owner || !store.built()) return {};
-    const Player& pl = player(store.owner);
-    const int have[3] = {pl.food, pl.wood, pl.stone};
     constexpr Res wish[2][3] = {{Res::Food, Res::Stone, Res::Wood}, {Res::Stone, Res::Food, Res::Wood}};
-    for (Res r : wish[thief.seed % 3 == 0])
-        if (accepts(store.type, r) && have[static_cast<int>(r)] >= 10) return r;
+    for (const int enough : {kLoot, 10})  // rather full arms of something else than half a load
+        for (Res r : wish[thief.seed % 3 == 0])
+            if (accepts(store.type, r) && open(store.owner, r) >= enough) return r;
     return {};
 }
 
@@ -815,7 +845,7 @@ void World::plunder(Entity& e, const Entity& store) {
     e.workTick = (e.workTick + 1) % 30;
     if (e.workTick % 10) return;
     int& have = stockOf(players_[store.owner], e.cargoRes);
-    const int n = accepts(store.type, e.cargoRes) ? std::min({4, have, kLoot - e.cargo}) : 0;
+    const int n = accepts(store.type, e.cargoRes) ? std::min({6, open(store.owner, e.cargoRes), kLoot - e.cargo}) : 0;
     if (!n) { away(); return; }
     if (!e.cargo) emit({.kind = Event::Robbed, .player = store.owner, .at = store.pos, .who = e.id, .target = store.id, .type = signOf(e.cargoRes)});
     have -= n;
@@ -899,15 +929,23 @@ void World::hurt(Entity& v, Id by, int damage) {
     }
     if (v.hp <= 0) {
         emit({.kind = Event::Death, .player = v.owner, .at = v.pos, .who = by, .target = v.id, .type = v.type});
-        if (v.built() && a && a->owner && a->owner != v.owner)  // tearing down a store takes long, but everybody carries off a share
-            for (Res r : {Res::Food, Res::Wood, Res::Stone}) {
-                if (!accepts(v.type, r)) continue;
-                int& have = stockOf(players_[v.owner], r);
-                const int share = have / (v.type == Type::Hearth ? 2 : 4);
-                if (!share) continue;
-                have -= share;
-                put(a->owner, r, share);
-                emit({.kind = Event::Looted, .player = a->owner, .at = v.pos, .who = by, .target = v.id, .type = signOf(r), .value = share});
+        if (v.built() && a && a->owner && a->owner != v.owner)  // a store in ruins hides nothing: everybody near fills their arms at once
+            for (uint16_t slot : actors_) {
+                Entity& h = ents_[slot];
+                if (h.owner != a->owner || h.type != Type::Hunter || h.downed() || gap(h.pos, v) > 7) continue;
+                const Res order[3] = {Res::Food, Res::Stone, Res::Wood};
+                for (Res r : order) {
+                    int& have = stockOf(players_[v.owner], r);
+                    if (!accepts(v.type, r) || have < 10) continue;
+                    idle(h);
+                    h.lastWork = Type::None;
+                    h.cargo = std::min(have, kLoot);
+                    h.cargoRes = r;
+                    h.cargoFrom = Type::Hearth;
+                    h.task = Task::Return;
+                    have -= h.cargo;
+                    break;
+                }
             }
         if (!isAnimal(v.type)) { remove(v); return; }
         v.was = v.type;

@@ -16,7 +16,8 @@ constexpr int kGriefTicks = 120 * kTicksPerSecond;
 constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
 constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
-constexpr int kLoot = 80;                            // what one raider drags home from a plundered store
+constexpr int kLoot = 120;                           // what one raider drags home from a plundered store
+constexpr int kKeeps = 200;                          // food that a hearth or a drying rack keeps from going bad
 constexpr int kPlayers = 3;  // 0 is nature
 
 enum class Type : uint8_t {
@@ -87,7 +88,7 @@ inline constexpr auto kDefs = [] {
     at(Type::Hut) = {.name = "Hide hut", .kind = Kind::Building, .hp = 220, .footprint = 2, .sight = 4,
         .cost = {0, 40, 0}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. The hurt and the sick mend here. It is only warm with a burning fire not far off."};
     at(Type::DryingRack) = {.name = "Drying rack", .kind = Kind::Building, .hp = 160, .footprint = 2, .sight = 4,
-        .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Food store. With a rack, raw meat and fish no longer rot."};
+        .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Food store. Raw meat and fish no longer rot, and every rack keeps 200 more food from going bad."};
     at(Type::Stockpile) = {.name = "Stockpile", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,
         .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Store for wood and flint."};
     at(Type::Lodge) = {.name = "Hunting lodge", .kind = Kind::Building, .hp = 320, .footprint = 3, .sight = 6,

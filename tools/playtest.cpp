@@ -30,8 +30,9 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   hunt WHO KIND|#id      deer, wolf, lion, bear, mammoth (nearest in sight)
   move WHO x,y           march WHO x,y = attack-move
                          hunters who march into the rival camp fight, then fill their arms from its
-                         stores (80 each) and run home. hunt WHO #id tears one building down instead:
-                         slow, but a rack or stockpile yields a quarter and the hearth half of the stores
+                         stores (up to 120 each; march on a rack for food, a stockpile for wood and
+                         flint, the hearth for anything) and run home. Loot counts once it is home.
+                         hunt WHO #id tears a building down instead: slow, but it hides nothing
   rest WHO               stop WHO
   child                  raise a child at the hearth
   hunter                 teach a gatherer the spear at the lodge
@@ -139,6 +140,8 @@ struct Game {
                 case Event::Robbed: s = "! " + nameOf(e.who) + " of the rival tribe is plundering your " + lower(nameOf(e.target)) + " at " + at(e.at) + ": bring the thief down before they are home, and you get it back"; bad = true; break;
                 case Event::Recovered: s = "a thief is down, " + std::to_string(e.value) + goods(e.type) + " recovered"; break;
                 case Event::Looted: s = "LOOT: " + std::to_string(e.value) + goods(e.type) + " brought home"; break;
+                case Event::Stolen: s = "the raiders got away with " + std::to_string(e.value) + goods(e.type); break;
+                case Event::Spoiled: s = std::to_string(e.value) + " food went bad: hearth and racks keep only " + std::to_string(w.foodRoom(kMe)) + " (200 each)"; break;
                 case Event::Rumour: s = "the elders say: " + lower(def(e.type).name) + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Denied: {
@@ -319,7 +322,7 @@ struct Game {
         std::ostringstream o;
         o << hour(w) << (w.night() ? " NIGHT" : "") << (w.winter() ? " WINTER" : "") << ", " << w.temperature() << " degrees. Played "
           << w.now() / kTicksPerSecond / 60 << " min.\n";
-        o << "food " << p.food << "  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
+        o << "food " << p.food << " (room for " << w.foodRoom(kMe) << ")" << "  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
           << "  (the evening meal at 17:45 takes " << w.mealFor(kMe) << " food)\n";
         if (!income.empty()) {
             o << "brought home just now:";
@@ -343,7 +346,7 @@ struct Game {
             o << ", hp " << e.hp << "/" << def(e.type).hp;
             if (e.warmth < 700) o << ", warmth " << e.warmth / 10 << "%";
             if (e.sick) o << ", ILL " << e.sick / kTicksPerSecond << " s";
-            if (e.cargo) o << ", carries " << e.cargo;
+            if (e.cargo) o << ", carries " << e.cargo << (e.hasLoot() ? " stolen" : "") << (e.cargoRes == Res::Wood ? " wood" : e.cargoRes == Res::Stone ? " flint" : " food");
             if (e.downed()) o << ", dies in " << (static_cast<int>(e.diesAt()) - static_cast<int>(w.now())) / kTicksPerSecond << " s";
             o << '\n';
         }

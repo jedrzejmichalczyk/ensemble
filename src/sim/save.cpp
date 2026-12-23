@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 4;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 6;  // "ENSL"
 
 uint64_t hash(std::span<const uint8_t> bytes) {
     uint64_t h = 1469598103934665603ULL;

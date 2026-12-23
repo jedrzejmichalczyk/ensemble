@@ -110,6 +110,7 @@ void Bot::think(World& w) {
         };
         if (tight) placed = build(Type::Hut, home, 5);
         else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);
+        else if (pl.food > w.foodRoom(me_) - 40 && w.foodRoom(me_) < 1000) placed = build(Type::DryingRack, home, 5);
         else if (berries && !covered(berries->pos, Res::Food)) placed = build(Type::DryingRack, berries->pos, 0);
         else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) placed = build(Type::DryingRack, home, 5);
         else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) placed = build(Type::Lodge, home, 6);
@@ -193,22 +194,31 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
         for (const Entity* h : who) c.units.push_back(h->id);
         if (!c.units.empty()) w.apply(c);
     };
+    // Thieves in the camp: every spear at home goes after them.
+    for (const Entity& e : w.entities()) {
+        if (e.type != Type::Hunter || e.owner == me_ || e.downed() || !(e.aggressive || e.hasLoot() || e.task == Task::Attack) || distance(e.pos, hearth.pos) > 16) continue;
+        Command c{.kind = Command::Target, .player = me_, .target = e.id};
+        for (const Entity* h : hunters)
+            if (h->task != Task::Attack && h->task != Task::Tend && !h->sick && !h->hasLoot() && distance(h->pos, hearth.pos) < 40) c.units.push_back(h->id);
+        if (!c.units.empty()) w.apply(c);
+        break;
+    }
     const Entity* foe = nullptr;
     for (const Entity& e : w.entities())
         if (e.type == Type::Hearth && e.owner != me_) foe = &e;
-    const Vec2 camp = center({static_cast<int>(m_.place & 0xFFFF), static_cast<int>(m_.place >> 16)});
+    const Vec2 camp = center({static_cast<int>(m_.place & 0xFFFF), static_cast<int>(m_.place >> 16 & 0xFF)});
     std::vector<const Entity*> party;
     const uint32_t age = w.now() - m_.since;
     auto next = [&](uint32_t stage) { m_.stage = stage; m_.since = w.now(); };
 
     if (m_.stage == 0) {
-        const size_t size = std::min<size_t>(2 + m_.raids / 2, 6);
+        const size_t size = std::min({size_t{2} + m_.raids, size_t{6}, std::max<size_t>(hunters.size(), 3) - 1});
         if (!foe || w.day() < 7 || w.winter() || w.night() || age < static_cast<uint32_t>(kDayTicks) * 3 / 2 || hunters.size() < size + 1) return;
         const Vec2 dir = normalize(hearth.pos - foe->pos);
         for (int out = 20; out < 26; ++out) {
             const Vec2 at = foe->pos + dir * out;
             if (!Map::inside(tileOf(at)) || !w.walkable(tileOf(at)) || !w.reachable(at, *foe)) continue;
-            m_.place = static_cast<uint32_t>(tileOf(at).y) << 16 | static_cast<uint32_t>(tileOf(at).x);
+            m_.place = static_cast<uint32_t>(size) << 24 | static_cast<uint32_t>(tileOf(at).y) << 16 | static_cast<uint32_t>(tileOf(at).x);
             party = hunters;
             std::sort(party.begin(), party.end(), [](const Entity* a, const Entity* b) { return a->hp != b->hp ? a->hp > b->hp : a->id.v < b->id.v; });
             party.resize(size);
@@ -228,7 +238,7 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
         return;
     }
     for (const Entity* h : hunters) if (distance(h->pos, hearth.pos) > 24 && !h->downed()) party.push_back(h);
-    const size_t came = std::min<size_t>(2 + (m_.raids - 1) / 2, 6);
+    const size_t came = m_.place >> 24;
     if (age > 55 * kTicksPerSecond || party.size() * 2 <= came) {
         order(Command::Move, hearth.pos + Vec2{0, 4}, party);
         next(0);

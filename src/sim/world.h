@@ -141,6 +141,8 @@ struct Event {
         Robbed,                // `who` has begun to plunder the store `target`
         Recovered,             // `value` of stolen goods (type as below) is back where it belongs
         Looted,                // `value` of loot is safely home; type: BerryBush food, Tree wood, Flint flint
+        Stolen,                // `value` is gone for good: the thief got home (type as above)
+        Spoiled,               // `value` food went bad for want of racks
         Rumour                 // the elders know where a `type` lives
     } kind;
     uint8_t player = 0;
@@ -183,6 +185,7 @@ public:
     int day() const { return static_cast<int>((now_ + kDayTicks * 3 / 10) / kDayTicks) + 1; }
     int temperature() const;                                        // degrees, by hour and season
     bool winter() const;
+    int foodRoom(int p) const;                                      // what the hearth and the racks can keep
     int mealFor(int p) const { return player(p).pop * (winter() ? kWinterMeal : kMeal); }  // what the next evening will cost
     bool warmRoof(const Entity& hut) const;                         // a fire near enough to carry embers in
     bool child(const Entity& e) const { return now_ < e.grownAt; }
@@ -223,6 +226,7 @@ private:
     void fight(Entity& e);
     void plunder(Entity& e, const Entity& store);
     std::optional<Res> prize(const Entity& thief, const Entity& store) const;
+    int open(uint8_t owner, Res r) const;                           // how much of the stores thieves can find
     void put(uint8_t owner, Res r, int n);                          // into the stores
     void hurt(Entity& victim, Id by, int damage);
     bool approach(Entity& e, const Entity& target, Fixed reach);    // true once within reach
@@ -250,6 +254,7 @@ private:
     bool clearLine(Vec2 a, Vec2 b) const;
     bool firelit(Vec2 p) const;
     void eveningMeal();
+    void spoil();
     void updateSight();
     void watchForStrangers();
     void recountPop();
@@ -283,7 +288,7 @@ public:
         uint32_t since = 0;                                         // when the current stage began
         uint32_t raids = 0;
         uint32_t stage = 0;                                         // 0 at peace, 1 camped near the others, 2 attacking
-        uint32_t place = 0;                                         // of that camp, y << 16 | x
+        uint32_t place = 0;                                         // of that camp: people << 24 | y << 16 | x
     };
     const Memory& memory() const { return m_; }
     void remember(const Memory& m) { m_ = m; }
