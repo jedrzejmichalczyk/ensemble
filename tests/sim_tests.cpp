@@ -340,6 +340,43 @@ static void raidsDecideMatches() {
 }
 
 // sim_tests [case] [seed]
+// Saved in the thick of it and loaded again, a match must go on as if nothing had happened.
+static void savedWorldsCarryOn() {
+    World w(3);
+    Bot a(1), b(2);
+    auto step = [](World& world, Bot& one, Bot& two) {
+        one.think(world);
+        two.think(world);
+        world.tick();
+        world.clearEvents();
+    };
+    for (int at : {0, 37, 9013, 24551}) {
+        while (static_cast<int>(w.now()) < at) step(w, a, b);
+        const std::vector<uint8_t> bytes = w.save();
+        std::optional<World> copy = World::load(bytes);
+        CHECK(copy.has_value());
+        if (!copy) return;
+        CHECK(copy->save() == bytes);
+        Bot c(1), d(2);
+        c.remember(a.memory());
+        d.remember(b.memory());
+        for (int i = 0; i < 2500; ++i) {
+            step(w, a, b);
+            step(*copy, c, d);
+            if (w.checksum() != copy->checksum()) { CHECK(!"the loaded world went its own way"); return; }
+        }
+        CHECK(copy->save() == w.save());
+
+        std::vector<uint8_t> bad = bytes;
+        bad[bad.size() / 2] ^= 1;
+        CHECK(!World::load(bad));
+        bad = bytes;
+        bad.resize(bad.size() / 3);
+        CHECK(!World::load(bad));
+    }
+    CHECK(!World::load({}));
+}
+
 int main(int argc, char** argv) {
     if (argc > 2) onlySeed = std::strtoull(argv[2], nullptr, 10);
     const std::pair<const char*, void (*)()> tests[] = {
@@ -358,6 +395,7 @@ int main(int argc, char** argv) {
         {"walls", peopleNeverStandInWalls},
         {"thrive", tribesThriveOnEveryMap},
         {"raids", raidsDecideMatches},
+        {"saving", savedWorldsCarryOn},
     };
     for (const auto& [name, fn] : tests) {
         if (argc > 1 && std::string(argv[1]) != name) continue;

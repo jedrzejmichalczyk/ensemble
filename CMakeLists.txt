@@ -25,15 +25,20 @@ if(ENSEMBLE_SANITIZE AND NOT MSVC)
 endif()
 
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
-add_library(sim STATIC src/sim/map.cpp src/sim/world.cpp src/sim/units.cpp src/sim/bot.cpp)
+add_library(sim STATIC src/sim/map.cpp src/sim/world.cpp src/sim/units.cpp src/sim/bot.cpp src/sim/save.cpp)
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
+
+# The game in text, for playtests by agents and for balance statistics. See docs/PLAYTESTING.md.
+find_package(Threads REQUIRED)
+add_executable(playtest tools/playtest.cpp)
+target_link_libraries(playtest PRIVATE sim warnings Threads::Threads)
 
 enable_testing()
 add_executable(sim_tests tests/sim_tests.cpp)
 target_link_libraries(sim_tests PRIVATE sim warnings)
 # Every case is its own process, so `ctest -j` spreads the long matches over all cores.
-foreach(case fixed determinism trees fishing hunting building fallen fire cooking children crowds orders walls raids)
+foreach(case fixed determinism trees fishing hunting building fallen fire cooking children crowds orders walls raids saving)
   add_test(NAME sim.${case} COMMAND sim_tests ${case})
 endforeach()
 foreach(seed RANGE 1 8)
@@ -45,7 +50,8 @@ if(ENSEMBLE_GAME)
   include(cmake/Shaders.cmake)
 
   add_library(engine STATIC
-    src/engine/gpu.cpp src/engine/mesh.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/stb_impl.cpp)
+    src/engine/gpu.cpp src/engine/mesh.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/audio.cpp
+    src/engine/stb_impl.cpp)
   target_include_directories(engine PUBLIC src)
   target_link_libraries(engine PUBLIC SDL3::SDL3 glm::glm PRIVATE stb warnings)
   target_compile_definitions(engine PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL)

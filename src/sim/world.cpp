@@ -4,7 +4,7 @@
 
 namespace sim {
 
-World::World(uint64_t seed) : rng_(seed ^ 0xA5A5A5A5ULL) {
+World::World(uint64_t seed) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL) {
     ents_.reserve(4096);
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);

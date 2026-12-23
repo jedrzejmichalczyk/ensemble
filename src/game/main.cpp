@@ -9,6 +9,7 @@
 #include "game/hud.h"
 #include "game/renderer.h"
 #include "game/scene.h"
+#include "sim/savefile.h"
 
 using namespace game;
 
@@ -23,6 +24,7 @@ const char* kHelp = R"(Ensemble
 Studio mode renders pictures without opening a window:
   --shot FILE.png  save a picture and quit
   --ticks N        let the tribes (both played by the computer) live for N ticks first; 20 per second
+  --load GAME      a saved game instead of a fresh valley
   --look X,Y       centre of the picture, in tiles
   --focus NAME     ... or on the first thing of that kind, e.g. Tree, Hearth, Mammoth, "Fish shoal"
   --work           ... or on somebody hard at work, combined with --focus: at work on such a thing
@@ -59,15 +61,21 @@ glm::vec2 campOf(const sim::World& w, int p) {
 
 int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     engine::Gpu gpu(nullptr, false);
-    sim::World world(seed);
+    std::optional<sim::Saved> saved;
+    if (args.has("--load")) {
+        saved = sim::readSave(args.text("--load"));
+        if (!saved) { SDL_Log("cannot read %s", args.text("--load").c_str()); return 2; }
+    }
+    sim::World world = saved ? std::move(saved->world) : sim::World(seed);
     const Models models = buildModels();
     Scene scene(world);
     Renderer renderer(gpu, world, models);
     engine::Ui ui(gpu);
     Hud hud(1);
     sim::Bot one(1), two(2);
+    if (saved) two.remember(saved->rival);
     auto step = [&] {
-        one.think(world);
+        if (!saved) one.think(world);
         two.think(world);
         world.tick();
         scene.onEvents(world);
@@ -106,7 +114,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     const std::string file = args.text("--shot");
     DrawList list;
     for (int i = 0; i < 30; ++i) renderer.updateMaps(world, 1, scene.wear(), view.revealAll);
-    for (int i = 0; i < 40; ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }  // let smoke and fire settle
+    for (int i = 0; i < (saved ? 2 : 40); ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }  // let smoke and fire settle
     for (int i = 0; i < frames; ++i) {
         if (i) for (int k = 0; k < 2; ++k) { step(); scene.build(world, cam, view, 1, 0.05f, list); }
         renderer.updateMaps(world, 1, scene.wear(), view.revealAll);

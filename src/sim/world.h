@@ -4,6 +4,7 @@
 #pragma once
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 #include "sim/defs.h"
@@ -146,6 +147,11 @@ public:
     void tick();
     uint64_t checksum() const;
 
+    // The whole world as bytes, and back. A loaded world carries on exactly as the saved one would have.
+    // load() refuses anything damaged or written by a different version of the rules.
+    std::vector<uint8_t> save() const;
+    static std::optional<World> load(std::span<const uint8_t> bytes);
+
     // --- queries
     const Map& map() const { return map_; }
     uint32_t now() const { return now_; }
@@ -179,6 +185,7 @@ public:
 
 private:
     friend struct Setup;
+    template <class Archive> void archive(Archive& a);              // save.cpp
     Entity* get(Id id) { return const_cast<Entity*>(find(id)); }
     Id spawn(Type t, uint8_t owner, Vec2 pos);
     void remove(Entity& e);
@@ -224,6 +231,7 @@ private:
     void updateSight();
     void recountPop();
 
+    uint64_t seed_ = 0;
     Map map_;
     Rng rng_;
     uint32_t now_ = 0;
@@ -248,6 +256,8 @@ class Bot {
 public:
     explicit Bot(uint8_t player, bool warlike = true) : me_(player), warlike_(warlike) {}
     void think(World& w);
+    uint32_t memory() const { return lastRaid_; }                   // all it remembers between thoughts, for saved games
+    void remember(uint32_t m) { lastRaid_ = m; }
 
 private:
     uint8_t me_;

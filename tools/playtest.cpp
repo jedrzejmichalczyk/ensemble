@@ -1,0 +1,466 @@
+// Ensemble for players without eyes: the real rules, the real rival, the same fog of war, in text.
+// Every call loads a saved game, carries out some orders, lets time pass and saves again, so a person or an
+// agent can play a whole match from a shell. `balance` plays many matches by itself and counts what happened.
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <sstream>
+#include <string>
+#include <thread>
+#include "sim/savefile.h"
+
+using namespace sim;
+
+namespace {
+
+const char* kHelp = R"(Ensemble playtest
+
+  playtest new GAME [seed]          start a match, saved in the file GAME
+  playtest GAME "order; order; ..." carry out orders, then report
+  playtest balance [seeds] [days]   computer against computer, many matches, statistics
+
+Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunters, kids, grown.
+  gather WHO KIND        berries, wood, flint, fish, meat (nearest you know of), or #id
+  build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth; without x,y: a free spot near the hearth
+  help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
+  hunt WHO KIND|#id      deer, wolf, lion, bear, mammoth (nearest in sight)
+  move WHO x,y           march WHO x,y = attack-move
+  rest WHO               stop WHO
+  child                  raise a child at the hearth
+  hunter                 teach a gatherer the spear at the lodge
+  learn TECH             axe, baskets, hooks, furs, atlatl, toolage
+  rally x,y              where the hearth and the lodge send new people
+  wait SECONDS           let time pass (20 ticks a second, a day is 300 s). Stops early on an alarm.
+  wait! SECONDS          the same, but do not stop for alarms
+  look                   everything you know (also printed after the last order)
+  map                    the valley as characters
+
+Pictures: ensemble --load GAME --shot picture.png [--look x,y] [--zoom 17]
+)";
+
+constexpr int kMe = 1;
+
+struct Named { const char* word; Type type; };
+constexpr Named kThings[] = {
+    {"berries", Type::BerryBush}, {"berry", Type::BerryBush}, {"bush", Type::BerryBush}, {"wood", Type::Tree}, {"tree", Type::Tree}, {"trees", Type::Tree},
+    {"flint", Type::Flint}, {"stone", Type::Flint}, {"fish", Type::Shoal}, {"shoal", Type::Shoal}, {"meat", Type::Carcass}, {"carcass", Type::Carcass},
+    {"hut", Type::Hut}, {"rack", Type::DryingRack}, {"stockpile", Type::Stockpile}, {"campfire", Type::Campfire}, {"lodge", Type::Lodge}, {"hearth", Type::Hearth},
+    {"deer", Type::Deer}, {"wolf", Type::Wolf}, {"lion", Type::Lion}, {"bear", Type::Bear}, {"mammoth", Type::Mammoth}};
+constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage"};
+
+Type typeNamed(const std::string& s) {
+    for (const Named& n : kThings) if (s == n.word) return n.type;
+    return Type::None;
+}
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+std::string at(Vec2 p) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%d,%d", p.x.floor(), p.y.floor());
+    return b;
+}
+std::string hour(const World& w) {
+    const int minutes = static_cast<int>(int64_t{w.dayTick()} * 1440 / kDayTicks);
+    char b[48];
+    std::snprintf(b, sizeof b, "day %d %02d:%02d", w.day(), minutes / 60, minutes % 60);
+    return b;
+}
+const char* taskName(Task t) {
+    constexpr const char* names[] = {"idle", "walking", "gathering", "carrying home", "building", "attacking", "fleeing", "warming up", "resting", "tending", "learning", "DOWN, bleeding"};
+    return names[static_cast<size_t>(t)];
+}
+bool knows(const World& w, const Entity& e) {   // what the screen would show
+    const Tile t = tileOf(e.pos);
+    if (e.type == Type::None || !Map::inside(t)) return false;
+    const bool moves = isMobile(e.type) || e.type == Type::Carcass;
+    return e.owner == kMe || (w.explored(kMe, t) && (!moves || w.visible(kMe, t)));
+}
+
+struct Game {
+    World w;
+    Bot rival{2};
+    std::string news;
+    bool alarm = false;
+    int seconds = 0;
+
+    std::string nameOf(Id id) const {
+        const Entity* e = w.find(id);
+        return !e ? "someone" : isHuman(e->type) ? kNames[e->name] : def(e->type).name;
+    }
+    const Entity* mine(Type t) const {
+        for (const Entity& e : w.entities()) if (e.owner == kMe && e.type == t && e.built()) return &e;
+        return nullptr;
+    }
+    Vec2 home() const {
+        const Entity* h = mine(Type::Hearth);
+        return h ? h->pos : center(w.map().start[kMe]);
+    }
+
+    void hear() {
+        for (const Event& e : w.events()) {
+            std::string s;
+            bool bad = false;
+            if (e.kind == Event::PlayerFallen) s = e.player == kMe ? "*** YOUR TRIBE HAS FALLEN ***" : "*** THE RIVAL TRIBE HAS FALLEN. YOU WIN ***", bad = true;
+            else if (e.player != kMe) continue;
+            else switch (e.kind) {
+                case Event::Born: s = nameOf(e.target) + " is born"; break;
+                case Event::Grown: s = nameOf(e.target) + " is grown"; break;
+                case Event::Trained: s = nameOf(e.who) + " is now a hunter"; break;
+                case Event::Downed: s = "! " + nameOf(e.target) + " has fallen at " + at(e.at) + " (" + (w.find(e.who) ? nameOf(e.who) : "cold or illness") + "), 45 s to save them"; bad = true; break;
+                case Event::Saved: s = nameOf(e.target) + " is saved"; break;
+                case Event::Death: s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
+                case Event::Sick: s = nameOf(e.target) + " is ill"; break;
+                case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
+                case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
+                case Event::FireLit: s = "fire lit at " + at(e.at); break;
+                case Event::Hungry: s = "! evening meal: NOT ENOUGH FOOD, " + std::to_string(w.player(kMe).owed) + " short"; bad = true; break;
+                case Event::Meal: s = "evening meal: ate " + std::to_string(e.value); break;
+                case Event::Built: s = std::string(def(e.type).name) + " finished at " + at(e.at); break;
+                case Event::Researched: s = "learned: " + std::string(def(e.tech).name); break;
+                case Event::UnderAttack: if (quiet(e, 200)) s = "! " + nameOf(e.target) + " is under attack at " + at(e.at) + " by " + attacker(e.target), bad = true; break;
+                case Event::Denied: {
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "no grown healthy gatherer free"};
+                    s = std::string("refused: ") + why[e.value];
+                    break;
+                }
+                default: break;
+            }
+            if (!s.empty()) news += "  [" + hour(w) + "] " + s + "\n";
+            alarm |= bad;
+        }
+        w.clearEvents();
+    }
+    std::string attacker(Id victim) const {
+        for (const Entity& e : w.entities()) if (e.target == victim && e.task == Task::Attack && e.owner != kMe) return (e.owner ? "a rival " : "a ") + lower(def(e.type).name);
+        return "something";
+    }
+    std::map<uint64_t, uint32_t> said;
+    bool quiet(const Event& e, uint32_t ticks) {
+        uint32_t& last = said[uint64_t{e.kind} << 32 | e.target.v];
+        if (last && w.now() - last < ticks) return false;
+        last = w.now();
+        return true;
+    }
+
+    void wait(int s, bool stubborn) {
+        alarm = false;
+        for (int i = 0; i < s * kTicksPerSecond; ++i) {
+            rival.think(w);
+            w.tick();
+            hear();
+            if (alarm && !stubborn) { news += "  (stopped waiting after " + std::to_string(i / kTicksPerSecond) + " s)\n"; return; }
+        }
+    }
+
+    std::vector<Id> people(const std::string& who) {
+        std::vector<Id> out;
+        std::stringstream in(lower(who));
+        for (std::string one; std::getline(in, one, ',');) {
+            bool any = false;
+            for (const Entity& e : w.entities()) {
+                if (e.owner != kMe || !isHuman(e.type)) continue;
+                const bool hit = one == "all" || lower(kNames[e.name]) == one || (one == "idle" && e.task == Task::Idle) ||
+                                 (one == "gatherers" && e.type == Type::Gatherer) || (one == "hunters" && e.type == Type::Hunter) ||
+                                 (one == "kids" && w.child(e)) || (one == "grown" && !w.child(e));
+                if (hit) { out.push_back(e.id); any = true; }
+            }
+            if (!any) news += "  ? nobody called '" + one + "'\n";
+        }
+        return out;
+    }
+    const Entity* thing(const std::string& s, bool hunted) {
+        if (s[0] == '#') {
+            const Entity* e = w.find(Id{static_cast<uint32_t>(std::strtoul(s.c_str() + 1, nullptr, 10))});
+            return e && knows(w, *e) ? e : nullptr;
+        }
+        for (const Entity& e : w.entities()) if (e.owner == kMe && isHuman(e.type) && lower(kNames[e.name]) == s) return &e;
+        const Type t = typeNamed(s);
+        if (t == Type::None || isAnimal(t) != hunted) return nullptr;
+        const Entity* best = nullptr;
+        for (const Entity& e : w.entities())
+            if (e.type == t && knows(w, e) && (e.amount > 0 || isAnimal(t)) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
+        return best;
+    }
+
+    void order(const std::string& text) {
+        std::stringstream in(text);
+        std::string verb, who, what, where;
+        in >> verb;
+        verb = lower(verb);
+        if (verb.empty()) return;
+        const size_t before = news.size();
+        Command c;
+        c.player = kMe;
+        auto point = [&](const std::string& s) {
+            int x = 0, y = 0;
+            if (std::sscanf(s.c_str(), "%d,%d", &x, &y) != 2) return false;
+            c.at = center({x, y});
+            return true;
+        };
+        auto fail = [&](const std::string& why) { news += "  ? " + text + ": " + why + "\n"; };
+        if (verb == "wait" || verb == "wait!") {
+            int s = 0;
+            in >> s;
+            wait(std::clamp(s, 0, 1200), verb == "wait!");
+            return;
+        }
+        if (verb == "look") { report(); return; }
+        if (verb == "map") { chart(); return; }
+        if (verb == "child" || verb == "hunter" || verb == "learn" || verb == "rally") {
+            in >> what;
+            what = lower(what);
+            Type place = verb == "hunter" ? Type::Lodge : Type::Hearth;
+            if (verb == "learn") {
+                const auto it = std::find_if(std::begin(kTechWords), std::end(kTechWords), [&](const char* t) { return what == t; });
+                if (it == std::end(kTechWords)) return fail("no such knowledge");
+                c.kind = Command::Research;
+                c.tech = static_cast<Tech>(it - std::begin(kTechWords));
+                place = def(c.tech).at;
+            } else if (verb == "rally") {
+                if (!point(what)) return fail("where? x,y");
+                c.kind = Command::Rally;
+                if (const Entity* l = mine(Type::Lodge)) c.units.push_back(l->id);
+            } else {
+                c.kind = Command::Train;
+                c.type = verb == "child" ? Type::Gatherer : Type::Hunter;
+            }
+            const Entity* b = mine(place);
+            if (!b) return fail(std::string("needs a finished ") + def(place).name);
+            c.units.insert(c.units.begin(), b->id);
+            w.apply(c);
+            hear();
+            if (news.size() == before) news += "  ok: " + text + "\n";
+            return;
+        }
+        in >> who >> what >> where;
+        c.units = people(who);
+        if (c.units.empty()) return;
+        what = lower(what);
+        if (verb == "gather" || verb == "help" || verb == "hunt") {
+            const Entity* t = thing(what, verb == "hunt");
+            if (!t) return fail("you know of no such thing");
+            c.kind = Command::Target;
+            c.target = t->id;
+            news += "  " + who + " -> " + nameOf(t->id) + " at " + at(t->pos) + "\n";
+        } else if (verb == "build") {
+            c.kind = Command::Build;
+            c.type = typeNamed(what);
+            if (!isBuilding(c.type)) return fail("build what?");
+            if (where.empty()) {
+                const Tile h = tileOf(home());
+                Fixed best = 1000;
+                for (int y = -12; y <= 12; ++y)
+                    for (int x = -12; x <= 12; ++x) {
+                        const Tile t{h.x + x, h.y + y};
+                        const Fixed d = length({x, y});
+                        if (d < 3 || d >= best || !Map::inside(t) || !w.canPlace(kMe, c.type, World::cornerFor(c.type, center(t)))) continue;
+                        best = d;
+                        c.at = center(t);
+                    }
+                if (best == Fixed(1000)) return fail("no free spot near the hearth");
+            } else if (!point(where)) return fail("where? x,y");
+            news += "  building a " + what + " at " + at(c.at) + "\n";
+        } else if (verb == "move" || verb == "march") {
+            if (!point(what)) return fail("where? x,y");
+            c.kind = verb == "move" ? Command::Move : Command::AttackMove;
+        } else if (verb == "rest") c.kind = Command::Rest;
+        else if (verb == "stop") c.kind = Command::Stop;
+        else return fail("no such order, see playtest --help");
+        w.apply(c);
+        hear();
+        if (news.size() == before) news += "  ok: " + text + "\n";
+    }
+
+    void report() {
+        const Player& p = w.player(kMe);
+        std::ostringstream o;
+        o << hour(w) << (w.night() ? " NIGHT" : "") << (w.winter() ? " WINTER" : "") << ", " << w.temperature() << " degrees. Played "
+          << w.now() / kTicksPerSecond / 60 << " min.\n";
+        o << "food " << p.food << "  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
+          << "  (the evening meal at 17:45 takes " << p.pop * 2 << " food)\n";
+        if (p.owed) o << "HUNGRY: owes " << p.owed << " food, people are weak\n";
+        if (p.grief) o << "MOURNING for " << p.grief / kTicksPerSecond << " s more: slower work\n";
+        if (!p.fallen.empty()) {
+            o << "the dead:";
+            for (uint16_t n : p.fallen) o << ' ' << kNames[n];
+            o << '\n';
+        }
+        o << "known:";
+        for (size_t i = 0; i < p.tech.size(); ++i) if (p.tech[i]) o << ' ' << kTechWords[i];
+        o << "\n\nPEOPLE\n";
+        for (const Entity& e : w.entities()) {
+            if (e.owner != kMe || !isHuman(e.type)) continue;
+            o << "  " << kNames[e.name] << (w.child(e) ? " (child)" : e.type == Type::Hunter ? " (hunter)" : "") << " at " << at(e.pos) << ": " << taskName(e.task);
+            if (const Entity* t = w.find(e.target)) o << " -> " << nameOf(t->id);
+            o << ", hp " << e.hp << "/" << def(e.type).hp;
+            if (e.warmth < 700) o << ", warmth " << e.warmth / 10 << "%";
+            if (e.sick) o << ", ILL " << e.sick / kTicksPerSecond << " s";
+            if (e.cargo) o << ", carries " << e.cargo;
+            if (e.downed()) o << ", dies in " << (static_cast<int>(e.downedAt) + kDownedTicks - static_cast<int>(w.now())) / kTicksPerSecond << " s";
+            o << '\n';
+        }
+        o << "BUILDINGS\n";
+        for (const Entity& e : w.entities()) {
+            if (e.owner != kMe || !isBuilding(e.type)) continue;
+            o << "  #" << e.id.v << ' ' << def(e.type).name << " at " << at(e.pos);
+            if (!e.built()) o << ", " << e.progress * 100 / def(e.type).makeTicks << "% built";
+            if (e.hp < def(e.type).hp) o << ", hp " << e.hp << "/" << def(e.type).hp;
+            if (e.type == Type::Hearth || e.type == Type::Campfire) o << (e.lit() ? ", fire has " + std::to_string(e.fuel) + "/10 wood" : ", FIRE IS OUT");
+            for (const Job& j : e.queue) o << ", making " << (j.unit != Type::None ? (j.unit == Type::Hunter ? "hunter" : "child") : def(j.tech).name);
+            if (!e.queue.empty()) o << " (first: " << e.queue[0].ticks / kTicksPerSecond << " s done)";
+            o << '\n';
+        }
+        o << "IN SIGHT OR REMEMBERED (nearest to the hearth first, distance in tiles)\n";
+        std::map<std::pair<int, bool>, std::vector<const Entity*>> seen;
+        for (const Entity& e : w.entities())
+            if (e.owner != kMe && knows(w, e)) seen[{index(e.type), e.owner != 0}].push_back(&e);
+        for (auto& [key, list] : seen) {
+            std::sort(list.begin(), list.end(), [&](const Entity* a, const Entity* b) { return distance(a->pos, home()) < distance(b->pos, home()); });
+            o << "  " << (key.second ? "RIVAL " : "") << def(static_cast<Type>(key.first)).name << " x" << list.size() << ":";
+            for (size_t i = 0; i < list.size() && i < 4; ++i) {
+                const Entity& e = *list[i];
+                o << "  #" << e.id.v << " at " << at(e.pos) << " (" << distance(e.pos, home()).floor() << " away";
+                if (isResource(e.type)) o << ", " << e.amount << " left";
+                else if (def(e.type).hp) o << ", hp " << e.hp;
+                if (isAnimal(e.type) && e.task == Task::Attack) o << ", ATTACKING";
+                o << ")";
+            }
+            o << '\n';
+        }
+        news += o.str();
+    }
+
+    void chart() {
+        // One character is two by two tiles; the most telling thing in it wins.
+        news += "each character is 2x2 tiles; column c, row r is x=2c, y=2r. H hearth, B building, R rival, @ people, T forest, b berries, f flint, s fish, A animal, ~ water, . open, blank unknown\n";
+        for (int r = 0; r < Map::N; r += 2) {
+            std::string line;
+            for (int q = 0; q < Map::N; q += 2) {
+                const Tile t{q, r};
+                line += !w.explored(kMe, t) ? ' ' : w.map().water(t) ? '~' : '.';
+            }
+            for (const Entity& e : w.entities()) {
+                if (!knows(w, e) || tileOf(e.pos).y / 2 * 2 != r) continue;
+                char& c = line[static_cast<size_t>(tileOf(e.pos).x / 2)];
+                const char n = e.owner == 2 ? 'R' : isHuman(e.type) ? '@' : e.type == Type::Hearth ? 'H' : isBuilding(e.type) ? 'B' : isAnimal(e.type) ? 'A' :
+                               e.type == Type::Tree ? 'T' : e.type == Type::BerryBush ? 'b' : e.type == Type::Flint ? 'f' : e.type == Type::Shoal ? 's' : c;
+                const std::string rank = " .~TbfsAB@HR";
+                if (rank.find(n) > rank.find(c)) c = n;
+            }
+            line.erase(line.find_last_not_of(' ') + 1);
+            if (!line.empty()) news += (r < 10 ? "  " : r < 100 ? " " : "") + std::to_string(r) + " " + line + "\n";
+        }
+    }
+};
+
+// --- many matches ----------------------------------------------------------------------------------
+
+struct Match {
+    std::map<std::string, int> causes;      // of death
+    int dead[3] = {}, hungry[3] = {}, peak[3] = {}, pop[3] = {}, births[3] = {}, food[3] = {}, wood[3] = {};
+    double age[3] = {}, fell[3] = {};       // minutes
+};
+
+Match match(uint64_t seed, int days) {
+    Match m;
+    World w(seed);
+    Bot a(1), b(2);
+    std::map<uint32_t, std::string> lastHit;
+    while (w.day() <= days) {
+        a.think(w);
+        b.think(w);
+        w.tick();
+        for (const Event& e : w.events()) {
+            if (e.kind == Event::Hit) if (const Entity* by = w.find(e.who)) lastHit[e.target.v] = by->owner ? "the other tribe" : def(by->type).name;
+            if (e.kind == Event::Saved) lastHit.erase(e.target.v);
+            if (e.kind == Event::Death && isHuman(e.type)) {
+                ++m.dead[e.player];
+                ++m.causes[lastHit.contains(e.target.v) ? lastHit[e.target.v] : "cold or illness"];
+            }
+            if (e.kind == Event::Hungry) ++m.hungry[e.player];
+            if (e.kind == Event::Researched && e.tech == Tech::ToolAge) m.age[e.player] = w.now() / 1200.0;
+            if (e.kind == Event::PlayerFallen) m.fell[e.player] = w.now() / 1200.0;
+        }
+        w.clearEvents();
+        for (int p = 1; p < kPlayers; ++p) m.peak[p] = std::max(m.peak[p], w.player(p).pop);
+    }
+    for (int p = 1; p < kPlayers; ++p) {
+        const Player& pl = w.player(p);
+        m.pop[p] = pl.pop;
+        m.births[p] = pl.births;
+        m.food[p] = pl.food;
+        m.wood[p] = pl.wood;
+    }
+    return m;
+}
+
+int balance(int seeds, int days) {
+    std::vector<Match> all(static_cast<size_t>(seeds));
+    std::atomic<int> next{0};
+    std::vector<std::thread> crew;
+    for (unsigned i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i)
+        crew.emplace_back([&] { for (int s; (s = next++) < seeds;) all[static_cast<size_t>(s)] = match(static_cast<uint64_t>(s) + 1, days); });
+    for (std::thread& t : crew) t.join();
+
+    std::map<std::string, int> causes;
+    int deaths = 0, born = 0, lost = 0, reached = 0;
+    double toolAge = 0;
+    std::printf("seed tribe  people peak dead born hungry-nights  food wood  tool-age(min)  fate\n");
+    for (int s = 0; s < seeds; ++s) {
+        const Match& m = all[static_cast<size_t>(s)];
+        for (int p = 1; p < kPlayers; ++p) {
+            std::printf("%4d %5d %7d %4d %4d %4d %13d %5d %4d %14.1f  %s\n", s + 1, p, m.pop[p], m.peak[p], m.dead[p], m.births[p], m.hungry[p], m.food[p], m.wood[p],
+                        m.age[p], m.fell[p] > 0 ? ("fell at " + std::to_string(static_cast<int>(m.fell[p])) + " min").c_str() : "alive");
+            deaths += m.dead[p];
+            born += m.births[p];
+            lost += m.fell[p] > 0;
+            reached += m.age[p] > 0;
+            toolAge += m.age[p];
+        }
+        for (const auto& [who, n] : m.causes) causes[who] += n;
+    }
+    const int tribes = std::max(1, seeds * 2);
+    std::printf("\n%d tribes, %d days each: %.1f deaths and %.1f births per tribe, %d tribes fell, %d reached the Tool Age, on average after %.1f min\n",
+                tribes, days, double(deaths) / tribes, double(born) / tribes, lost, reached, reached ? toolAge / reached : 0.0);
+    std::printf("killed by:");
+    for (const auto& [who, n] : causes) std::printf("  %s %d", who.c_str(), n);
+    std::printf("\n");
+    return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2 || std::string(argv[1]) == "--help") { std::fputs(kHelp, stdout); return argc < 2; }
+    const std::string first = argv[1];
+    if (first == "balance") return balance(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3 ? std::atoi(argv[3]) : 6);
+    const bool fresh = first == "new";
+    if (argc < 3) { std::fputs(kHelp, stdout); return 1; }
+    const std::string file = fresh ? argv[2] : argv[1];
+    std::optional<Game> g;
+    if (fresh) g.emplace(Game{World(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1)});
+    else {
+        std::optional<Saved> s = readSave(file);
+        if (!s) { std::printf("cannot read %s\n", file.c_str()); return 1; }
+        g.emplace(Game{std::move(s->world)});
+        g->rival.remember(s->rival);
+    }
+    std::string orders = fresh ? "" : argv[2];
+    std::stringstream in(orders);
+    for (std::string one; std::getline(in, one, ';');) g->order(one);
+    std::fputs(g->news.c_str(), stdout);
+    g->news.clear();
+    if (orders.find("look") == std::string::npos && orders.find("map") == std::string::npos) {
+        g->report();
+        std::printf("\n%s", g->news.c_str());
+    }
+    std::ofstream log(file + ".log", std::ios::app);
+    log << hour(g->w) << " | " << orders << '\n';
+    if (!writeSave(file, g->w, g->rival.memory())) { std::printf("cannot write %s\n", file.c_str()); return 1; }
+    return 0;
+}
