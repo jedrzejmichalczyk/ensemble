@@ -54,6 +54,10 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 - **Stay in the light.** Wolves, cave lions and bears avoid fires. One hunter is no match for a lion; go in threes.
 - **Go to the fallen.** Someone at zero health has collapsed, not died. Reach them within 45 seconds. A person who
   falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
+- **Nothing of a kill is wasted.** The hunt brings home hides (deer, mammoth), furs (wolf, lion, bear), bones and the ivory
+  of mammoths. Hides go into huts, and at the tanning frame into sewn clothes, boots and fur coats. Bones become hooks,
+  picks, harpoons and flutes at the knapping floor. After the Tool Age, mammoth bones make a house for ten. When the wood
+  runs out, fires burn the bones.
 - **Caves are found, not built.** Most have a bear or lions in them. Drive them out, or go in winter while the bear sleeps,
   then right click the cave with a gatherer to move in. It sleeps six, keeps 400 food and, with a campfire at its mouth,
   is the warmest place in the valley.

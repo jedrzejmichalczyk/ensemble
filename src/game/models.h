@@ -44,6 +44,11 @@ enum class M : int {
     CampStones,     // 1x1 campfire
     Flame,          // unit flame, r 0.3, height 1, origin at the bottom; drawn with glow = 1, animated by scaling
     Cave, CavePaint, // 3x3 rock with a dark mouth towards +Z+X, ~2.3 tall; the hands its people left around it
+    HideFrame,      // 2x2, a hide laced into an upright frame, another pegged out on the ground
+    Workshop,       // 2x2, hide awning over a knapping stone, bones and antlers in heaps
+    Smokehouse,     // 2x2, tall narrow hide cone, ~2.1 tall
+    BoneHouse,      // 3x3, dome of mammoth jaws, skulls and tusks, ~2.0 tall
+    SpiritPole,     // 1x1, carved pole with a bear skull, furs and feathers, ~2.2 tall
     Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
     // --- ground cover
     GrassA, GrassB, Fern, FlowerWhite, FlowerRed, Reeds, Pebbles, Mushroom, Bones,

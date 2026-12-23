@@ -393,6 +393,44 @@ static void cavesAreHomes() {
     CHECK(seen > 0 && denied > 0 && claimed > 0);
 }
 
+// A deer is more than meat: its hide and bones come home, become clothes, and what needs knowledge waits for it.
+static void nothingIsWasted() {
+    World w(3);
+    CHECK(w.player(1).parts.hide == 10 && w.player(1).parts.bone == 6 && !w.player(1).parts.fur);
+    const Id hunter = first(w, Type::Hunter, 1)->id;
+    const Vec2 home = first(w, Type::Hearth, 1)->pos;
+    const Entity* deer = nullptr;
+    for (const Entity& e : w.entities()) if (e.type == Type::Deer && w.reachable(home + Vec2{0, 3}, e) && (!deer || distance(e.pos, home) < distance(deer->pos, home))) deer = &e;
+    Command c = order(1, Command::Target, hunter);
+    c.target = deer->id;
+    w.apply(c);
+    for (int i = 0; i < 6000 && w.player(1).parts.hide < 18; ++i) w.tick();
+    std::printf("  after the hunt: %d hides, %d bones\n", w.player(1).parts.hide, w.player(1).parts.bone);
+    CHECK(w.player(1).parts.hide >= 18 && w.player(1).parts.bone >= 11);
+
+    Player& pl = const_cast<Player&>(w.player(1));
+    pl.food = pl.wood = pl.stone = 500;
+    pl.parts = {60, 60, 60, 60};
+    const Id who = first(w, Type::Gatherer, 1)->id;
+    auto build = [&](Type t) {
+        Command b = order(1, Command::Build, who);
+        b.type = t;
+        for (int r = 4; r < 14; ++r)
+            for (int x = -r; x <= r; ++x)
+                if (const Vec2 at = home + Vec2{x, r}; w.canPlace(1, t, World::cornerFor(t, at))) { b.at = at; w.clearEvents(); w.apply(b); return; }
+    };
+    build(Type::BoneHouse);
+    CHECK(!first(w, Type::BoneHouse, 1) && w.events().back().value == static_cast<int>(Deny::Know));
+    build(Type::HideFrame);
+    CHECK(first(w, Type::HideFrame, 1) && w.player(1).parts.bone == 58);
+    for (int i = 0; i < 3000 && !first(w, Type::HideFrame, 1)->built(); ++i) w.tick();
+    const Entity& frame = *first(w, Type::HideFrame, 1);
+    CHECK(frame.built());
+    CHECK(w.canQueue(1, frame, Type::None, Tech::FurCoats) == Deny::Know);
+    const_cast<Player&>(w.player(1)).tech[static_cast<size_t>(Tech::Furs)] = true;
+    CHECK(w.canQueue(1, frame, Type::None, Tech::FurCoats) == Deny::None);
+}
+
 // A child alone with a fever goes down; one with a grown-up at its side gets well.
 static void feverNeedsCare() {
     for (const bool cared : {false, true}) {
@@ -491,6 +529,7 @@ int main(int argc, char** argv) {
         {"thrive", tribesThriveOnEveryMap},
         {"loot", raidersCarryOffLoot},
         {"caves", cavesAreHomes},
+        {"hides", nothingIsWasted},
         {"fever", feverNeedsCare},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},

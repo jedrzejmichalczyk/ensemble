@@ -121,6 +121,7 @@ bool World::follow(Entity& e) {
     Fixed pace = def(e.type).speed / kTicksPerSecond;
     if (map_.water(tileOf(e.pos))) pace = pace * 0.6_fx;
     if (e.owner) {
+        if (player(e.owner).has(Tech::Boots)) pace = pace * 1.1_fx;
         if (player(e.owner).owed) pace = pace * 0.8_fx;
         if (e.sick || e.hp * 3 < def(e.type).hp) pace = pace * 0.65_fx;
         else if (e.warmth < 200) pace = pace * 0.8_fx;
@@ -442,7 +443,7 @@ Entity* World::nearestShelter(const Entity& e, bool fireOnly) {
     for (uint16_t slot : actors_) {
         Entity& b = ents_[slot];
         const bool fire = (b.type == Type::Hearth || b.type == Type::Campfire) && b.lit();
-        const bool hut = (b.type == Type::Hut || b.type == Type::Cave) && b.built() && !fireOnly && (warmRoof(b) || (e.task == Task::Rest && e.warmth > 500));
+        const bool hut = isRoof(b.type) && b.built() && !fireOnly && (warmRoof(b) || (e.task == Task::Rest && e.warmth > 500));
         if (b.owner != e.owner || (!fire && !hut)) continue;
         if (const Fixed d = gap(e.pos, b); d < bestD && reachable(e.pos, b)) { best = &b; bestD = d; }
     }
@@ -480,13 +481,13 @@ void World::feel(Entity& e) {
         if (b.owner != e.owner) continue;
         if (b.type == Type::Hearth || b.type == Type::Campfire) fire |= b.lit() && distance(b.pos, e.pos) < 5;
         else if (b.type == Type::Cave) { if (gap(e.pos, b) < 1.4_fx) { roof = cave = true; cosy |= warmRoof(b); } }
-        else if (b.type == Type::Hut) { if (b.built() && gap(e.pos, b) < 1.2_fx) { roof = true; cosy |= warmRoof(b); } }
+        else if (b.type == Type::Hut || b.type == Type::BoneHouse) { if (b.built() && gap(e.pos, b) < 1.2_fx) { roof = true; cave |= b.type == Type::BoneHouse; cosy |= warmRoof(b); } }
     }
     const bool wet = map_.water(tileOf(e.pos));
     const int chill = std::max(0, 12 - temperature()) + (wet ? 9 : 0);
     if (fire) e.warmth += 40;
     else if (cosy && !wet) e.warmth += cave ? 20 : 8;
-    else e.warmth += chill ? -(chill * (pl.has(Tech::Furs) ? 1 : 2) / (cave ? 20 : roof ? 12 : child(e) ? 4 : 5) + 1) : 6;
+    else e.warmth += chill ? -(chill * (pl.has(Tech::FurCoats) ? 1 : pl.has(Tech::Furs) ? 2 : 4) / 2 / (cave ? 20 : roof ? 12 : child(e) ? 4 : 5) + 1) : 6;
     e.warmth = std::clamp(e.warmth, 0, kWarm);
 
     const uint32_t beat = now_ / 10 + (e.id.v & 0xFFFF);
@@ -556,7 +557,7 @@ void World::recover(Entity& e) {
     }
     const Entity* s = nearestShelter(e, false);
     if (!s) { if (warming) idle(e); return; }  // no fire, no roof: rest where you are
-    const Fixed close = s->type == Type::Hut || s->type == Type::Cave ? 0.5_fx : 1.3_fx;
+    const Fixed close = isRoof(s->type) ? 0.5_fx : 1.3_fx;
     if (gap(e.pos, *s) <= close + 0.6_fx && e.path.empty()) { turnTo(e, s->pos); return; }
     if (approach(e, *s, close)) e.path.clear();
 }
@@ -661,6 +662,7 @@ void World::burn(Entity& f) {
     const int appetite = (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (night() ? 2 : 1) * 10 / (winter() ? 18 : 10);
     if ((now_ + f.id.v) % static_cast<uint32_t>(appetite) == 0 && f.fuel > 0) --f.fuel;
     if (f.fuel < fuelRoom(f.type) && pl.wood > 0 && now_ % 10 == 0) { --pl.wood; ++f.fuel; }
+    else if (f.fuel < 5 && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
     if (!pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
     if (wasLit != (f.fuel > 0)) emit({.kind = f.fuel ? Event::FireLit : Event::FireOut, .player = f.owner, .at = f.pos, .who = f.id});
     if (f.fuel && pl.raw > 0 && (now_ + f.id.v) % 20 == 0) {
@@ -708,6 +710,7 @@ void World::gather(Entity& e) {
     const Stroke stroke = strokeFor(r->type);
     int speed = 1;
     if (r->type == Type::Tree && pl.has(Tech::HaftedAxe) && now_ % 3 == 0) ++speed;
+    if (r->type == Type::Flint && pl.has(Tech::BonePicks) && now_ % 3 == 0) ++speed;
     if (pl.has(Tech::ToolAge) && now_ % 5 == 0) ++speed;
     if (pl.owed && now_ % 3 == 0) --speed;
     if (pl.grief && now_ % 4 == 0) --speed;                // hard to swing an axe with a heavy heart
@@ -732,9 +735,16 @@ void World::gather(Entity& e) {
             const bool fishing = r->type == Type::Shoal;
             e.lastStrikeHit = !fishing || rng_.range(0, 99) < (pl.has(Tech::BoneHooks) ? 90 : 62);
             if (e.lastStrikeHit) {
-                const int got = std::min({stroke.yield, r->amount, carryLimit(e) - e.cargo});
+                const int got = std::min({stroke.yield + (fishing && pl.has(Tech::Harpoons) ? 3 : 0), r->amount, carryLimit(e) - e.cargo});
                 e.cargo += got;
                 r->amount -= got;
+                auto take = [&](int Parts::*what) {
+                    if (r->parts.*what <= 0) return false;
+                    --(r->parts.*what);
+                    ++(e.parts.*what);
+                    return true;
+                };
+                if (got && r->type == Type::Carcass && !take(&Parts::hide) && !take(&Parts::fur) && !take(&Parts::bone)) take(&Parts::ivory);
             }
             if (fishing) emit({.kind = e.lastStrikeHit ? Event::FishCaught : Event::FishMissed, .at = r->pos, .who = e.id});
         }
@@ -772,6 +782,8 @@ void World::bringHome(Entity& e) {
     if (!d) { idle(e); return; }
     if (!approach(e, *d, kBuildReach)) return;
     if (e.hasLoot()) {
+        players_[e.owner].parts.add(e.parts);
+        e.parts = {};
         put(e.owner, e.cargoRes, e.cargo);
         emit({.kind = Event::Looted, .player = e.owner, .at = d->pos, .who = e.id, .target = d->id, .type = signOf(e.cargoRes), .value = e.cargo});
         emit({.kind = Event::Stolen, .player = static_cast<uint8_t>(3 - e.owner), .at = d->pos, .who = e.id, .type = signOf(e.cargoRes), .value = e.cargo});
@@ -781,11 +793,12 @@ void World::bringHome(Entity& e) {
     }
     Player& pl = players_[e.owner];
     const int n = e.cargo;
+    pl.parts.add(e.parts);
+    e.parts = {};
     pl.gathered[static_cast<int>(e.cargoRes)] += n;
     emit({.kind = Event::Deposit, .player = e.owner, .at = d->pos, .who = e.id, .target = d->id, .type = e.cargoFrom, .value = n});
     if (e.cargoFrom == Type::Carcass || e.cargoFrom == Type::Shoal) {
         pl.raw += n;
-        if (e.cargoFrom == Type::Carcass) pl.wood += n / 6;  // greasy bones burn long and hot
     } else if (e.cargoRes == Res::Food) {
         const int paid = std::min(n, pl.owed);
         pl.owed -= paid;
@@ -895,6 +908,11 @@ void World::plunder(Entity& e, Entity& store) {
     if (!e.cargo) {
         e.cargoRes = *prize(e, store);
         e.cargoFrom = Type::Hearth;
+        // Hides and furs over the shoulder, bones in the belt.
+        Parts& have = players_[store.owner].parts;
+        const Parts grab{std::min(have.hide, 5), std::min(have.fur, 4), std::min(have.bone, 4), std::min(have.ivory, 2)};
+        have.add(grab, -1);
+        e.parts.add(grab);
     }
     e.work = Work::Swing;
     turnTo(e, store.pos);
@@ -977,6 +995,7 @@ void World::fight(Entity& e) {
 void World::hurt(Entity& v, Id by, int damage) {
     if (v.downed()) return;
     if (v.type == Type::Bear && winter() && v.task == Task::Idle) damage *= 3;  // speared in its sleep
+    if (v.type == Type::Hunter && damage > 2 && players_[v.owner].has(Tech::Shields)) damage = damage * 3 / 4;
     v.hp -= damage;
     const Entity* a = get(by);
     if (a) emit({.kind = Event::Hit, .player = v.owner, .at = v.pos, .who = by, .target = v.id, .type = v.type, .value = damage});
@@ -991,9 +1010,11 @@ void World::hurt(Entity& v, Id by, int damage) {
         if (v.falls < 100) ++v.falls;
         if (v.hasLoot() && a && a->owner && a->owner != v.owner) {  // the thief is caught: everything goes back
             put(a->owner, v.cargoRes, v.cargo);
+            players_[a->owner].parts.add(v.parts);
             emit({.kind = Event::Recovered, .player = a->owner, .at = v.pos, .who = by, .target = v.id, .type = signOf(v.cargoRes), .value = v.cargo});
         }
         v.cargo = 0;
+        v.parts = {};
         const bool starved = !a && v.warmth > 0 && !v.sick && players_[v.owner].hungry >= 2;
         emit({.kind = Event::Downed, .player = v.owner, .at = v.pos, .who = by, .target = v.id, .type = v.type, .value = starved});
         return;
@@ -1022,6 +1043,7 @@ void World::hurt(Entity& v, Id by, int damage) {
         if (!isAnimal(v.type)) { remove(v); return; }
         v.was = v.type;
         v.amount = def(v.type).amount * (winter() && v.type != Type::Bear ? 2 : 3) / 3;  // winter game is lean; a sleeping bear is not
+        v.parts = def(v.type).parts;
         v.hp = 0;
         idle(v);
         v.type = Type::Carcass;
@@ -1180,6 +1202,7 @@ void World::tickBuilding(Entity& b) {
     const int need = j.unit != Type::None ? def(j.unit).makeTicks : def(j.tech).ticks;
     // No child is born to a cold hearth or a starving tribe.
     if (j.unit == Type::Gatherer && (!b.lit() || players_[b.owner].owed)) return;
+    if (j.unit == Type::Gatherer && players_[b.owner].has(Tech::Figures) && now_ % 2 == 0 && j.ticks < need) ++j.ticks;
     if (j.ticks < need) { ++j.ticks; return; }
     Player& pl = players_[b.owner];
     const Job done = j;

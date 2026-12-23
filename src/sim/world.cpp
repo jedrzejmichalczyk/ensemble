@@ -109,7 +109,7 @@ bool World::canPlace(int p, Type b, Tile corner) const {
 bool World::accepts(Type building, Res r) const {
     switch (building) {
         case Type::Hearth: case Type::Cave: return true;
-        case Type::DryingRack: return r == Res::Food;
+        case Type::DryingRack: case Type::Smokehouse: return r == Res::Food;
         case Type::Stockpile: return r != Res::Food;
         default: return false;
     }
@@ -213,6 +213,7 @@ Deny World::canQueue(int p, const Entity& at, Type unit, Tech tech) const {
         if (e.owner == p)
             for (const Job& j : e.queue)
                 if (j.unit == Type::None && j.tech == tech) return Deny::Busy;
+    if (def(tech).needs != Tech::Count && !pl.has(def(tech).needs)) return Deny::Know;
     return pl.canPay(def(tech).cost) ? Deny::None : Deny::Cost;
 }
 
@@ -223,6 +224,7 @@ void World::apply(const Command& c) {
         pl.food -= sign * k.food;
         pl.wood -= sign * k.wood;
         pl.stone -= sign * k.stone;
+        pl.parts.add(k.parts, -sign);
     };
     auto deny = [&](Deny why) {
         emit({.kind = Event::Denied, .player = c.player, .at = c.at, .value = static_cast<int>(why)});
@@ -276,6 +278,7 @@ void World::apply(const Command& c) {
             const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return e->type == Type::Gatherer && !child(*e); });
             if (!builder) { deny(Deny::People); break; }
             const Tile corner = cornerFor(c.type, c.at);
+            if (def(c.type).needs != Tech::Count && !pl.has(def(c.type).needs)) { deny(Deny::Know); break; }
             if (!pl.canPay(def(c.type).cost)) { deny(Deny::Cost); break; }
             if (!canPlace(c.player, c.type, corner)) { deny(Deny::Place); break; }
             pay(def(c.type).cost, 1);
@@ -341,6 +344,8 @@ void World::tick() {
             case Kind::Animal: tickAnimal(ents_[i]); break;
             case Kind::Building:
                 if (ents_[i].type == Type::Hearth || ents_[i].type == Type::Campfire) burn(ents_[i]);
+                if (ents_[i].type == Type::Smokehouse && ents_[i].built() && now_ % 20 == 0)
+                    if (Player& pl = players_[ents_[i].owner]; pl.raw > 0) { --pl.raw; ++pl.food; }
                 tickBuilding(ents_[i]);
                 break;
             case Kind::Marker: break;
@@ -356,9 +361,9 @@ void World::tick() {
     }
     for (size_t p = 1; p < kPlayers; ++p) {
         Player& pl = players_[p];
-        // Whoever has a cave paints the dead on its wall, and mourns half as long.
-        const bool wall = std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Cave && ents_[s].owner && &players_[ents_[s].owner] == &pl; });
-        if (pl.grief > 0) pl.grief = std::max(0, pl.grief - (wall ? 2 : 1));
+        // Whoever has a cave wall or a pole to paint the dead on mourns half as long. Music helps too.
+        const bool wall = std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return (ents_[s].type == Type::Cave || ents_[s].type == Type::SpiritPole) && ents_[s].built() && ents_[s].owner && &players_[ents_[s].owner] == &pl; });
+        if (pl.grief > 0) pl.grief = std::max(0, pl.grief - (wall ? 2 : 1) * (pl.has(Tech::Flute) ? 2 : 1));
     }
     if (now_ % 100 == 0) {  // raw meat spoils unless there is a rack to hang it on
         std::array<bool, kPlayers> rack{};
@@ -420,7 +425,7 @@ void World::watchForStrangers() {
 int World::foodRoom(int p) const {
     int room = 0;
     for (uint16_t s : actors_)
-        if (const Entity& e = ents_[s]; e.owner == p && e.built() && (e.type == Type::Hearth || e.type == Type::DryingRack || e.type == Type::Cave)) room += kKeeps * (e.type == Type::Cave ? 2 : 1);
+        if (const Entity& e = ents_[s]; e.owner == p && e.built() && (e.type == Type::Hearth || e.type == Type::DryingRack || e.type == Type::Cave || e.type == Type::Smokehouse)) room += kKeeps * (e.type == Type::Cave || e.type == Type::Smokehouse ? 2 : 1);
     return room;
 }
 
@@ -620,6 +625,7 @@ void World::populate() {
     const Setup s{*this};
     for (uint8_t p = 1; p < kPlayers; ++p) {
         const Vec2 c = center(map_.start[p]);
+        players_[p].parts = {.hide = 10, .bone = 6};
         const Id fire = spawn(Type::Hearth, p, c);
         get(fire)->progress = def(Type::Hearth).makeTicks;
         get(fire)->fuel = fuelRoom(Type::Hearth);

@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 8;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 9;  // "ENSL"
 
 uint64_t hash(std::span<const uint8_t> bytes) {
     uint64_t h = 1469598103934665603ULL;
@@ -43,6 +43,7 @@ template <class A> void io(A& a, Fixed& v) { io(a, v.raw); }
 template <class A> void io(A& a, Vec2& v) { io(a, v.x); io(a, v.y); }
 template <class A> void io(A& a, Id& v) { io(a, v.v); }
 template <class A> void io(A& a, Job& v);
+template <class A> void io(A& a, Parts& v);
 template <class A> void io(A& a, Entity& v);
 template <class A> void io(A& a, Projectile& v);
 template <class A> void io(A& a, Player& v);
@@ -65,6 +66,7 @@ template <class A, class T> void io(A& a, std::vector<T>& v) {
 }
 template <class A, class... T> void all(A& a, T&... v) { (io(a, v), ...); }
 
+template <class A> void io(A& a, Parts& v) { all(a, v.hide, v.fur, v.bone, v.ivory); }
 template <class A> void io(A& a, Job& v) { all(a, v.unit, v.tech, v.ticks); }
 template <class A> void io(A& a, Projectile& v) { all(a, v.from, v.target, v.start, v.end, v.launched, v.lands, v.damage); }
 template <class A> void io(A& a, Entity& e) {
@@ -73,14 +75,14 @@ template <class A> void io(A& a, Entity& e) {
     auto step = static_cast<uint32_t>(e.step);
     all(a, e.id, e.was, e.owner, e.pos, e.prev, e.facing, e.hp);
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
-    all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo);
+    all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts);
     all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
     all(a, e.amount, e.fell, e.fellAt, e.fallDir, e.log);
     all(a, e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);
     e.step = step;
 }
 template <class A> void io(A& a, Player& p) {
-    all(a, p.food, p.wood, p.stone, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
+    all(a, p.food, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
 }
 
 }  // namespace

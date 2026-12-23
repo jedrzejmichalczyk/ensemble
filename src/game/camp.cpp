@@ -440,6 +440,186 @@ void scaffold(MeshBuilder& b) {
     }
 }
 
+void hideFrame(MeshBuilder& b) {
+    const vec3 s = glm::normalize(vec3(1, 0, -1)), f = glm::normalize(vec3(1, 0, 1));
+    const vec3 o = f * -0.25f;
+    auto at = [&](float x, float y) { return o + s * x + vec3(0, y, 0) - f * (y * 0.16f); };
+    for (float x : {-0.85f, 0.85f}) {
+        pole(b, at(x, -0.15f), at(x * 0.97f, 1.62f), 0.06f, 0.04f);
+        pole(b, at(x, 1.3f), at(x * 0.95f, 0) - f * 0.7f, 0.04f, 0.045f, kBark);
+        lashing(b, at(x, 1.45f), 0.085f);
+        lashing(b, at(x, 0.22f), 0.08f);
+    }
+    pole(b, at(-1.0f, 1.45f), at(1.0f, 1.47f), 0.045f, 0.04f);
+    pole(b, at(-0.95f, 0.22f), at(0.95f, 0.2f), 0.04f, 0.04f);
+    // the hide itself: neck, legs and belly pulled out to points
+    const vec2 rim[] = {{-0.2f, 1.28f}, {0.2f, 1.28f}, {0.62f, 1.24f}, {0.46f, 0.92f}, {0.5f, 0.7f}, {0.64f, 0.4f}, {0.2f, 0.42f}, {-0.2f, 0.42f}, {-0.64f, 0.4f}, {-0.5f, 0.7f}, {-0.46f, 0.92f}, {-0.62f, 1.24f}};
+    b.flat(true);
+    for (size_t i = 0; i < std::size(rim); ++i) {
+        const vec2 p = rim[i], q = rim[(i + 1) % std::size(rim)];
+        const vec3 m = at(0, 0.84f) + f * 0.04f;
+        b.color(i % 3 ? 0xb08a5e : 0xa27c52);
+        b.tri(m, at(p.x, p.y), at(q.x, q.y));
+        b.tri(m, at(q.x, q.y), at(p.x, p.y));
+    }
+    b.flat(false).color(kThong).ink(0.4f);
+    for (const vec2 c : {vec2(-0.62f, 1.24f), vec2(0.62f, 1.24f), vec2(0.64f, 0.4f), vec2(-0.64f, 0.4f), vec2(-0.2f, 1.28f), vec2(0.2f, 1.28f)}) {
+        const vec2 e(c.x * 1.32f, c.y > 0.8f ? 1.45f : 0.22f);
+        b.tube({at(c.x, c.y), at(e.x, e.y)}, {0.014f, 0.014f}, 4);
+    }
+    b.ink(1);
+    handPrint(b, at(0.0f, 0.86f) + f * 0.05f, f, 0.2f);
+    // one more pegged out on the ground, and the scraper left on it
+    const vec3 g = f * 0.55f + s * 0.1f;
+    b.color(0x75543a).blob(g - vec3(0, 0.01f, 0), {0.42f, 0.04f, 0.3f}, 0.3f, 4, 11, 31);
+    for (int k = 0; k < 6; ++k) {
+        const float a = 2 * kPi * static_cast<float>(k) / 6 + 0.3f;
+        const vec3 p = g + vec3(std::cos(a) * 0.46f, 0, std::sin(a) * 0.34f);
+        pole(b, p - vec3(0, 0.05f, 0), p + vec3(0.01f, 0.12f, 0), 0.018f, 0.014f, kBone, 4);
+    }
+    rock(b, g + vec3(0.06f, 0.05f, 0.02f), {0.08f, 0.03f, 0.05f}, 33, kFlint);
+}
+
+void workshop(MeshBuilder& b) {
+    // a windbreak of hides leaning over the knapper, open towards the eye
+    const vec3 a0(-0.95f, 1.3f, 0.45f), a1(0.45f, 1.3f, -0.95f), g0(-1.0f, -0.05f, 0.1f), g1(0.1f, -0.05f, -1.0f);
+    auto both = [&](vec3 p, vec3 q, vec3 r, vec3 t, uint32_t seed) { hide(b, p, q, r, t, seed); hide(b, t, r, q, p, seed); };
+    constexpr int kPanels = 4;
+    for (int k = 0; k < kPanels; ++k) {
+        const float u = static_cast<float>(k) / kPanels, v = static_cast<float>(k + 1) / kPanels;
+        const vec3 sag(-0.07f, 0, -0.07f);
+        const vec3 lo0 = glm::mix(g0, g1, u), lo1 = glm::mix(g0, g1, v), hi0 = glm::mix(a0, a1, u), hi1 = glm::mix(a0, a1, v);
+        const vec3 m0 = (lo0 + hi0) * 0.5f + sag, m1 = (lo1 + hi1) * 0.5f + sag;
+        both(lo0, lo1, m1, m0, static_cast<uint32_t>(k * 3 + 1));
+        both(m0, m1, hi1, hi0, static_cast<uint32_t>(k * 5 + 2));
+        if (k) stitches(b, lo0 + vec3(0.03f, 0, 0.03f), hi0 + vec3(0.03f, 0, 0.03f), {1, 0.3f, 1}, 5);
+    }
+    pole(b, {-0.9f, -0.1f, 0.5f}, a0 + vec3(0, 0.2f, 0), 0.05f, 0.035f);
+    pole(b, {0.5f, -0.1f, -0.9f}, a1 + vec3(0, 0.2f, 0), 0.05f, 0.035f);
+    pole(b, a0 - vec3(0.1f, 0, -0.1f), a1 + vec3(0.1f, 0, -0.1f), 0.04f, 0.04f);
+    // the anvil stone, a core, and a hundred years of chips
+    rock(b, {0.05f, 0.1f, 0.05f}, {0.32f, 0.22f, 0.28f}, 41, 0x8d8477);
+    rock(b, {0.02f, 0.36f, 0.04f}, {0.11f, 0.1f, 0.1f}, 42, kFlint);
+    for (int k = 0; k < 12; ++k) {
+        const uint32_t h = static_cast<uint32_t>(k * 11 + 300);
+        rock(b, {0.35f + jitter(h, 0.42f), 0.02f, 0.4f + jitter(h + 1, 0.42f)}, {0.05f, 0.025f, 0.04f}, h, k % 3 ? kFlint : 0x8a8175);
+    }
+    // heaped bones and antlers
+    for (int k = 0; k < 7; ++k) {
+        const uint32_t h = static_cast<uint32_t>(k * 13 + 400);
+        const vec3 c(-0.45f + jitter(h, 0.2f), 0.06f + 0.05f * static_cast<float>(k % 3), 0.7f + jitter(h + 1, 0.16f)), d(0.22f * std::cos(static_cast<float>(k)), 0.02f, 0.22f * std::sin(static_cast<float>(k)));
+        b.color(kBone).tube({c - d, c, c + d}, {0.05f, 0.03f, 0.05f}, 5);
+    }
+    b.color(0xc9b48c).tube({{0.75f, 0.02f, -0.35f}, {0.82f, 0.35f, -0.3f}, {0.7f, 0.7f, -0.42f}}, {0.045f, 0.035f, 0.008f}, 5);
+    b.tube({{0.82f, 0.33f, -0.3f}, {0.95f, 0.55f, -0.15f}}, {0.03f, 0.006f}, 5);
+    b.tube({{0.79f, 0.2f, -0.31f}, {0.62f, 0.42f, -0.18f}}, {0.03f, 0.006f}, 5);
+    handPrint(b, glm::mix((a0 + a1) * 0.5f, (g0 + g1) * 0.5f, 0.35f) + vec3(-0.02f, 0, -0.02f), {1, 0.2f, 1}, 0.24f);
+}
+
+void smokehouse(MeshBuilder& b) {
+    constexpr int kSides = 9, kRings = 4;
+    auto at = [&](int i, int j) {
+        const float a = 2 * kPi * static_cast<float>(j % kSides) / kSides + 0.35f, t = static_cast<float>(i) / kRings;
+        const float r = 0.82f - 0.6f * t + jitter(static_cast<uint32_t>(i * 17 + j % kSides * 5), 0.04f);
+        return vec3(std::cos(a) * r, -0.08f + 1.9f * t, std::sin(a) * r);
+    };
+    for (int i = 0; i < kRings; ++i)
+        for (int j = 0; j < kSides; ++j) {
+            if (i == 0 && j == 0) continue;
+            hide(b, at(i, j + 1), at(i, j), at(i + 1, j), at(i + 1, j + 1), static_cast<uint32_t>(i * 5 + j * 3 + 2));
+        }
+    b.color(kDark).flat(true);
+    auto in = [](vec3 p) { return vec3(p.x * 0.8f, p.y, p.z * 0.8f); };
+    b.quad(in(at(0, 1)), in(at(0, 0)), in(at(1, 0)), in(at(1, 1)));
+    b.flat(false);
+    b.color(kChar).ink(0.5f).blob({0, 1.8f, 0}, {0.22f, 0.07f, 0.22f}, 0.15f, 4, 9, 3);
+    b.ink(1);
+    for (int j = 0; j < kSides; j += 2)
+        for (int i = 0; i < 3; ++i) stitches(b, at(i, j), at(i + 1, j), {at(i, j).x, 0.4f, at(i, j).z}, 3);
+    for (int k = 0; k < 5; ++k) {
+        const float a = 2 * kPi * static_cast<float>(k) / 5;
+        const vec3 d(std::cos(a), 0, std::sin(a));
+        pole(b, d * 0.24f + vec3(0, 1.7f, 0), -d * 0.12f + vec3(0, 2.15f, 0), 0.03f, 0.018f);
+    }
+    // meat waiting its turn on a low bar
+    pole(b, {0.15f, -0.1f, 0.95f}, {0.15f, 0.85f, 0.92f}, 0.035f, 0.03f);
+    pole(b, {0.95f, -0.1f, 0.15f}, {0.92f, 0.85f, 0.15f}, 0.035f, 0.03f);
+    pole(b, {0.1f, 0.8f, 0.97f}, {0.97f, 0.8f, 0.1f}, 0.025f, 0.025f, kBark);
+    for (int k = 0; k < 4; ++k) {
+        const vec3 top = glm::mix(vec3(0.15f, 0.79f, 0.93f), vec3(0.93f, 0.79f, 0.15f), 0.2f + 0.2f * static_cast<float>(k));
+        b.color(k % 2 ? 0x7a2c22 : 0x93402c).ink(0.8f).tube({top, top - vec3(0, 0.2f, 0), top - vec3(0.01f, 0.4f, 0)}, {0.03f, 0.065f, 0.02f}, 4);
+    }
+    b.ink(1);
+}
+
+void boneHouse(MeshBuilder& b) {
+    b.color(0x3a291d).blob({0, 0.0f, 0}, {1.22f, 1.5f, 1.22f}, 0.05f, 6, 14, 5);
+    for (int j = 0; j < 14; ++j) {  // patched hides show between the bones
+        const float a0 = 2 * kPi * static_cast<float>(j) / 14, a1 = 2 * kPi * static_cast<float>(j + 1) / 14;
+        for (int i = 0; i < 3; ++i) {
+            const float t0 = 0.36f + 0.3f * static_cast<float>(i), t1 = t0 + 0.3f;
+            auto p = [&](float a, float t) { return vec3(std::cos(a) * 1.27f * std::cos(t), 1.56f * std::sin(t), std::sin(a) * 1.27f * std::cos(t)); };
+            hide(b, p(a1, t0), p(a0, t0), p(a0, t1), p(a1, t1), static_cast<uint32_t>(j * 3 + i * 7));
+        }
+    }
+    const vec3 f = glm::normalize(vec3(1, 0, 1)), s = glm::normalize(vec3(1, 0, -1));
+    // herringbone wall of jawbones, three courses
+    for (int row = 0; row < 3; ++row)
+        for (int k = 0; k < 18; ++k) {
+            const float a = 2 * kPi * (static_cast<float>(k) + 0.5f * static_cast<float>(row % 2)) / 18;
+            const vec3 d(std::cos(a), 0, std::sin(a)), side(-d.z, 0, d.x);
+            if (glm::dot(d, f) > 0.93f) continue;
+            const float r = 1.36f - 0.06f * static_cast<float>(row), y = 0.06f + 0.24f * static_cast<float>(row);
+            b.color(k % 4 == 0 ? 0xbfae88 : kBone).tube({d * r - side * 0.2f + vec3(0, y + 0.16f, 0), d * (r + 0.05f) + vec3(0, y, 0), d * r + side * 0.2f + vec3(0, y + 0.16f, 0)}, {0.05f, 0.085f, 0.045f}, 5);
+        }
+    // long bones and tusks hold the roof down
+    for (int k = 0; k < 7; ++k) {
+        const float a = 2 * kPi * static_cast<float>(k) / 7 + 1.3f;
+        const vec3 d(std::cos(a), 0, std::sin(a));
+        if (glm::dot(d, f) > 0.85f) continue;
+        tusk(b, d * 1.24f + vec3(0, 0.72f, 0), d * 1.12f + vec3(0, 1.12f, 0), d * 0.7f + vec3(0, 1.5f, 0), d * 0.15f + vec3(0, 1.72f, 0), 0.075f);
+    }
+    // a doorway of two great tusks under a skull
+    b.color(kDark).flat(true);
+    b.quad(f * 1.3f - s * 0.4f - vec3(0, 0.1f, 0), f * 1.3f + s * 0.4f - vec3(0, 0.1f, 0), f * 1.24f + s * 0.32f + vec3(0, 0.75f, 0), f * 1.24f - s * 0.32f + vec3(0, 0.75f, 0));
+    b.quad(f * 1.3f + s * 0.4f - vec3(0, 0.1f, 0), f * 1.3f - s * 0.4f - vec3(0, 0.1f, 0), f * 1.24f - s * 0.32f + vec3(0, 0.75f, 0), f * 1.24f + s * 0.32f + vec3(0, 0.75f, 0));
+    b.flat(false);
+    for (float side : {-1.0f, 1.0f})
+        tusk(b, f * 1.36f + s * (side * 0.5f), f * 1.5f + s * (side * 0.66f) + vec3(0, 0.6f, 0), f * 1.42f + s * (side * 0.4f) + vec3(0, 1.12f, 0), f * 1.3f - s * (side * 0.06f) + vec3(0, 1.32f, 0), 0.11f);
+    const vec3 skull = f * 1.16f + vec3(0, 1.22f, 0);
+    b.color(kBone).blob(skull, {0.24f, 0.27f, 0.24f}, 0.1f, 6, 9, 8);
+    b.blob(skull + f * 0.14f - vec3(0, 0.17f, 0), {0.13f, 0.17f, 0.13f}, 0.08f, 5, 8, 9);
+    b.color(kDark).ink(0);
+    for (float side : {-1.0f, 1.0f}) b.blob(skull + f * 0.2f + s * (side * 0.12f) + vec3(0, 0.02f, 0), {0.045f, 0.055f, 0.045f});
+    b.ink(1);
+    handPrint(b, vec3(1.02f, 0.98f, -0.32f) * 1.04f, {1, 0.7f, -0.3f}, 0.2f);
+    handPrint(b, vec3(-0.32f, 0.98f, 1.02f) * 1.04f, {-0.3f, 0.7f, 1}, 0.2f);
+}
+
+void spiritPole(MeshBuilder& b) {
+    const vec3 f = glm::normalize(vec3(1, 0, 1)), s = glm::normalize(vec3(1, 0, -1));
+    b.color(0x6a4a30).tube({{0, -0.3f, 0}, {0.02f, 0.5f, 0}, {-0.01f, 1.1f, 0}, {0, 1.75f, 0}}, {0.13f, 0.11f, 0.1f, 0.07f}, 7);
+    for (float y : {0.4f, 0.72f, 1.04f}) b.color(0x9c3a22).team(1).tube({{0, y, 0}, {0, y + 0.09f, 0}}, {0.128f, 0.122f}, 8);
+    b.team(0);
+    const vec3 head(0, 1.86f, 0);  // the bear watches
+    b.color(kBone).blob(head, {0.17f, 0.16f, 0.17f}, 0.08f, 6, 9, 8);
+    b.blob(head + f * 0.17f - vec3(0, 0.06f, 0), {0.1f, 0.08f, 0.1f}, 0.06f, 5, 8, 9);
+    b.color(kDark).ink(0);
+    for (float side : {-1.0f, 1.0f}) b.blob(head + f * 0.12f + s * (side * 0.09f) + vec3(0, 0.03f, 0), {0.035f, 0.04f, 0.035f});
+    b.ink(1);
+    for (float side : {-1.0f, 1.0f}) {
+        b.color(0xc9b48c).tube({head + s * (side * 0.1f) + vec3(0, 0.1f, 0), head + s * (side * 0.34f) + vec3(0, 0.26f, 0), head + s * (side * 0.4f) + vec3(0, 0.55f, 0)}, {0.04f, 0.03f, 0.006f}, 5);
+        b.tube({head + s * (side * 0.3f) + vec3(0, 0.23f, 0), head + s * (side * 0.54f) + vec3(0, 0.34f, 0)}, {0.025f, 0.005f}, 5);
+        const vec3 t = s * (side * 0.12f) + vec3(0, 1.5f, 0);  // a fur hangs at either side
+        b.color(side > 0 ? 0x6e5339 : 0x8b857a).wind(0.7f, 0).leaf(t, t + s * (side * 0.16f) - vec3(0, 0.62f, 0), 0.12f);
+        b.wind(0, 0);
+    }
+    for (int k = 0; k < 7; ++k) {
+        const float a = 2 * kPi * static_cast<float>(k) / 7;
+        rock(b, {std::cos(a) * 0.32f, 0.03f, std::sin(a) * 0.32f}, {0.1f, 0.08f, 0.09f}, static_cast<uint32_t>(k + 120), k % 2 ? 0x938775 : kRock);
+    }
+}
+
 // A shoulder of rock with a hole in it. Local axes: f out of the mouth, s along the face.
 const vec3 kOut = glm::normalize(vec3(1, 0, 1)), kSide = glm::normalize(vec3(1, 0, -1));
 vec3 inCave(float f, float s, float y) { return kOut * f + kSide * s + vec3(0, y, 0); }
@@ -511,6 +691,11 @@ void sculptCamp(Models& m) {
     sculpt(M::Flame, flame);
     sculpt(M::Cave, cave);
     sculpt(M::CavePaint, cavePaint);
+    sculpt(M::HideFrame, hideFrame);
+    sculpt(M::Workshop, workshop);
+    sculpt(M::Smokehouse, smokehouse);
+    sculpt(M::BoneHouse, boneHouse);
+    sculpt(M::SpiritPole, spiritPole);
     sculpt(M::Scaffold, scaffold);
 }
 
@@ -529,6 +714,11 @@ float height(Type t) {
         case Type::Stockpile: return 1.2f;
         case Type::Lodge: return 2.45f;
         case Type::Cave: return 2.3f;
+        case Type::HideFrame: return 1.7f;
+        case Type::Workshop: return 1.4f;
+        case Type::Smokehouse: return 2.2f;
+        case Type::BoneHouse: return 1.9f;
+        case Type::SpiritPole: return 2.4f;
         default: return 0.6f;
     }
 }
@@ -553,6 +743,11 @@ void shell(DrawList& out, Type t, const mat4& base, vec4 tint, vec4 params, cons
             break;
         case Type::Hut: add(M::Hut, one); break;
         case Type::Cave: add(M::Cave, one); break;
+        case Type::HideFrame: add(M::HideFrame, one); break;
+        case Type::Workshop: add(M::Workshop, one); break;
+        case Type::Smokehouse: add(M::Smokehouse, one); break;
+        case Type::BoneHouse: add(M::BoneHouse, one); break;
+        case Type::SpiritPole: add(M::SpiritPole, one); break;
         case Type::Lodge: add(M::Lodge, one); break;
         case Type::Campfire: add(M::CampStones, one); break;
         case Type::DryingRack: {
@@ -663,6 +858,8 @@ class Camp : public Part {
             const vec3 top = at + (e.type == Type::Hut ? vec3(0, 1.55f, 0) : vec3(-0.45f, 1.7f, 0));
             for (int i = burst(2.6f, c.dt); i > 0; --i) smoke(c.fx, top, 0.14f, 0.7f, 0.55f, 0.5f);
         }
+        if (e.type == Type::Smokehouse && c.w.player(e.owner).raw > 0)
+            for (int i = burst(4.0f, c.dt); i > 0; --i) smoke(c.fx, at + vec3(0, 1.95f, 0), 0.17f, 0.7f, 0.5f, 0.55f);
         if (e.type == Type::Hearth || e.type == Type::Campfire) fire(c, e, at, base);
     }
 

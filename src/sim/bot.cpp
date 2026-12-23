@@ -53,7 +53,7 @@ void Bot::think(World& w) {
         if (e.owner == me_ && isBuilding(e.type) && e.built()) owned.push_back(e.id);
     if (gatherers.size() >= 7 && !saving)
         for (Id id : owned)
-            for (Tech t : {Tech::Furs, Tech::HaftedAxe, Tech::Baskets, Tech::BoneHooks, Tech::Atlatl})
+            for (Tech t : {Tech::Furs, Tech::HaftedAxe, Tech::Baskets, Tech::BoneHooks, Tech::Atlatl, Tech::FurCoats, Tech::Harpoons, Tech::Shields, Tech::Boots, Tech::BonePicks, Tech::Figures, Tech::Flute})
                 if (const Entity* b = w.find(id); b && research(*b, t)) break;
     if (gatherers.size() >= 9) research(*hearth, Tech::ToolAge);
     const size_t wantHunters = pl.has(Tech::ToolAge) ? 8 : gatherers.size() >= 8 ? 4 : w.day() >= 6 && gatherers.size() >= 5 ? 3 : 1;
@@ -113,13 +113,21 @@ void Bot::think(World& w) {
         for (const Entity& e : w.entities())
             if (e.type == Type::Cave && e.owner == me_ && !w.warmRoof(e)) dark = &e;
         if (dark && std::any_of(w.entities().begin(), w.entities().end(), [&](const Entity& f) { return f.type == Type::Campfire && f.owner == me_ && distance(f.pos, dark->pos) < 6; })) dark = nullptr;  // it only wants wood
-        if (tight) placed = build(Type::Hut, home, 5);
+        const bool bones = pl.has(Tech::ToolAge) && pl.canPay(def(Type::BoneHouse).cost);
+        const bool sew = gatherers.size() >= 5 && !countOf(Type::HideFrame) && w.day() >= 2;
+        if (tight && bones) placed = build(Type::BoneHouse, home, 6);
+        else if (sew && !tight) placed = build(Type::HideFrame, home, 5);
+        else if (tight && pl.canPay(def(Type::Hut).cost)) placed = build(Type::Hut, home, 5);
         else if (dark && pl.wood > 80 && w.night()) placed = build(Type::Campfire, dark->pos + Vec2{3, 3}, 0);
         else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);
         else if (pl.food > w.foodRoom(me_) - 40 && w.foodRoom(me_) < 1000) placed = build(Type::DryingRack, home, 5);
         else if (berries && !covered(berries->pos, Res::Food)) placed = build(Type::DryingRack, berries->pos, 0);
         else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) placed = build(Type::DryingRack, home, 5);
         else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) placed = build(Type::Lodge, home, 6);
+        else if (sew) placed = build(Type::HideFrame, home, 5);
+        else if (gatherers.size() >= 9 && !countOf(Type::Workshop)) placed = build(Type::Workshop, home, 5);
+        else if (pl.raw > 250 && countOf(Type::Smokehouse) < 2 && pl.has(Tech::Furs)) placed = build(Type::Smokehouse, home, 5);
+        else if (pl.grief > 0 && !countOf(Type::SpiritPole) && pl.has(Tech::ToolAge) && pl.canPay(def(Type::SpiritPole).cost)) placed = build(Type::SpiritPole, home, 4);
         else if (const Entity* fish = nearest(Type::Shoal, home, 36); fish && gatherers.size() >= 9 && !covered(fish->pos, Res::Food))
             placed = build(Type::DryingRack, fish->pos, 0);
     }
@@ -190,7 +198,8 @@ void Bot::think(World& w) {
             const Entity* t = nullptr;
             if (r == 0) {
                 // Spread the food work: every third pair of hands goes hunting or fishing.
-                if (busy[0] % 3 == 2) t = nearest(Type::Shoal, home, 24);
+                if (pl.parts.hide < 10) t = nearest(Type::Deer, home, 28);  // no hides, no huts
+                if (!t && busy[0] % 3 == 2) t = nearest(Type::Shoal, home, 24);
                 if (!t && busy[0] % 3 == 1) t = nearest(Type::Deer, home, 24);
                 if (!t) t = nearest(Type::BerryBush, home, 30);
                 if (!t) t = nearest(Type::Shoal, home, 36);
@@ -204,6 +213,12 @@ void Bot::think(World& w) {
             break;
         }
     }
+
+    // --- spears that have nothing to guard against bring in hides and meat
+    if (!m_.stage && !w.night() && pl.parts.hide < 40 && w.now() % 100 < 20)
+        for (const Entity* h : hunters)
+            if (h->task == Task::Idle && !h->sick && !h->cargo && h->hp * 10 > def(h->type).hp * 6)
+                if (const Entity* deer = nearest(Type::Deer, home, 26)) send({.kind = Command::Target, .units = {h->id}, .target = deer->id});
 
     // --- scouting: one hunter keeps pushing back the edge of the known world
     if (w.now() % 300 < 20 && !m_.stage && !w.winter() && !hunters.empty() && hunters[0]->task == Task::Idle) {

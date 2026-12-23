@@ -9,6 +9,8 @@ enum Glyph : int {
     GlFood, GlRaw, GlWood, GlStone, GlPeople, GlSun, GlMoon, GlSnow,             // status bar
     GlGatherer, GlHunter, GlChild, GlFire, GlHut, GlRack, GlStockpile, GlLodge, GlCampfire,
     GlAxe, GlBasket, GlHook, GlHides, GlAtlatl, GlToolAge,
+    GlFur, GlBone, GlTusk, GlFrame, GlKnapping, GlSmokehouse, GlBoneHouse, GlSpiritPole,
+    GlCoat, GlBoot, GlShield, GlPick, GlHarpoon, GlFlute, GlFigure,
     GlAttack, GlStop, GlRest, GlCancel, GlGrief, GlSick, GlCold, GlHeart, GlSkull,
     GlHand, GlDeer, GlMammoth, GlBison, GlWolf, GlBear, GlFish, GlSpiral, GlHunt, GlDance, GlHandPrint2,   // cave wall
     GlCount

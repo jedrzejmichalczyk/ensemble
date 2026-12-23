@@ -89,11 +89,17 @@ int glyphOf(const World& w, const Entity& e) {
         case Type::Stockpile: return engine::GlStockpile;
         case Type::Lodge: return engine::GlLodge;
         case Type::Campfire: return engine::GlCampfire;
+        case Type::HideFrame: return engine::GlFrame;
+        case Type::Workshop: return engine::GlKnapping;
+        case Type::Smokehouse: return engine::GlSmokehouse;
+        case Type::BoneHouse: return engine::GlBoneHouse;
+        case Type::SpiritPole: return engine::GlSpiritPole;
         default: return engine::GlSpiral;
     }
 }
 int glyphOf(Tech t) {
-    static constexpr int g[] = {engine::GlAxe, engine::GlBasket, engine::GlHook, engine::GlHides, engine::GlAtlatl, engine::GlToolAge};
+    static constexpr int g[] = {engine::GlAxe, engine::GlBasket, engine::GlHook, engine::GlHides, engine::GlAtlatl, engine::GlToolAge,
+                                engine::GlCoat, engine::GlBoot, engine::GlShield, engine::GlPick, engine::GlHarpoon, engine::GlFlute, engine::GlFigure};
     return g[static_cast<size_t>(t)];
 }
 
@@ -153,12 +159,17 @@ std::string reason(Deny why, const Player& p, Cost c) {
             need(p.food, c.food, "food");
             need(p.wood, c.wood, "wood");
             need(p.stone, c.stone, "stone");
+            need(p.parts.hide, c.parts.hide, "hides");
+            need(p.parts.fur, c.parts.fur, "furs");
+            need(p.parts.bone, c.parts.bone, "bones");
+            need(p.parts.ivory, c.parts.ivory, "ivory");
             return s.empty() ? "Not enough to pay for it" : s;
         }
         case Deny::Pop: return "No room to sleep. Raise a hide hut first.";
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
         case Deny::Busy: return "Not possible just now.";
+        case Deny::Know: return "Something else must be learned first.";
         case Deny::Far: return "Forest bars the way. They are taking a very long way round.";
         case Deny::Den: return "Something lives in that cave. Drive it out first.";
         case Deny::Bare: return "The bushes are bare in winter. Hunt or fish.";
@@ -801,14 +812,16 @@ void Hud::layoutButtons(const World& w) {
         if (st.buildMenu && !gatherers.empty()) {
             struct Plan { Type type; SDL_Keycode key; };
             constexpr Plan plans[] = {{Type::Hut, SDLK_H},       {Type::DryingRack, SDLK_D}, {Type::Stockpile, SDLK_S},
-                                      {Type::Campfire, SDLK_C},  {Type::Lodge, SDLK_L},      {Type::Hearth, SDLK_E}};
+                                      {Type::Campfire, SDLK_C},  {Type::Lodge, SDLK_L},      {Type::Hearth, SDLK_E},
+                                      {Type::HideFrame, SDLK_T}, {Type::Workshop, SDLK_K},   {Type::Smokehouse, SDLK_M},
+                                      {Type::BoneHouse, SDLK_B}, {Type::SpiritPole, SDLK_P}};
             int slot = 0;
             for (const Plan& plan : plans) {
                 const Def& d = def(plan.type);
                 Button& b = add(slot++, glyphOf(w, Entity{.type = plan.type}), d.name, d.blurb, plan.key);
                 b.cost = d.cost;
                 b.place = plan.type;
-                b.state = !grown ? Deny::People : pl.canPay(d.cost) ? Deny::None : Deny::Cost;
+                b.state = !grown ? Deny::People : d.needs != Tech::Count && !pl.has(d.needs) ? Deny::Know : pl.canPay(d.cost) ? Deny::None : Deny::Cost;
             }
             add(11, engine::GlCancel, "Back", "Put the plans away.", SDLK_ESCAPE);
             return;
@@ -841,7 +854,7 @@ void Hud::layoutButtons(const World& w) {
         train(Type::Gatherer, engine::GlChild, "Raise a child", "A new life for the tribe. Children pick berries until they are grown.", SDLK_C);
     if (e->type == Type::Lodge)
         train(Type::Hunter, engine::GlHunter, "Teach a hunter", "A grown gatherer takes up the spear. Nobody new is born of it.", SDLK_T);
-    constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T};
+    constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T, SDLK_G, SDLK_B, SDLK_S, SDLK_P, SDLK_H, SDLK_U, SDLK_I};
     for (int i = 0; i < static_cast<int>(Tech::Count); ++i) {
         const Tech t = static_cast<Tech>(i);
         if (def(t).at != e->type || pl.has(t)) continue;
@@ -901,6 +914,23 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     stock(engine::GlStone, std::to_string(pl.stone), "stone", kBone);
     stock(engine::GlPeople, std::to_string(pl.pop) + "/" + std::to_string(pl.popCap), "people", pl.pop >= pl.popCap ? kOchre : kBone);
 
+    // What the hunt leaves, on a strip of its own.
+    ui.slab({0, 64 * s}, {500 * s, 40 * s});
+    st.regions.push_back({{0, 64 * s}, {500 * s, 40 * s}});
+    x = 12 * s;
+    auto part = [&](int glyph, int n, const char* label) {
+        const vec4 color = n ? kBone : kDim;
+        ui.glyph(glyph, {x, 68 * s}, 28 * s, color);
+        const std::string count = std::to_string(n);
+        write(ui, count, {x + 32 * s, 91 * s}, 25 * s, color);
+        write(ui, label, {x + 38 * s + ui.textWidth(count, 25 * s), 91 * s}, 18 * s, kDim);
+        x += 122 * s;
+    };
+    part(engine::GlHides, pl.parts.hide, "hides");
+    part(engine::GlFur, pl.parts.fur, "furs");
+    part(engine::GlBone, pl.parts.bone, "bones");
+    part(engine::GlTusk, pl.parts.ivory, "ivory");
+
     // The sky: sun by day, moon by night, each crossing its arc.
     const float hour = static_cast<float>(w.dayTick()) / kDayTicks;
     const bool night = w.night();
@@ -938,7 +968,7 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
 
 void Hud::drawTribe(Ui& ui, const World& w) {
     State& st = *state_;
-    const float s = st.s, cell = 30 * s, top = 68 * s;
+    const float s = st.s, cell = 30 * s, top = 106 * s;
     const int rows = std::max(1, static_cast<int>((st.screen.y - top - 270 * s) / cell));
     int i = 0;
     auto spot = [&] {
@@ -1033,6 +1063,15 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         if (e->sick) rest = w.child(*e) ? "A fever. Needs the fire and a grown-up at their side." : "Ill. Rest by a fire, in a hut or a cave.";
         if (e->cargo) rest += (rest.empty() ? "Carries " : " Carries ") + std::to_string(e->cargo) +
                               (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : e->cargoFrom == Type::BerryBush ? " berries" : " meat");
+        if (e->parts.any()) {
+            std::string what;
+            auto item = [&](int n, const char* name) { if (n) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + name; };
+            item(e->parts.hide, "hides");
+            item(e->parts.fur, "furs");
+            item(e->parts.bone, "bones");
+            item(e->parts.ivory, "ivory");
+            rest += (rest.empty() ? "With " : ", with ") + what;
+        }
         if (!rest.empty()) line(rest, e->sick ? kMoss : kDim);
         return;
     }
@@ -1124,8 +1163,9 @@ void Hud::drawCommands(Ui& ui, const World& w) {
     }
     if (!hover) return;
     const float width = 360 * s, px = 20 * s;
-    const bool costs = hover->cost.food || hover->cost.wood || hover->cost.stone;
-    const std::string why = hover->progress >= 0 ? "Already being worked out" : hover->state == Deny::Cost ? "" : reason(hover->state, pl, hover->cost);
+    const bool costs = hover->cost.food || hover->cost.wood || hover->cost.stone || hover->cost.parts.any();
+    const Tech first = hover->place != Type::None ? def(hover->place).needs : hover->command.kind == Command::Research ? def(hover->command.tech).needs : Tech::Count;
+    const std::string why = hover->state == Deny::Know && first != Tech::Count ? std::string("First learn: ") + def(first).name : hover->progress >= 0 ? "Already being worked out" : hover->state == Deny::Cost ? "" : reason(hover->state, pl, hover->cost);
     // Wrap once off screen to learn the height, then paint the panel and the text on it.
     int lines = 1;
     float used = 0;
@@ -1149,11 +1189,15 @@ void Hud::drawCommands(Ui& ui, const World& w) {
             const vec4 color = have < want ? kRed : kBone;
             ui.glyph(glyph, {x, y - 14 * s}, 28 * s, color);
             write(ui, std::to_string(want), {x + 32 * s, y + 8 * s}, 24 * s, color);
-            x += 96 * s;
+            x += 66 * s;
         };
         price(engine::GlFood, hover->cost.food, pl.food);
         price(engine::GlWood, hover->cost.wood, pl.wood);
         price(engine::GlStone, hover->cost.stone, pl.stone);
+        price(engine::GlHides, hover->cost.parts.hide, pl.parts.hide);
+        price(engine::GlFur, hover->cost.parts.fur, pl.parts.fur);
+        price(engine::GlBone, hover->cost.parts.bone, pl.parts.bone);
+        price(engine::GlTusk, hover->cost.parts.ivory, pl.parts.ivory);
         y += 34 * s;
     }
     if (!why.empty()) write(ui, why, {at.x + 14 * s, y}, px, kRed);

@@ -43,16 +43,17 @@ stays outside: there is no smoke simulation. Before winter a bear may move into 
 - Childcare is shared: in one study of foragers mothers gave a little over half of it.
   [paper](https://pubmed.ncbi.nlm.nih.gov/29730035/)
 
-**In the game:** one child in three catches a fever. By the fire with any grown-up at its side it gets well; alone it goes
+**In the game:** one child in three catches a fever. By the fire with any healthy grown-up at its side it gets well; alone it goes
 down. That costs a pair of hands just when they are needed. Deaths are far fewer than the figures above, on purpose:
 every person has a name, and losing one has to stay a tragedy rather than a statistic.
 
 ## Cold, bones and lean meat (mixed)
 
 - Eyed needles and awls point to fitted, layered clothing in the severest cold.
-  [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11212769) *In the game:* sewn furs halve the chill.
+  [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11212769) *In the game:* hides sewn with bone needles halve the chill, fur
+  coats halve it again. Both need a hunt first.
 - Bone was burned as fuel at many early sites, though not at all of them.
-  [paper](https://halshs.archives-ouvertes.fr/halshs-00008489) *In the game:* every load of meat brings some fuel home.
+  [paper](https://halshs.archives-ouvertes.fr/halshs-00008489) *In the game:* fires burn bones when the wood runs out.
 - Living on lean meat alone makes people ill, a danger in late winter; the evidence is mostly from recent peoples.
   [paper](https://pubmed.ncbi.nlm.nih.gov/33830500/) *In the game:* animals killed in winter give a third less, except a
   sleeping bear. There is no separate illness.
@@ -69,6 +70,12 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
 
 Hands around the mouth show that a cave is yours, and a tribe with a cave mourns its dead half as long. The hands are real;
 what they meant is not known, and the mourning is invention.
+
+## Later than this
+
+Some things in the tech tree are younger than the first Europeans, and are here because they belong to the Ice Age as a
+whole: houses of mammoth bone, spear-throwers and barbed harpoons. Those dates are from general knowledge, not from the
+search behind these notes.
 
 ## Not settled here
 

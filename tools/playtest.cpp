@@ -25,7 +25,8 @@ const char* kHelp = R"(Ensemble playtest
 Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunters, kids, grown.
   (hunters can also: gather WHO meat, and they carry home what they hunt)
   gather WHO KIND        berries, wood, flint, fish, meat (nearest you know of), or #id
-  build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth; without x,y: a free spot near the hearth
+  build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth, frame, workshop, smokehouse,
+                         bonehouse, pole; without x,y: a free spot near the hearth
   settle WHO [cave|#id]  move into a cave: shelter for six, room for 400 food, and with a campfire at its mouth very warm.
                          Beasts within 8 tiles of it must be gone first. Bears sleep in winter.
   help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
@@ -38,16 +39,22 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   rest WHO               stop WHO
   child                  raise a child at the hearth
   hunter                 teach a gatherer the spear at the lodge
-  learn TECH             axe, baskets, hooks, furs, atlatl, toolage
+  learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures
   rally x,y              where the hearth and the lodge send new people
   wait SECONDS           let time pass (20 ticks a second, a day is 300 s). Stops early on an alarm.
   wait! SECONDS          the same, but do not stop for alarms
   look                   everything you know (also printed after the last order)
   map                    the valley as characters
 
-Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood | rack 60 wood | stockpile 60 wood | campfire 20 wood
+Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood 4 hides | rack 60 wood | stockpile 60 wood | campfire 20 wood
   lodge 110 wood 20 flint | hearth 300 wood 100 flint
-  techs (food/wood/flint): axe 60/40/20, baskets 80/60/0 (stockpile) | hooks 60/30/0, furs 60/0/20 (rack) | atlatl 100/60/30 (lodge) | toolage 300/120/80 (hearth)
+  techs (food/wood/flint): axe 60/40/20, baskets 80/60/0 (stockpile) | hooks 40/20/0 + 4 bones (rack)
+    atlatl 60/50/20 + 8 bones, shields 40/50/0 + 18 hides (lodge) | toolage 250/100/60 + 10 hides 15 bones, after furs (hearth)
+    furs 40/0/0 + 10 hides 3 bones, coats 40/0/0 + 16 furs 6 hides 3 bones, boots 40/0/0 + 14 hides 2 bones (frame; the last two after furs)
+    picks 40/30/0 + 8 bones, harpoons 60/30/0 + 12 bones after hooks, flute 40/0/0 + 6 bones, figures 80/0/20 + 6 ivory after toolage (workshop)
+  tanning frame 40 wood 2 bones | workshop 50 wood 20 flint | smokehouse 70 wood 8 hides: smokes raw meat by itself, room for 400 food
+  bonehouse 60 wood 40 bones 16 hides after toolage: sleeps 10, warm as a cave | pole 40 wood 6 bones 3 furs: mourning is half as long
+Hides, furs, bones and ivory come home with the meat: skins first, then bones, then the ivory of mammoths. Deer give hides, beasts give furs.
 An alarm ends the waiting and drops the orders after it, so that you can react.
 
 Pictures: ensemble --load GAME --shot picture.png [--look x,y] [--zoom 17]
@@ -61,8 +68,9 @@ constexpr Named kThings[] = {
     {"berries", Type::BerryBush}, {"berry", Type::BerryBush}, {"bush", Type::BerryBush}, {"wood", Type::Tree}, {"tree", Type::Tree}, {"trees", Type::Tree},
     {"flint", Type::Flint}, {"stone", Type::Flint}, {"fish", Type::Shoal}, {"shoal", Type::Shoal}, {"meat", Type::Carcass}, {"carcass", Type::Carcass},
     {"hut", Type::Hut}, {"rack", Type::DryingRack}, {"stockpile", Type::Stockpile}, {"campfire", Type::Campfire}, {"lodge", Type::Lodge}, {"hearth", Type::Hearth}, {"cave", Type::Cave},
+    {"frame", Type::HideFrame}, {"workshop", Type::Workshop}, {"smokehouse", Type::Smokehouse}, {"bonehouse", Type::BoneHouse}, {"pole", Type::SpiritPole},
     {"deer", Type::Deer}, {"wolf", Type::Wolf}, {"lion", Type::Lion}, {"bear", Type::Bear}, {"mammoth", Type::Mammoth}};
-constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage"};
+constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage", "coats", "boots", "shields", "picks", "harpoons", "flute", "figures"};
 
 Type typeNamed(const std::string& s) {
     for (const Named& n : kThings) if (s == n.word) return n.type;
@@ -148,7 +156,7 @@ struct Game {
                 case Event::Rumour: s = "the elders say: " + std::string(e.type == Type::Bear ? "a cave with a bear in it" : "mammoths") + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round"};
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)"};
                     s = std::string(e.value == static_cast<int>(Deny::Far) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
@@ -330,6 +338,7 @@ struct Game {
           << w.now() / kTicksPerSecond / 60 << " min.\n";
         o << "food " << p.food << " (room for " << w.foodRoom(kMe) << ")" << "  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
           << "  (the evening meal at 17:45 takes " << w.mealFor(kMe) << " food)\n";
+        o << "hides " << p.parts.hide << "  furs " << p.parts.fur << "  bones " << p.parts.bone << "  ivory " << p.parts.ivory << "\n";
         if (!income.empty()) {
             o << "brought home just now:";
             for (const auto& [from, n] : income) o << "  " << lower(from) << " " << n;

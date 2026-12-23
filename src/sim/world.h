@@ -58,6 +58,8 @@ struct Entity {
     Type cargoFrom = Type::None;
     int cargo = 0;
 
+    Parts parts;               // on a carcass: what is still on it; on a person: what they carry of it
+
     // the body
     uint16_t name = 0;
     int warmth = kWarm;
@@ -102,6 +104,7 @@ struct Projectile {
 
 struct Player {
     int food = 200, wood = 200, stone = 60;
+    Parts parts;               // hides, furs, bones and ivory
     int raw = 0;               // meat and fish waiting for a fire
     int pop = 0, popCap = 0;
     int grief = 0;             // ticks of mourning left
@@ -115,7 +118,7 @@ struct Player {
     Vec2 warnedAt;             // ... and where: their smoke keeps the spot in sight for a while
     int hungry = 0;            // evenings in a row without enough to eat; from the second on, people waste away
     bool has(Tech t) const { return tech[static_cast<size_t>(t)]; }
-    bool canPay(Cost c) const { return food >= c.food && wood >= c.wood && stone >= c.stone; }
+    bool canPay(Cost c) const { return food >= c.food && wood >= c.wood && stone >= c.stone && parts.covers(c.parts); }
 };
 
 struct Command {
@@ -154,7 +157,7 @@ struct Event {
     int value = 0;
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
