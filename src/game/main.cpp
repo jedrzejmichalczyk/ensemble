@@ -33,6 +33,7 @@ Studio mode renders pictures without opening a window:
   --shot FILE.png  save a picture and quit
   --ticks N        let the tribes (both played by the computer) live for N ticks first; 20 per second
   --load GAME      a saved game instead of a fresh valley
+  --both           ... in which the computer plays both tribes
   --look X,Y       centre of the picture, in tiles
   --focus NAME     ... or on the first thing of that kind, e.g. Tree, Hearth, Mammoth, "Fish shoal"
   --work           ... or on somebody hard at work, combined with --focus: at work on such a thing
@@ -41,6 +42,9 @@ Studio mode renders pictures without opening a window:
   --film           ... instead 30 pictures a second, smoothly, for making a video
   --wav FILE.wav   the sound that belongs to those pictures
   --glide H        zoom to this height during the film
+  --pan X,Y        ... and move to this place
+  --follow         ... or stay with what --focus found (with --look: the one nearest to that place)
+  --speed F        time runs F times as fast in the film: 0.3 is slow motion, 20 shows the snow falling and the paths forming
   --reveal         no fog of war
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
@@ -95,7 +99,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     cam.screen = size;
     if (saved) two.remember(saved->rival);
     auto step = [&] {
-        if (!saved) one.think(world);
+        if (!saved || args.has("--both")) one.think(world);
         two.think(world);
         world.tick();
         scene.onEvents(world);
@@ -109,8 +113,9 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     cam.height = static_cast<float>(args.number("--zoom", 17));
     cam.target = campOf(world, 1);
     const std::string kind = args.text("--focus");
+    sim::Id star;
     if (args.has("--focus") || args.has("--work")) {
-        const glm::vec2 home = campOf(world, 1);
+        const glm::vec2 home = args.pair("--look", ',', campOf(world, 1));
         const sim::Entity* best = nullptr;
         float bestD = 1e9f;
         for (const sim::Entity& e : world.entities()) {
@@ -125,8 +130,9 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         if (!best) { SDL_Log("nothing to look at: %s", kind.c_str()); return 2; }
         cam.target = {best->pos.x.toFloat(), best->pos.y.toFloat()};
         if (args.has("--select")) hud.select({best->id});
+        star = best->id;
     }
-    cam.target = args.pair("--look", ',', cam.target);
+    if (!args.has("--follow")) cam.target = args.pair("--look", ',', cam.target);
 
     ViewState view = hud.view();
     view.revealAll = args.has("--reveal");
@@ -146,15 +152,29 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     std::vector<float> track;
     double filmTime = 0;
     const float zoomFrom = cam.height, zoomTo = static_cast<float>(args.number("--glide", cam.height));
+    const glm::vec2 from = cam.target, to = args.pair("--pan", ',', cam.target);
+    const double speed = args.number("--speed", 1);
+    glm::vec2 was = cam.target, is = was;
     for (int i = 0; i < frames; ++i) {
         float alpha = 1;
         if (film) {
             const float t = glm::smoothstep(0.0f, 1.0f, static_cast<float>(i) / static_cast<float>(std::max(1, frames - 1)));
             cam.height = zoomFrom * std::pow(zoomTo / zoomFrom, t);
-            filmTime += 1.0 / 30;
-            for (; filmTime >= 0.05; filmTime -= 0.05) step();
+            filmTime += speed / 30;
+            for (; filmTime >= 0.05; filmTime -= 0.05) {
+                step();
+                was = is;
+                if (const sim::Entity* e = world.find(star)) is = {e->pos.x.toFloat(), e->pos.y.toFloat()};
+            }
             alpha = static_cast<float>(filmTime / 0.05);
-            scene.build(world, cam, view, alpha, 1 / 30.0f, list);
+            if (!args.has("--follow")) cam.target = glm::mix(from, to, t);
+            else {  // the middle of the picture is where the ground would be at height zero, so look past what stands higher
+                const glm::vec2 at = glm::mix(was, is, alpha);
+                const glm::vec3 seen = cam.atHeight(glm::vec2(cam.screen) * 0.5f, scene.height(world, at));
+                const glm::vec2 want = at + cam.target - glm::vec2(seen.x, seen.z);
+                cam.target = i ? glm::mix(cam.target, want, 0.12f) : want;
+            }
+            scene.build(world, cam, view, alpha, static_cast<float>(std::min(speed, 3.0) / 30), list);
         } else if (i) for (int k = 0; k < 2; ++k) { step(); scene.build(world, cam, view, 1, 0.05f, list); }
         if (sounds) {
             const float dt = film ? 1 / 30.0f : 0.1f;
