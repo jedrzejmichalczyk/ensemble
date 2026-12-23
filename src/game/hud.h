@@ -73,7 +73,8 @@ private:
     void drawTopBar(engine::Ui& ui, const sim::World& w);
     void drawSelection(engine::Ui& ui, const sim::World& w);
     void drawCommands(engine::Ui& ui, const sim::World& w);
-    void drawMinimap(engine::Ui& ui, const Camera& cam);
+    void drawMinimap(engine::Ui& ui, const sim::World& w, const Camera& cam);
+    bool robbedLately(const sim::World& w) const;
     void drawTribe(engine::Ui& ui, const sim::World& w);
     void drawMessages(engine::Ui& ui, const sim::World& w);
     void drawOverlay(engine::Ui& ui, const sim::World& w);

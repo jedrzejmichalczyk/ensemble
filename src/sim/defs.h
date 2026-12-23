@@ -105,9 +105,9 @@ inline constexpr auto kDefs = [] {
     at(Type::Hut) = {.name = "Hide hut", .kind = Kind::Building, .hp = 220, .footprint = 2, .sight = 4,
         .cost = {0, 40, 0, {.hide = 4}}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. The hurt and the sick mend here. It is only warm with a burning fire not far off."};
     at(Type::DryingRack) = {.name = "Drying rack", .kind = Kind::Building, .hp = 160, .footprint = 2, .sight = 4,
-        .cost = {0, 60, 0}, .makeTicks = 360, .amount = 100, .blurb = "Food store. Raw meat and fish no longer rot, and every rack keeps 200 more food from going bad."};
+        .cost = {0, 60, 0}, .makeTicks = 360, .amount = 100, .blurb = "Food is brought here instead of to the hearth: put it beside berries, fish or game. One rack stops raw meat from rotting, each keeps 200 more food over the night."};
     at(Type::Stockpile) = {.name = "Stockpile", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,
-        .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Store for wood and flint."};
+        .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Wood and flint are brought here instead of to the hearth. Put it right beside trees or flint and save the long walk. Axes and baskets are learned here."};
     at(Type::Lodge) = {.name = "Hunting lodge", .kind = Kind::Building, .hp = 320, .footprint = 3, .sight = 6,
         .cost = {0, 110, 20}, .makeTicks = 600, .blurb = "Grown gatherers learn the spear here."};
     at(Type::Campfire) = {.name = "Campfire", .kind = Kind::Building, .hp = 60, .footprint = 1, .sight = 7,
@@ -117,7 +117,7 @@ inline constexpr auto kDefs = [] {
     at(Type::Workshop) = {.name = "Knapping floor", .kind = Kind::Building, .hp = 180, .footprint = 2, .sight = 4,
         .cost = {0, 50, 20}, .makeTicks = 420, .blurb = "Bone, antler and ivory become tools, music and figures."};
     at(Type::Smokehouse) = {.name = "Smokehouse", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,
-        .cost = {0, 70, 0, {.hide = 8}}, .makeTicks = 480, .blurb = "Smokes raw meat and fish without a fire to feed, and keeps 400 food from going bad."};
+        .cost = {0, 70, 0, {.hide = 8}}, .makeTicks = 480, .blurb = "Turns raw meat and fish into food by itself, without burning wood, and keeps 400 food over the night. Worth it once hunters bring more than the fires can cook."};
     at(Type::BoneHouse) = {.name = "Mammoth-bone house", .kind = Kind::Building, .hp = 600, .footprint = 3, .sight = 5,
         .cost = {0, 60, 0, {.hide = 16, .bone = 40}}, .makeTicks = 1100, .pop = 10,
         .needs = Tech::ToolAge, .blurb = "Skulls, jaws and tusks under heavy hides. Sleeps ten, and holds the warmth as a cave does."};

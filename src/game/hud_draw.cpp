@@ -74,6 +74,8 @@ std::string doing(const World& w, const Entity& e) {
     return "";
 }
 
+bool shownTo(const World& w, int me, const Entity& r) { return w.explored(me, tileOf(r.pos)); }
+
 // How a living person is faring, as one colour.
 vec4 stateTint(const Entity& e, float time) {
     if (e.downed()) return glm::mix(kRed, vec4(0.45f, 0.05f, 0.02f, 1), 0.5f + 0.5f * std::sin(time * 8));
@@ -104,10 +106,16 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         ui.frame(lo, size, kBone, std::max(1.5f, 2 * st.s));
     }
     if (st.title) { drawOverlay(ui, w); return; }
+    for (const State::Gain& g : st.gains) {
+        const vec2 p = cam.toScreen({g.at.x.toFloat(), std::max(w.map().height(g.at).toFloat(), 0.0f) + 1.5f + g.age * 0.6f, g.at.y.toFloat()});
+        const vec4 color{kBone.r, kBone.g, kBone.b, std::clamp((1.8f - g.age) * 2, 0.0f, 1.0f)};
+        ui.glyph(g.glyph, p + vec2(-30, -22) * st.s, 28 * st.s, color);
+        write(ui, g.text, p, 24 * st.s, color);
+    }
     drawTopBar(ui, w);
     drawTribe(ui, w);
     drawSelection(ui, w);
-    drawMinimap(ui, cam);
+    drawMinimap(ui, w, cam);
     drawCommands(ui, w);
     drawMessages(ui, w);
     if (st.keys && !st.modal()) {  // the ring that points
@@ -216,6 +224,7 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
         right -= 16 * s;
     };
     if (speed > 1) badge(engine::GlSpiral, "x" + std::to_string(speed), kBone);
+    if (robbedLately(w)) badge(engine::GlAttack, "Thieves!", glm::mix(kRed, kBone, 0.5f + 0.5f * std::sin(st.time * 7)));
     if (pl.grief > 0) badge(engine::GlGrief, "Mourning", kDim);
     if (pl.owed > 0) badge(engine::GlFood, pl.hungry > 1 ? "Starving" : "Hungry", kRed);
     if (paused && !st.modal()) centred(ui, "Paused", {width / 2, st.screen.y * 0.36f}, 54 * s, kBone, Font::Title);
@@ -223,7 +232,7 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
 
 void Hud::drawTribe(Ui& ui, const World& w) {
     State& st = *state_;
-    const float s = st.s, cell = 30 * s, top = 106 * s;
+    const float s = st.s, cell = 36 * s, top = 106 * s;
     const int rows = std::max(1, static_cast<int>((st.screen.y - top - 270 * s) / cell));
     int i = 0;
     auto spot = [&] {
@@ -237,10 +246,10 @@ void Hud::drawTribe(Ui& ui, const World& w) {
         const bool picked = std::find(view_.selected.begin(), view_.selected.end(), e.id) != view_.selected.end();
         if (picked) ui.rect(p, vec2(cell), {kBone.r, kBone.g, kBone.b, 0.25f});
         const float size = w.child(e) ? cell * 0.75f : cell;
-        ui.glyph(engine::GlHand, p + 1.5f + (cell - size) / 2, size, kShade);
-        ui.glyph(engine::GlHand, p + (cell - size) / 2, size, stateTint(e, st.time));
+        ui.glyph(glyphOf(w, e), p + 1.5f + (cell - size) / 2, size, kShade);
+        ui.glyph(glyphOf(w, e), p + (cell - size) / 2, size, stateTint(e, st.time));
         st.regions.push_back({p, vec2(cell), Act::Person, e.id.v});
-        if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, kNames[e.name], p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kBone);
+        if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, std::string(kNames[e.name]) + (w.child(e) ? ", child" : e.type == Type::Hunter ? ", hunter" : ", gatherer"), p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kBone);
     }
     for (uint16_t name : w.player(me_).fallen) {
         const vec2 p = spot();
@@ -362,6 +371,20 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         if (e->amount && (e->type == Type::Hearth || e->type == Type::DryingRack)) line("Winter store " + std::to_string(e->amount) + ". You leave it alone, raiders will not.", kDim);
         if (d.pop) line("Shelters " + std::to_string(d.pop) + " people", kDim);
         if (e->queue.empty()) {
+            const Player& pl = w.player(me_);
+            const int room = w.foodRoom(me_), over = pl.food - room;
+            if (e->type == Type::Stockpile) {
+                const Entity* near = nullptr;
+                for (const Entity& r : w.entities())
+                    if ((r.type == Type::Tree || r.type == Type::Flint) && shownTo(w, me_, r) && (!near || distance(r.pos, e->pos) < distance(near->pos, e->pos))) near = &r;
+                if (near) {
+                    const int far = distance(near->pos, e->pos).floor();
+                    line(std::string(near->type == Type::Tree ? "Nearest tree: " : "Nearest flint: ") + std::to_string(far) + (far == 1 ? " step" : " steps") + (far > 9 ? ". Too far, build a new one by the trees." : ""), far > 9 ? kOchre : kMoss);
+                }
+            } else if (e->type == Type::DryingRack || e->type == Type::Smokehouse) {
+                if (e->type == Type::Smokehouse) line(pl.raw ? "Smoking. " + std::to_string(pl.raw) + " raw meat to go." : "Idle: there is no raw meat.", pl.raw ? kMoss : kOchre);
+                line("All stores keep " + std::to_string(room) + " food. " + (w.winter() ? "Nothing spoils in the frost." : over > 0 ? "We have " + std::to_string(over) + " too much: a quarter of that spoils each morning." : "We have " + std::to_string(pl.food) + ", all of it safe."), over > 0 && !w.winter() ? kRed : kMoss);
+            }
             if (!d.pop) line(d.blurb, kDim);
             return;
         }
@@ -464,7 +487,7 @@ void Hud::drawCommands(Ui& ui, const World& w) {
     if (!why.empty()) write(ui, why, {at.x + 14 * s, y}, px, kRed);
 }
 
-void Hud::drawMinimap(Ui& ui, const Camera& cam) {
+void Hud::drawMinimap(Ui& ui, const World& w, const Camera& cam) {
     State& st = *state_;
     const float s = st.s, half = 165 * s;
     const vec2 size(368 * s, 250 * s), at = st.screen - size;
@@ -480,7 +503,19 @@ void Hud::drawMinimap(Ui& ui, const Camera& cam) {
     const vec2 view = vec2(cam.height * cam.screen.x / cam.screen.y, cam.height) * k;
     const vec2 lo = glm::max(mid - view / 2.0f, at + 3 * s), hi = glm::min(mid + view / 2.0f, at + size - 3 * s);
     if (hi.x > lo.x && hi.y > lo.y) ui.frame(lo, hi - lo, kBone, std::max(1.0f, 2 * s));
+
+    // Thieves: the store they were at, and every one of them in sight who carries something of ours.
+    auto spot = [&](vec2 p) { return c + vec2((p.x - p.y) / n * half, ((p.x + p.y) / n - 1) * half / 2); };
+    const float pulse = 0.5f + 0.5f * std::sin(st.time * 7);
+    if (robbedLately(w)) {
+        const float r = (9 + 9 * pulse) * s;
+        ui.frame(spot(st.robbedAt) - r, vec2(2 * r), kRed, std::max(2.0f, 3 * s));
+    }
+    for (const Entity& e : w.entities())
+        if (e.type == Type::Hunter && e.owner != me_ && e.hasLoot() && w.visible(me_, tileOf(e.pos))) ui.rect(spot(flat(e.pos)) - 5 * s, vec2(10 * s), glm::mix(kRed, kBone, pulse));
 }
+
+bool Hud::robbedLately(const World& w) const { return state_->robbed && w.now() - state_->robbed < 25 * kTicksPerSecond; }
 
 void Hud::drawMessages(Ui& ui, const World& w) {
     State& st = *state_;

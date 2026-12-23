@@ -147,6 +147,10 @@ struct Hud::State {
     vec2 lockedAt{0};
     int explain = -1;               // command whose price is being read out ...
     float explainFor = 0;           // ... for this many seconds more
+    struct Gain { sim::Vec2 at; std::string text; int glyph; float age = 0; };
+    std::vector<Gain> gains;        // what has just been brought in, floating over the store
+    uint32_t robbed = 0;            // when thieves were last at a store of ours, and where
+    vec2 robbedAt{0};
     // news
     std::map<uint64_t, uint32_t> said;  // rate limiting: what -> tick
     bool hasAlert = false, night = false, winter = false, clockKnown = false;

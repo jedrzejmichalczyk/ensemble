@@ -87,6 +87,9 @@ void Hud::onTick(const World& w) {
                 if (fresh(e.kind, static_cast<uint32_t>(e.type), 30))
                     say(w, name + " finds no more " + (e.type == Type::BerryBush ? "berries" : e.type == Type::Tree ? "trees" : e.type == Type::Flint ? "flint" : e.type == Type::Shoal ? "fish" : "meat") + " nearby", kDim, &e.at);
                 break;
+            case Event::Deposit:
+                if (e.value > 0) st.gains.push_back({e.at, "+" + std::to_string(e.value), e.type == Type::Tree ? engine::GlWood : e.type == Type::Flint ? engine::GlStone : e.type == Type::Carcass || e.type == Type::Shoal ? engine::GlRaw : engine::GlFood});
+                break;
             case Event::Meal: say(w, "The tribe shares its evening meal", kDim); break;
             case Event::Built: if (e.type == Type::Cave) say(w, "The cave is ours. Light a fire at its mouth.", kOchre, &e.at); else say(w, "The " + lower(def(e.type).name) + " is finished", kOchre, &e.at); break;
             case Event::Researched:
@@ -98,15 +101,19 @@ void Hud::onTick(const World& w) {
                 break;
             case Event::Strangers:
                 alarm(e);
-                say(w, "Smoke to the " + std::string(bearing(home, e.at)) + "! " + std::to_string(e.value) + " strangers have made camp.", kRed, &e.at);
+                speed = 1;
+                say(w, "Smoke to the " + std::string(bearing(home, e.at)) + "! " + std::to_string(e.value) + " strangers have made camp.", kRed, &e.at, true);
                 break;
             case Event::Robbed:
                 alarm(e);
-                if (fresh(e.kind, 0, 10)) say(w, "They are plundering our " + lower(def(w.find(e.target) ? w.find(e.target)->type : Type::Hearth).name) + "! Stop the thieves.", kRed, &e.at);
+                st.robbed = w.now();
+                st.robbedAt = flat(e.at);
+                speed = 1;                          // time to do something about it
+                if (fresh(e.kind, 0, 10)) say(w, "They are plundering our " + lower(def(w.find(e.target) ? w.find(e.target)->type : Type::Hearth).name) + "! Stop the thieves.", kRed, &e.at, true);
                 break;
             case Event::Recovered: say(w, "A thief is down. " + std::to_string(e.value) + goods(e.type) + " recovered.", kMoss, &e.at); break;
             case Event::Looted: say(w, "Loot: " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + " brought home", kOchre, &e.at); break;
-            case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + ".", kRed); break;
+            case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + ".", kRed, nullptr, true); break;
             case Event::Spoiled: say(w, std::to_string(e.value) + " food has gone bad. More drying racks would keep more.", kOchre); break;
             case Event::Joined: say(w, name + ", a wanderer, has seen our fire and asks to stay.", kMoss, &e.at); break;
             case Event::Kindled: say(w, "The grass is alight. Mind the wind: it blows to the " + std::string(bearing({}, w.wind())) + ".", kOchre, &e.at); break;
@@ -737,6 +744,8 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
     st.time += dt;
     view_.orderAge += dt;
     for (Message& m : messages_) m.age += dt;
+    for (State::Gain& g : st.gains) g.age += dt;
+    std::erase_if(st.gains, [](const State::Gain& g) { return g.age > 1.8f; });
     std::erase_if(messages_, [](const Message& m) { return m.age > (m.grave ? 14.0f : 7.0f); });
 
     if (!st.modal()) {
