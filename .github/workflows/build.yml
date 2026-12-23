@@ -52,7 +52,9 @@ jobs:
           exe=$(find build -name 'sim_tests' -o -name 'sim_tests.exe' | grep -v CMakeFiles | head -1)
           "$exe" determinism | grep checksum | tr -d '\r' | tee checksum.txt
       - uses: actions/upload-artifact@v4
-        with: { name: checksum-${{ matrix.name }}, path: checksum.txt }
+        with:
+          name: checksum-${{ matrix.name }}
+          path: checksum.txt
 
       - name: Package
         shell: bash
@@ -75,7 +77,10 @@ jobs:
         run: ./ensemble-${{ matrix.name }}/ensemble --shot "$PWD/shot-${{ matrix.name }}.png" --size 1600x900 --ticks 1200
       - uses: actions/upload-artifact@v4
         if: runner.os != 'Windows'
-        with: { name: picture-${{ matrix.name }}, path: shot-*.png, if-no-files-found: ignore }
+        with:
+          name: picture-${{ matrix.name }}
+          path: shot-*.png
+          if-no-files-found: ignore
 
   same-world-everywhere:
     needs: build
