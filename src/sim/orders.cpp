@@ -1,0 +1,273 @@
+// What players may ask for, and how a person takes an order.
+#include <algorithm>
+#include <cstdlib>
+#include "sim/helpers.h"
+#include "sim/journal.h"
+
+namespace sim {
+
+int World::carryLimit(const Entity& e) const {
+    if (child(e)) return 5;
+    if (e.cargoFrom == Type::Hearth) return kLoot;
+    return (e.cargoFrom == Type::Carcass ? 30 : 10) + (player(e.owner).has(Tech::Baskets) ? 5 : 0);
+}
+
+Deny World::canQueue(int p, const Entity& at, Type unit, Tech tech) const {
+    const Player& pl = player(p);
+    if (at.owner != p || !isBuilding(at.type) || !at.built() || at.queue.size() >= 5) return Deny::Busy;
+    if (unit != Type::None) {
+        if (unit == Type::Hunter && at.type == Type::Lodge) {
+            if (!pl.canPay(def(unit).cost)) return Deny::Cost;
+            return const_cast<World*>(this)->apprenticeFor(at) ? Deny::None : Deny::People;
+        }
+        if (unit != Type::Gatherer || at.type != Type::Hearth) return Deny::Busy;
+        if (!pl.canPay(def(unit).cost)) return Deny::Cost;
+        int coming = 0;
+        for (const Entity& e : ents_)
+            if (e.owner == p)
+                for (const Job& j : e.queue) coming += j.unit != Type::None;
+        return pl.pop + coming >= pl.popCap ? Deny::Pop : Deny::None;
+    }
+    if (tech >= Tech::Count || def(tech).at != at.type || pl.has(tech)) return Deny::Busy;
+    for (const Entity& e : ents_)
+        if (e.owner == p)
+            for (const Job& j : e.queue)
+                if (j.unit == Type::None && j.tech == tech) return Deny::Busy;
+    if (def(tech).needs != Tech::Count && !pl.has(def(tech).needs)) return Deny::Know;
+    return pl.canPay(def(tech).cost) ? Deny::None : Deny::Cost;
+}
+
+void World::apply(const Command& given) {
+    if (given.player == 0 || given.player >= kPlayers || !player(given.player).alive) return;
+    if (given.type > Type::Count || given.tech > Tech::Count || given.units.size() > kMaxEntities) return;
+    Command c = given;                                              // orders may come from anywhere: keep them inside the valley
+    c.at = {clamp(c.at.x, 0, Map::N), clamp(c.at.y, 0, Map::N)};
+    if (journal_) journal_->orders.push_back({now_, c});
+    Player& pl = players_[c.player];
+    auto pay = [&](Cost k, int sign) {
+        pl.food -= sign * k.food;
+        pl.wood -= sign * k.wood;
+        pl.stone -= sign * k.stone;
+        pl.parts.add(k.parts, -sign);
+    };
+    auto deny = [&](Deny why) {
+        emit({.kind = Event::Denied, .player = c.player, .at = c.at, .value = static_cast<int>(why)});
+    };
+    // Only the player's own living people listen.
+    std::vector<Entity*> people;
+    for (Id id : c.units)
+        if (Entity* e = get(id); e && e->owner == c.player && isHuman(e->type) && !e->downed()) {
+            e->pushed = c.kind != Command::Rest;
+            people.push_back(e);
+        }
+
+    switch (c.kind) {
+        case Command::Move:
+        case Command::AttackMove: {
+            // Spread the group over free tiles spiralling out from the clicked point.
+            std::vector<Vec2> spots;
+            const Tile mid = tileOf(c.at);
+            for (int r = 0; r < 12 && spots.size() < people.size(); ++r)
+                for (int y = -r; y <= r && spots.size() < people.size(); ++y)
+                    for (int x = -r; x <= r && spots.size() < people.size(); ++x) {
+                        if (std::max(std::abs(x), std::abs(y)) != r) continue;
+                        const Tile t{mid.x + x, mid.y + y};
+                        if (walkable(t)) spots.push_back(r == 0 ? c.at : center(t));
+                    }
+            for (size_t i = 0; i < people.size() && !spots.empty(); ++i) {
+                Entity& e = *people[i];
+                idle(e);
+                e.task = Task::Move;
+                e.aggressive = c.kind == Command::AttackMove;
+                e.lastWork = Type::None;
+                e.home = spots[std::min(i, spots.size() - 1)];
+                walkTo(e, e.home);
+            }
+            if (!people.empty() && !people[0]->path.empty()) {  // forests hide long detours: say so before somebody freezes on one
+                Fixed way = 0;
+                Vec2 at = people[0]->pos;
+                for (const Vec2 p : people[0]->path) { way += distance(at, p); at = p; }
+                if (way > 40 && way > distance(people[0]->pos, c.at) * 5 / 2) deny(Deny::Far);
+            }
+            break;
+        }
+        case Command::Target:
+            if (const Entity* t = find(c.target); t && t->type == Type::BerryBush && winter()) deny(Deny::Bare);
+            else if (t)
+                for (Entity* e : people)
+                    if (e->id != c.target) assign(*e, *t);
+            break;
+        case Command::Build: {
+            if (c.type == Type::None || c.type >= Type::Count || !isBuilding(c.type) || c.type == Type::Cave) break;
+            const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return e->type == Type::Gatherer && !child(*e); });
+            if (!builder) { deny(Deny::People); break; }
+            const Tile corner = cornerFor(c.type, c.at);
+            if (def(c.type).needs != Tech::Count && !pl.has(def(c.type).needs)) { deny(Deny::Know); break; }
+            if (!pl.canPay(def(c.type).cost)) { deny(Deny::Cost); break; }
+            if (!canPlace(c.player, c.type, corner)) { deny(Deny::Place); break; }
+            pay(def(c.type).cost, 1);
+            const Fixed half = Fixed::ratio(def(c.type).footprint, 2);
+            std::vector<Id> ids;
+            for (Entity* e : people) ids.push_back(e->id);
+            const Id site = spawn(c.type, c.player, {Fixed(corner.x) + half, Fixed(corner.y) + half});  // may reallocate
+            get(site)->hp = std::max(1, def(c.type).hp / 10);
+            emit({.kind = Event::Placed, .player = c.player, .at = get(site)->pos, .who = site, .type = c.type});
+            for (Id id : ids) assign(*get(id), *get(site));
+            break;
+        }
+        case Command::Train:
+        case Command::Research: {
+            Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
+            if (!b) break;
+            const Type unit = c.kind == Command::Train ? c.type : Type::None;
+            const Tech tech = c.kind == Command::Research ? c.tech : Tech::Count;
+            if (c.kind == Command::Train && (unit >= Type::Count || !isHuman(unit))) break;
+            if (const Deny why = canQueue(c.player, *b, unit, tech); why != Deny::None) { deny(why); break; }
+            pay(unit != Type::None ? def(unit).cost : def(tech).cost, 1);
+            if (unit == Type::Hunter) {  // nobody appears out of thin air: one of us takes up the spear
+                Entity* who = apprenticeFor(*b);
+                idle(*who);
+                who->task = Task::Learn;
+                who->target = b->id;
+                break;
+            }
+            b->queue.push_back({unit, tech, 0});
+            break;
+        }
+        case Command::CancelJob: {
+            Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
+            if (!b || b->owner != c.player || b->queue.empty()) break;
+            const Job j = b->queue.back();
+            pay(j.unit != Type::None ? def(j.unit).cost : def(j.tech).cost, -1);
+            b->queue.pop_back();
+            break;
+        }
+        case Command::Rally:
+            for (Id id : c.units)
+                if (Entity* b = get(id); b && b->owner == c.player && isBuilding(b->type)) b->rally = c.at;
+            break;
+        case Command::Rest:
+            for (Entity* e : people) { idle(*e); e->task = Task::Rest; }
+            break;
+        case Command::Stop:
+            for (Entity* e : people) { idle(*e); e->lastWork = Type::None; e->home = e->pos; }
+            break;
+    }
+}
+
+void World::idle(Entity& e) {
+    if (e.task == Task::Learn) {  // called away before the lesson was over: the spear goes back on the rack
+        const Cost c = def(Type::Hunter).cost;
+        players_[e.owner].wood += c.wood;
+        players_[e.owner].stone += c.stone;
+    }
+    e.task = Task::Idle;
+    e.target = {};
+    halt(e);
+    e.stuck = 0;
+    e.repath = 0;
+    e.work = Work::None;
+    e.workTick = 0;
+    e.aggressive = false;
+}
+
+void World::assign(Entity& e, const Entity& t) {
+    const bool gatherer = e.type == Type::Gatherer;
+    if (isHuman(t.type) && t.owner == e.owner && !child(e) && (t.downed() || (child(t) && t.sick))) {
+        idle(e);
+        e.task = Task::Tend;
+        e.target = t.id;
+        return;
+    }
+    // Children pick berries; everything else is kept away from them.
+    if (child(e) && (isAnimal(t.type) || (isResource(t.type) && t.type != Type::BerryBush) || (isBuilding(t.type) && !t.built()))) return;
+    idle(e);
+    e.target = t.id;
+    if (t.type == Type::Cave && !t.owner) { e.task = Task::Build; return; }  // to move in
+    if (isBuilding(t.type) && t.owner == e.owner) {
+        if (gatherer && (!t.built() || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
+        if (gatherer && e.cargo && accepts(t.type, e.cargoRes)) { e.task = Task::Return; return; }
+        e.task = Task::Move;
+        e.target = {};
+        walkTo(e, t.pos);
+        return;
+    }
+    if (isResource(t.type)) {
+        if (gatherer || t.type == Type::Carcass || t.type == Type::Tree) {
+            e.task = Task::Gather;
+            e.lastWork = t.type;
+            e.home = t.pos;
+        } else {
+            e.task = Task::Move;
+            e.target = {};
+            e.home = t.pos;
+            walkTo(e, t.pos);
+        }
+        return;
+    }
+    if (t.owner == e.owner) {
+        e.task = Task::Move;
+        e.target = {};
+        e.home = t.pos;
+        walkTo(e, t.pos);
+        return;
+    }
+    e.task = Task::Attack;
+    e.lastWork = isAnimal(t.type) ? Type::Carcass : Type::None;
+    e.home = t.pos;
+}
+
+Entity* World::nearestResource(const Entity& e, Type like, Vec2 around, int radius) {
+    Entity* best = nullptr;
+    Fixed bestD = radius;
+    for (Entity& r : ents_) {
+        if (r.type == Type::BerryBush && winter()) continue;
+        const bool prey = like == Type::Carcass && r.type == Type::Deer && !child(e);
+        if ((r.type != like && !prey) || (!prey && r.amount <= 0)) continue;
+        Fixed d = distance(around, r.pos) + distance(e.pos, r.pos) * 0.25_fx;
+        if (prey) d += 4;
+        if (d >= bestD || !explored(e.owner, tileOf(r.pos)) || !reachable(e.pos, r)) continue;
+        if (like == Type::Carcass) {  // nobody walks up to a kill with its owner still there
+            bool guarded = false;
+            for (uint16_t slot : actors_)
+                if (const Entity& g = ents_[slot]; (g.type == Type::Wolf || g.type == Type::Lion || g.type == Type::Bear) && distance(g.pos, r.pos) < 8) guarded = true;
+            if (guarded) continue;
+        }
+        best = &r;
+        bestD = d;
+    }
+    return best;
+}
+
+Entity* World::nearestDropoff(const Entity& e, Res r) {
+    Entity* best = nullptr;
+    Fixed bestD = 1000;
+    for (uint16_t slot : actors_) {
+        Entity& b = ents_[slot];
+        if (b.owner != e.owner || !accepts(b.type, r) || !b.built() || !reachable(e.pos, b)) continue;
+        if (const Fixed d = gap(e.pos, b); d < bestD) { best = &b; bestD = d; }
+    }
+    return best;
+}
+
+Entity* World::nearestFoe(const Entity& e, Fixed radius) {
+    Entity* best = nullptr;
+    Fixed bestD = radius;
+    for (uint16_t slot : actors_) {
+        Entity& f = ents_[slot];
+        if (f.type == Type::None || f.owner == e.owner) continue;
+        // The other tribe is left in peace until somebody comes for blood.
+        const Entity* prey = f.owner && f.task == Task::Attack ? find(f.target) : nullptr;
+        const bool war = e.aggressive || f.aggressive || f.hasLoot() || (prey && prey->owner == e.owner);
+        const bool rival = f.owner != 0 && war && (isHuman(f.type) || (e.aggressive && isBuilding(f.type)));
+        if (f.downed() || (!rival && f.type != Type::Wolf && f.type != Type::Lion && f.type != Type::Bear)) continue;
+        if (e.aggressive && f.type == Type::Gatherer && f.task != Task::Attack && !f.hasLoot()) continue;  // they came for food, not for unarmed people
+        Fixed d = gap(e.pos, f);
+        if (isBuilding(f.type) && prize(e, f) && gap(e.home, f) > 8) continue;  // not what they marched for
+        if (isBuilding(f.type)) d += prize(e, f) ? 3 + gap(e.home, f) * 0.5_fx : 12_fx;  // people first, then the stores
+        if (d < bestD) { best = &f; bestD = d; }
+    }
+    return best;
+}
+
+}  // namespace sim

@@ -1,0 +1,78 @@
+// What animals do each tick.
+#include <algorithm>
+#include "sim/world.h"
+
+namespace sim {
+
+void World::tickAnimal(Entity& e) {
+    if (e.cooldown > 0) --e.cooldown;
+    const uint32_t beat = now_ + (e.id.v & 0xFFFF);
+    if (e.type == Type::Deer && e.task != Task::Flee && beat % 8 == 0) {
+        for (uint16_t slot : actors_)
+            if (const Entity& h = ents_[slot]; isHuman(h.type) && distance(h.pos, e.pos) < 2.2_fx) {
+                e.task = Task::Flee;
+                e.work = Work::None;
+                walkTo(e, e.pos + normalize(e.pos - h.pos) * rng_.between(3, 5));
+                break;
+            }
+    }
+    const bool beast = e.type == Type::Wolf || e.type == Type::Lion || e.type == Type::Bear;
+    const bool asleep = e.type == Type::Bear && winter() && e.task == Task::Idle;
+    if (asleep) { e.work = Work::None; return; }
+    if (beast && e.task == Task::Idle && e.cooldown == 0 && beat % 12 == 0) {
+        Fixed best = e.type == Type::Bear || !night() ? 4 : 8;
+        for (uint16_t slot : actors_)
+            if (const Entity& h = ents_[slot]; isHuman(h.type) && !h.downed() && distance(h.pos, e.pos) < best && !firelit(h.pos)) {
+                best = distance(h.pos, e.pos);
+                e.task = Task::Attack;
+                e.target = h.id;
+                e.work = Work::None;
+            }
+    }
+    switch (e.task) {
+        case Task::Attack: {
+            Entity* t = get(e.target);
+            const bool leave = !t || t->type == Type::Carcass || t->downed() || distance(e.pos, e.home) > 17 || e.stuck > 60 ||
+                               (beast && beat % 10 == 0 && firelit(e.pos));
+            if (leave) {
+                // Having brought somebody down, a predator is content to slink away for a while.
+                if (beast && t && t->downed()) e.cooldown = 50 * kTicksPerSecond;
+                idle(e);
+                e.task = Task::Flee;
+                walkTo(e, e.home);
+                break;
+            }
+            if (e.work == Work::Throw) {  // a lunge or a toss of the tusks
+                if (++e.workTick == 8 && gap(e.pos, *t) < def(e.type).range + 0.6_fx) {
+                    hurt(*t, def(e.type).damage, Cause::Claws, e.id);
+                }
+                if (e.workTick >= 16) { e.work = Work::None; e.workTick = 0; }
+                break;
+            }
+            const Fixed body = isAnimal(e.type) ? def(e.type).radius * 0.5_fx : 0_fx;
+            if (approach(e, *t, def(e.type).range + body) && e.cooldown == 0) {
+                e.work = Work::Throw;
+                e.workTick = 0;
+                e.cooldown = def(e.type).reload;
+            }
+            break;
+        }
+        case Task::Move:
+        case Task::Flee:
+            if (follow(e) || e.stuck > 20) idle(e);
+            break;
+        default:
+            e.work = Work::Eat;
+            if (rng_.range(0, 150) == 0) {
+                const Vec2 to = e.home + Vec2{rng_.between(-4, 4), rng_.between(-4, 4)};
+                if (walkable(tileOf(to)) && !map_.water(tileOf(to)) && connected(e.pos, center(tileOf(to)), 0, 0)) {
+                    e.work = Work::None;
+                    e.task = Task::Move;
+                    walkTo(e, to);
+                }
+            }
+            break;
+    }
+}
+
+}  // namespace sim

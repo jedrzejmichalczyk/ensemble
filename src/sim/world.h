@@ -133,6 +133,8 @@ struct Command {
     Tech tech = Tech::Count;
 };
 
+enum class Cause : uint8_t { None, Spear, Claws, Cold, Hunger, Illness, Trunk, Rock, Fire, Fall };   // of harm
+
 // Things the presentation layer may want to show or play. They never influence the rules.
 struct Event {
     enum Kind : uint8_t {
@@ -158,6 +160,7 @@ struct Event {
     Tech tech = Tech::Count;
     int value = 0;
     Parts parts{};
+    Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
 enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know };
@@ -230,7 +233,6 @@ private:
     void blazeTrails(const std::vector<Tile>& ends);
     void emit(Event e) { events_.push_back(e); }
 
-    // units.cpp
     void tickHuman(Entity& e);
     void tickAnimal(Entity& e);
     void tickBuilding(Entity& e);
@@ -243,7 +245,11 @@ private:
     std::optional<Res> prize(const Entity& thief, const Entity& store) const;
     int open(uint8_t owner, Res r) const;                           // how much of the stores thieves can find
     void put(uint8_t owner, Res r, int n);                          // into the stores
-    void hurt(Entity& victim, Id by, int damage);
+    void hurt(Entity& victim, int damage, Cause cause, Id by = {});
+    void collapse(Entity& person, Cause cause, Id by);
+    void perish(Entity& thing, Cause cause, Id by);
+    void stand(Entity& person, const Entity& attacker, int damage);
+    void stampede(Entity& beast, const Entity& attacker);
     bool approach(Entity& e, const Entity& target, Fixed reach);    // true once within reach
     void walkTo(Entity& e, Vec2 goal);
     bool follow(Entity& e);                                         // true on arrival
@@ -274,6 +280,10 @@ private:
     void eveningMeal();
     void spoil();
     void newcomers();
+    void mourn();
+    void rot();
+    void wildlife();
+    void rumours();
     void updateSight();
     void watchForStrangers();
     void recountPop();

@@ -25,7 +25,9 @@ if(ENSEMBLE_SANITIZE AND NOT MSVC)
 endif()
 
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
-add_library(sim STATIC src/sim/map.cpp src/sim/world.cpp src/sim/units.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
+add_library(sim STATIC
+  src/sim/map.cpp src/sim/valley.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
+  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
 

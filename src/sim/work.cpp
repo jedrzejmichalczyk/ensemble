@@ -1,0 +1,307 @@
+// Gathering, building, keeping fires, and what buildings and resources do by themselves.
+#include <algorithm>
+#include "sim/helpers.h"
+
+namespace sim {
+
+namespace {
+
+constexpr Fixed reachFor(Type t) {
+    switch (t) {
+        case Type::Shoal: return 0.95_fx;
+        case Type::Tree: return 0.6_fx;
+        case Type::Carcass: return 0.3_fx;
+        default: return 0.42_fx;
+    }
+}
+
+}  // namespace
+
+void World::gather(Entity& e) {
+    Entity* r = get(e.target);
+    if (e.stuck > 80 && r) { r = nullptr; e.stuck = 0; }  // cannot get at this one, try a neighbour
+    if (!r || !isResource(r->type) || r->amount <= 0 || (r->type == Type::BerryBush && winter())) {
+        e.work = Work::None;
+        r = e.cargo >= carryLimit(e) ? nullptr : nearestResource(e, e.lastWork, e.home, 13);
+        if (!r) {
+            if (e.cargo) { e.task = Task::Return; e.target = {}; halt(e); }
+            else {
+                emit({.kind = Event::NoWork, .player = e.owner, .at = e.pos, .target = e.id, .type = e.lastWork});
+                idle(e);
+                e.lastWork = Type::None;
+            }
+            return;
+        }
+        e.target = r->id;
+        halt(e);
+        e.home = r->pos;
+        if (isAnimal(r->type)) { e.task = Task::Attack; return; }
+    }
+    if (!approach(e, *r, reachFor(r->type))) {
+        e.work = Work::None;
+        e.workTick = 0;
+        return;
+    }
+    if (r->felled() && now_ < r->fellAt + kFallTicks) {  // stand back and watch it come down
+        e.work = Work::None;
+        e.workTick = 0;
+        return;
+    }
+    const Player& pl = player(e.owner);
+    const Stroke stroke = strokeFor(r->type);
+    int speed = 1;
+    if (r->type == Type::Tree && pl.has(Tech::HaftedAxe) && now_ % 3 == 0) ++speed;
+    if (r->type == Type::Flint && pl.has(Tech::BonePicks) && now_ % 3 == 0) ++speed;
+    if (pl.has(Tech::ToolAge) && now_ % 5 == 0) ++speed;
+    if (pl.owed && now_ % 3 == 0) --speed;
+    if (pl.grief && now_ % 4 == 0) --speed;                // hard to swing an axe with a heavy heart
+    if ((e.sick || child(e) || (e.type == Type::Hunter && r->type == Type::Tree)) && now_ % 2 == 0) --speed;  // a spear is no axe
+    speed = std::max(speed, 0);
+    e.work = Work::Swing;
+    const int before = e.workTick;
+    e.workTick += speed;
+    if (before < stroke.strike && e.workTick >= stroke.strike) {
+        const Def& rd = def(r->type);
+        if (e.cargo && (e.cargoRes != rd.res)) e.cargo = 0;
+        e.cargoRes = rd.res;
+        e.cargoFrom = r->type;
+        emit({.kind = Event::Strike, .player = e.owner, .at = r->workPos(), .who = e.id, .target = r->id, .type = r->type});
+        if (r->type == Type::Tree && !r->felled()) {
+            e.lastStrikeHit = true;
+            if (++r->fell >= kFellStrokes) {
+                fell(*r, e);
+                emit({.kind = Event::TreeCracks, .at = r->pos, .target = r->id});
+            }
+        } else {
+            const bool fishing = r->type == Type::Shoal;
+            e.lastStrikeHit = !fishing || rng_.range(0, 99) < (pl.has(Tech::BoneHooks) ? 90 : 62);
+            if (e.lastStrikeHit) {
+                const int got = std::min({stroke.yield + (fishing && pl.has(Tech::Harpoons) ? 3 : 0), r->amount, carryLimit(e) - e.cargo});
+                e.cargo += got;
+                r->amount -= got;
+                auto take = [&](int Parts::*what) {
+                    if (r->parts.*what <= 0) return false;
+                    --(r->parts.*what);
+                    ++(e.parts.*what);
+                    return true;
+                };
+                if (got && r->type == Type::Carcass && !take(&Parts::hide) && !take(&Parts::fur) && !take(&Parts::bone)) take(&Parts::ivory);
+            }
+            if (fishing) emit({.kind = e.lastStrikeHit ? Event::FishCaught : Event::FishMissed, .at = r->pos, .who = e.id});
+        }
+    }
+    if (e.workTick >= stroke.cycle) {
+        e.workTick = 0;
+        if (e.cargo >= carryLimit(e)) {
+            e.work = Work::None;
+            e.task = Task::Return;
+            halt(e);
+        }
+    }
+}
+
+// Trees come down away from the axe, but a good cutter steers them towards open ground.
+void World::fell(Entity& tree, const Entity& cutter) {
+    tree.fellAt = now_;
+    const Vec2 away = normalize(tree.pos - cutter.pos), side{away.y, -away.x};
+    const Vec2 tries[] = {away * 2 + side, away * 2 - side, away + side * 2, away - side * 2, side * 2 - away, side * -2 - away};
+    tree.fallDir = normalize(tries[0]);
+    tree.log = tree.pos;
+    for (const Vec2 t : tries) {
+        const Vec2 dir = normalize(t), at = tree.pos + dir * 1.15_fx;
+        if (!walkable(tileOf(at)) || !clearLine(at, at + dir * 0.4_fx)) continue;
+        if (!connected(cutter.pos, center(tileOf(at)), 0, 0)) continue;  // not into a thicket where nobody can get at it
+        tree.fallDir = dir;
+        tree.log = at;
+        break;
+    }
+}
+
+void World::bringHome(Entity& e) {
+    e.work = Work::None;
+    Entity* d = nearestDropoff(e, e.cargoRes);
+    if (!d) { idle(e); return; }
+    if (!approach(e, *d, kBuildReach)) return;
+    if (e.hasLoot()) {
+        players_[e.owner].parts.add(e.parts);
+        put(e.owner, e.cargoRes, e.cargo);
+        emit({.kind = Event::Looted, .player = e.owner, .at = d->pos, .who = e.id, .target = d->id, .type = signOf(e.cargoRes), .value = e.cargo, .parts = e.parts});
+        emit({.kind = Event::Stolen, .player = static_cast<uint8_t>(3 - e.owner), .at = d->pos, .who = e.id, .type = signOf(e.cargoRes), .value = e.cargo, .parts = e.parts});
+        e.parts = {};
+        e.cargo = 0;
+        idle(e);
+        return;
+    }
+    Player& pl = players_[e.owner];
+    const int n = e.cargo;
+    pl.parts.add(e.parts);
+    e.parts = {};
+    pl.gathered[static_cast<int>(e.cargoRes)] += n;
+    emit({.kind = Event::Deposit, .player = e.owner, .at = d->pos, .who = e.id, .target = d->id, .type = e.cargoFrom, .value = n});
+    if (e.cargoFrom == Type::Carcass || e.cargoFrom == Type::Shoal) {
+        pl.raw += n;
+    } else if (e.cargoRes == Res::Food) {
+        const int paid = std::min(n, pl.owed);
+        pl.owed -= paid;
+        if (!pl.owed) pl.hungry = 0;
+        pl.food += n - paid;
+    } else {
+        (e.cargoRes == Res::Wood ? pl.wood : pl.stone) += n;
+    }
+    e.cargo = 0;
+    e.task = e.lastWork == Type::None ? Task::Idle : Task::Gather;
+}
+
+void World::put(uint8_t owner, Res r, int n) {
+    Player& pl = players_[owner];
+    if (r == Res::Food) {
+        const int paid = std::min(n, pl.owed);
+        pl.owed -= paid;
+        if (!pl.owed) pl.hungry = 0;
+        n -= paid;
+    }
+    stockOf(pl, r) += n;
+}
+
+void World::construct(Entity& e) {
+    Entity* b = get(e.target);
+    if (!b || !isBuilding(b->type)) { idle(e); return; }
+    if (b->type == Type::Cave && b->owner != e.owner) {
+        if (b->owner) { idle(e); return; }
+        if (!approach(e, *b, kBuildReach)) return;
+        if (denned(*b)) {
+            emit({.kind = Event::Denied, .player = e.owner, .at = b->pos, .value = static_cast<int>(Deny::Den)});
+            idle(e);
+            return;
+        }
+        e.work = Work::Swing;
+        turnTo(e, b->pos);
+        if (++e.workTick < 5 * kTicksPerSecond) return;
+        b->owner = e.owner;
+        b->hp = def(Type::Cave).hp;
+        emit({.kind = Event::Built, .player = e.owner, .at = b->pos, .who = b->id, .type = Type::Cave});
+        idle(e);
+        return;
+    }
+    if (b->built() && b->hp >= def(b->type).hp) {
+        // Move on by oneself: the next site, or the work this building was put up for.
+        const Type done = b->type;
+        const Vec2 at = b->pos;
+        const Type habit = e.lastWork;
+        idle(e);
+        for (uint16_t slot : actors_)
+            if (Entity& s = ents_[slot]; s.owner == e.owner && isBuilding(s.type) && !s.built() && distance(s.pos, at) < 12) { assign(e, s); return; }
+        Entity* next = nullptr;
+        if (done == Type::DryingRack) {
+            next = nearestResource(e, Type::BerryBush, at, 9);
+            if (Entity* fish = nearestResource(e, Type::Shoal, at, 9); fish && (!next || distance(fish->pos, at) < distance(next->pos, at))) next = fish;
+        } else if (done == Type::Stockpile) {
+            next = nearestResource(e, Type::Tree, at, 9);
+            if (Entity* flint = nearestResource(e, Type::Flint, at, 6)) next = flint;
+        } else if (habit != Type::None) {
+            next = nearestResource(e, habit, e.home, 16);
+        }
+        if (next) assign(e, *next);
+        return;
+    }
+    if (!approach(e, *b, kBuildReach)) { e.work = Work::None; return; }
+    e.work = Work::Swing;
+    if (++e.workTick >= 24) e.workTick = 0;
+    if (e.workTick == 13)
+        emit({.kind = Event::Strike, .player = e.owner, .at = e.pos + e.facing * 0.5_fx, .who = e.id, .target = b->id, .type = b->type});
+    const int full = def(b->type).hp, make = def(b->type).makeTicks;
+    if (!b->built()) {
+        const int base = full / 10;
+        const int before = (full - base) * b->progress / make;
+        b->progress = std::min(make, b->progress + 1);
+        b->hp = std::min(full, b->hp + (full - base) * b->progress / make - before);
+        if (b->built()) emit({.kind = Event::Built, .player = e.owner, .at = b->pos, .who = b->id, .type = b->type});
+    } else if (now_ % 3 == 0) {
+        b->hp = std::min(full, b->hp + 1);
+    }
+}
+
+// A fire is a hungry animal: it eats the tribe's wood, faster in the dark, and cooks in return.
+void World::burn(Entity& f) {
+    if (!f.built()) return;
+    Player& pl = players_[f.owner];
+    const bool wasLit = f.fuel > 0;
+    const int before = f.fuel;
+    bool sheltered = false;                                         // out of the wind, wood lasts longer
+    for (uint16_t s : actors_) sheltered |= ents_[s].type == Type::Cave && ents_[s].owner == f.owner && distance(ents_[s].pos, f.pos) < 6;
+    const int appetite = (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (night() ? 2 : 1) * 10 / (winter() ? 18 : 10);
+    if ((now_ + f.id.v) % static_cast<uint32_t>(appetite) == 0 && f.fuel > 0) --f.fuel;
+    if (f.fuel < fuelRoom(f.type) && pl.wood > 0 && now_ % 10 == 0) { --pl.wood; ++f.fuel; }
+    else if (f.fuel < 5 && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
+    if (!pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
+    if (wasLit != (f.fuel > 0)) emit({.kind = f.fuel ? Event::FireLit : Event::FireOut, .player = f.owner, .at = f.pos, .who = f.id});
+    if (f.fuel && pl.raw > 0 && (now_ + f.id.v) % 20 == 0) {
+        --pl.raw;
+        const int meal = now_ % 80 < 20 ? 2 : 1;  // cooking draws more out of the same meat
+        const int paid = std::min(meal, pl.owed);
+        pl.owed -= paid;
+        if (!pl.owed) pl.hungry = 0;
+        pl.food += meal - paid;
+    }
+}
+
+void World::tickBuilding(Entity& b) {
+    if (!b.built() || b.queue.empty()) return;
+    Job& j = b.queue.front();
+    const int need = j.unit != Type::None ? def(j.unit).makeTicks : def(j.tech).ticks;
+    // No child is born to a cold hearth or a starving tribe.
+    if (j.unit == Type::Gatherer && (!b.lit() || players_[b.owner].owed)) return;
+    if (j.unit == Type::Gatherer && players_[b.owner].has(Tech::Figures) && now_ % 2 == 0 && j.ticks < need) ++j.ticks;
+    if (j.ticks < need) { ++j.ticks; return; }
+    Player& pl = players_[b.owner];
+    const Job done = j;
+    if (done.unit == Type::None) {
+        pl.tech[static_cast<size_t>(done.tech)] = true;
+        b.queue.erase(b.queue.begin());
+        emit({.kind = Event::Researched, .player = b.owner, .at = b.pos, .who = b.id, .tech = done.tech});
+        return;
+    }
+    recountPop();
+    if (pl.pop >= pl.popCap) return;  // wait for a hut
+    b.queue.erase(b.queue.begin());
+    // Step out on the side that faces the rally point.
+    const Vec2 want = b.rally.value_or(b.pos + Vec2{0, 4});
+    const int n = def(b.type).footprint;
+    const Tile c = cornerFor(b.type, b.pos);
+    Vec2 door = b.pos;
+    Fixed best = 10000;
+    for (int y = -1; y <= n; ++y)
+        for (int x = -1; x <= n; ++x)
+            if (const Tile t{c.x + x, c.y + y}; walkable(t) && distance(center(t), want) < best) {
+                best = distance(center(t), want);
+                door = center(t);
+            }
+    const uint8_t owner = b.owner;
+    const auto rally = b.rally;
+    const Id who = spawn(done.unit, owner, door);  // `b` may dangle from here on
+    get(who)->grownAt = now_ + kChildTicks;
+    ++pl.births;
+    emit({.kind = Event::Born, .player = owner, .at = door, .who = who, .target = who, .type = done.unit});
+    if (!rally) return;
+    Entity& e = *get(who);
+    for (const Entity& r : ents_)
+        if (r.id != who && (isResource(r.type) || (isAnimal(r.type))) && distance(r.pos, *rally) < 0.9_fx) {
+            assign(e, r);
+            return;
+        }
+    e.task = Task::Move;
+    e.home = *rally;
+    walkTo(e, *rally);
+}
+
+void World::tickResource(Entity& e) {
+    if (e.felled() && now_ == e.fellAt + kFallTicks)
+        emit({.kind = Event::TreeLands, .at = e.workPos(), .target = e.id});
+    if (e.amount <= 0 && e.type != Type::BerryBush) { remove(e); return; }
+    const uint32_t beat = now_ + (e.id.v & 0xFFFF);
+    if (e.type == Type::BerryBush && beat % 200 == 0 && !winter()) e.amount = std::min(e.amount + 1, def(e.type).amount);
+    if (e.type == Type::Shoal && beat % 100 == 0) e.amount = std::min(e.amount + 1, def(e.type).amount);
+    if (e.type == Type::Carcass && beat % 120 == 0 && !winter()) --e.amount;  // meat does not keep, except in the frost
+}
+
+}  // namespace sim
