@@ -1,0 +1,193 @@
+#include <algorithm>
+#include <array>
+#include "sim/world.h"
+
+namespace sim {
+
+void Bot::think(World& w) {
+    if (w.now() % 20 != 7 || !w.player(me_).alive) return;
+    const Player& pl = w.player(me_);
+    const Entity* hearth = nullptr;
+    const Entity* lodge = nullptr;
+    std::vector<const Entity*> gatherers, idle, hunters, stores;
+    std::array<int, static_cast<size_t>(Type::Count)> have{};
+    std::array<int, 3> busy{};
+    int kids = 0, sites = 0, training = 0, builders = 0;
+    for (const Entity& e : w.entities()) {
+        if (e.type == Type::None || e.owner != me_) continue;
+        ++have[static_cast<size_t>(e.type)];
+        for (const Job& j : e.queue) training += j.unit != Type::None;
+        if (e.type == Type::Hearth && e.built()) hearth = &e;
+        if (e.type == Type::Lodge && e.built()) lodge = &e;
+        if (isBuilding(e.type) && !e.built()) ++sites;
+        if (e.type == Type::Hunter) hunters.push_back(&e);
+        if (e.type == Type::Gatherer) {
+            if (w.child(e)) { if (e.task == Task::Idle) idle.push_back(&e); ++kids; continue; }
+            gatherers.push_back(&e);
+            if (e.task == Task::Idle) idle.push_back(&e);
+            else if (e.task == Task::Build) ++builders;
+            else if (e.task == Task::Attack) ++busy[0];
+            else if (e.lastWork != Type::None) ++busy[static_cast<size_t>(def(e.lastWork).res)];
+        }
+    }
+    if (!hearth) return;
+    auto send = [&](Command c) { c.player = me_; w.apply(c); };
+    auto countOf = [&](Type t) { return have[static_cast<size_t>(t)]; };
+
+    // --- what to produce
+    const int wantGatherers = pl.has(Tech::ToolAge) ? 20 : 15;
+    if (static_cast<int>(gatherers.size()) + kids + training < wantGatherers && hearth->queue.empty())
+        if (w.canQueue(me_, *hearth, Type::Gatherer, Tech::Count) == Deny::None)
+            send({.kind = Command::Train, .units = {hearth->id}, .type = Type::Gatherer});
+    auto research = [&](const Entity& at, Tech t) {
+        if (at.queue.empty() && w.canQueue(me_, at, Type::None, t) == Deny::None) {
+            send({.kind = Command::Research, .units = {at.id}, .tech = t});
+            return true;
+        }
+        return false;
+    };
+    std::vector<Id> owned;
+    for (const Entity& e : w.entities())
+        if (e.owner == me_ && isBuilding(e.type) && e.built()) owned.push_back(e.id);
+    if (gatherers.size() >= 7 && !(gatherers.size() >= 11 && !pl.has(Tech::ToolAge) && pl.has(Tech::Furs)))
+        for (Id id : owned)
+            for (Tech t : {Tech::Furs, Tech::HaftedAxe, Tech::Baskets, Tech::BoneHooks, Tech::Atlatl})
+                if (const Entity* b = w.find(id); b && research(*b, t)) break;
+    if (gatherers.size() >= 11) research(*hearth, Tech::ToolAge);
+    const size_t wantHunters = gatherers.size() < 8 ? 1 : pl.has(Tech::ToolAge) ? 8 : 4;
+    if (lodge && hunters.size() < wantHunters && w.now() % 400 < 20)
+        if (w.canQueue(me_, *lodge, Type::Hunter, Tech::Count) == Deny::None)
+            send({.kind = Command::Train, .units = {lodge->id}, .type = Type::Hunter});
+
+    // --- where to build
+    const Vec2 home = hearth->pos;
+    auto nearest = [&](Type t, Vec2 from, Fixed radius) {
+        const Entity* best = nullptr;
+        for (const Entity& e : w.entities()) {
+            if (e.type != t || !w.explored(me_, tileOf(e.pos))) continue;
+            if (const Fixed d = distance(e.pos, from); d < radius && w.reachable(home, e)) { radius = d; best = &e; }
+        }
+        return best;
+    };
+    auto build = [&](Type t, Vec2 around, int minGap) {
+        if (gatherers.empty() || !pl.canPay(def(t).cost) || pl.wood < def(t).cost.wood + 15) return false;  // the fire comes first
+        for (int r = 0; r < 14; ++r)
+            for (int y = -r; y <= r; ++y)
+                for (int x = -r; x <= r; ++x) {
+                    if (std::max(std::abs(x), std::abs(y)) != r) continue;
+                    const Vec2 at = around + Vec2{x, y};
+                    if (distance(at, home) < minGap || !w.canPlace(me_, t, World::cornerFor(t, at))) continue;
+                    // Leave a walkable lane around every building.
+                    bool open = true;
+                    const Tile c = World::cornerFor(t, at);
+                    const int n = def(t).footprint;
+                    for (int j = -1; j <= n && open; ++j)
+                        for (int i = -1; i <= n && open; ++i) open = w.walkable({c.x + i, c.y + j});
+                    if (!open) continue;
+                    std::vector<const Entity*> crew = gatherers;
+                    std::sort(crew.begin(), crew.end(), [&](const Entity* a, const Entity* b) {
+                        const Fixed da = distance(a->pos, at), db = distance(b->pos, at);
+                        return da != db ? da < db : a->id.v < b->id.v;
+                    });
+                    Command c2{.kind = Command::Build, .at = at, .type = t};
+                    for (size_t i = 0; i < std::min<size_t>(2, crew.size()); ++i) c2.units.push_back(crew[i]->id);
+                    send(c2);
+                    return true;
+                }
+        return false;
+    };
+    if (sites == 0) {
+        const bool tight = pl.pop + training + 3 > pl.popCap && pl.popCap < kMaxPop;
+        const Entity* berries = nearest(Type::BerryBush, home, 16);
+        const Entity* trees = nearest(Type::Tree, home, 24);
+        auto covered = [&](Vec2 at, Res r) {
+            for (const Entity& e : w.entities())
+                if (e.owner == me_ && w.accepts(e.type, r) && distance(e.pos, at) < 6) return true;
+            return false;
+        };
+        if (tight) build(Type::Hut, home, 5);
+        else if (trees && !covered(trees->pos, Res::Wood)) build(Type::Stockpile, trees->pos, 0);
+        else if (berries && !covered(berries->pos, Res::Food)) build(Type::DryingRack, berries->pos, 0);
+        else if (gatherers.size() >= 9 && !countOf(Type::Lodge)) build(Type::Lodge, home, 6);
+        else if (const Entity* fish = nearest(Type::Shoal, home, 45); fish && gatherers.size() >= 9 && !covered(fish->pos, Res::Food))
+            build(Type::DryingRack, fish->pos, 0);
+    }
+
+    // --- who does what: keep food : wood : flint near 6 : 3 : 1
+    const int weight[3] = {6, 3, gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
+    if (idle.empty() && gatherers.size() > 6 && w.now() % 200 < 20) {
+        // Nobody is free: call one person off the most crowded job if another is short of hands.
+        int share[3];
+        for (int r = 0; r < 3; ++r) share[r] = weight[r] ? busy[static_cast<size_t>(r)] * 100 / weight[r] : busy[static_cast<size_t>(r)] * 10000;
+        const int most = static_cast<int>(std::max_element(share, share + 3) - share);
+        const int least = static_cast<int>(std::min_element(share, share + 3) - share);
+        if (share[most] > share[least] + 40)
+            for (const Entity* g : gatherers)
+                if (g->task == Task::Gather && !g->cargo && g->lastWork != Type::None && static_cast<int>(def(g->lastWork).res) == most) {
+                    send({.kind = Command::Stop, .units = {g->id}});
+                    --busy[static_cast<size_t>(most)];
+                    idle.push_back(g);
+                    break;
+                }
+    }
+    int moved = 0;
+    for (const Entity* g : idle) {
+        if (g->task != Task::Idle || ++moved > 3) continue;
+        if (w.child(*g)) {
+            if (const Entity* b = nearest(Type::BerryBush, home, 18)) send({.kind = Command::Target, .units = {g->id}, .target = b->id});
+            continue;
+        }
+        std::array<int, 3> order{0, 1, 2};
+        std::sort(order.begin(), order.end(), [&](int a, int b) {
+            const int na = weight[a] ? busy[static_cast<size_t>(a)] * 100 / weight[a] : 100000;
+            const int nb = weight[b] ? busy[static_cast<size_t>(b)] * 100 / weight[b] : 100000;
+            return na != nb ? na < nb : a < b;
+        });
+        for (int r : order) {
+            const Entity* t = nullptr;
+            if (r == 0) {
+                // Spread the food work: every third pair of hands goes hunting or fishing.
+                if (busy[0] % 3 == 2) t = nearest(Type::Shoal, home, 24);
+                if (!t && busy[0] % 3 == 1) t = nearest(Type::Deer, home, 24);
+                if (!t) t = nearest(Type::BerryBush, home, 30);
+                if (!t) t = nearest(Type::Shoal, home, 45);
+                if (!t) t = nearest(Type::Deer, home, 50);
+            } else {
+                t = nearest(r == 1 ? Type::Tree : Type::Flint, home, 60);
+            }
+            if (!t) continue;
+            send({.kind = Command::Target, .units = {g->id}, .target = t->id});
+            ++busy[static_cast<size_t>(r)];
+            break;
+        }
+    }
+
+    // --- scouting: one hunter keeps pushing back the edge of the known world
+    if (w.now() % 300 < 20 && !hunters.empty() && hunters[0]->task == Task::Idle) {
+        Vec2 edge;
+        Fixed best = 70;
+        for (int y = 6; y < Map::N - 6; y += 2)
+            for (int x = 6; x < Map::N - 6; x += 2)
+                if (const Tile t{x, y}; !w.explored(me_, t) && w.walkable(t))
+                    if (const Fixed d = distance(center(t), home) + distance(center(t), hunters[0]->pos) * 0.5_fx; d < best) {
+                        best = d;
+                        edge = center(t);
+                    }
+        if (best < 70) send({.kind = Command::Move, .units = {hunters[0]->id}, .at = edge});
+    }
+
+    // --- raids
+    if (warlike_ && w.day() >= 5 && hunters.size() >= 6 && w.now() > lastRaid_ + 60 * kTicksPerSecond) {
+        const Entity* foe = nullptr;
+        for (const Entity& e : w.entities())
+            if (e.type == Type::Hearth && e.owner != me_) foe = &e;
+        if (foe) {
+            lastRaid_ = w.now();
+            Command c{.kind = Command::AttackMove, .at = foe->pos + Vec2{0, 3}};
+            for (const Entity* h : hunters) c.units.push_back(h->id);
+            send(c);
+        }
+    }
+}
+
+}  // namespace sim

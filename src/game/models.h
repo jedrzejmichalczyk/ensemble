@@ -1,0 +1,63 @@
+// Every shape in the game. Units: 1 = one map tile. Y is up. Animals and tools face +Z.
+#pragma once
+#include <array>
+#include "engine/mesh.h"
+
+namespace game {
+
+enum class M : int {
+    // --- people. Limbs are segments that run from the origin to (0,1,0); the animator
+    // stretches them between two joints, so they must look right at any length 0.15..0.4.
+    Torso,          // hips at origin, shoulders at y=0.34; hide tunic with a team-pigment sash
+    Head,           // neck joint at origin, chin y=0.02, crown y=0.36, face towards +Z; big Klei-like head and eyes
+    HairWild, HairBun, HairBeard, HairLong,   // sit on Head, same origin
+    UpperArm, LowerArm, UpperLeg, LowerLeg,   // unit segments along +Y, radius ~0.035..0.05
+    Hand, Foot,     // hand: blob r~0.05; foot: origin at ankle, sole at y=-0.05, toes towards +Z
+    // --- things people hold: the grip is at the origin, the business end along +Y
+    Axe,            // total 0.55, stone blade at the top pointing towards +Z
+    Spear,          // from y=-0.55 to y=0.75, flint tip at the top
+    Hammerstone, Basket /* origin at the handle, hangs down */, FishInHand /* mouth at origin, 0.3 long along +Y */,
+    MeatHaunch, FlintLump, LogBundle /* logs along +Z, centred */, Torch,
+    // --- animals. Body: centre of the barrel at origin. Heads: neck joint at origin.
+    DeerBody, DeerHead, WolfBody, WolfHead, LionBody, LionHead, BearBody, BearHead, MammothBody, MammothHead /* with tusks, no trunk */,
+    ThinLeg, ThickLeg /* unit segments like limbs, hoof/paw at y=1 */, MammothLeg, Tail /* unit segment */, TrunkSegment /* unit segment */,
+    Ribcage,        // what is left of a carcass, ~0.7 long along Z, resting on y=0
+    // --- trees. Stump top is at y=0.35; everything else pivots there, so it can fall.
+    Stump,
+    PineTrunk, PineCrown,       // origin = top of stump; total ~2.6 tall. Ragged black-green tiers, a la Don't Starve
+    BirchTrunk, BirchCrown,     // ~2.2 tall, pale bark, round clumps of ochre leaves
+    DeadTrunk,                  // bare crooked branches
+    Notch,          // pale wedge of fresh wood, ~0.22 wide, facing +Z, origin at trunk axis
+    Log,            // 1 long along +Z from the origin, radius 0.13
+    // --- other resources
+    BushLeaves, BushBerries,    // origin on the ground, ~0.9 wide
+    FlintA, FlintB, FlintC,     // shards, origin on the ground
+    Fish,           // ~0.4 long along +Z, for shoals
+    Cairn,          // pile of stones with a painted hand on a slab, ~0.6 tall
+    // --- buildings, centred on their footprint, ground at y=0 with skirts down to y=-0.5
+    HearthStones, HearthLogs, HearthTotem,   // fire ring r~0.75; logs in it; carved totem with tusks at the back corner (-1.1,-1.1)
+    HearthTent,     // small hide lean-to at (1.0, -1.1)
+    Hut,            // 2x2, mammoth-bone and hide dome with a door towards +Z+X, ~1.5 tall
+    Rack, RackFood, // 2x2 drying frame; strips of meat and fish hanging from it
+    Stockpile, PileWood, PileStone,          // 2x2 low fence and platform; its contents separately
+    Lodge,          // 3x3 long A-frame hide hall with antlers over the door, ~2.0 tall
+    CampStones,     // 1x1 campfire
+    Flame,          // unit flame, r 0.3, height 1, origin at the bottom; drawn with glow = 1, animated by scaling
+    Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
+    // --- ground cover
+    GrassA, GrassB, Fern, FlowerWhite, FlowerRed, Reeds, Pebbles, Mushroom, Bones,
+    Count
+};
+
+struct Models {
+    engine::MeshBuilder builder;    // holds the vertices of all meshes
+    std::array<engine::MeshRange, static_cast<size_t>(M::Count)> range{};
+};
+Models buildModels();
+// One sculptor per subject; each fills its own entries of `range`.
+void sculptPeople(Models& m);
+void sculptBeasts(Models& m);
+void sculptNature(Models& m);
+void sculptCamp(Models& m);
+
+}  // namespace game

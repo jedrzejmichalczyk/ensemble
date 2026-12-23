@@ -1,0 +1,20 @@
+// Cave-painting pictographs, described as strokes and rasterised at start-up.
+#pragma once
+#include <cstdint>
+#include <vector>
+
+namespace engine {
+
+enum Glyph : int {
+    GlFood, GlRaw, GlWood, GlStone, GlPeople, GlSun, GlMoon, GlSnow,             // status bar
+    GlGatherer, GlHunter, GlChild, GlFire, GlHut, GlRack, GlStockpile, GlLodge, GlCampfire,
+    GlAxe, GlBasket, GlHook, GlHides, GlAtlatl, GlToolAge,
+    GlAttack, GlStop, GlRest, GlCancel, GlGrief, GlSick, GlCold, GlHeart, GlSkull,
+    GlHand, GlDeer, GlMammoth, GlBison, GlWolf, GlBear, GlFish, GlSpiral, GlHunt, GlDance, GlHandPrint2,   // cave wall
+    GlCount
+};
+constexpr int kGlyphCell = 128;
+// R8 pixels of a (columns * kGlyphCell)^2 sheet.
+std::vector<uint8_t> rasteriseGlyphs(int columns);
+
+}  // namespace engine

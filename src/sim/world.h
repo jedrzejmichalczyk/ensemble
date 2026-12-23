@@ -1,0 +1,258 @@
+// The authoritative game state. It changes in exactly two ways: apply(Command) and tick().
+// Same seed + same commands on the same ticks = same world, which is what makes replays,
+// lockstep multiplayer and the regression tests possible.
+#pragma once
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+#include "sim/defs.h"
+#include "sim/map.h"
+
+namespace sim {
+
+struct Id {
+    uint32_t v = 0;  // generation << 16 | slot; 0 = nobody
+    explicit operator bool() const { return v != 0; }
+    friend bool operator==(Id, Id) = default;
+};
+
+enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down };
+enum class Work : uint8_t { None, Swing, Throw, Eat };  // what the body is doing right now
+
+struct Job {  // one entry of a building's production queue
+    Type unit = Type::None;
+    Tech tech = Tech::Count;
+    int ticks = 0;
+};
+
+struct Entity {
+    Id id;
+    Type type = Type::None;
+    Type was = Type::None;     // for a carcass: the animal it used to be
+    uint8_t owner = 0;
+    Vec2 pos, prev;
+    Vec2 facing{0, 1};
+    int hp = 0;
+
+    // orders
+    Task task = Task::Idle;
+    Id target;
+    Vec2 goal;                 // where the current walk ends
+    Vec2 home;                 // animals: centre of their range; gatherers: where they last worked
+    Type lastWork = Type::None;
+    bool aggressive = false;   // attack-move
+    std::vector<Vec2> path;
+    size_t step = 0;
+    Fixed best = 1000;         // closest we got to the current waypoint
+    int stuck = 0;             // ticks without getting closer
+    int repath = 0;
+
+    // work
+    Work work = Work::None;
+    int workTick = 0;          // position inside the current stroke
+    bool lastStrikeHit = false;
+    int cooldown = 0;
+    Res cargoRes = Res::Food;
+    Type cargoFrom = Type::None;
+    int cargo = 0;
+
+    // the body
+    uint16_t name = 0;
+    int warmth = kWarm;
+    int sick = 0;              // ticks of illness left; rest by a fire or hut shortens it
+    bool pushed = false;       // ordered to carry on in spite of wounds
+    uint32_t grownAt = 0;      // children cannot hunt, fell trees or build until then
+    uint32_t downedAt = 0;     // collapsed: dies unless somebody tends them in time
+    int tended = 0;
+
+    // resources
+    int amount = 0;
+    int fell = 0;              // trees: blows taken so far
+    uint32_t fellAt = 0;       // trees: tick the trunk gave way, 0 while standing
+    Vec2 fallDir;
+    Vec2 log;                  // where the felled trunk is cut up
+
+    // buildings
+    int progress = 0;          // ticks of construction done
+    std::vector<Job> queue;
+    std::optional<Vec2> rally;
+    int fuel = 0;              // fires only
+
+    uint32_t born = 0;
+    uint32_t seed = 0;         // cosmetic variety only
+
+    bool built() const { return progress >= def(type).makeTicks; }
+    bool downed() const { return downedAt != 0; }
+    bool lit() const { return fuel > 0 && built(); }
+    bool felled() const { return fellAt != 0; }
+    Vec2 workPos() const { return felled() ? log : pos; }
+};
+
+struct Projectile {
+    Id from, target;
+    Vec2 start, end;
+    uint32_t launched = 0, lands = 0;
+    int damage = 0;
+};
+
+struct Player {
+    int food = 200, wood = 200, stone = 60;
+    int raw = 0;               // meat and fish waiting for a fire
+    int pop = 0, popCap = 0;
+    int grief = 0;             // ticks of mourning left
+    std::vector<uint16_t> fallen;  // names of the dead, in order
+    int births = 0;
+    int owed = 0;              // food missing from the last meal; people are weak until it is paid
+    std::array<bool, static_cast<size_t>(Tech::Count)> tech{};
+    bool alive = true;
+    int gathered[3] = {};
+    bool has(Tech t) const { return tech[static_cast<size_t>(t)]; }
+    bool canPay(Cost c) const { return food >= c.food && wood >= c.wood && stone >= c.stone; }
+};
+
+struct Command {
+    enum Kind : uint8_t { Move, AttackMove, Target, Build, Train, Research, CancelJob, Rally, Stop, Rest } kind = Stop;
+    uint8_t player = 0;
+    std::vector<Id> units;     // who is told
+    Id target;
+    Vec2 at;
+    Type type = Type::None;
+    Tech tech = Tech::Count;
+};
+
+// Things the presentation layer may want to show or play. They never influence the rules.
+struct Event {
+    enum Kind : uint8_t {
+        Strike, TreeCracks, TreeLands, FishCaught, FishMissed, Deposit, Launch, Hit, Death,
+        Placed, Built, Trained, Researched, Meal, Hungry, UnderAttack, Denied, PlayerFallen,
+        Downed, Saved, Sick, Born, Grown, FireOut, FireLit, Freezing
+    } kind;
+    uint8_t player = 0;
+    Vec2 at;
+    Id who, target;
+    Type type = Type::None;
+    Tech tech = Tech::Count;
+    int value = 0;
+};
+
+enum class Deny { None, Cost, Pop, Place, Busy, People };
+
+class World {
+public:
+    explicit World(uint64_t seed);
+
+    void apply(const Command& c);
+    void tick();
+    uint64_t checksum() const;
+
+    // --- queries
+    const Map& map() const { return map_; }
+    uint32_t now() const { return now_; }
+    const std::vector<Entity>& entities() const { return ents_; }  // slots; type None = free
+    const Entity* find(Id id) const;
+    const std::vector<Projectile>& projectiles() const { return shots_; }
+    const Player& player(int p) const { return players_[static_cast<size_t>(p)]; }
+    const std::vector<Event>& events() const { return events_; }
+    void clearEvents() { events_.clear(); }
+
+    int dayTick() const { return static_cast<int>((now_ + kDayTicks * 3 / 10) % kDayTicks); }  // starts in the morning
+    int day() const { return static_cast<int>((now_ + kDayTicks * 3 / 10) / kDayTicks) + 1; }
+    int temperature() const;                                        // degrees, by hour and season
+    bool winter() const;
+    bool child(const Entity& e) const { return now_ < e.grownAt; }
+    bool night() const { const int t = dayTick(); return t > kDayTicks * 78 / 100 || t < kDayTicks * 20 / 100; }
+
+    bool walkable(Tile t) const { return map_.passableGround(t) && !occupant_[static_cast<size_t>(Map::idx(t))]; }
+    const Entity* occupantOf(Tile t) const;
+    bool visible(int p, Tile t) const { return sight_[static_cast<size_t>(p)][static_cast<size_t>(Map::idx(t))] & 1; }
+    bool explored(int p, Tile t) const { return sight_[static_cast<size_t>(p)][static_cast<size_t>(Map::idx(t))] != 0; }
+    const std::vector<uint8_t>& sight(int p) const { return sight_[static_cast<size_t>(p)]; }
+
+    bool canPlace(int p, Type b, Tile corner) const;
+    static Tile cornerFor(Type b, Vec2 at);                         // footprint centred on a point
+    Deny canQueue(int p, const Entity& at, Type unit, Tech tech) const;
+    bool accepts(Type building, Res r) const;
+    Fixed gap(Vec2 from, const Entity& to) const;                   // distance to its edge
+    int carryLimit(const Entity& e) const;
+    bool reachable(Vec2 from, const Entity& target) const;          // on foot, to right beside it
+
+private:
+    friend struct Setup;
+    Entity* get(Id id) { return const_cast<Entity*>(find(id)); }
+    Id spawn(Type t, uint8_t owner, Vec2 pos);
+    void remove(Entity& e);
+    void occupy(const Entity& e, bool on);
+    void populate();
+    void emit(Event e) { events_.push_back(e); }
+
+    // units.cpp
+    void tickHuman(Entity& e);
+    void tickAnimal(Entity& e);
+    void tickBuilding(Entity& e);
+    void tickResource(Entity& e);
+    void gather(Entity& e);
+    void bringHome(Entity& e);
+    void construct(Entity& e);
+    void fight(Entity& e);
+    void hurt(Entity& victim, Id by, int damage);
+    bool approach(Entity& e, const Entity& target, Fixed reach);    // true once within reach
+    void walkTo(Entity& e, Vec2 goal);
+    bool follow(Entity& e);                                         // true on arrival
+    void separate();
+    void idle(Entity& e);
+    void assign(Entity& e, const Entity& target);
+    Entity* nearestResource(const Entity& e, Type like, Vec2 around, int radius);
+    Entity* nearestDropoff(const Entity& e, Res r);
+    Entity* nearestFoe(const Entity& e, Fixed radius);
+    void updateRegions();
+    void feel(Entity& e);                                           // cold, illness, healing
+    void recover(Entity& e);
+    void tend(Entity& e);
+    void learn(Entity& e);
+    void lieDown(Entity& e);
+    void die(Entity& e);
+    void sicken(Entity& e);
+    void burn(Entity& fire);
+    Entity* nearestShelter(const Entity& e, bool fireOnly);
+    Entity* apprenticeFor(const Entity& lodge);
+    void fell(Entity& tree, const Entity& cutter);
+    bool findPath(Vec2 from, Vec2 to, Fixed reach, int half, std::vector<Vec2>& out);
+    bool clearLine(Vec2 a, Vec2 b) const;
+    bool firelit(Vec2 p) const;
+    void eveningMeal();
+    void updateSight();
+    void recountPop();
+
+    Map map_;
+    Rng rng_;
+    uint32_t now_ = 0;
+    std::vector<Entity> ents_;
+    std::vector<uint32_t> free_;
+    std::vector<uint32_t> generation_;
+    std::vector<uint16_t> occupant_;                                // tile -> slot
+    std::vector<uint16_t> actors_;                                  // slots of people, animals and buildings
+    std::vector<Projectile> shots_;
+    std::array<Player, kPlayers> players_{};
+    std::array<std::vector<uint8_t>, kPlayers> sight_;              // bit 0 visible, bit 1 explored
+    std::vector<Event> events_;
+
+    // path-finder scratch, reused between searches
+    std::vector<uint16_t> region_;                                  // walkable tiles with the same label connect; 0 = blocked
+    std::vector<uint32_t> mark_, cost_, from_;
+    uint32_t stamp_ = 0;
+};
+
+// A computer chieftain. It plays through the same commands as a person does.
+class Bot {
+public:
+    explicit Bot(uint8_t player, bool warlike = true) : me_(player), warlike_(warlike) {}
+    void think(World& w);
+
+private:
+    uint8_t me_;
+    bool warlike_;
+    uint32_t lastRaid_ = 0;
+};
+
+}  // namespace sim

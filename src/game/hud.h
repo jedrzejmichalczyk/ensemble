@@ -1,0 +1,59 @@
+// Interface and orders: reads input, draws the HUD, and turns clicks into sim::Commands.
+#pragma once
+#include <SDL3/SDL.h>
+#include <deque>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+#include "engine/ui.h"
+#include "game/camera.h"
+#include "game/scene.h"
+#include "sim/world.h"
+
+namespace game {
+
+class Hud {
+public:
+    explicit Hud(int player) : me_(player) { view_.player = player; }
+
+    void onEvent(const SDL_Event& e, const sim::World& w, const Scene& scene, Camera& cam);
+    void onTick(const sim::World& w);                                       // reads w.events() for messages
+    void update(const sim::World& w, const Scene& scene, Camera& cam, float dt);  // scrolling, hover, selection upkeep
+    void draw(engine::Ui& ui, const sim::World& w, const Camera& cam);
+
+    std::vector<sim::Command> takeCommands() { return std::exchange(commands_, {}); }
+    const ViewState& view() const { return view_; }
+    void select(std::vector<sim::Id> ids) { view_.selected = std::move(ids); }
+
+    bool paused = false;
+    int speed = 1;          // 1, 2 or 4
+    bool quit = false;
+
+private:
+    struct Button {
+        glm::vec2 pos, size;
+        int glyph = 0;
+        std::string title, body, key;
+        sim::Cost cost;
+        sim::Deny state = sim::Deny::None;
+        float progress = -1;
+        sim::Command command;               // sent when pressed ...
+        sim::Type place = sim::Type::None;  // ... or a building to put down
+        SDL_Keycode hotkey = 0;
+    };
+    struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; };
+
+    int me_;
+    ViewState view_;
+    std::vector<sim::Command> commands_;
+    std::vector<Button> buttons_;
+    std::deque<Message> messages_;
+    std::vector<sim::Id> groups_[10];
+    glm::vec2 mouse_{0}, dragFrom_{0};
+    bool dragging_ = false, attackMove_ = false;
+    struct State;                           // free for hud.cpp to use as it likes
+    std::shared_ptr<State> state_;
+};
+
+}  // namespace game

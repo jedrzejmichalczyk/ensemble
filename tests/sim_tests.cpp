@@ -1,0 +1,348 @@
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include "sim/world.h"
+
+using namespace sim;
+
+static int failures = 0;
+#define CHECK(cond) do { if (!(cond)) { std::printf("  FAILED %s:%d  %s\n", __FILE__, __LINE__, #cond); ++failures; } } while (0)
+
+static const Entity* first(const World& w, Type t, int owner, std::function<bool(const Entity&)> pred = {}) {
+    for (const Entity& e : w.entities())
+        if (e.type == t && e.owner == owner && (!pred || pred(e))) return &e;
+    return nullptr;
+}
+static const Entity* closest(const World& w, Type t, Vec2 to) {
+    const Entity* best = nullptr;
+    for (const Entity& e : w.entities())
+        if (e.type == t && (!best || distance(e.pos, to) < distance(best->pos, to))) best = &e;
+    return best;
+}
+static Command order(int player, Command::Kind k, Id who) {
+    Command c;
+    c.kind = k;
+    c.player = static_cast<uint8_t>(player);
+    c.units = {who};
+    return c;
+}
+
+static void fixedPoint() {
+    CHECK(sqrt(Fixed(16384)) == Fixed(128));
+    CHECK(length({3, 4}) == Fixed(5));
+    CHECK((2.5_fx * -2) == Fixed(-5));
+    CHECK((-0.5_fx).floor() == -1);
+    CHECK(distance({0, 0}, {128, 128}) > Fixed(181) && distance({0, 0}, {128, 128}) < Fixed(182));
+}
+
+// Two chieftains, whole match, twice: every checksum along the way must agree.
+static void sameSeedSameWorld() {
+    auto run = [](uint64_t seed) {
+        World w(seed);
+        Bot a(1), b(2);
+        std::vector<uint64_t> sums;
+        for (int i = 0; i < 6000; ++i) {
+            a.think(w);
+            b.think(w);
+            w.tick();
+            w.clearEvents();
+            if (i % 500 == 0) sums.push_back(w.checksum());
+        }
+        return sums;
+    };
+    const auto one = run(11);
+    CHECK(one == run(11));
+    CHECK(one != run(12));
+    std::printf("  checksum after 6000 ticks: %016llx\n", static_cast<unsigned long long>(one.back()));
+}
+
+static void treesFallThenYieldWood() {
+    World w(5);
+    const Id g = first(w, Type::Gatherer, 1)->id;
+    const Id tree = closest(w, Type::Tree, w.find(g)->pos)->id;
+    Command c = order(1, Command::Target, g);
+    c.target = tree;
+    w.apply(c);
+    int cracks = 0, lands = 0, strokesBefore = 0;
+    for (int i = 0; i < 2400 && !w.player(1).gathered[1]; ++i) {
+        w.tick();
+        for (const Event& e : w.events()) {
+            cracks += e.kind == Event::TreeCracks;
+            lands += e.kind == Event::TreeLands;
+            if (e.kind == Event::Strike && !cracks) ++strokesBefore;
+        }
+        if (!cracks) CHECK(w.find(g)->cargo == 0);  // no wood from a standing tree
+        w.clearEvents();
+    }
+    CHECK(cracks == 1);
+    CHECK(lands == 1);
+    CHECK(strokesBefore == kFellStrokes);
+    CHECK(w.player(1).gathered[1] == 10);
+}
+
+static void fishersStrikeAndSometimesMiss() {
+    World w(5);
+    const Id g = first(w, Type::Gatherer, 1)->id;
+    Command c = order(1, Command::Target, g);
+    c.target = closest(w, Type::Shoal, w.find(g)->pos)->id;
+    w.apply(c);
+    int caught = 0, missed = 0;
+    for (int i = 0; i < 6000; ++i) {
+        w.tick();
+        for (const Event& e : w.events()) {
+            if (e.who != g) continue;
+            caught += e.kind == Event::FishCaught;
+            missed += e.kind == Event::FishMissed;
+        }
+        w.clearEvents();
+    }
+    CHECK(caught > 5);
+    CHECK(missed > 0);
+    CHECK(w.player(1).gathered[0] >= 20);
+}
+
+static void huntingTurnsPreyIntoMeat() {
+    World w(5);
+    const Entity* h = first(w, Type::Gatherer, 1);
+    const Id g = h->id, deer = closest(w, Type::Deer, h->pos)->id;
+    Command c = order(1, Command::Target, g);
+    c.target = deer;
+    w.apply(c);
+    bool carcass = false;
+    for (int i = 0; i < 6000 && !w.player(1).gathered[0]; ++i) {
+        w.tick();
+        w.clearEvents();
+        if (const Entity* d = w.find(deer)) carcass |= d->type == Type::Carcass && d->was == Type::Deer;
+    }
+    CHECK(carcass);
+    CHECK(w.player(1).gathered[0] > 0);
+}
+
+static void buildingCostsAndHouses() {
+    World w(5);
+    const Entity* fire = first(w, Type::Hearth, 1);
+    const Id g = first(w, Type::Gatherer, 1)->id;
+    const int cap = w.player(1).popCap, wood = w.player(1).wood;
+    Command c = order(1, Command::Build, g);
+    c.type = Type::Hut;
+    c.at = fire->pos;  // on top of the fire: refused, nothing spent
+    w.apply(c);
+    CHECK(w.player(1).wood == wood);
+    CHECK(!w.events().empty() && w.events().back().kind == Event::Denied);
+    for (int r = 3; r < 9 && w.player(1).wood == wood; ++r) {
+        c.at = first(w, Type::Hearth, 1)->pos + Vec2{0, r};
+        w.apply(c);
+    }
+    CHECK(w.player(1).wood == wood - def(Type::Hut).cost.wood);
+    for (int i = 0; i < 1200; ++i) w.tick();
+    CHECK(w.player(1).popCap == cap + 4);
+    const Entity* hut = first(w, Type::Hut, 1);
+    CHECK(hut && hut->hp == def(Type::Hut).hp);
+}
+
+// Issue #1: losing someone has to matter, and a fallen person can be saved if others come quickly.
+static void theFallenCanBeSavedOrMourned() {
+    for (const bool alone : {false, true}) {
+        World w(5);
+        Id victim, beast;
+        // March one person into the nearest bear, with or without the others alongside.
+        const Entity* bear = closest(w, Type::Bear, center(w.map().start[1]));
+        CHECK(bear != nullptr);
+        if (!bear) return;
+        beast = bear->id;
+        std::vector<Id> all;
+        for (const Entity& e : w.entities())
+            if (e.owner == 1 && isHuman(e.type)) all.push_back(e.id);
+        victim = all[0];
+        const uint16_t name = w.find(victim)->name;
+        Command c = order(1, Command::Move, victim);
+        if (!alone) c.units = all;
+        c.at = bear->pos;
+        w.apply(c);
+        bool downed = false, saved = false, died = false;
+        int stopped = 0;
+        for (int i = 0; i < 9000 && !died && !saved; ++i) {
+            if (i % 200 == 0 && !downed && w.find(beast)) { c.at = w.find(beast)->pos; w.apply(c); }
+            w.tick();
+            for (const Event& e : w.events()) {
+                downed |= e.kind == Event::Downed && e.player == 1;
+                saved |= e.kind == Event::Saved && e.player == 1;
+                died |= e.kind == Event::Death && e.player == 1;
+            }
+            // Stand still once somebody is down, so that the others are free to help.
+            if (downed && !stopped++) { Command s = c; s.kind = Command::Stop; w.apply(s); }
+            w.clearEvents();
+        }
+        CHECK(downed);
+        CHECK(alone ? died : saved);
+        if (alone && died) {
+            CHECK(w.player(1).grief > 0);
+            CHECK(w.player(1).fallen.size() == 1 && w.player(1).fallen[0] == name);
+            const Entity* cairn = first(w, Type::Grave, 1);
+            CHECK(cairn && cairn->name == name);
+        }
+    }
+}
+
+// Issue #2: without wood the fire dies, and without fire the night kills.
+static void fireKeepsPeopleAlive() {
+    World w(5);
+    bool out = false, freezing = false;
+    int cold = kWarm;
+    for (int i = 0; i < kDayTicks * 5 && !freezing; ++i) {
+        w.tick();
+        for (const Event& e : w.events()) {
+            out |= e.kind == Event::FireOut && e.player == 1;
+            freezing |= e.kind == Event::Freezing && e.player == 1;
+        }
+        if (!out)
+            for (const Entity& e : w.entities())
+                if (isHuman(e.type) && e.owner == 1) cold = std::min(cold, e.warmth);
+        w.clearEvents();
+    }
+    CHECK(cold > kWarm / 2);  // comfortable for as long as it burned
+    CHECK(out);
+    CHECK(freezing);
+}
+
+static void meatMustBeCooked() {
+    World w(5);
+    Command c = order(1, Command::Target, first(w, Type::Gatherer, 1)->id);
+    c.target = closest(w, Type::Deer, w.find(c.units[0])->pos)->id;
+    w.apply(c);
+    int raw = 0;
+    const int before = w.player(1).food;
+    for (int i = 0; i < 4000 && w.player(1).food <= before; ++i) {
+        w.tick();
+        raw = std::max(raw, w.player(1).raw);
+        w.clearEvents();
+    }
+    CHECK(raw > 0);
+    CHECK(w.player(1).food > before);
+}
+
+static void childrenGrowUpAndGrownUpsLearn() {
+    World w(5);
+    Command c = order(1, Command::Train, first(w, Type::Hearth, 1)->id);
+    c.type = Type::Gatherer;
+    w.apply(c);
+    Id kid;
+    for (int i = 0; i < 1000 && !kid; ++i) {
+        w.tick();
+        for (const Event& e : w.events()) if (e.kind == Event::Born) kid = e.who;
+        w.clearEvents();
+    }
+    CHECK(kid);
+    if (!kid) return;
+    CHECK(w.child(*w.find(kid)));
+    c = order(1, Command::Target, kid);
+    c.target = closest(w, Type::Bear, w.find(kid)->pos)->id;
+    w.apply(c);
+    CHECK(w.find(kid)->task != Task::Attack);
+    for (int i = 0; i < kChildTicks; ++i) w.tick();
+    CHECK(w.find(kid) && !w.child(*w.find(kid)));
+}
+
+static void ordersFromTheWrongPlayerAreIgnored() {
+    World w(5);
+    const Entity* theirs = first(w, Type::Gatherer, 2);
+    const Vec2 at = theirs->pos;
+    const Id id = theirs->id;
+    Command c = order(1, Command::Move, id);
+    c.at = at + Vec2{5, 0};
+    w.apply(c);
+    CHECK(w.find(id)->task == Task::Idle);
+    c = order(1, Command::Train, first(w, Type::Hearth, 2)->id);
+    c.type = Type::Gatherer;
+    w.apply(c);
+    CHECK(first(w, Type::Hearth, 2)->queue.empty());
+    c.units = {Id{0xDEADBEEF}};  // stale or forged handles must be harmless
+    c.target = Id{0xFFFFFFFF};
+    for (auto k : {Command::Move, Command::Target, Command::Build, Command::Train, Command::Research, Command::CancelJob, Command::Rally, Command::Stop, Command::Rest}) {
+        c.kind = k;
+        w.apply(c);
+    }
+}
+
+static void peopleNeverStandInWalls() {
+    World w(21);
+    Bot a(1, false), b(2, false);
+    int stuckInside = 0;
+    for (int i = 0; i < 5000; ++i) {
+        a.think(w);
+        b.think(w);
+        w.tick();
+        w.clearEvents();
+        for (const Entity& e : w.entities())
+            if (isHuman(e.type) && !w.map().passableGround(tileOf(e.pos))) ++stuckInside;
+    }
+    CHECK(stuckInside == 0);
+}
+
+// The economy has to carry a tribe to the Tool Age on any map we hand out.
+static uint64_t onlySeed = 0;
+static void tribesThriveOnEveryMap() {
+    for (uint64_t seed = onlySeed ? onlySeed : 1; seed <= (onlySeed ? onlySeed : 8); ++seed) {
+        World w(seed);
+        Bot a(1, false), b(2, false);
+        int age = 0, hungry = 0;
+        for (int i = 0; i < 20 * 60 * 20 && !(age & 1 && age & 2); ++i) {
+            a.think(w);
+            b.think(w);
+            w.tick();
+            for (const Event& e : w.events()) {
+                if (e.kind == Event::Researched && e.tech == Tech::ToolAge) age |= e.player;
+                hungry += e.kind == Event::Hungry;
+            }
+            w.clearEvents();
+        }
+        const Player &p = w.player(1), &q = w.player(2);
+        std::printf("  seed %llu: %2d:%02d  pop %d/%d  lost %zu/%zu  gathered F%d W%d S%d | F%d W%d S%d  hungry nights %d\n",
+            static_cast<unsigned long long>(seed), w.now() / 1200, w.now() / 20 % 60, p.pop, q.pop, p.fallen.size(), q.fallen.size(),
+            p.gathered[0], p.gathered[1], p.gathered[2], q.gathered[0], q.gathered[1], q.gathered[2], hungry);
+        CHECK(age == 3);
+    }
+}
+
+static void raidsDecideMatches() {
+    World w(3);
+    Bot b(2, true);  // player 1 never lifts a finger
+    int i = 0;
+    for (; i < 40 * 60 * 20 && w.player(1).alive; ++i) {
+        b.think(w);
+        w.tick();
+        w.clearEvents();
+    }
+    std::printf("  undefended camp fell after %d:%02d\n", i / 1200, i / 20 % 60);
+    CHECK(!w.player(1).alive);
+    CHECK(w.player(2).alive);
+}
+
+// sim_tests [case] [seed]
+int main(int argc, char** argv) {
+    if (argc > 2) onlySeed = std::strtoull(argv[2], nullptr, 10);
+    const std::pair<const char*, void (*)()> tests[] = {
+        {"fixed", fixedPoint},
+        {"determinism", sameSeedSameWorld},
+        {"trees", treesFallThenYieldWood},
+        {"fishing", fishersStrikeAndSometimesMiss},
+        {"hunting", huntingTurnsPreyIntoMeat},
+        {"building", buildingCostsAndHouses},
+        {"fallen", theFallenCanBeSavedOrMourned},
+        {"fire", fireKeepsPeopleAlive},
+        {"cooking", meatMustBeCooked},
+        {"children", childrenGrowUpAndGrownUpsLearn},
+        {"orders", ordersFromTheWrongPlayerAreIgnored},
+        {"walls", peopleNeverStandInWalls},
+        {"thrive", tribesThriveOnEveryMap},
+        {"raids", raidsDecideMatches},
+    };
+    for (const auto& [name, fn] : tests) {
+        if (argc > 1 && std::string(argv[1]) != name) continue;
+        std::printf("%s\n", name);
+        fn();
+    }
+    std::printf(failures ? "%d check(s) failed\n" : "all good\n", failures);
+    return failures ? 1 : 0;
+}

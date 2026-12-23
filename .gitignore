@@ -1,0 +1,10 @@
+/build*/
+/out/
+.cache/
+.vs/
+.vscode/
+.idea/
+compile_commands.json
+*.png
+!docs/*.png
+.DS_Store

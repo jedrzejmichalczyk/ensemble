@@ -1,0 +1,63 @@
+cmake_minimum_required(VERSION 3.24)
+project(ensemble VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "" FORCE)
+endif()
+
+option(ENSEMBLE_GAME "Build the game client (needs the GPU dependencies)" ON)
+option(ENSEMBLE_SANITIZE "Address + UB sanitizers" OFF)
+
+add_library(warnings INTERFACE)
+if(MSVC)
+  target_compile_options(warnings INTERFACE /W4 /permissive- /utf-8)
+  target_compile_definitions(warnings INTERFACE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+else()
+  target_compile_options(warnings INTERFACE -Wall -Wextra -Wshadow -Wno-missing-field-initializers)
+endif()
+if(ENSEMBLE_SANITIZE AND NOT MSVC)
+  add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+# --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
+add_library(sim STATIC src/sim/map.cpp src/sim/world.cpp src/sim/units.cpp src/sim/bot.cpp)
+target_include_directories(sim PUBLIC src)
+target_link_libraries(sim PRIVATE warnings)
+
+enable_testing()
+add_executable(sim_tests tests/sim_tests.cpp)
+target_link_libraries(sim_tests PRIVATE sim warnings)
+# Every case is its own process, so `ctest -j` spreads the long matches over all cores.
+foreach(case fixed determinism trees fishing hunting building fallen fire cooking children orders walls raids)
+  add_test(NAME sim.${case} COMMAND sim_tests ${case})
+endforeach()
+foreach(seed RANGE 1 8)
+  add_test(NAME sim.thrive.${seed} COMMAND sim_tests thrive ${seed})
+endforeach()
+
+if(ENSEMBLE_GAME)
+  include(cmake/Dependencies.cmake)
+  include(cmake/Shaders.cmake)
+
+  add_library(engine STATIC
+    src/engine/gpu.cpp src/engine/mesh.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/stb_impl.cpp)
+  target_include_directories(engine PUBLIC src)
+  target_link_libraries(engine PUBLIC SDL3::SDL3 glm::glm PRIVATE stb warnings)
+  target_compile_definitions(engine PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL)
+
+  add_executable(ensemble
+    src/game/main.cpp src/game/scene.cpp src/game/renderer.cpp src/game/hud.cpp
+    src/game/people.cpp src/game/beasts.cpp src/game/nature.cpp src/game/camp.cpp)
+  target_link_libraries(ensemble PRIVATE engine sim warnings)
+
+  set(ENSEMBLE_DATA $<TARGET_FILE_DIR:ensemble>/data)
+  ensemble_shaders(ensemble ${CMAKE_SOURCE_DIR}/shaders)
+  add_custom_command(TARGET ensemble POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/fonts ${ENSEMBLE_DATA}/fonts
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${ENSEMBLE_SHADER_DIR} ${ENSEMBLE_DATA}/shaders)
+endif()
