@@ -79,7 +79,9 @@ glm::mat4 segment(glm::vec3 from, glm::vec3 to, float thickness = 1, glm::vec3 f
 glm::vec3 bend(glm::vec3 root, glm::vec3 tip, float upper, float lower, glm::vec3 pole);            // elbow or knee of a two-bone limb
 inline glm::vec3 apply(const glm::mat4& m, glm::vec3 p) { return glm::vec3(m * glm::vec4(p, 1)); }
 // How big a tree has grown, from its seed. Nature draws it; people aim their axes by it.
-inline float treeSize(uint32_t seed) { return 0.82f + 0.36f * engine::hash01(seed + 1); }
+inline bool ancient(uint32_t seed) { return engine::hash01(seed + 57) < 0.05f; }      // one in twenty was old when the ice came
+inline float treeSize(uint32_t seed) { return ancient(seed) ? 1.65f : 0.92f + 0.34f * engine::hash01(seed + 1); }   // girth
+inline float treeTall(uint32_t seed) { return ancient(seed) ? 1.45f + 0.25f * engine::hash01(seed + 2) : 0.85f + 0.65f * engine::hash01(seed + 58); }
 inline float smooth01(float t) { t = glm::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
 
 }  // namespace game

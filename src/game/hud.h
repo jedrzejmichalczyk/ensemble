@@ -54,6 +54,11 @@ private:
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
     void key(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);
+    void steer(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);   // the keys that stand in for a mouse
+    glm::vec2 aim(const sim::World& w, const Scene& scene, const Camera& cam) const;
+    glm::vec2 site(const sim::World& w, glm::vec2 at) const;
+    void leapTo(const sim::World& w, Camera& cam, bool same);
+    void drawKeys(engine::Ui& ui);
     void leftDown(const SDL_MouseButtonEvent& b, const sim::World& w, const Scene& scene, Camera& cam);
     void leftUp(const sim::World& w, const Scene& scene, const Camera& cam);
     void rightDown(const sim::World& w, const Scene& scene, const Camera& cam);

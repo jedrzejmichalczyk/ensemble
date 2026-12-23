@@ -18,8 +18,8 @@ Models buildModels() {
 
 vec3 tribeColor(int player) {
     switch (player) {
-        case 1: return {0.72f, 0.20f, 0.10f};   // red ochre
-        case 2: return {0.16f, 0.30f, 0.42f};   // woad blue
+        case 1: return {0.50f, 0.185f, 0.105f};   // red ochre
+        case 2: return {0.150f, 0.260f, 0.360f};   // woad blue
         default: return {0.60f, 0.52f, 0.40f};
     }
 }
@@ -166,12 +166,12 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     f = {};
     f.viewProj = cam.viewProj();
     // The light always falls from the upper left of the picture, as an illustrator would have it.
-    const float low = glm::mix(0.62f, 1.15f, glm::clamp(sunUp, 0.0f, 1.0f));
+    const float low = glm::mix(0.42f, 0.86f, glm::clamp(sunUp, 0.0f, 1.0f));
     f.sunDir = vec4(glm::normalize(vec3(-0.25f, low, 0.75f)), s.time);
-    const vec3 noon(1.0f, 0.95f, 0.84f), dusk(1.0f, 0.62f, 0.34f), moon(0.30f, 0.38f, 0.56f);
+    const vec3 noon(1.06f, 0.96f, 0.82f), dusk(1.45f, 0.72f, 0.32f), moon(0.24f, 0.33f, 0.52f);
     const vec3 cold = glm::mix(vec3(1), vec3(0.90f, 0.97f, 1.08f), s.snow);
     f.sunColor = vec4(glm::mix(moon, glm::mix(noon, dusk, gold), day) * cold, 1 - day);
-    f.ambient = vec4(glm::mix(vec3(0.13f, 0.16f, 0.27f), glm::mix(vec3(0.52f, 0.52f, 0.55f), vec3(0.50f, 0.42f, 0.46f), gold), day), s.snow);
+    f.ambient = vec4(glm::mix(vec3(0.10f, 0.13f, 0.21f), glm::mix(vec3(0.27f, 0.30f, 0.36f), vec3(0.27f, 0.26f, 0.35f), gold), day), s.snow);
     f.right = vec4(Camera::right(), cam.pixelsPerUnit());
     f.up = vec4(Camera::up(), std::floor(s.time * 5));
     f.screen = vec4(cam.screen, Map::N, 0);
@@ -203,7 +203,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
         if (e.type == Type::None) continue;
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
         const vec3 at(p.x, height(w, p), p.y);
-        if (!ctx.onScreen(at, isBuilding(e.type) ? 4.0f : 3.0f)) continue;
+        if (!ctx.onScreen(at, isBuilding(e.type) ? 5.0f : e.type == Type::Tree ? 3.0f + 3.6f * treeSize(e.seed) * treeTall(e.seed) : 3.0f)) continue;
         if (!view.revealAll) {
             const Tile t = tileOf(e.pos);
             const bool moves = isMobile(e.type) || e.type == Type::Carcass;

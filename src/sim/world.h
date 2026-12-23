@@ -220,6 +220,7 @@ private:
     void remove(Entity& e);
     void occupy(const Entity& e, bool on);
     void populate();
+    void blazeTrails(const std::vector<Tile>& ends);
     void emit(Event e) { events_.push_back(e); }
 
     // units.cpp

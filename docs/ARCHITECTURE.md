@@ -56,7 +56,7 @@ One frame, in `renderer.cpp`:
 Things to know when changing shaders:
 
 - The camera is orthographic and never turns, so a point's position on the *picture plane* is stable while
-  panning. Hatching and the cave wall are anchored to it.
+  panning. The grain of surfaces and the cave wall are anchored to it.
 - Unexplored land is painted with the cave wall by every world shader. The function is shared, so the seams
   do not show.
 - `Frame` in `shaders/common.glsl` mirrors `FrameUniforms` in `src/game/frame.h`. Change both.

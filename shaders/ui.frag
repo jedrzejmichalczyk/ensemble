@@ -35,11 +35,11 @@ void main() {
         float chip = abs(noise(at * 0.055) - 0.5) * 9.0 + noise(at * 0.21) * 2.2;
         float d = box(vShape.y) + chip * min(k, min(vShape.z, vShape.w) / 80.0);
         float mottle = fbm(at * 0.035);
-        vec3 stone = vec3(0.185, 0.138, 0.102) * (0.8 + 0.45 * smoothstep(0.35, 0.65, mottle)) + (noise(at * 0.35) - 0.5) * 0.022;
+        vec3 stone = vec3(0.118, 0.098, 0.082) * (0.88 + 0.26 * smoothstep(0.25, 0.75, mottle)) + (noise(at * 0.35) - 0.5) * 0.022;
         float scratch = 1.0 - smoothstep(0.004, 0.02, abs(noise(vec2(at.x * 0.02 + at.y * 0.035, at.y * 0.012)) - 0.5));
         stone *= 1.0 - 0.25 * scratch * step(0.5, noise(at * 0.015 + 3.0));
         float lip = (1.0 - smoothstep(1.5 * k, 5.0 * k, -d));  // bevel catches the light from above
-        stone = mix(stone, vUv.y + vUv.x * 0.3 < 0.6 ? vec3(0.45, 0.34, 0.23) : vec3(0.07, 0.048, 0.036), lip * 0.8);
+        stone = mix(stone, vUv.y + vUv.x * 0.3 < 0.6 ? vec3(0.36, 0.30, 0.23) : vec3(0.05, 0.038, 0.030), lip * 0.8);
         float line = abs(d + 7.5 * k + (noise(at * 0.12) - 0.5) * 2.5 * k) - (0.5 + noise(at * 0.045)) * k;
         stone = mix(stone, vec3(0.60, 0.43, 0.25), clamp(0.5 - line, 0.0, 1.0) * 0.55 * smoothstep(0.2, 0.45, noise(at * 0.04 + 8.0)));
         stone = mix(stone, INK, clamp(d + 2.2 * k, 0.0, 1.0));

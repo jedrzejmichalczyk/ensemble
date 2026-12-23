@@ -17,7 +17,7 @@ float inside(float d) { return 1.0 - smoothstep(-aa, aa, d); }
 // Ink rim just inside an edge; fades out when the shape is too small to carry a line.
 float rim(float d) {
     float w = clamp(aa * 1.7, 0.09, 0.3);
-    return smoothstep(-w - aa, -w + aa, d) * smoothstep(0.55, 0.22, aa);
+    return smoothstep(-w - aa, -w + aa, d) * smoothstep(0.55, 0.22, aa) * 0.45;
 }
 
 void main() {
@@ -30,11 +30,9 @@ void main() {
     vec2 around = vec2(cos(turn), sin(turn));  // noise on a circle has no seam
 
     if (shape == PUFF) {
-        float lump = noise(around * 2.3 + seed);
-        float d = r - 0.68 - 0.3 * abs(noise(around * 3.6 + seed * 1.7) - 0.5) - 0.12 * lump;
-        a = inside(d);
-        fill *= 0.9 + 0.22 * smoothstep(-0.05, 0.05, p.y - p.x * 0.4 - 0.1 + (noise(p * 3.0 + seed) - 0.5) * 0.5);
-        ink = rim(d) * smoothstep(0.35, 0.55, noise(around * 1.6 + seed * 3.0) + (p.x - p.y) * 0.25) * 0.7;
+        float curl = fbm(p * 1.6 + seed);  // smoke, dust and breath have no edge
+        a = smoothstep(1.0, 0.15, r + (curl - 0.5) * 0.9) * (0.55 + 0.6 * curl);
+        fill *= 0.75 + 0.5 * curl + 0.15 * p.y;
     } else if (shape == LEAF) {
         float d = abs(p.x - 0.12 * p.y * p.y) - 0.5 * (1.0 - p.y * p.y);
         a = inside(d) * inside(abs(p.y) - 0.96);
@@ -51,8 +49,8 @@ void main() {
         a = clamp(smoothstep(0.42, 0.2, r) + star + 0.35 * max(1.0 - r, 0.0), 0.0, 1.0);
         fill *= 1.0 + 1.2 * smoothstep(0.35, 0.0, r);
     } else if (shape == RIPPLE) {
-        float d = abs(r - 0.82 - 0.09 * (noise(around * 2.6 + seed + F.up.w * 0.31) - 0.5)) - max(0.05, aa * 0.7);
-        a = inside(d) * smoothstep(0.25, 0.45, noise(around * 2.0 + seed * 5.0));
+        float d = abs(r - 0.82 - 0.09 * (noise(around * 2.6 + seed + F.up.w * 0.31) - 0.5)) - max(0.022, aa * 0.6);
+        a = inside(d) * smoothstep(0.25, 0.45, noise(around * 2.0 + seed * 5.0)) * 0.4;
     } else if (shape == DROP) {
         float y = clamp(p.y, -0.35, 0.95);
         float d = length(p - vec2(0.0, y)) - 0.55 * (0.95 - y) / 1.3;
@@ -101,7 +99,7 @@ void main() {
     bool glows = shape == SPARK || shape == FLAME;
     vec3 light = shape == RING || shape == SHADOW ? vec3(1.0)
                : F.ambient.rgb + F.sunColor.rgb * 0.6 + pointLights(vWorld, vec3(0, 1, 0));
-    vec3 c = glows ? fill * 2.3 : mix(fill, INK, ink) * light;
+    vec3 c = glows ? fill * 2.8 : mix(fill, INK, ink) * light;
     a *= vColor.a * smoothstep(0.35, 0.6, texture(sightMap, vWorld.xz / F.screen.z).g);
     oColor = vec4(c * a, a);
 }

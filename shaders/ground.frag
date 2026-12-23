@@ -48,54 +48,64 @@ void main() {
     // brush work: broad patches, dragged diagonally
     float brush = noise(vec2(dot(pl, vec2(0.9, 0.44)) * 0.9, dot(pl, vec2(-0.44, 0.9)) * 3.6)) - 0.5;
     float patch_ = fbm(xz * 0.23 + warp * 0.35) + brush * 0.2;
-    vec3 grass = mix(vec3(0.335, 0.345, 0.185), vec3(0.43, 0.40, 0.205), smoothstep(0.39, 0.47, patch_));
-    grass = mix(grass, vec3(0.55, 0.45, 0.24), smoothstep(0.55, 0.64, patch_));
-    grass *= 1.0 + brush * 0.13;
+    vec3 grass = mix(vec3(0.118, 0.128, 0.078), vec3(0.185, 0.176, 0.104), smoothstep(0.32, 0.52, patch_));
+    grass = mix(grass, vec3(0.270, 0.218, 0.132), smoothstep(0.50, 0.70, patch_));
+    float blade = noise(vec2(pl.x * 26.0, pl.y * 9.0)) * 0.6 + noise(vec2(pl.x * 47.0 + 3.0, pl.y * 15.0)) * 0.4;  // standing grass, seen from afar
+    grass *= 0.62 + 0.80 * blade;
 
     float wood = smoothstep(0.40, 0.52, paint.g + tuft * 0.5 + warp.x * 0.25);
-    vec3 litter = mix(vec3(0.21, 0.205, 0.12), vec3(0.34, 0.25, 0.13), smoothstep(0.48, 0.56, noise(xz * 2.4) + brush * 0.4));
-    litter = mix(litter, vec3(0.50, 0.24, 0.09), smoothstep(0.72, 0.78, noise(pl * vec2(6.0, 9.0))) * 0.7);
+    vec3 litter = mix(vec3(0.090, 0.090, 0.058), vec3(0.165, 0.120, 0.070), smoothstep(0.40, 0.62, noise(xz * 2.4) + brush * 0.4));
+    litter = mix(litter, vec3(0.26, 0.13, 0.055), smoothstep(0.70, 0.82, noise(pl * vec2(9.0, 14.0))) * 0.55);
     grass = mix(grass, litter, wood);
 
-    vec3 sand = mix(vec3(0.63, 0.51, 0.35), vec3(0.73, 0.62, 0.44), smoothstep(0.42, 0.55, noise(xz * 0.9) + brush * 0.5));
+    vec3 sand = mix(vec3(0.300, 0.255, 0.195), vec3(0.420, 0.360, 0.275), smoothstep(0.32, 0.65, noise(xz * 0.9) + brush * 0.5));
     float turf = h - 0.23 + tuft * 0.16;
-    vec3 c = mix(sand, grass, smoothstep(-0.008, 0.008, turf));
+    vec3 c = mix(sand, grass, smoothstep(-0.03, 0.03, turf));
     c *= 1.0 - 0.3 * smoothstep(0.035, 0.0, abs(turf - 0.012));                    // the sod's dark lip
     float grassy = step(0.0, turf) * (1.0 - wood);
 
     float steep = 1.0 - flatN.y + (noise(xz * 2.6) - 0.5) * 0.09 + tuft * 0.06;
     float rock = smoothstep(0.155, 0.175, steep);
-    vec3 stone = mix(vec3(0.43, 0.34, 0.26), vec3(0.58, 0.48, 0.34), smoothstep(0.45, 0.52, noise(xz * 1.4 + 8.0) + brush * 0.4));
+    vec3 stone = mix(vec3(0.190, 0.175, 0.165), vec3(0.330, 0.300, 0.265), smoothstep(0.35, 0.62, noise(xz * 1.4 + 8.0) + brush * 0.4));
+    // beds and joints: courses of squared stone, no two alike
+    vec2 face = vec2((xz.x - xz.y) * 0.7071 + (noise(xz * 0.8) - 0.5) * 0.5, vWorld.y + (xz.x - xz.y) * 0.05 + (noise(xz * 0.5 + 3.0) - 0.5) * 0.35);
+    float course = face.y / 0.62, row = floor(course), wide_ = 0.7 + 1.9 * hash(vec2(row, 3.0));
+    float along = face.x / wide_ + hash(vec2(row, 7.0)) * 5.0;
+    vec2 block = vec2(floor(along), row), in_ = vec2(fract(along), fract(course));
+    float joint = min(min(in_.x, 1.0 - in_.x) * wide_, min(in_.y, 1.0 - in_.y) * 0.62) + (noise(face * 7.0) - 0.5) * 0.05 + 0.12 * smoothstep(0.40, 0.65, noise(face * 0.9 + 11.0));  // some joints have closed
+    float standing = smoothstep(0.30, 0.55, 1.0 - flatN.y);
+    stone *= mix(1.0, (0.72 + 0.5 * hash(block)) * (0.58 + 0.42 * smoothstep(0.0, 0.085, joint)), standing);
+    stone *= 1.0 + 0.35 * standing * smoothstep(0.16, 0.05, in_.y < 0.5 ? 1.0 : (1.0 - in_.y)) * smoothstep(0.02, 0.06, joint);  // worn upper edges catch light
+    stone = mix(stone, stone * vec3(0.72, 0.60, 0.50), smoothstep(0.55, 0.8, noise(face * vec2(1.6, 0.35))) * standing * 0.6);        // water stains
     c = mix(c, stone, rock);
     grassy *= 1.0 - rock;
 
     // trodden ways
     float worn = paint.r + (noise(xz * 4.7) - 0.5) * 0.14 + tuft * 0.08;
-    float bare = smoothstep(0.09, 0.125, worn) * step(0.0, h);
-    c = mix(c, mix(vec3(0.50, 0.39, 0.26), vec3(0.61, 0.49, 0.33), smoothstep(0.2, 0.55, paint.r) + brush * 0.3), bare * 0.92);
+    float bare = smoothstep(0.07, 0.22, worn) * step(0.0, h);
+    c = mix(c, mix(vec3(0.205, 0.160, 0.118), vec3(0.310, 0.250, 0.185), smoothstep(0.2, 0.55, paint.r) + brush * 0.3), bare * 0.92);
     c *= 1.0 - 0.26 * footprints(xz) * smoothstep(0.05, 0.2, worn) * step(0.05, h);
     grassy *= 1.0 - bare;
 
-    c = mix(c, c * vec3(0.36, 0.38, 0.30), tufts(pl, px) * grassy * 0.85);
-    c = mix(c, c * 1.4, tufts(pl + vec2(0.4, 0.27), px) * grassy * 0.45);
-    c = mix(c, c * 0.45, pebbles(pl, px) * (1.0 - grassy) * step(0.02, h) * 0.8);
+    c = mix(c, c * 0.45, tufts(pl, px) * grassy * 0.5);
+    c = mix(c, c * 0.45, pebbles(pl, px) * (1.0 - grassy) * step(0.02, h) * 0.5);
 
     // contour strokes wrap the slopes
     float slope = smoothstep(0.075, 0.17, 1.0 - flatN.y);
     float u = vWorld.y * 3.4 + noise(xz * 2.0) * 0.5;
     float contour = 1.0 - smoothstep(0.4, 1.3, abs(fract(u) - 0.5) / max(fwidth(u), 1e-4));
     float drawn = smoothstep(0.55, 0.65, noise(xz * 3.0 + floor(u) * 3.1));  // short strokes, never whole rings
-    c = mix(c, INK, contour * drawn * slope * 0.6);
+    c = mix(c, INK, contour * drawn * slope * 0.16);
 
     // wet rim and the dim lake bed; the shallows lap raggedly up the sand, hiding the straight edges of the tiles
     float shore = vWorld.y - (noise(xz * 2.3) * 0.7 + noise(xz * 7.0) * 0.3) * 0.085;
-    c *= 1.0 - 0.2 * smoothstep(0.08, 0.02, shore);
-    c = mix(c, vec3(0.19, 0.25, 0.20), smoothstep(0.05, 0.9, -vWorld.y));
+    c *= 1.0 - 0.45 * smoothstep(0.16, 0.02, shore);
+    c = mix(c, vec3(0.055, 0.075, 0.070), smoothstep(0.05, 0.9, -vWorld.y));
     float shallow = step(-0.03, vWorld.y), wet = smoothstep(0.004, -0.004, shore) * shallow;
     float waterline = (1.0 - smoothstep(0.5, 1.6, abs(shore) / max(fwidth(shore), 1e-5))) * shallow;
-    c = mix(c, vec3(0.45, 0.52, 0.43), wet * 0.75);
-    c = mix(c, vec3(0.13, 0.15, 0.12), waterline * 0.55);
-    c = mix(c, vec3(0.80, 0.79, 0.70), wet * smoothstep(-0.022, -0.006, shore) * 0.6);
+    c = mix(c, vec3(0.13, 0.155, 0.145), wet * 0.75);
+    c = mix(c, vec3(0.13, 0.15, 0.12), waterline * 0.3);
+    c = mix(c, vec3(0.42, 0.44, 0.42), wet * smoothstep(-0.022, -0.006, shore) * 0.45);
 
     // shade pooled under trees and around whatever stands: smeared out of its tile grid, then dappled
     vec2 at = (xz + warp * 0.6) / F.screen.z;
@@ -107,10 +117,13 @@ void main() {
 
     float cover = 1.0 - 0.6 * max(wood, under) - 0.45 * bare;
     c = settleSnow(c, flatN.y - rock * 0.1 + slope * 0.05, xz, cover);
-    c = mix(c, vec3(0.25, 0.19, 0.11), tufts(pl + vec2(0.13, 0.31), px) * grassy * F.ambient.w * 0.75);  // dry stalks stand proud of it
+    c = mix(c, vec3(0.12, 0.10, 0.07), tufts(pl + vec2(0.13, 0.31), px) * grassy * F.ambient.w * 0.75);  // dry stalks stand proud of it
+
+    // the high places keep their snow all year
+    c = mix(c, vec3(0.50, 0.545, 0.61), smoothstep(5.6, 7.4, vWorld.y + (noise(xz * 1.4) - 0.5) * 1.6) * smoothstep(0.55, 0.80, flatN.y + 0.1) * 0.9);
 
     vec2 bumpA = noised(xz * 1.1).yz, bumpB = noised(xz * 3.3 + 3.0).yz;
-    vec3 n = normalize(flatN + vec3(bumpA.x + bumpB.x * 0.35, 0.0, bumpA.y + bumpB.y * 0.35) * (0.09 + rock * 0.22));
-    c = shade(c, n, vWorld, pl, occlusion);
+    vec3 n = normalize(flatN + vec3(bumpA.x + bumpB.x * 0.35, 0.0, bumpA.y + bumpB.y * 0.35) * (0.17 + rock * 0.40));
+    c = shade(c, n, vWorld, pl, occlusion, 0.45);
     oColor = vec4(fogOfWar(c, vWorld), 1.0);
 }

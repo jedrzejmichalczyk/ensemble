@@ -6,7 +6,7 @@ It plays like the Age of Empires you remember: the same fixed camera, the same c
 forage. But a tribe is not an army. Everyone has a name, the night is cold, the fire has to be fed, and when
 somebody dies there is a cairn on the hill and the axes swing slower for a while.
 
-![The known world is a small painted patch on a cave wall](docs/valley.png)
+![A camp below the cliffs](docs/valley.png)
 
 Land you have not explored is bare cave wall, covered in paintings. Scouting paints the valley onto the rock.
 
@@ -59,7 +59,7 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
   picks, harpoons and flutes at the knapping floor. After the Tool Age, mammoth bones make a house for ten. When the wood
   runs out, fires burn the bones.
 - **Caves are found, not built.** Most have a bear or lions in them. Drive them out, or go in winter while the bear sleeps,
-  then right click the cave with a gatherer to move in. It sleeps six, keeps 400 food and, with a campfire at its mouth,
+  then right click the cave with a gatherer to move in. They open at the foot of the cliffs. It sleeps six, keeps 400 food and, with a campfire at its mouth,
   is the warmest place in the valley.
 - **Children catch fevers.** One in three does. By the fire with a grown-up at their side they get well; alone they go
   down. Right click the child with an adult.
@@ -78,14 +78,35 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 | | |
 |---|---|
 | Left click, drag, double click | choose people |
-| Right click | go, gather, hunt, help, build |
+| Right click (Ctrl + click on a Mac) | go, gather, hunt, help, build |
 | B | build |
 | A, S, R | attack-move, stop, rest |
 | Arrows, screen edge, middle drag, wheel | camera |
-| Ctrl+1..9, then 1..9 | groups |
-| H, full stop, comma, space | hearth, idle gatherer, idle hunter, last alarm |
-| P, +, −, M, F11, Esc | pause, speed, sound, full screen, menu |
-| F5, F9 | save, load (the valley is also saved every morning and when you quit) |
+| Two fingers, pinch (Mac trackpad) | slide the land, zoom |
+| Ctrl or Cmd + 1..9, then 1..9 | groups |
+| H, full stop, comma, backspace | hearth, idle person, idle hunter, last alarm |
+| P, +, −, M, Esc | pause, speed, sound, menu |
+| F5, F9, F11 (Cmd + S, O, F) | save, load, full screen (the valley is also saved every morning and when you quit) |
+
+### Without a mouse
+
+Everything can be done from the keyboard. Touch an arrow key and a ring appears in the middle of the picture; it points
+at whatever lies under it. Press `/` in the game to see this list.
+
+| | |
+|---|---|
+| Arrows, with Shift | carry the ring over the land, faster |
+| [ and ] | further away, closer |
+| Q, W, E | choose all gatherers, all hunters, everyone |
+| Tab, V | next person, next building |
+| Space, twice, with Shift | choose what the ring is on, all of that kind in view, add or remove |
+| N, Shift + N | point to berries, wood, stone, fish, carcasses, deer, caves, mammoths in turn; the next one of that kind |
+| Return | send the chosen people there: go, gather, hunt, help, attack |
+| B, a letter, Return | build: the plan slides to the nearest ground that will take it |
+| Shift + a command's letter | read what it does and costs |
+| Arrows and Return | choose in the menus |
+
+So `Q`, `N`, `Return` sends all gatherers to the nearest berries.
 
 ## Under the hood
 

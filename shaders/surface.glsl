@@ -1,4 +1,4 @@
-// Lighting, hatching, fog of war and the cave wall. Fragment shaders of the world pass only.
+// Lighting, fog of war and the cave wall. Fragment shaders of the world pass only.
 layout(set = 2, binding = 0) uniform sampler2DShadow shadowMap;
 layout(set = 2, binding = 1) uniform sampler2D sightMap;    // r visible, g explored; one texel per tile
 layout(set = 2, binding = 2) uniform sampler2D glyphMap;    // 8x8 cave paintings
@@ -23,22 +23,6 @@ vec3 pointLights(vec3 p, vec3 n) {
     return sum;
 }
 
-// --- hatching ---------------------------------------------------------------------------------
-
-// One family of broken pen strokes, `gap` world units apart, running across `dir`.
-float strokes(vec2 p, vec2 dir, float gap) {
-    float u = dot(p, dir) / gap, v = dot(p, vec2(-dir.y, dir.x)) / gap;
-    u += (noise(vec2(u, v) * 0.45) - 0.5) * 0.55;
-    float weight = 0.21 * smoothstep(0.2, 0.6, noise(vec2(floor(u) * 7.31, v * 0.22)));
-    float aa = 0.7 / (F.right.w * gap);
-    return (1.0 - smoothstep(weight - aa, weight + aa, abs(fract(u) - 0.5))) * step(0.02, weight);
-}
-// Strokes stay a few pixels apart at any zoom: blend between two power-of-two spacings.
-float hatch(vec2 p, vec2 dir) {
-    float level = log2(5.0 / F.right.w), gap = exp2(floor(level));
-    return mix(strokes(p, dir, gap), strokes(p, dir, gap * 2.0), fract(level));
-}
-
 // --- the cave wall ----------------------------------------------------------------------------
 
 // Ochre and manganese animals and hands, one to a patch of rock at most.
@@ -52,11 +36,11 @@ vec3 paintings(vec2 p, vec3 rock, float grain) {
     vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * (p - centre) / size;
     q += (vec2(noise(p * 3.1), noise(p * 3.1 + 9.0)) - 0.5) * 0.035;  // an unsteady finger
     if (any(greaterThan(abs(q), vec2(0.49)))) return rock;
-    int glyph = 32 + int(hash(id + 31.7) * 10.99);
+    int glyph = 47 + int(hash(id + 31.7) * 10.99);
     vec2 uv = (vec2(glyph % 8, glyph / 8) + vec2(0.5 + q.x, 0.5 - q.y)) / 8.0;
     float a = textureLod(glyphMap, uv, 0.0).r;
     a *= smoothstep(0.18, 0.62, noise(p * 2.3) * 0.65 + noise(p * 9.0) * 0.35) * 0.65 + 0.3;  // flaked away
-    vec3 pigment = hash(id + 47.0) < 0.62 ? vec3(0.42, 0.11, 0.045) : vec3(0.085, 0.06, 0.055);
+    vec3 pigment = hash(id + 47.0) < 0.62 ? vec3(0.30, 0.070, 0.030) : vec3(0.030, 0.024, 0.024);
     return mix(rock, pigment * (0.85 + grain), a * 0.88);
 }
 
@@ -82,20 +66,20 @@ vec3 caveWall(vec2 p) {
     vec3 big = noised(bed * 0.38 + warp * 0.5), mid = noised(bed * 1.15 + 31.0 + warp), fine = noised(p * 3.6 + 7.0);
     // light from the upper left, cut into a few flat tones like a painted rock face
     float relief = dot(big.yz * 0.55 + mid.yz * 0.34 + fine.yz * 0.13, vec2(0.6, -0.8));
-    float tone = smoothstep(-0.34, -0.28, relief) * 0.16 + smoothstep(0.22, 0.28, relief) * 0.14 + relief * 0.07;
-    vec3 c = mix(vec3(0.32, 0.225, 0.15), vec3(0.56, 0.43, 0.29), smoothstep(0.2, 0.8, big.x * 0.65 + mid.x * 0.35));
-    c = mix(c, vec3(0.45, 0.21, 0.095), smoothstep(0.58, 0.85, noise(p * 0.21 + 13.0 + warp * 0.3)) * 0.5);  // iron stain
-    c = mix(c, vec3(0.14, 0.105, 0.085), smoothstep(0.55, 0.9, noise(p * 0.16 + 41.0)) * 0.55);              // old soot
+    float tone = clamp(relief * 0.75, -0.42, 0.55);
+    vec3 c = mix(vec3(0.115, 0.095, 0.080), vec3(0.235, 0.190, 0.150), smoothstep(0.2, 0.8, big.x * 0.65 + mid.x * 0.35));
+    c = mix(c, vec3(0.20, 0.095, 0.050), smoothstep(0.58, 0.85, noise(p * 0.21 + 13.0 + warp * 0.3)) * 0.5);  // iron stain
+    c = mix(c, vec3(0.045, 0.038, 0.036), smoothstep(0.55, 0.9, noise(p * 0.16 + 41.0)) * 0.55);              // old soot
     float grain = (noise(p * 17.0) - 0.5) * 0.16 + (fine.x - 0.5) * 0.12;
     c *= 0.86 + tone + grain;
     // faint strata, and the ink of a ledge's underside here and there
     float layer = p.y * 0.8 + noise(p * vec2(0.3, 0.6) + 57.0) * 2.2 + warp.y * 0.25 + (noise(p * 4.0) - 0.5) * 0.13;
     float seam = abs(fract(layer) - 0.5), here = smoothstep(0.52, 0.75, noise(p * vec2(0.55, 0.3) + floor(layer) * 7.0)) * smoothstep(0.25, 0.7, noise(p * 6.0));
-    c = mix(c, vec3(0.68, 0.58, 0.43), (1.0 - smoothstep(0.02, 0.14, seam)) * here * 0.22);
-    c = mix(c, vec3(0.12, 0.08, 0.06), (1.0 - smoothstep(0.012, 0.035, abs(fract(layer) - 0.39))) * here * 0.55);
+    c = mix(c, vec3(0.31, 0.26, 0.20), (1.0 - smoothstep(0.02, 0.14, seam)) * here * 0.22);
+    c = mix(c, vec3(0.035, 0.027, 0.024), (1.0 - smoothstep(0.012, 0.035, abs(fract(layer) - 0.39))) * here * 0.55);
     c = paintings(p, c, grain);
-    c = mix(c, vec3(0.09, 0.06, 0.045), cracks(p) * 0.85);
-    c *= 0.80 + 0.38 * smoothstep(0.2, 0.85, noise(p * 0.13 + vec2(0.0, sin(F.sunDir.w * 2.3) * 0.02)));  // torch pools
+    c = mix(c, vec3(0.025, 0.02, 0.018), cracks(p) * 0.85);
+    c *= 0.55 + 0.75 * smoothstep(0.2, 0.85, noise(p * 0.13 + vec2(0.0, sin(F.sunDir.w * 2.3) * 0.02)));  // torch pools
     return c * mix(vec3(1.0), vec3(0.60, 0.52, 0.55), F.sunColor.w);
 }
 
@@ -119,15 +103,15 @@ vec3 fogOfWar(vec3 color, vec3 world, float known) {
     visible = smoothstep(0.2, 0.8, visible + (noise(xz * 2.1) - 0.5) * 0.4 * (1.0 - visible));
     if (visible < 1.0) {
         float grey = dot(color, vec3(0.3, 0.6, 0.1));
-        vec3 sepia = mix(vec3(0.14, 0.10, 0.078), vec3(0.70, 0.58, 0.41), smoothstep(0.0, 0.75, grey)) * (1.0 - 0.45 * F.sunColor.w);
-        color = mix(mix(sepia, color * 0.8, 0.12), color, visible);
+        vec3 sepia = mix(vec3(0.030, 0.028, 0.028), vec3(0.34, 0.31, 0.27), smoothstep(0.0, 0.75, grey)) * (1.0 - 0.35 * F.sunColor.w);
+        color = mix(mix(sepia, color * 0.6, 0.35), color, visible);
     }
     if (known > 0.68) return color;
     vec3 wall = caveWall(plane(world));
     wall = mix(wall, color, smoothstep(0.26, 0.34, known) * 0.4);  // the first thin wash ahead of the brush
     vec3 c = mix(wall, color, smoothstep(0.47, 0.52, known));
     float line = 1.0 - smoothstep(0.02, 0.055, abs(known - 0.485));
-    return mix(c, INK, line * (0.35 + 0.5 * noise(xz * 5.0)));
+    return mix(c, INK * 0.4, line * (0.2 + 0.3 * noise(xz * 5.0)));
 }
 vec3 fogOfWar(vec3 color, vec3 world) { return fogOfWar(color, world, knowledge(world)); }
 
@@ -137,27 +121,36 @@ vec3 fogOfWar(vec3 color, vec3 world) { return fogOfWar(color, world, knowledge(
 vec3 settleSnow(vec3 albedo, float up, vec2 where, float cover) {
     float n = noise(where * 2.7) * 0.7 + noise(where * 9.0) * 0.3;
     float k = smoothstep(0.66, 0.74, up + (n - 0.5) * 0.45) * smoothstep(0.0, 1.0, F.ambient.w * 1.9 - n * 0.9);
-    return mix(albedo, vec3(0.60, 0.64, 0.72) * (0.92 + 0.16 * noise(where * 0.6 + 9.0)), k * cover);
+    return mix(albedo, vec3(0.50, 0.545, 0.61) * (0.92 + 0.16 * noise(where * 0.6 + 9.0)), k * cover);
 }
 
-// Flat tones and pen work. hatchPos is anchored to the thing drawn; occlusion is painted-in shade 0..1.
-vec3 shade(vec3 albedo, vec3 n, vec3 p, vec2 hatchPos, float occlusion) {
-    float ndl = dot(n, F.sunDir.xyz) + (noise(hatchPos * 7.0) - 0.5) * 0.16;
-    float half_ = smoothstep(0.07, 0.12, ndl), full = smoothstep(0.45, 0.50, ndl);
-    float open = smoothstep(0.3, 0.7, shadow(p));
-    float lit = half_ * open;
+// The shade of clouds sailing over the valley, 0..1.
+float clouds(vec3 p) {
+    vec2 q = p.xz * 0.055 + F.sunDir.w * vec2(0.012, 0.007);
+    return smoothstep(0.42, 0.66, fbm(q));
+}
+
+// Light on rough matter. `where` is anchored to the thing drawn and carries its grain; occlusion is
+// shade that no lamp explains: corners, undergrowth, the foot of a wall.
+vec3 shade(vec3 albedo, vec3 n, vec3 p, vec2 where, float occlusion, float rough) {
+    vec3 view = normalize(cross(F.right.xyz, F.up.xyz));
+    // carved, not moulded: the grain tilts the surface
+    vec3 coarse = noised(where * 5.0), fine = noised(where * 17.0 + 9.0);
+    vec2 g = coarse.yz * 0.13 + fine.yz * 0.10;
+    n = normalize(n + (F.right.xyz * g.x + F.up.xyz * g.y) * rough);
+    albedo *= 0.80 + 0.26 * coarse.x + 0.16 * fine.x;
+
+    float ndl = dot(n, F.sunDir.xyz), day = 1.0 - F.sunColor.w;
+    float open = shadow(p) * (1.0 - 0.72 * clouds(p) * (0.35 + 0.65 * day));
+    float lit = smoothstep(-0.05, 0.85, ndl) * open;
+    vec3 sky = F.ambient.rgb * mix(vec3(0.62, 0.52, 0.42), vec3(0.94, 1.02, 1.16), 0.5 + 0.5 * n.y);
+    float edge = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
+    vec3 half_ = normalize(F.sunDir.xyz + view);
+    float gloss = pow(max(dot(n, half_), 0.0), 22.0) * 0.16 * open;
     vec3 lamps = pointLights(p, n);
-    vec3 cool = mix(vec3(0.84, 0.81, 0.98), vec3(1.0), lit);  // shade is washed in thin blue-violet ink
-    vec3 c = albedo * (F.ambient.rgb * cool + F.sunColor.rgb * lit * (0.54 + 0.24 * full) + lamps);
-    float wash = noise(vec2(hatchPos.x + hatchPos.y * 0.6, hatchPos.y * 4.5) * 2.2) - 0.5;
-    c *= 1.0 + wash * 0.11 + (noise(hatchPos * 1.9) - 0.5) * 0.10;
-    c *= 1.0 - occlusion * vec3(0.34, 0.36, 0.28);
-    float dark = max(1.0 - lit, occlusion * 0.6) * (1.0 - clamp(lamps.r * 1.3, 0.0, 0.85));
-    if (dark > 0.02) {
-        float pen = hatch(hatchPos, vec2(0.80, -0.60));
-        float cast_ = half_ * (1.0 - open);
-        if (cast_ > 0.02) pen = max(pen, hatch(hatchPos, vec2(0.26, 0.97)) * cast_ * 0.8);
-        c = mix(c, INK * 0.7, pen * dark * 0.46);
-    }
+
+    vec3 c = albedo * (sky * (1.0 - 0.72 * occlusion) + F.sunColor.rgb * lit * 1.12 * (1.0 - 0.35 * occlusion) + lamps * (1.0 - 0.3 * occlusion));
+    c += (F.sunColor.rgb * (0.10 + 0.24 * open) + F.ambient.rgb * 0.16) * edge * (0.25 + albedo) * rough;  // light creeping round the edge
+    c += F.sunColor.rgb * gloss * rough;
     return c;
 }

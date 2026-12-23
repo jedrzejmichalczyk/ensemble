@@ -92,8 +92,8 @@ void fringe(engine::MeshBuilder& b, const std::vector<Ring3>& r, float z0, float
 void eyes(engine::MeshBuilder& b, vec3 at, float r, uint32_t iris, vec3 brow) {
     for (float s : {-1.0f, 1.0f}) {
         const vec3 p(at.x * s, at.y, at.z);
-        b.color(iris).ink(0.5f).blob(p, vec3(r), 0, 4, 7);
-        b.color(kCharcoal).ink(0).blob(p + vec3(s * r * 0.72f, 0, r * 0.6f), vec3(r * 0.45f), 0, 3, 6);
+        b.color(kCharcoal).ink(0).blob(p, vec3(r * 0.95f), 0, 4, 7);   // a dark eye with one glint in it
+        b.color(iris).blob(p + vec3(s * r * 0.75f, r * 0.2f, r * 0.45f), vec3(r * 0.34f), 0, 3, 6);
         // the lowering brow is what makes them look like they mean it
         b.color(kCharcoal).tube({p + vec3(-s * r * 0.9f, r * 0.6f, r * 1.0f) + brow, p + vec3(s * r * 0.8f, r * 1.25f, r * 0.2f) + brow},
                                 {r * 0.45f, r * 0.3f}, 4);

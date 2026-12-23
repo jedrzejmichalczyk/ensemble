@@ -103,7 +103,7 @@ static void fishersStrikeAndSometimesMiss() {
 }
 
 static void huntingTurnsPreyIntoMeat() {
-    World w(5);
+    World w(7);  // no den between the camp and the nearest deer
     const Entity* h = first(w, Type::Gatherer, 1);
     const Id g = h->id, deer = closest(w, Type::Deer, h->pos)->id;
     Command c = order(1, Command::Target, g);
@@ -207,7 +207,7 @@ static void fireKeepsPeopleAlive() {
 }
 
 static void meatMustBeCooked() {
-    World w(5);
+    World w(7);  // no den between the camp and the nearest deer
     Command c = order(1, Command::Target, first(w, Type::Gatherer, 1)->id);
     c.target = closest(w, Type::Deer, w.find(c.units[0])->pos)->id;
     w.apply(c);
@@ -331,7 +331,7 @@ static void tribesThriveOnEveryMap() {
 // A raider finds the camp empty, fills their arms and gets home with it; caught on the way, everything goes back.
 static void raidersCarryOffLoot() {
     for (const bool caught : {false, true}) {
-        World w(5);  // no wolves on the way here
+        World w(7);  // no wolves on the way here
         const Id thief = first(w, Type::Hunter, 2)->id;
         const Vec2 camp = first(w, Type::Hearth, 1)->pos, theirs = first(w, Type::Hearth, 2)->pos;
         Command away{.kind = Command::Move, .player = 1, .at = camp + normalize(camp - theirs) * 10};

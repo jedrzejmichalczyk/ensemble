@@ -15,6 +15,7 @@ enum Glyph : int {
     GlHand, GlDeer, GlMammoth, GlBison, GlWolf, GlBear, GlFish, GlSpiral, GlHunt, GlDance, GlHandPrint2,   // cave wall
     GlCount
 };
+static_assert(GlHand == 47 && GlHandPrint2 == 57);  // surface.glsl paints these on the cave wall
 constexpr int kGlyphCell = 128;
 // R8 pixels of a (columns * kGlyphCell)^2 sheet.
 std::vector<uint8_t> rasteriseGlyphs(int columns);

@@ -325,6 +325,7 @@ int main(int argc, char** argv) {
     const uint64_t seed = args.has("--seed") ? static_cast<uint64_t>(args.number("--seed", 1)) : args.has("--shot") ? 1 : SDL_GetPerformanceCounter();
     const glm::vec2 s = args.pair("--size", 'x', {1600, 900});
     if (args.has("--shot") && !SDL_getenv("SDL_VIDEODRIVER")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen,x11,wayland,cocoa,windows");
+    SDL_SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) engine::fail("SDL could not start.");
     const int code = args.has("--shot") ? studio(args, seed, glm::uvec2(s)) : play(args, seed, glm::uvec2(s));
     SDL_Quit();

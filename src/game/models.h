@@ -9,7 +9,8 @@ enum class M : int {
     // --- people. Limbs are segments that run from the origin to (0,1,0); the animator
     // stretches them between two joints, so they must look right at any length 0.15..0.4.
     Torso,          // hips at origin, shoulders at y=0.34; hide tunic with a team-pigment sash
-    Head,           // neck joint at origin, chin y=0.02, crown y=0.36, face towards +Z; big Klei-like head and eyes
+    Head,           // neck joint at origin, chin y=0, crown y=0.36, face towards +Z; drawn at about half size on adults
+    Cloak,          // pelt over the shoulders, in the Torso's space
     HairWild, HairBun, HairBeard, HairLong,   // sit on Head, same origin
     UpperArm, LowerArm, UpperLeg, LowerLeg,   // unit segments along +Y, radius ~0.035..0.05
     Hand, Foot,     // hand: blob r~0.05; foot: origin at ankle, sole at y=-0.05, toes towards +Z
@@ -24,18 +25,19 @@ enum class M : int {
     Ribcage,        // what is left of a carcass, ~0.7 long along Z, resting on y=0
     // --- trees. Stump top is at y=0.35; everything else pivots there, so it can fall.
     Stump,
-    PineTrunk, PineCrown,       // origin = top of stump; total ~2.6 tall. Ragged black-green tiers, a la Don't Starve
-    BirchTrunk, BirchCrown,     // ~2.2 tall, pale bark, round clumps of ochre leaves
+    PineTrunk, PineCrown,       // origin = top of stump; total ~3.9 tall. Ragged black-green tiers
+    BirchTrunk, BirchCrown,     // ~2.8 tall, pale bark, thin russet leaves
     DeadTrunk,                  // bare crooked branches
     Notch,          // pale wedge of fresh wood, ~0.22 wide, facing +Z, origin at trunk axis
     Log,            // 1 long along +Z from the origin, radius 0.13
     // --- other resources
     BushLeaves, BushBerries,    // origin on the ground, ~0.9 wide
-    FlintA, FlintB, FlintC,     // shards, origin on the ground
+    FlintA, FlintB, FlintC,     // field stone, quarried block, broken slab, all with dark flint in them; origin on the ground
+    BlockA, BlockB, BoulderA,   // what cliffs shed, ~1 unit across
     Fish,           // ~0.4 long along +Z, for shoals
     Cairn,          // pile of stones with a painted hand on a slab, ~0.6 tall
     // --- buildings, centred on their footprint, ground at y=0 with skirts down to y=-0.5
-    HearthStones, HearthLogs, HearthTotem,   // fire ring r~0.75; logs in it; carved totem with tusks at the back corner (-1.1,-1.1)
+    HearthStones, HearthLogs, HearthTotem,   // fire ring r~0.75; logs in it; standing stone between two planted tusks at the back corner (-1.1,-1.1)
     HearthTent,     // small hide lean-to at (1.0, -1.1)
     Hut,            // 2x2, mammoth-bone and hide dome with a door towards +Z+X, ~1.5 tall
     Rack, RackFood, // 2x2 drying frame; strips of meat and fish hanging from it

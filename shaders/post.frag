@@ -6,28 +6,29 @@ layout(set = 2, binding = 0) uniform sampler2D scene;
 layout(set = 2, binding = 1) uniform sampler2D bloom;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 oColor;
+
+// A film curve: deep blacks, a long shoulder, so fire can be bright without the land being pale.
+vec3 film(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+
 void main() {
     float night = F.sunColor.w;
-    vec3 c = texture(scene, vUv).rgb + texture(bloom, vUv).rgb * (0.8 + 0.5 * night);
-    c = c / (1.0 + max(c - 0.75, 0.0) * 0.6);
+    vec3 c = texture(scene, vUv).rgb;
+    // haze: the far side of the picture sinks into the air of the valley
+    vec3 air = F.ambient.rgb * 0.34 + F.sunColor.rgb * 0.10;
+    float far = smoothstep(0.62, 0.0, vUv.y);
+    vec2 drift = vec2(F.sunDir.w * 0.012, 0.0);
+    c = mix(c, air, far * (0.10 + 0.22 * fbm(vUv * vec2(3.0, 5.0) + drift)));
+    c += texture(bloom, vUv).rgb * (0.9 + 0.6 * night);
 
-    // richer pigment, firmer tones, cool shadows against warm paper
-    float l = dot(c, vec3(0.3, 0.59, 0.11));
-    c = max(mix(vec3(l), c, 1.02), 0.0);
-    c = mix(c, c * c * (3.0 - 2.0 * min(c, 1.0)), 0.16 * (1.0 - night));
-    c *= mix(vec3(0.95, 0.97, 1.07), vec3(1.02, 1.0, 0.96), smoothstep(0.12, 0.6, l));
-    c = mix(c, pow(c, vec3(0.76)) * 1.04 + vec3(0.008, 0.014, 0.030), night);  // moonlight you can still play by
+    c = film(c * mix(1.38, 1.62, night));
+    c = pow(c, vec3(1.0 / 1.18));
+    // little colour in the land, so that blood, ochre and fire have it to themselves
+    float l = dot(c, vec3(0.3, 0.59, 0.11)), warm = smoothstep(0.05, 0.40, c.r - c.b);
+    c = max(mix(vec3(l), c, mix(0.76, 1.0, warm)), 0.0);
+    c *= mix(vec3(0.90, 0.98, 1.10), vec3(1.05, 1.0, 0.91), smoothstep(0.08, 0.55, l));
+    c += (hash(gl_FragCoord.xy + fract(F.sunDir.w) * 61.0) - 0.5) * 0.018;
 
-    // paper: fibres and tooth, fixed to the sheet
-    vec2 f = gl_FragCoord.xy;
-    float fibre = noise(vec2(f.x * 0.09 + f.y * 0.03, f.y * 0.55)) - 0.5;
-    float tooth = noise(f * 0.55) - 0.5;
-    c *= 1.0 + fibre * 0.045 + tooth * 0.06 + (hash(f) - 0.5) * 0.03;
-
-    // edges of the page, closing in like torchlight after dusk
-    float v = length((vUv - 0.5) * vec2(1.15, 1.0));
-    v += (noise(vUv * 7.0) - 0.5) * 0.06 + night * 0.012 * sin(F.sunDir.w * 7.0 + noise(vec2(F.sunDir.w * 3.0)) * 4.0);
-    vec3 edge = mix(vec3(0.62, 0.50, 0.40), vec3(0.55, 0.47, 0.54), night);
-    c *= mix(vec3(1.0), edge, smoothstep(0.44 - 0.08 * night, 0.86, v));
+    float v = length((vUv - 0.5) * vec2(1.12, 1.0));
+    c *= mix(1.0, 0.36, smoothstep(0.34, 0.84, v));
     oColor = vec4(c, 1.0);
 }

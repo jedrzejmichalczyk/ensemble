@@ -15,7 +15,7 @@ using glm::vec2, glm::vec3, glm::vec4, glm::mat4;
 namespace {
 
 constexpr float kPi = glm::pi<float>();
-constexpr uint32_t kHides[] = {0x8a6a48, 0x74543a, 0x9a7a52, 0x66482f, 0x86603c};
+constexpr uint32_t kHides[] = {0x7d664c, 0x67503c, 0x8a7356, 0x564233, 0x735a42};
 constexpr uint32_t kBone = 0xd6c8a6, kWood = 0x604630, kBark = 0x46332a, kChar = 0x2a211d, kDark = 0x1c120e,
                    kThong = 0x2e2018, kRock = 0x7e756a, kFlint = 0x57565c, kAsh = 0x4d453f;
 constexpr float kRackBar = 1.2f;    // height the food hangs from
@@ -125,8 +125,8 @@ void hut(MeshBuilder& b) {
     const vec3 f = glm::normalize(vec3(1, 0, 1)), s = glm::normalize(vec3(1, 0, -1));
     for (float side : {-1.0f, 1.0f})
         tusk(b, f * 0.98f + s * (side * 0.34f), f * 1.02f + s * (side * 0.42f) + vec3(0, 0.55f, 0),
-             f * 0.94f + s * (side * 0.26f) + vec3(0, 0.95f, 0), f * 0.85f - s * (side * 0.08f) + vec3(0, 1.12f, 0), 0.085f);
-    lashing(b, f * 0.89f + vec3(0, 1.06f, 0), 0.08f);
+             f * 0.90f + s * (side * 0.30f) + vec3(0, 1.02f, 0), f * 0.74f - s * (side * 0.10f) + vec3(0, 1.36f, 0), 0.085f);
+    lashing(b, f * 0.77f + vec3(0, 1.30f, 0), 0.07f);
     // jawbones and stones weigh down the hem
     for (int k = 0; k < 11; ++k) {
         const float a = 2 * kPi * (static_cast<float>(k) / 11) + 1.45f;
@@ -215,34 +215,43 @@ void lodge(MeshBuilder& b) {
     b.color(kFlint).tube({{1.22f, 1.25f, -0.82f}, {1.21f, 1.36f, -0.815f}, {1.2f, 1.48f, -0.81f}}, {0.02f, 0.055f, 0.004f}, 4);
 }
 
+// The heart of the camp: a standing stone raised by many hands, between the tusks of a mammoth.
 void totem(MeshBuilder& b) {
-    const vec3 o(-1.1f, 0, -1.1f), f = glm::normalize(vec3(1, 0, 1)), s = glm::normalize(vec3(1, 0, -1));
-    auto up = [&](float y) { return o + vec3(0, y, 0); };
-    b.color(0x6a4a30).tube({up(-0.4f), up(0.5f), up(1.0f), up(1.15f), up(1.6f), up(1.78f)}, {0.17f, 0.14f, 0.13f, 0.21f, 0.2f, 0.09f}, 8);
-    for (float y : {0.45f, 0.62f})
-        b.color(0x9c3a22).team(1).tube({up(y), up(y + 0.08f)}, {0.155f, 0.153f}, 8);
-    b.team(0);
-    // the face that watches the fire
-    b.color(kDark).blob(up(1.2f) + f * 0.19f, {0.09f, 0.04f, 0.09f});
+    const vec3 o(-1.15f, 0, -1.15f), f = glm::normalize(vec3(1, 0, 1)), s = glm::normalize(vec3(1, 0, -1));
+    auto at = [&](float across, float y, float out) { return o + s * across + vec3(0, y, 0) + f * out; };
+    // the stone: five-sided, leaning a little, broken at the top
+    const float ys[] = {-0.4f, 0.55f, 1.3f, 2.05f, 2.75f}, w[] = {0.52f, 0.47f, 0.41f, 0.35f, 0.17f}, d[] = {0.30f, 0.27f, 0.24f, 0.21f, 0.12f};
+    b.color(0x67625b).flat(true).ink(0.8f);
+    auto corner = [&](int ring, int k) {
+        constexpr float cx[] = {-1.0f, -0.55f, 0.6f, 1.0f, 0.1f}, cz[] = {0.1f, 1.0f, 0.95f, -0.1f, -1.0f};
+        const auto h = static_cast<uint32_t>(ring * 11 + k * 3 + 400);
+        return at(cx[k % 5] * w[ring] + jitter(h, 0.05f) - 0.03f * static_cast<float>(ring), ys[ring] + (ring == 4 ? jitter(h + 1, 0.22f) : jitter(h + 1, 0.06f)), cz[k % 5] * d[ring] + jitter(h + 2, 0.03f));
+    };
+    for (int r = 0; r < 4; ++r)
+        for (int k = 0; k < 5; ++k) b.quad(corner(r, k), corner(r, k + 1), corner(r + 1, k + 1), corner(r + 1, k));
+    for (int k = 1; k < 4; ++k) b.tri(corner(4, 0), corner(4, k), corner(4, k + 1));
+    b.flat(false);
+    handPrint(b, at(-0.16f, 0.92f, 0.262f), f, 0.17f);
+    handPrint(b, at(0.17f, 1.06f, 0.258f), f, 0.16f);
+    handPrint(b, at(0.02f, 0.66f, 0.272f), f, 0.15f);
+    handPrint(b, at(-0.10f, 1.42f, 0.245f), f, 0.17f);
+    handPrint(b, at(0.14f, 1.62f, 0.235f), f, 0.14f);
+    // two great tusks planted before it, bowing to each other over the fire's back
     for (float side : {-1.0f, 1.0f}) {
-        const vec3 eye = up(1.43f) + f * 0.185f + s * (side * 0.085f);
-        b.color(0xe8dcc0).ink(0.8f).blob(eye, {0.062f, 0.07f, 0.062f});
-        b.color(kDark).ink(0).blob(eye + f * 0.055f - vec3(0, 0.008f, 0), {0.026f, 0.032f, 0.026f});
-        b.ink(1);
-        pole(b, up(1.55f) + f * 0.19f + s * (side * 0.02f), up(1.51f + side * 0.015f) + f * 0.14f + s * (side * 0.17f), 0.03f, 0.022f, kBark);
-        tusk(b, up(1.2f) + s * (side * 0.14f) + f * 0.1f, up(1.1f) + s * (side * 0.42f) + f * 0.22f,
-             up(1.35f) + s * (side * 0.56f) + f * 0.24f, up(1.68f) + s * (side * 0.46f) + f * 0.2f, 0.07f);
-        b.color(kBone).tube({up(1.72f) + s * (side * 0.06f), up(1.96f) + s * (side * 0.2f), up(2.14f) + s * (side * 0.14f)},
-                            {0.055f, 0.035f, 0.006f}, 5);
+        b.ink(0.7f).color(0xa3957a).tube({at(side * 0.86f, -0.2f, 0.10f), at(side * 1.06f, 0.55f, 0.14f), at(side * 1.02f, 1.35f, 0.20f), at(side * 0.70f, 2.05f, 0.28f), at(side * 0.22f, 2.42f, 0.34f)},
+                {0.13f, 0.135f, 0.115f, 0.08f, 0.012f}, 9);
+        b.color(kThong).ink(0.4f).tube({at(side * 1.055f, 0.62f, 0.14f), at(side * 1.06f, 0.80f, 0.15f)}, {0.142f, 0.138f}, 9);
+        for (int k = 0; k < 3; ++k) {  // strips of dyed hide stirring in the wind
+            const vec3 p = at(side * (1.06f - 0.03f * static_cast<float>(k)), 0.64f, 0.27f + 0.02f * static_cast<float>(k)) + s * (0.09f * static_cast<float>(k - 1));
+            b.color(k == 1 ? 0x9c3a22 : 0x5b4a3a).team(k == 1 ? 1.0f : 0.0f).wind(0.7f, 0).leaf(p, p - vec3(0.02f, 0.30f + 0.10f * hash01(static_cast<uint32_t>(k) + 9), 0), 0.05f);
+            b.wind(0, 0).team(0);
+        }
+        rock(b, at(side * 0.86f, 0.03f, 0.22f), {0.22f, 0.15f, 0.18f}, side > 0 ? 91u : 92u, 0x67625b);
     }
-    pole(b, up(1.32f) + f * 0.2f, up(1.22f) + f * 0.27f, 0.035f, 0.045f, 0x6a4a30);
-    for (int k = 0; k < 3; ++k) {  // feathers on thongs
-        const vec3 p = up(1.02f) - s * (0.15f + 0.05f * static_cast<float>(k)) + f * 0.05f;
-        b.color(k == 1 ? 0x9c3a22 : 0xcabfa4).team(k == 1 ? 1.0f : 0.0f).wind(0.8f, 0).leaf(p, p + vec3(-0.03f, -0.3f - 0.05f * static_cast<float>(k), 0.02f), 0.05f);
-        b.wind(0, 0).team(0);
+    for (int k = 0; k < 9; ++k) {
+        const float a = static_cast<float>(k) * 0.72f, r = 0.45f + 0.1f * hash01(static_cast<uint32_t>(k) + 60);
+        rock(b, o + vec3(std::cos(a) * r, 0.02f, std::sin(a) * r), vec3(0.17f, 0.12f, 0.15f) * (0.7f + 0.6f * hash01(static_cast<uint32_t>(k) + 70)), static_cast<uint32_t>(k + 40));
     }
-    for (int k = 0; k < 4; ++k)
-        rock(b, o + vec3(std::cos(static_cast<float>(k) * 1.7f) * 0.22f, 0.02f, std::sin(static_cast<float>(k) * 1.7f) * 0.22f), {0.12f, 0.09f, 0.11f}, static_cast<uint32_t>(k + 40));
 }
 
 void leanTo(MeshBuilder& b) {
@@ -626,7 +635,7 @@ vec3 inCave(float f, float s, float y) { return kOut * f + kSide * s + vec3(0, y
 
 void cave(MeshBuilder& b) {
     // the hill behind
-    rock(b, inCave(-0.75f, 0.1f, 0.35f), {1.45f, 1.75f, 1.45f}, 71, 0x6f675d);
+    rock(b, inCave(-0.75f, 0.1f, 0.35f), {1.45f, 1.75f, 1.45f}, 71, 0x67625b);
     rock(b, inCave(-0.45f, -1.15f, 0.2f), {0.95f, 1.15f, 0.95f}, 72, 0x787064);
     rock(b, inCave(-0.4f, 1.2f, 0.2f), {0.95f, 1.35f, 0.95f}, 73, 0x67605a);
     // the dark: an arch a little in front of the hill
@@ -656,10 +665,6 @@ void cave(MeshBuilder& b) {
     rock(b, inCave(1.5f, 0.72f, 0.0f), {0.15f, 0.12f, 0.14f}, 80);
     b.color(kBone).tube({inCave(1.22f, -0.45f, 0.04f), inCave(1.3f, -0.2f, 0.05f)}, {0.035f, 0.03f}, 5);
     b.color(kBone).tube({inCave(1.35f, 0.2f, 0.03f), inCave(1.2f, 0.42f, 0.04f)}, {0.03f, 0.035f}, 5);
-    // moss where the rain runs
-    b.color(0x5f6b3a).flat(true);
-    b.blob(inCave(-0.7f, 0.1f, 1.98f), {0.8f, 0.16f, 0.75f}, 0.3f, 4, 8, 81);
-    b.blob(inCave(-0.4f, 1.2f, 1.45f), {0.5f, 0.12f, 0.45f}, 0.3f, 4, 7, 82);
     b.flat(false);
 }
 
@@ -708,17 +713,17 @@ const vec3 kToEye = glm::normalize(vec3(1, 0, 1)), kAcross = glm::normalize(vec3
 
 float height(Type t) {
     switch (t) {
-        case Type::Hearth: return 2.2f;
-        case Type::Hut: return 2.0f;
-        case Type::DryingRack: return 1.6f;
+        case Type::Hearth: return 2.9f;
+        case Type::Hut: return 2.65f;
+        case Type::DryingRack: return 1.85f;
         case Type::Stockpile: return 1.2f;
-        case Type::Lodge: return 2.45f;
-        case Type::Cave: return 2.3f;
-        case Type::HideFrame: return 1.7f;
-        case Type::Workshop: return 1.4f;
-        case Type::Smokehouse: return 2.2f;
-        case Type::BoneHouse: return 1.9f;
-        case Type::SpiritPole: return 2.4f;
+        case Type::Lodge: return 3.25f;
+        case Type::Cave: return 3.3f;
+        case Type::HideFrame: return 1.95f;
+        case Type::Workshop: return 1.6f;
+        case Type::Smokehouse: return 2.9f;
+        case Type::BoneHouse: return 2.5f;
+        case Type::SpiritPole: return 3.2f;
         default: return 0.6f;
     }
 }
@@ -732,8 +737,18 @@ Stores storesOf(const Player& p) {
 }
 
 // Everything that stands still on a building's footprint.
+float loom(Type t) {
+    switch (t) {
+        case Type::Hut: case Type::BoneHouse: case Type::Lodge: case Type::Smokehouse: case Type::SpiritPole: return 1.32f;
+        case Type::DryingRack: case Type::HideFrame: case Type::Workshop: return 1.15f;
+        default: return 1.0f;
+    }
+}
+
 void shell(DrawList& out, Type t, const mat4& base, vec4 tint, vec4 params, const Stores& s) {
-    auto add = [&](M m, const mat4& local) { out.add(m, instance(base * local, tint, params)); };
+    // Shelters loom over the people who made them.
+    const mat4 grand = glm::scale(mat4(1), t == Type::Cave ? vec3(1.14f, 1.42f, 1.14f) : vec3(1.07f, loom(t), 1.07f));
+    auto add = [&](M m, const mat4& local) { out.add(m, instance(base * grand * local, tint, params)); };
     const mat4 one(1);
     switch (t) {
         case Type::Hearth:
@@ -851,15 +866,15 @@ class Camp : public Part {
                 smoke(c.fx, at + vec3(Effects::random(-0.3f, 0.3f) * size, h * 0.55f, Effects::random(-0.3f, 0.3f) * size), 0.2f, 0.65f, 0.17f, 0.75f);
         }
         shell(c.out, e.type, base, tint, params, stores);
-        if (e.type == Type::Cave && e.owner) c.out.add(M::CavePaint, instance(base, tint, params));
+        if (e.type == Type::Cave && e.owner) c.out.add(M::CavePaint, instance(base * glm::scale(mat4(1), vec3(1.14f, 1.42f, 1.14f)), tint, params));
 
         const bool cold = c.w.night() || c.w.temperature() < 6;
         if (cold && (e.type == Type::Hut || e.type == Type::Lodge)) {
-            const vec3 top = at + (e.type == Type::Hut ? vec3(0, 1.55f, 0) : vec3(-0.45f, 1.7f, 0));
+            const vec3 top = at + (e.type == Type::Hut ? vec3(0, 2.05f, 0) : vec3(-0.48f, 2.25f, 0));
             for (int i = burst(2.6f, c.dt); i > 0; --i) smoke(c.fx, top, 0.14f, 0.7f, 0.55f, 0.5f);
         }
         if (e.type == Type::Smokehouse && c.w.player(e.owner).raw > 0)
-            for (int i = burst(4.0f, c.dt); i > 0; --i) smoke(c.fx, at + vec3(0, 1.95f, 0), 0.17f, 0.7f, 0.5f, 0.55f);
+            for (int i = burst(4.0f, c.dt); i > 0; --i) smoke(c.fx, at + vec3(0, 2.6f, 0), 0.17f, 0.7f, 0.5f, 0.55f);
         if (e.type == Type::Hearth || e.type == Type::Campfire) fire(c, e, at, base);
     }
 
@@ -910,8 +925,8 @@ private:
             if (!c.onScreen(at, radius) || !(c.view.revealAll || c.w.explored(c.view.player, tileOf(e.pos)))) continue;
             const float fuel = static_cast<float>(e.fuel) / static_cast<float>(fuelRoom(e.type)), s = static_cast<float>(e.seed % 64);
             const float flicker = 1 + 0.09f * std::sin(c.time * 11 + s) + 0.06f * std::sin(c.time * 23.7f + s * 2) + 0.04f * std::sin(c.time * 5.3f);
-            const float power = (0.2f + 1.9f * c.night) * (0.45f + 0.55f * fuel) * flicker;
-            const vec3 color = glm::mix(vec3(0.9f, 0.3f, 0.1f), vec3(1.0f, 0.56f, 0.22f), fuel);
+            const float power = (0.3f + 1.7f * c.night) * (0.45f + 0.55f * fuel) * flicker;
+            const vec3 color = glm::mix(vec3(0.9f, 0.27f, 0.08f), vec3(1.0f, 0.46f, 0.16f), fuel);
             c.light(at + vec3(0, 1.1f, 0), radius * (0.65f + 0.35f * fuel) * (0.96f + 0.04f * flicker), color * power);
         }
     }
@@ -1017,9 +1032,9 @@ private:
             for (int x = x0; x <= x1 && n < 90; ++x) {
                 const uint32_t h = static_cast<uint32_t>(x * 7349 + y * 911 + 13);
                 const vec2 p((static_cast<float>(x) + hash01(h)) * kCell + drift, (static_cast<float>(y) + hash01(h + 1)) * kCell);
-                const vec3 at(p.x, std::max(c.ground(p), 0.0f) + 0.35f, p.y);
+                const vec3 at(p.x, std::max(c.ground(p), 0.0f) + 0.9f, p.y);
                 if (!c.onScreen(at, 3)) continue;
-                c.out.particles.push_back({at, 1.8f + hash01(h + 2) * 1.6f, {0.86f, 0.85f, 0.84f, 0.2f * amount}, Shadow, 0, hash01(h + 3), 0});
+                c.out.particles.push_back({at, 1.8f + hash01(h + 2) * 1.6f, {0.46f, 0.49f, 0.53f, 0.26f * amount}, Shadow, 0, hash01(h + 3), 1});
                 ++n;
             }
     }

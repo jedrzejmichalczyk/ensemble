@@ -122,10 +122,42 @@ struct Renderer::Impl {
             const vec3 normal = glm::normalize(vec3(at(x - 1, y) - at(x + 1, y), 2, at(x, y - 1) - at(x, y + 1)));
             return GroundVertex{{static_cast<float>(x), at(x, y), static_cast<float>(y)}, normal};
         };
+        // On the crags the smooth land breaks into beds of rock: a finer mesh, drawn up into steps with a face to each.
+        // The steps die away at the edge of the crag, so they meet the walkable ground without a gap.
+        constexpr int kFine = 4;
+        auto crag = [&](int x, int y) { return Map::inside({x, y}) && !m.passableGround({x, y}) && m.height(sim::Tile{x, y}).toFloat() > 0.3f; };
+        auto rough = [&](int x, int y, int i, int j) {  // the point (i, j) / kFine inside tile (x, y)
+            const float fx = static_cast<float>(i) / kFine, fy = static_cast<float>(j) / kFine;
+            float h = glm::mix(glm::mix(at(x, y), at(x + 1, y), fx), glm::mix(at(x, y + 1), at(x + 1, y + 1), fx), fy);
+            bool inner = true;
+            for (int b = (j == 0 ? -1 : 0); b <= (j == kFine ? 1 : 0); ++b)
+                for (int a = (i == 0 ? -1 : 0); a <= (i == kFine ? 1 : 0); ++a) inner &= crag(x + a, y + b);
+            const auto gx = static_cast<uint32_t>(x * kFine + i), gy = static_cast<uint32_t>(y * kFine + j);
+            const float grit = engine::hash01(gx * 7349u + gy * 9151u), wide = engine::hash01((gx / 5) * 331u + (gy / 5) * 757u);
+            vec3 p(static_cast<float>(x) + fx, h, static_cast<float>(y) + fy);
+            if (inner) {
+                const float bed = 0.62f, q = (h + (wide - 0.5f) * 0.5f) / bed, f = q - std::floor(q);
+                p.y += (glm::smoothstep(0.30f, 0.70f, f) - f) * bed * 0.95f + (grit - 0.5f) * 0.10f;
+                p.x += (engine::hash01(gx * 131u + gy * 977u) - 0.5f) * 0.13f;
+                p.z += (engine::hash01(gx * 517u + gy * 263u) - 0.5f) * 0.13f;
+            }
+            return p;
+        };
         std::vector<GroundVertex> v;
-        v.reserve(static_cast<size_t>(n) * n * 6);
+        v.reserve(static_cast<size_t>(n) * n * 6 * 5);
         for (int y = 0; y < n; ++y)
             for (int x = 0; x < n; ++x) {
+                if (crag(x, y)) {
+                    for (int j = 0; j < kFine; ++j)
+                        for (int i = 0; i < kFine; ++i) {
+                            const vec3 a = rough(x, y, i, j), b = rough(x, y, i, j + 1), c = rough(x, y, i + 1, j + 1), d = rough(x, y, i + 1, j);
+                            for (const auto& t : {std::array{a, b, c}, std::array{a, c, d}}) {
+                                const vec3 facet = glm::normalize(glm::cross(t[1] - t[0], t[2] - t[0]));
+                                for (const vec3& p : t) v.push_back({p, facet});
+                            }
+                        }
+                    continue;
+                }
                 const GroundVertex a = vertex(x, y), b = vertex(x, y + 1), c = vertex(x + 1, y + 1), d = vertex(x + 1, y);
                 for (const auto& q : {a, b, c, a, c, d}) v.push_back(q);
             }

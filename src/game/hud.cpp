@@ -180,6 +180,12 @@ std::string reason(Deny why, const Player& p, Cost c) {
 
 }  // namespace
 
+#ifdef __APPLE__   // F keys are out of reach on a Mac without fn
+constexpr const char *kSaveLabel = "Save  (Cmd S)", *kLoadLabel = "Load  (Cmd O)";
+#else
+constexpr const char *kSaveLabel = "Save  (F5)", *kLoadLabel = "Load  (F9)";
+#endif
+
 struct Hud::State {
     std::vector<Region> regions;    // what was drawn last, topmost last
     vec2 screen{1600, 900};
@@ -193,8 +199,20 @@ struct Hud::State {
     bool mouseInside = false, shift = false, panning = false, mapDrag = false;
     bool arrows[4] = {};            // left, right, up, down
     int lastGroup = -1;
+    [[maybe_unused]] float trackpad = -99;   // when fingers last slid over one
     Uint64 lastGroupAt = 0;
     uint32_t nextIdle = 0;
+    // playing without a mouse: a ring in the middle of the picture points, the arrows carry it over the land
+    bool keys = false, help = false;
+    std::vector<Region> choices;    // of the open menu, in reading order
+    size_t focus = 0;
+    Uint64 lastPick = 0;
+    Type leapt = Type::None;
+    std::vector<Id> visited;
+    Id locked;                      // what N pointed to: it stays the aim, whatever stands before it, until the ring moves on
+    vec2 lockedAt{0};
+    int explain = -1;               // command whose price is being read out ...
+    float explainFor = 0;           // ... for this many seconds more
     // news
     std::map<uint64_t, uint32_t> said;  // rate limiting: what -> tick
     bool hasAlert = false, night = false, winter = false, clockKnown = false;
@@ -207,7 +225,7 @@ struct Hud::State {
             if (it->has(p)) return &*it;
         return nullptr;
     }
-    bool modal() const { return title || pauseMenu || toolAge || (ending != Ending::None && !endingDismissed); }
+    bool modal() const { return title || pauseMenu || help || toolAge || (ending != Ending::None && !endingDismissed); }
 };
 
 Hud::Hud(int player) : me_(player), state_(std::make_shared<State>()) { view_.player = player; }
@@ -368,7 +386,7 @@ Outline outline(const World& w, const Scene& scene, const Camera& cam, const Ent
     float tall = 0.9f, wide = 0.5f;
     switch (e.type) {
         case Type::Gatherer: case Type::Hunter: tall = 1.1f; wide = 0.45f; if (e.downed()) tall = 0.3f; break;
-        case Type::Tree: tall = e.felled() ? 0.3f : 2.4f; wide = 0.55f; break;
+        case Type::Tree: tall = e.felled() ? 0.3f : 3.4f; wide = 0.55f; break;
         case Type::Mammoth: tall = 1.6f; wide = 0.9f; break;
         case Type::Bear: case Type::Lion: tall = 0.8f; wide = 0.6f; break;
         case Type::Shoal: tall = 0.1f; wide = 0.7f; break;
@@ -377,7 +395,7 @@ Outline outline(const World& w, const Scene& scene, const Camera& cam, const Ent
         default:
             if (isBuilding(e.type)) {
                 wide = static_cast<float>(def(e.type).footprint) * 0.6f;
-                tall = e.type == Type::Campfire ? 0.5f : e.type == Type::Cave ? 1.8f : 1.3f;
+                tall = e.type == Type::Campfire ? 0.5f : e.type == Type::Cave ? 2.4f : 1.9f;
             }
             break;
     }
@@ -386,11 +404,13 @@ Outline outline(const World& w, const Scene& scene, const Camera& cam, const Ent
     return {cam.toScreen({p.x, y + 0.1f, p.y}), cam.toScreen({p.x, y + tall, p.y}), wide * cam.pixelsPerUnit()};
 }
 vec2 groundAt(const World& w, const Scene& scene, const Camera& cam, vec2 px) {
-    float y = 0;
-    vec3 p{};
-    for (int i = 0; i < 8; ++i) {
-        p = cam.atHeight(px, y);
-        y = glm::mix(y, std::max(scene.height(w, {p.x, p.z}), 0.0f), 0.7f);
+    // Come down along the line of sight until it meets the land: mountains stand in front of what is behind them.
+    vec3 p = cam.atHeight(px, 0);
+    for (float y = 13; y > 0; y -= 0.12f) {
+        const vec3 q = cam.atHeight(px, y);
+        if (q.x < 0 || q.z < 0 || q.x >= Map::N || q.z >= Map::N || scene.height(w, {q.x, q.z}) < y) continue;
+        p = q;
+        break;
     }
     return glm::clamp(vec2(p.x, p.z), 0.0f, Map::N - 0.01f);
 }
@@ -398,6 +418,8 @@ vec2 groundAt(const World& w, const Scene& scene, const Camera& cam, vec2 px) {
 }  // namespace
 
 Id Hud::pick(const World& w, const Scene& scene, const Camera& cam, vec2 at) const {
+    if (state_->keys && state_->locked && at == cam.screen * 0.5f)
+        if (const Entity* e = w.find(state_->locked); e && shown(w, me_, *e)) return e->id;
     Id best;
     float bestScore = 1;
     for (const Entity& e : w.entities()) {
@@ -491,6 +513,7 @@ void Hud::rightDown(const World& w, const Scene& scene, const Camera& cam) {
 
 void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& scene, Camera& cam) {
     State& st = *state_;
+    if (st.help) { st.help = false; paused = st.pauseMenu || st.title; return; }
     if (const Region* r = st.at(mouse_)) {
         switch (r->act) {
             case Act::Button: if (r->arg < buttons_.size()) press(w, buttons_[r->arg]); break;
@@ -545,7 +568,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
         std::vector<Id> builders;
         for (Id id : myPeople(w))
             if (w.find(id)->type == Type::Gatherer) builders.push_back(id);
-        const vec2 at = groundAt(w, scene, cam, mouse_);
+        const vec2 at = site(w, groundAt(w, scene, cam, mouse_));
         const Cost cost = def(st.placing).cost;
         if (!w.player(me_).canPay(cost)) say(w, reason(Deny::Cost, w.player(me_), cost), kRed);
         else if (!w.canPlace(me_, st.placing, World::cornerFor(st.placing, exact(at)))) say(w, reason(Deny::Place, w.player(me_), cost), kRed);
@@ -601,10 +624,31 @@ void Hud::press(const World& w, const Button& b) {
     } else commands_.push_back(b.command);
 }
 
-void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene&, Camera& cam) {
+void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Camera& cam) {
     State& st = *state_;
     const SDL_Keycode c = k.key;
     if (k.repeat && c != SDLK_PERIOD && c != SDLK_COMMA) return;
+    const bool cmd = k.mod & SDL_KMOD_GUI;
+    if (st.help) { st.help = false; paused = st.pauseMenu || st.title; return; }
+    if (c == SDLK_F1 || c == SDLK_SLASH || c == SDLK_QUESTION) { st.help = paused = true; return; }
+    if (cmd && c == SDLK_F) {
+        SDL_Event e{};
+        e.key = k;
+        if (SDL_Window* win = SDL_GetWindowFromEvent(&e)) SDL_SetWindowFullscreen(win, !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
+        return;
+    }
+    if (cmd && c == SDLK_S && !st.modal()) { wish_ = Wish::Save; return; }
+    if (cmd && c == SDLK_O && !st.title) { wish_ = Wish::Load; return; }
+    if (cmd && (c < SDLK_0 || c > SDLK_9)) return;   // the rest belongs to the system
+    if (st.modal() && (c == SDLK_RETURN || c == SDLK_KP_ENTER || c == SDLK_SPACE)) {
+        if (st.focus < st.choices.size()) {
+            st.keys = true;
+            mouse_ = st.choices[st.focus].pos + st.choices[st.focus].size * 0.5f;
+            leftDown({}, w, scene, cam);
+            st.focus = 0;
+        }
+        return;
+    }
     if (c == SDLK_F11) {
         SDL_Event e{};
         e.key = k;
@@ -633,7 +677,7 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene&, Camera& 
     if (c == SDLK_MINUS || c == SDLK_KP_MINUS) { speed = std::max(speed / 2, 1); return; }
     if (c >= SDLK_0 && c <= SDLK_9) {
         const int n = static_cast<int>(c - SDLK_0);
-        if (k.mod & SDL_KMOD_CTRL) {
+        if (k.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) {
             groups_[n] = view_.selected;
             return;
         }
@@ -647,8 +691,17 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene&, Camera& 
     }
     layoutButtons(w);  // what the keys mean depends on what is selected now
     for (const Button& b : buttons_)
-        if (b.hotkey == c) { press(w, b); return; }
-    if (c == SDLK_SPACE) {
+        if (b.hotkey == c) {
+            if (k.mod & SDL_KMOD_SHIFT) {  // only read what it does and costs
+                st.explain = static_cast<int>(&b - buttons_.data());
+                st.explainFor = 8;
+            } else {
+                st.explain = -1;
+                press(w, b);
+            }
+            return;
+        }
+    if (c == SDLK_BACKSPACE) {
         if (st.hasAlert) cam.target = st.alert;
     } else if (c == SDLK_H) {
         for (const Entity& e : w.entities())
@@ -664,6 +717,126 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene&, Camera& 
         if (idle.empty()) return;
         view_.selected = {idle[st.nextIdle++ % idle.size()]};
         centreOn(cam, w, view_.selected);
+    } else steer(k, w, scene, cam);
+}
+
+// Where the ring points: the middle of the picture, drawn a little towards whatever stands near it.
+vec2 Hud::aim(const World& w, const Scene& scene, const Camera& cam) const {
+    const State& st = *state_;
+    const vec2 mid = cam.screen * 0.5f;
+    if (st.locked) return mid;
+    if (st.placing != Type::None || attackMove_ || pick(w, scene, cam, mid)) return mid;
+    for (const float r : {14.0f, 28.0f, 42.0f})
+        for (int i = 0; i < 12; ++i) {
+            const float a = static_cast<float>(i) * 0.5236f;
+            const vec2 p = mid + vec2(std::cos(a), std::sin(a)) * r * st.s;
+            if (pick(w, scene, cam, p)) return p;
+        }
+    return mid;
+}
+
+// N goes from one kind of useful thing to the next, nearest first; with shift, to the next one of the same kind.
+void Hud::leapTo(const World& w, Camera& cam, bool same) {
+    State& st = *state_;
+    constexpr Type kinds[] = {Type::BerryBush, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Cave, Type::Mammoth};
+    constexpr size_t n = std::size(kinds);
+    size_t at = n - 1;
+    for (size_t i = 0; i < n; ++i) if (kinds[i] == st.leapt) at = i;
+    vec2 from = cam.target;   // measured from home, or from the chosen people, so that turning the wheel does not wander off
+    if (const std::vector<Id> people = myPeople(w); !people.empty() && !same) from = flat(w.find(people[0])->pos);
+    for (size_t step = same ? 0 : 1; step <= n; ++step) {
+        const Type kind = kinds[(at + step) % n];
+        if (!same) st.visited.clear();
+        const Entity* best = nullptr;
+        for (const Entity& e : w.entities()) {
+            if (e.type != kind || !shown(w, me_, e) || (kind == Type::Cave && e.owner)) continue;
+            if (std::find(st.visited.begin(), st.visited.end(), e.id) != st.visited.end()) continue;
+            if (!best || glm::distance(flat(e.pos), from) < glm::distance(flat(best->pos), from)) best = &e;
+        }
+        if (!best) {
+            if (same) { st.visited.clear(); return; }
+            continue;
+        }
+        st.leapt = kind;
+        st.visited.push_back(best->id);
+        st.locked = best->id;
+        cam.target = st.lockedAt = flat(best->pos);
+        return;
+    }
+}
+
+// With the keys, a plan slides to the nearest ground that will take it.
+vec2 Hud::site(const World& w, vec2 at) const {
+    const State& st = *state_;
+    if (!st.keys) return at;
+    vec2 best = at;
+    float nearest = 1e9f;
+    for (int y = -5; y <= 5; ++y)
+        for (int x = -5; x <= 5; ++x) {
+            const vec2 d(static_cast<float>(x), static_cast<float>(y));
+            if (glm::length(d) < nearest && w.canPlace(me_, st.placing, World::cornerFor(st.placing, exact(at + d)))) {
+                nearest = glm::length(d);
+                best = at + d;
+            }
+        }
+    return best;
+}
+
+void Hud::steer(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Camera& cam) {
+    State& st = *state_;
+    const bool shift = k.mod & SDL_KMOD_SHIFT;
+    auto point = [&] {
+        st.keys = true;
+        mouse_ = aim(w, scene, cam);
+    };
+    auto choose = [&] {
+        point();
+        SDL_MouseButtonEvent b{};
+        b.clicks = k.timestamp - st.lastPick < 400'000'000 ? 2 : 1;
+        st.lastPick = k.timestamp;
+        leftDown(b, w, scene, cam);
+        if (dragging_) {
+            dragging_ = false;
+            leftUp(w, scene, cam);
+        }
+    };
+    auto everyone = [&](auto&& wanted) {
+        view_.selected.clear();
+        for (const Entity& e : w.entities())
+            if (e.owner == me_ && isHuman(e.type) && !e.downed() && wanted(e)) view_.selected.push_back(e.id);
+        st.knowsSelect |= !view_.selected.empty();
+        st.keys = true;
+    };
+    switch (k.key) {
+        case SDLK_SPACE: choose(); break;
+        case SDLK_RETURN: case SDLK_KP_ENTER:
+            if (st.placing != Type::None || attackMove_ || view_.selected.empty()) choose();
+            else {
+                point();
+                rightDown(w, scene, cam);
+            }
+            break;
+        case SDLK_TAB: case SDLK_V: {  // round the people, or round the buildings
+            std::vector<Id> all;
+            for (const Entity& e : w.entities())
+                if (e.owner == me_ && (k.key == SDLK_TAB ? isHuman(e.type) : isBuilding(e.type))) all.push_back(e.id);
+            if (all.empty()) break;
+            size_t i = shift ? all.size() - 1 : 0;
+            if (view_.selected.size() == 1)
+                if (const auto it = std::find(all.begin(), all.end(), view_.selected[0]); it != all.end())
+                    i = (static_cast<size_t>(it - all.begin()) + (shift ? all.size() - 1 : 1)) % all.size();
+            view_.selected = {all[i]};
+            centreOn(cam, w, view_.selected);
+            st.knowsSelect = st.keys = true;
+            break;
+        }
+        case SDLK_Q: everyone([&](const Entity& e) { return e.type == Type::Gatherer && !w.child(e); }); break;
+        case SDLK_W: everyone([](const Entity& e) { return e.type == Type::Hunter; }); break;
+        case SDLK_E: everyone([](const Entity&) { return true; }); break;
+        case SDLK_N: leapTo(w, cam, shift); st.keys = true; break;
+        case SDLK_LEFTBRACKET: case SDLK_PAGEDOWN: cam.height = std::min(cam.height * 1.15f, 34.0f); break;
+        case SDLK_RIGHTBRACKET: case SDLK_PAGEUP: cam.height = std::max(cam.height / 1.15f, 9.0f); break;
+        default: break;
     }
 }
 
@@ -687,7 +860,12 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
             const bool down = e.type == SDL_EVENT_KEY_DOWN;
             const SDL_Keycode c = e.key.key;
             st.shift = (e.key.mod & SDL_KMOD_SHIFT) || (down && (c == SDLK_LSHIFT || c == SDLK_RSHIFT));
-            if (c == SDLK_LEFT) st.arrows[0] = down;
+            const bool arrow = c == SDLK_LEFT || c == SDLK_RIGHT || c == SDLK_UP || c == SDLK_DOWN;
+            if (arrow && down) st.keys = true;
+            if (arrow && down && st.modal()) {
+                const size_t n = st.choices.size();
+                if (n) st.focus = (st.focus + (c == SDLK_LEFT || c == SDLK_UP ? n - 1 : 1)) % n;
+            } else if (c == SDLK_LEFT) st.arrows[0] = down;
             else if (c == SDLK_RIGHT) st.arrows[1] = down;
             else if (c == SDLK_UP) st.arrows[2] = down;
             else if (c == SDLK_DOWN) st.arrows[3] = down;
@@ -700,6 +878,8 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
                 const vec2 d = (mouse_ - at) / cam.pixelsPerUnit();
                 cam.target += d.x * vec2(0.7071f, -0.7071f) + d.y * 2.0f * vec2(0.7071f);
             }
+            if (st.keys && glm::length(vec2(e.motion.xrel, e.motion.yrel)) < 3) break;  // a nudged table is not a wish
+            st.keys = false;
             mouse_ = at;
             st.mouseInside = true;
             break;
@@ -707,6 +887,7 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
             mouse_ = pixels(e.button.x, e.button.y);
             st.mouseInside = true;
+            st.keys = false;
             layoutButtons(w);
             if (e.button.button == SDL_BUTTON_LEFT) leftDown(e.button, w, scene, cam);
             else if (e.button.button == SDL_BUTTON_MIDDLE) st.panning = !st.modal();
@@ -724,11 +905,25 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
             break;
         case SDL_EVENT_MOUSE_WHEEL: {
             if (st.modal()) break;
+#ifdef __APPLE__
+            // Two fingers on a trackpad slide the land, as in every Mac map; a wheel clicks in whole steps and zooms.
+            // With command or option held the fingers zoom, and so does a pinch.
+            const bool fingers = e.wheel.x != 0 || e.wheel.y != std::floor(e.wheel.y);
+            if (fingers) st.trackpad = st.time;
+            if ((fingers || st.time - st.trackpad < 1.5f) && !(SDL_GetModState() & (SDL_KMOD_GUI | SDL_KMOD_ALT))) {
+                const vec2 d = vec2(e.wheel.x, -e.wheel.y) * cam.height * 0.045f;
+                cam.target += d.x * vec2(0.7071f, -0.7071f) + d.y * 2.0f * vec2(0.7071f);
+                break;
+            }
+#endif
             const vec2 before = groundAt(w, scene, cam, mouse_);
             cam.height = std::clamp(cam.height * std::pow(0.88f, e.wheel.y), 9.0f, 34.0f);
             cam.target += before - groundAt(w, scene, cam, mouse_);
             break;
         }
+        case SDL_EVENT_PINCH_UPDATE:
+            if (!st.modal() && e.pinch.scale > 0.01f) cam.height = std::clamp(cam.height / e.pinch.scale, 9.0f, 34.0f);
+            break;
         default: break;
     }
 }
@@ -742,7 +937,8 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
 
     if (!st.modal()) {
         vec2 push(static_cast<float>(st.arrows[1]) - static_cast<float>(st.arrows[0]), static_cast<float>(st.arrows[3]) - static_cast<float>(st.arrows[2]));
-        if (st.mouseInside && !st.panning && !dragging_) {
+        if (st.shift) push *= 2.2f;
+        if (st.mouseInside && !st.keys && !st.panning && !dragging_) {
             const float margin = 6;
             if (mouse_.x < margin) push.x = -1;
             if (mouse_.x > cam.screen.x - margin) push.x = 1;
@@ -759,13 +955,20 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
                 const vec2 q = (mouse_ - r.pos - vec2(half, half / 2)) / vec2(half, half / 2);
                 cam.target = vec2(q.y + 1 + q.x, q.y + 1 - q.x) * (Map::N / 2.0f);
             }
-    cam.target = glm::clamp(cam.target, 2.0f, Map::N - 2.0f);
+    if (st.locked) {  // keep up with a beast that walks; let go once anything else moves the view
+        const Entity* e = w.find(st.locked);
+        if (!e || !shown(w, me_, *e) || !st.keys || cam.target != st.lockedAt || st.placing != Type::None || attackMove_) st.locked = {};
+        else cam.target = st.lockedAt = flat(e->pos);
+    } else cam.target = glm::clamp(cam.target, 2.0f, Map::N - 2.0f);
 
     std::erase_if(view_.selected, [&](Id id) {
         const Entity* e = w.find(id);
         return !e || !shown(w, me_, *e);
     });
-    view_.hovered = st.at(mouse_) || st.modal() || !st.mouseInside ? Id{} : pick(w, scene, cam, mouse_);
+    st.explainFor -= dt;
+    if (st.keys == SDL_CursorVisible()) st.keys ? SDL_HideCursor() : SDL_ShowCursor();
+    if (st.keys && !st.modal()) mouse_ = aim(w, scene, cam);
+    view_.hovered = st.at(mouse_) || st.modal() || !(st.mouseInside || st.keys) ? Id{} : pick(w, scene, cam, mouse_);
     if (myPeople(w).empty()) {
         attackMove_ = false;
         st.buildMenu = false;
@@ -773,7 +976,7 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
     }
     view_.ghost = {};
     if (st.placing != Type::None && !st.at(mouse_)) {
-        const Tile corner = World::cornerFor(st.placing, exact(groundAt(w, scene, cam, mouse_)));
+        const Tile corner = World::cornerFor(st.placing, exact(site(w, groundAt(w, scene, cam, mouse_))));
         view_.ghost = {st.placing, corner, w.canPlace(me_, st.placing, corner) && w.player(me_).canPay(def(st.placing).cost)};
     }
 }
@@ -876,6 +1079,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
     st.s = ui.scale();
     st.screen = cam.screen;
     st.regions.clear();
+    st.choices.clear();
     layoutButtons(w);
 
     if (dragging_ && glm::distance(mouse_, dragFrom_) >= 6) {
@@ -890,6 +1094,19 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
     drawMinimap(ui, cam);
     drawCommands(ui, w);
     drawMessages(ui, w);
+    if (st.keys && !st.modal()) {  // the ring that points
+        const vec2 mid = cam.screen * 0.5f;
+        const vec4 color = attackMove_ ? kRed : view_.hovered ? kOchre : kBone;
+        const float r = 16 * st.s, line = std::max(2.0f, 4.0f * st.s), arm = 15 * st.s;
+        for (const vec2 d : {vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1)}) {
+            const vec2 a = mid + d * r, z = a + d * arm, lo = glm::min(a, z) - line * 0.5f, size = glm::abs(z - a) + line;
+            ui.rect(lo - 1.0f, size + 2.0f, kShade);
+            ui.rect(lo, size, color);
+        }
+        std::string what;
+        if (const Entity* e = w.find(view_.hovered)) what = isHuman(e->type) && e->owner == me_ ? kNames[e->name] : def(e->type).name;
+        if (!what.empty()) centred(ui, what, mid + vec2(0, 52 * st.s), 22 * st.s, color);
+    }
     drawOverlay(ui, w);
 }
 
@@ -1152,7 +1369,7 @@ void Hud::drawCommands(Ui& ui, const World& w) {
     for (size_t i = 0; i < buttons_.size(); ++i) {
         const Button& b = buttons_[i];
         const bool over = st.mouseInside && mouse_.x >= b.pos.x && mouse_.y >= b.pos.y && mouse_.x < b.pos.x + b.size.x && mouse_.y < b.pos.y + b.size.y;
-        if (over) hover = &b;
+        if (over || (st.explainFor > 0 && st.explain == static_cast<int>(i))) hover = &b;
         const bool ready = b.state == Deny::None || b.progress >= 0;
         ui.rect(b.pos, b.size, over ? vec4(0.45f, 0.30f, 0.14f, 0.9f) : vec4(0.02f, 0.01f, 0, 0.5f));
         ui.frame(b.pos, b.size, {kDim.r, kDim.g, kDim.b, 0.5f}, std::max(1.0f, 1.5f * s));
@@ -1246,10 +1463,45 @@ void Hud::drawMessages(Ui& ui, const World& w) {
             hy -= 32 * s;
         };
         hint(st.knowsBuild, "With gatherers chosen, press B to build");
-        hint(st.knowsOrder, "Right click berry bushes, trees or fish to gather");
-        hint(st.knowsSelect, "Click a person, or drag a box around several");
+        hint(st.knowsOrder, st.keys ? "N points to food, wood and stone in turn. Return sends them there" : "Right click berry bushes, trees or fish to gather");
+        hint(st.knowsSelect, st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
+        if (!st.knowsOrder) hint(false, "Press / to see all the keys. You can play without a mouse");
     }
-    if (attackMove_ && st.mouseInside) write(ui, "Attack where?", mouse_ + vec2(18, 8) * s, 22 * s, kRed);
+    if (attackMove_ && (st.mouseInside || st.keys)) write(ui, "Attack where?", mouse_ + vec2(18, 8) * s, 22 * s, kRed);
+}
+
+void Hud::drawKeys(Ui& ui) {
+    const State& st = *state_;
+    const float s = st.s;
+#ifdef __APPLE__
+    const char *save = "Cmd S, Cmd O", *group = "Cmd 1-9, 1-9", *full = "Cmd F";
+#else
+    const char *save = "F5, F9", *group = "Ctrl 1-9, 1-9", *full = "F11";
+#endif
+    const std::pair<const char*, const char*> left[] = {
+        {"Arrows", "carry the ring over the land"}, {"Shift + arrows", "faster"}, {"[  ]", "further away, closer"},
+        {"Space", "choose what the ring is on"}, {"Space twice", "everyone of that kind in view"}, {"Shift + Space", "add to those chosen, or take out"},
+        {"Return", "go, gather, hunt, help, attack"}, {"Tab", "next person"}, {"Q  W  E", "all gatherers, all hunters, everyone"},
+        {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}};
+    const std::pair<const char*, const char*> right[] = {
+        {"N", "point to berries, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
+        {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  S  R", "attack-move, stop, rest"},
+        {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
+        {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
+    const vec2 size = vec2(1420, 640) * s, at = (st.screen - size) * 0.5f;
+    ui.slab(at, size);
+    centred(ui, "The keys", {st.screen.x / 2, at.y + 66 * s}, 48 * s, kBone, Font::Title);
+    auto column = [&](const auto& rows, float x) {
+        float y = at.y + 124 * s;
+        for (const auto& [key, what] : rows) {
+            write(ui, key, {x, y}, 25 * s, kOchre);
+            write(ui, what, {x + 200 * s, y}, 24 * s, kBone);
+            y += 41 * s;
+        }
+    };
+    column(left, at.x + 44 * s);
+    column(right, at.x + 730 * s);
+    centred(ui, "Any key to go on", {st.screen.x / 2, at.y + size.y - 28 * s}, 23 * s, kDim);
 }
 
 void Hud::drawOverlay(Ui& ui, const World& w) {
@@ -1257,9 +1509,13 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
     if (!st.modal()) return;
     const float s = st.s;
     const Player& pl = w.player(me_);
+    auto chosen = [&](vec2 p, vec2 b, Act act) {   // under the mouse, or reached with the arrows
+        st.choices.push_back({p, b, act});
+        return st.keys ? st.choices.size() - 1 == st.focus : st.mouseInside && Region{p, b}.has(mouse_);
+    };
     auto choice = [&](const std::string& label, vec2 centre, float wide, Act act) {
         const vec2 b = vec2(wide, 56) * s, p = centre - b / 2.0f;
-        const bool over = st.mouseInside && Region{p, b}.has(mouse_);
+        const bool over = chosen(p, b, act);
         ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
         ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
         centred(ui, label, {centre.x, p.y + 38 * s}, 28 * s, kBone, Font::Title);
@@ -1281,13 +1537,14 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
     }
     ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
     st.regions.push_back({{0, 0}, st.screen});
+    if (st.help) { drawKeys(ui); return; }
     const bool ended = st.ending != Ending::None && !st.endingDismissed;
     const vec2 size = vec2(ended ? 820 : 520, ended ? 700 : st.toolAge ? 340 : 470) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
     ui.slab(at, size);
     auto button = [&](const char* label, float cx, Act act) {
         const vec2 b = vec2(220, 60) * s, p(cx - b.x / 2, at.y + size.y - 90 * s);
-        const bool over = st.mouseInside && Region{p, b}.has(mouse_);
+        const bool over = chosen(p, b, act);
         ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
         ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
         centred(ui, label, {cx, p.y + 41 * s}, 30 * s, kBone, Font::Title);
@@ -1324,12 +1581,12 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
     } else {
         centred(ui, "Paused", {mid, at.y + 80 * s}, 52 * s, kBone, Font::Title);
         choice("Resume", {mid, at.y + 140 * s}, 440, Act::Resume);
-        choice("Save  (F5)", {mid - 113 * s, at.y + 212 * s}, 214, Act::Save);
-        choice("Load  (F9)", {mid + 113 * s, at.y + 212 * s}, 214, Act::Load);
+        choice(kSaveLabel, {mid - 113 * s, at.y + 212 * s}, 214, Act::Save);
+        choice(kLoadLabel, {mid + 113 * s, at.y + 212 * s}, 214, Act::Load);
         choice(sound ? "Sound is on  (M)" : "Sound is off  (M)", {mid, at.y + 284 * s}, 440, Act::Sound);
         choice("New valley", {mid - 113 * s, at.y + 356 * s}, 214, Act::NewValley);
         choice("Quit", {mid + 113 * s, at.y + 356 * s}, 214, Act::Quit);
-        centred(ui, "The valley is saved every morning and when you quit", {mid, at.y + 428 * s}, 21 * s, kDim);
+        centred(ui, "Saved every morning and when you quit.  / shows the keys", {mid, at.y + 428 * s}, 21 * s, kDim);
     }
 }
 

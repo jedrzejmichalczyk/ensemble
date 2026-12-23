@@ -19,10 +19,15 @@ void main() {
     float t = F.sunDir.w, px = 1.0 / F.right.w;
     float d = depth + (noise(xz * 1.1) - 0.5) * 0.16 + (noise(xz * 3.7 + t * 0.07) - 0.5) * 0.05;
 
-    vec3 c = mix(vec3(0.33, 0.55, 0.50), vec3(0.16, 0.39, 0.43), smoothstep(0.24, 0.29, d));
-    c = mix(c, vec3(0.07, 0.22, 0.31), smoothstep(0.66, 0.73, d));
+    vec3 c = mix(vec3(0.115, 0.165, 0.160), vec3(0.060, 0.110, 0.125), smoothstep(0.10, 0.42, d));
+    c = mix(c, vec3(0.022, 0.050, 0.070), smoothstep(0.40, 0.95, d));
     c *= 0.93 + 0.14 * noise(vec2(pl.x * 0.8, pl.y * 4.0) + vec2(t * 0.08, 0.0));
-    float a = mix(0.36, 0.74, smoothstep(0.0, 0.9, depth));
+    float a = mix(0.45, 0.93, smoothstep(0.0, 0.7, depth));
+
+    // the sky lies on it, broken by the wind
+    vec3 wa = noised(vec2(pl.x * 1.3 + t * 0.10, pl.y * 4.2 - t * 0.16)), wb = noised(vec2(pl.x * 3.4 - t * 0.14, pl.y * 11.0 + t * 0.30));
+    float swell = wa.z * 0.5 + wb.z * 0.5;
+    c += mix(vec3(0.045, 0.060, 0.072), vec3(0.150, 0.175, 0.190), smoothstep(-0.5, 0.9, swell)) * smoothstep(0.05, 0.5, depth);
 
     // ripples drawn along the shore, creeping in
     float u = d * 6.5 + t * 0.22 + noise(xz * 1.4) * 0.7;
@@ -35,22 +40,22 @@ void main() {
     float arc = abs(q.y - 0.05 + q.x * q.x * 1.3);
     float wavelet = (1.0 - smoothstep(px * 0.4, px * 1.4, arc)) * step(abs(q.x), 0.24 * life) * smoothstep(0.3, 0.6, depth);
     float lines = max(ripple, wavelet * 0.7);
-    c = mix(c, vec3(0.80, 0.86, 0.73), lines * 0.75);
-    a = mix(a, 0.9, lines * 0.7);
+    c = mix(c, vec3(0.30, 0.36, 0.36), lines * 0.22);
+    a = mix(a, 0.9, lines * 0.2);
 
     // foam scallops lapping at the edge, inked on the outside
     float lap = 0.012 * sin(t * 1.6 + noise(xz * 0.7) * 9.0);
     float bulge = abs(noise(xz * 4.6 + vec2(t * 0.13, -t * 0.09)) - 0.5) * 0.2;
     float edge = depth - 0.035 - lap - bulge * 0.8;
     float foam = 1.0 - smoothstep(-fwidth(edge), fwidth(edge), edge);
-    c = mix(c, vec3(0.80, 0.81, 0.72), foam * (0.55 + 0.3 * noise(xz * 12.0)));
-    a = mix(a, 0.75, foam);
+    c = mix(c, vec3(0.50, 0.53, 0.51), foam * (0.35 + 0.3 * noise(xz * 12.0)));
+    a = mix(a, 0.6, foam);
     float inked = pen(edge - 0.008, 1.0);
-    c = mix(c, vec3(0.05, 0.13, 0.15), inked * 0.75);
-    a = mix(a, 0.85, inked * 0.75);
+    c = mix(c, vec3(0.05, 0.13, 0.15), inked * 0.2);
+    a = mix(a, 0.85, inked * 0.2);
 
     vec3 lamps = pointLights(vWorld, vec3(0, 1, 0));
-    float sun = shadow(vWorld);
+    float sun = shadow(vWorld) * (1.0 - 0.6 * clouds(vWorld));
     c *= F.ambient.rgb + F.sunColor.rgb * 0.7 * sun + lamps;
 
     // glitter: short bright dashes that wink, a broad moon path by night
@@ -71,7 +76,7 @@ void main() {
     float fracture = pen(noise(xz * 2.8) - 0.5, 0.8), iceEdge = pen(frozen, 1.2);
     if (ice > 0.0) {
         float crack = fracture * smoothstep(0.45, 0.65, noise(xz * 1.2 + 4.0));
-        vec3 sheet = mix(vec3(0.68, 0.77, 0.83), vec3(0.20, 0.30, 0.40), crack * 0.7) * (F.ambient.rgb + F.sunColor.rgb * 0.6 * sun + lamps);
+        vec3 sheet = mix(vec3(0.36, 0.43, 0.48), vec3(0.09, 0.14, 0.19), crack * 0.7) * (F.ambient.rgb + F.sunColor.rgb * 0.6 * sun + lamps);
         c = mix(c, sheet, ice);
         a = mix(a, 0.9, ice);
     }
