@@ -65,6 +65,15 @@ static void sameSeedSameWorld() {
     Bot a(1), b(2);
     for (int i = 0; i < 50000; ++i) { a.think(w); b.think(w); w.tick(); w.clearEvents(); }
     std::printf("  checksum after 50000 ticks: %016llx\n", static_cast<unsigned long long>(w.checksum()));
+    // And over the mountains, with storms, slips and falls: several lands, folded into one number.
+    uint64_t trips = 0;
+    for (const uint64_t seed : {1, 2, 3, 4, 5, 6}) {
+        World m(seed, Land::Crossing);
+        Leader leader = kLeaders[seed % 2 ? 0 : 5];
+        for (int i = 0; i < 9000; ++i) { leader.think(m); m.tick(); m.clearEvents(); }
+        trips = trips * 1099511628211ULL + m.checksum();
+    }
+    std::printf("  checksum after 6 crossings: %016llx\n", static_cast<unsigned long long>(trips));
 }
 
 static void treesFallThenYieldWood() {

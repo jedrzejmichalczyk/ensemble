@@ -102,4 +102,6 @@ jobs:
       - name: GCC, MSVC and Clang must agree to the last bit
         run: |
           head sums/*/checksum.txt
-          test "$(cat sums/*/checksum.txt | sort -u | wc -l)" = 1
+          for os in linux macos windows; do test "$(wc -l < sums/checksum-$os/checksum.txt)" = 3; done
+          cmp sums/checksum-linux/checksum.txt sums/checksum-macos/checksum.txt
+          cmp sums/checksum-linux/checksum.txt sums/checksum-windows/checksum.txt
