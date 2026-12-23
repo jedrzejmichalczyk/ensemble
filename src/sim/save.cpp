@@ -5,7 +5,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 13;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 14;  // "ENSL"
 
 }  // namespace
 
@@ -33,7 +33,7 @@ template <class A> void io(A& a, Player& p) {
 }
 
 template <class Archive> void World::archive(Archive& a) {
-    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, physics_.bodies, physics_.serials, players_, sight_, region_);
+    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, physics_.bodies, physics_.serials, players_, sight_, region_);
 }
 
 uint64_t World::checksum() const {
@@ -67,7 +67,7 @@ std::optional<World> World::load(std::span<const uint8_t> bytes) {
     const size_t tiles = w->occupant_.size();
     w->archive(r);
     const bool whole = r.ok && r.at == r.bytes.size() && w->generation_.size() == w->ents_.size() &&
-                       w->occupant_.size() == tiles && w->region_.size() == tiles && w->sight_[0].size() == tiles &&
+                       w->occupant_.size() == tiles && w->ground_.snow.size() == tiles && w->ground_.worn.size() == tiles && w->region_.size() == tiles && w->sight_[0].size() == tiles &&
                        w->sight_[1].size() == tiles && w->sight_[2].size() == tiles;
     if (!whole) return {};
     return w;

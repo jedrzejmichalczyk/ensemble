@@ -201,7 +201,7 @@ struct Renderer::Impl {
 Renderer::Renderer(Gpu& gpu, const sim::World& w, const Models& models) : impl_(std::make_unique<Impl>(gpu, w, models)) {}
 Renderer::~Renderer() { SDL_WaitForGPUIdle(impl_->gpu.device()); }
 
-void Renderer::updateMaps(const sim::World& w, int player, const std::vector<uint8_t>& wear, bool reveal) {
+void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
     Impl& r = *impl_;
     const int n = Map::N;
     const size_t count = static_cast<size_t>(n) * n;
@@ -218,10 +218,10 @@ void Renderer::updateMaps(const sim::World& w, int player, const std::vector<uin
                 sight[i * 2 + k] = byte(v);
             }
             const sim::Entity* o = w.occupantOf(t);
-            paint[i * 4] = wear[i];
+            paint[i * 4] = static_cast<uint8_t>(w.ground().worn[i] >> 8);
             paint[i * 4 + 1] = map.forest[i];
             paint[i * 4 + 2] = o ? 255 : 0;
-            paint[i * 4 + 3] = 255;
+            paint[i * 4 + 3] = static_cast<uint8_t>(w.ground().snow[i] * 255 / sim::kDeepSnow);
 
             const float h = map.height(t).toFloat();
             vec3 c = h < 0 ? glm::mix(vec3(0.42f, 0.52f, 0.48f), vec3(0.16f, 0.26f, 0.30f), std::min(-h, 1.0f))

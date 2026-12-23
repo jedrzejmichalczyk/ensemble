@@ -813,7 +813,7 @@ class Nature : public Part {
                 const vec2 mid(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
                 if (!c.onScreen(flat3(mid, c.ground(mid)), 1.6f) || !(c.view.revealAll || c.w.explored(c.view.player, t))) continue;
                 if (glow) firefly(c, mid, static_cast<uint32_t>(tile));
-                if (c.wear[tile] > 40 || c.w.occupantOf(t)) continue;
+                if (c.w.ground().worn[tile] > 40 * 256 || c.w.occupantOf(t)) continue;
                 for (uint32_t i = first_[tile]; i < first_[tile + 1]; ++i) {
                     const Tuft& f = cover_[i];
                     if (f.rank > keep) continue;

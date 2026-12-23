@@ -152,7 +152,7 @@ bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec
             if (!walkable(n)) continue;
             if (d >= 4 && (!walkable({n.x, t.y}) || !walkable({t.x, n.y}))) continue;
             const auto ni = static_cast<uint32_t>(Map::idx(n));
-            const uint32_t c = cost_[cur] + (d < 4 ? 10u : 14u) + (map_.water(n) ? 8u : 0u);
+            const uint32_t c = cost_[cur] + (d < 4 ? 10u : 14u) + toll(cur, ni);
             if (mark_[ni] == stamp_ && cost_[ni] <= c) continue;
             mark_[ni] = stamp_;
             cost_[ni] = c;
@@ -162,15 +162,19 @@ bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec
         }
     }
     std::vector<Vec2> tiles;
+    std::vector<uint32_t> spent;
     for (uint32_t i = best; i != s; i = from_[i])
-        tiles.push_back(center({static_cast<int>(i) % Map::N, static_cast<int>(i) / Map::N}));
+        tiles.push_back(center({static_cast<int>(i) % Map::N, static_cast<int>(i) / Map::N})), spent.push_back(cost_[i]);
     std::reverse(tiles.begin(), tiles.end());
-    // Pull the string tight: people do not walk along grid lines.
+    std::reverse(spent.begin(), spent.end());
+    // Pull the string tight: people do not walk along grid lines. But a detour that saves a climb stays one.
+    uint32_t used = 0;
     Vec2 at = from;
     for (size_t i = 0; i < tiles.size();) {
         size_t j = i;
-        while (j + 1 < tiles.size() && j - i < 24 && clearLine(at, tiles[j + 1])) ++j;
+        while (j + 1 < tiles.size() && j - i < 24 && clearLine(at, tiles[j + 1]) && tollOf(at, tiles[j + 1]) <= spent[j + 1] - used + 3) ++j;
         out.push_back(at = tiles[j]);
+        used = spent[j];
         i = j + 1;
     }
     return bestLeft == 0 && !cutOff;
@@ -181,7 +185,7 @@ void World::walkTo(Entity& e, Vec2 goal) {
     e.step = 0;
     e.stuck = 0;
     e.best = 1000;
-    if (clearLine(e.pos, goal)) { e.path.assign(1, goal); return; }
+    if (clearLine(e.pos, goal) && tollOf(e.pos, goal) <= static_cast<uint32_t>((distance(e.pos, goal) * 12).floor()) + 4) { e.path.assign(1, goal); return; }
     if (findPath(e.pos, goal, 0.75_fx, 0, e.path) && walkable(tileOf(goal))) e.path.push_back(goal);
 }
 
@@ -208,7 +212,7 @@ bool World::follow(Entity& e) {
             e.stuck = 0;
             break;
         }
-        const Vec2 dir = normalize(to - e.pos), next = e.pos + dir * pace;
+        const Vec2 dir = normalize(to - e.pos), next = e.pos + dir * (pace * going(e, dir));
         if (map_.passableGround(tileOf(next)) || !map_.passableGround(tileOf(e.pos))) e.pos = next;  // never up a cliff or into the deep
         turnTo(e, e.pos + dir);
         if (d < e.best - 0.02_fx) { e.best = d; e.stuck = 0; }

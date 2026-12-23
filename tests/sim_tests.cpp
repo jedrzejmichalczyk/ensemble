@@ -382,6 +382,31 @@ static void raidersCarryOffLoot() {
     CHECK(arrivals >= 8 && catches > 0);
 }
 
+// Snow lies deep where nobody walks, is trodden down where people go to and fro, melts round a fire, and is gone in spring.
+static void snowRemembersFeet() {
+    World w(5);
+    Bot chief(1, false);
+    while (!(w.day() == 5 && w.dayTick() == kDayTicks / 2)) {
+        chief.think(w);
+        w.tick();
+        w.clearEvents();
+    }
+    const Vec2 fire = first(w, Type::Hearth, 1)->pos;
+    int deep = 0, trodden = 0, bare = 0;
+    for (int i = 0; i < Map::N * Map::N; ++i) {
+        const Tile t{i % Map::N, i / Map::N};
+        const int s = w.ground().snow[static_cast<size_t>(i)];
+        const Fixed d = distance(center(t), fire);
+        deep += s > 700;
+        trodden += s > 0 && s < 300 && d > 4 && d < 20;
+        bare += !s && d < 3;
+    }
+    std::printf("  %d tiles of deep snow, %d trodden near the camp, %d bare by the fire\n", deep, trodden, bare);
+    CHECK(deep > 5000 && trodden > 30 && bare > 15);
+    while (w.day() < 7) { w.tick(); w.clearEvents(); }
+    CHECK(std::all_of(w.ground().snow.begin(), w.ground().snow.end(), [](uint16_t s) { return !s; }));
+}
+
 // A cave with a bear in front of it is the bear's. An empty one belongs to whoever moves in.
 static void cavesAreHomes() {
     int seen = 0, denied = 0, claimed = 0;
@@ -583,7 +608,7 @@ int main(int argc, char** argv) {
         {"building", buildingCostsAndHouses},
         {"fallen", theFallenCanBeSavedOrMourned},
         {"fire", fireKeepsPeopleAlive},
-        {"cooking", meatMustBeCooked},
+        {"cooking", meatMustBeCooked}, {"snow", snowRemembersFeet},
         {"children", childrenGrowUpAndGrownUpsLearn},
         {"crowds", idlePeopleMakeWay},
         {"orders", [] { ordersFromTheWrongPlayerAreIgnored(); absurdOrdersAreHarmless(); }},

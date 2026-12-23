@@ -50,8 +50,6 @@ public:
     void build(const sim::World& w, const Camera& cam, const ViewState& view, float alpha, float dt, DrawList& out);
 
     float height(const sim::World& w, glm::vec2 p) const;   // ground height, or the water surface above it
-    const std::vector<uint8_t>& wear() const;               // N*N bytes: trails trodden into the grass
-    void restoreWear(const std::vector<uint8_t>& wear);
 
 private:
     struct Impl;

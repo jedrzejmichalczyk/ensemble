@@ -97,8 +97,6 @@ void Effects::draw(std::vector<Particle>& out) const {
 struct Scene::Impl {
     std::vector<std::unique_ptr<Part>> parts;
     Effects fx;
-    std::vector<uint8_t> wear;
-    std::vector<float> wearExact;
     float time = 0;
     float snow = 0;
 
@@ -115,33 +113,12 @@ Scene::Scene(const World&, const Models& m) : impl_(std::make_unique<Impl>()) {
     impl_->parts.push_back(makeNature());
     impl_->parts.push_back(makeLoose());
     impl_->parts.push_back(makeCamp());
-    impl_->wear.assign(static_cast<size_t>(Map::N) * Map::N, 0);
-    impl_->wearExact.assign(impl_->wear.size(), 0);
 }
 Scene::~Scene() = default;
-
-const std::vector<uint8_t>& Scene::wear() const { return impl_->wear; }
-
-void Scene::restoreWear(const std::vector<uint8_t>& wear) {
-    if (wear.size() != impl_->wear.size()) return;
-    impl_->wear = wear;
-    impl_->wearExact.assign(wear.begin(), wear.end());
-}
 
 void Scene::onEvents(const World& w) {
     for (const Event& e : w.events())
         for (auto& p : impl_->parts) p->onEvent(w, e);
-    // Feet write their own map: grass wears down where the tribe walks and slowly grows back.
-    for (const Entity& e : w.entities())
-        if (isHuman(e.type) && !(e.pos == e.prev)) {
-            float& v = impl_->wearExact[static_cast<size_t>(Map::idx(tileOf(e.pos)))];
-            v = std::min(v + 1.1f, 255.0f);
-        }
-    if (w.now() % 40 == 0)
-        for (size_t i = 0; i < impl_->wear.size(); ++i) {
-            impl_->wearExact[i] *= 0.9985f;
-            impl_->wear[i] = static_cast<uint8_t>(impl_->wearExact[i]);
-        }
 }
 
 float Scene::height(const World& w, vec2 p) const {
@@ -206,7 +183,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     c.y = std::floor(c.y / texel) * texel;
     f.shadowProj = glm::ortho(c.x - r, c.x + r, c.y - r, c.y + r, -c.z - r * 1.6f, -c.z + r * 1.6f) * lv;
 
-    Ctx ctx{w, cam, view, out, s.fx, alpha, dt, s.time, 1 - day, s.snow, s.wear, {}, {}, {}};
+    Ctx ctx{w, cam, view, out, s.fx, alpha, dt, s.time, 1 - day, s.snow, {}, {}, {}};
     ctx.ground = [&](vec2 p) { return height(w, p); };
     const vec2 half(cam.height / 2 * cam.screen.x / cam.screen.y, cam.height / 2);
     ctx.onScreen = [&, half](vec3 p, float rad) {

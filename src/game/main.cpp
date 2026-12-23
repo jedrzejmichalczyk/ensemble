@@ -140,7 +140,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     const int frames = std::max(1, static_cast<int>(args.number("--frames", 1)));
     const std::string file = args.text("--shot");
     DrawList list;
-    for (int i = 0; i < 30; ++i) renderer.updateMaps(world, 1, scene.wear(), view.revealAll);
+    for (int i = 0; i < 30; ++i) renderer.updateMaps(world, 1, view.revealAll);
     for (int i = 0; i < (saved ? 2 : 40); ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }  // let smoke and fire settle
     const bool film = args.has("--film");
     std::vector<float> track;
@@ -163,7 +163,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
             track.resize(track.size() + static_cast<size_t>(n) * 2);
             mixer.mix(track.data() + track.size() - static_cast<size_t>(n) * 2, n);
         }
-        renderer.updateMaps(world, 1, scene.wear(), view.revealAll);
+        renderer.updateMaps(world, 1, view.revealAll);
         if (!film) scene.build(world, cam, view, 1, 0, list);
         ui.begin(cam.screen, cam.screen.y / 1080);
         if (!args.has("--no-hud")) hud.draw(ui, world, cam);
@@ -202,21 +202,19 @@ struct Shelf {
     }
 };
 
-std::vector<uint8_t> packView(const Camera& cam, const Scene& scene) {
+std::vector<uint8_t> packView(const Camera& cam) {
     std::vector<uint8_t> out;
     for (float f : {cam.target.x, cam.target.y, cam.height}) {
         const auto v = static_cast<uint32_t>(f * 1000);
         for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
     }
-    out.insert(out.end(), scene.wear().begin(), scene.wear().end());
     return out;
 }
-void unpackView(const std::vector<uint8_t>& in, Camera& cam, Scene& scene) {
+void unpackView(const std::vector<uint8_t>& in, Camera& cam) {
     if (in.size() < 12) return;
     auto number = [&](size_t at) { return static_cast<float>(uint32_t{in[at]} | uint32_t{in[at + 1]} << 8 | uint32_t{in[at + 2]} << 16 | uint32_t{in[at + 3]} << 24) / 1000; };
     cam.target = glm::clamp(glm::vec2(number(0), number(4)), 0.0f, 128.0f);
     cam.height = glm::clamp(number(8), 9.0f, 34.0f);
-    scene.restoreWear({in.begin() + 12, in.end()});
 }
 
 int play(const Args& args, uint64_t seed, glm::uvec2 size) {
@@ -257,7 +255,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             cam.target = campOf(world, 1);
             if (next) {
                 rival.remember(next->rival);
-                unpackView(next->extra, cam, scene);
+                unpackView(next->extra, cam);
                 next.reset();
                 hud.note(world, "The valley is as you left it");
             }
@@ -266,7 +264,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             DrawList list;
             double owed = 0, mapsAge = 1;
             Uint64 last = SDL_GetPerformanceCounter();
-            auto keep = [&](const std::filesystem::path& where) { return sim::writeSave(where, world, rival.memory(), packView(cam, scene)); };
+            auto keep = [&](const std::filesystem::path& where) { return sim::writeSave(where, world, rival.memory(), packView(cam)); };
 
             while (!over) {
                 const Uint64 now = SDL_GetPerformanceCounter();
@@ -298,7 +296,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 }
                 sounds.update(world, cam, static_cast<float>(dt), hud.paused);
                 if ((mapsAge += dt) > 0.05) {
-                    renderer.updateMaps(world, 1, scene.wear(), hud.view().revealAll);
+                    renderer.updateMaps(world, 1, hud.view().revealAll);
                     mapsAge = 0;
                 }
                 scene.build(world, cam, hud.view(), static_cast<float>(owed / tick), hud.paused ? 0 : static_cast<float>(dt) * static_cast<float>(hud.speed), list);

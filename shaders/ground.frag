@@ -3,7 +3,7 @@
 #define FRAME_SET 3
 #include "common.glsl"
 #include "surface.glsl"
-layout(set = 2, binding = 3) uniform sampler2D paintMap;   // r trails, g forest floor, b contact shade; one texel per tile
+layout(set = 2, binding = 3) uniform sampler2D paintMap;   // r trails, g forest floor, b contact shade, a depth of snow; one texel per tile
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 0) out vec4 oColor;
@@ -40,7 +40,7 @@ void main() {
     vec2 xz = vWorld.xz, pl = plane(vWorld);
     float px = 1.0 / F.right.w;
     vec2 warp = vec2(noise(xz * 1.3), noise(xz * 1.3 + 5.2)) - 0.5;
-    vec3 paint = texture(paintMap, (xz + warp * 0.9) / F.screen.z).rgb;
+    vec4 paint = texture(paintMap, (xz + warp * 0.9) / F.screen.z);
     float h = vWorld.y + (noise(xz * 1.7) - 0.5) * 0.22;
     float tuft = noise(pl * vec2(11.0, 4.5)) * 0.65 + noise(pl * vec2(23.0, 10.0)) * 0.35 - 0.5;
     vec3 flatN = normalize(vNormal);
@@ -116,8 +116,12 @@ void main() {
     float occlusion = smoothstep(0.27, 0.40, under + (leaves - 0.5) * 0.55) * (0.55 + 0.35 * under);
 
     float cover = 1.0 - 0.6 * max(wood, under) - 0.45 * bare;
-    c = settleSnow(c, flatN.y - rock * 0.1 + slope * 0.05, xz, cover);
-    c = mix(c, vec3(0.12, 0.10, 0.07), tufts(pl + vec2(0.13, 0.31), px) * grassy * F.ambient.w * 0.75);  // dry stalks stand proud of it
+    // trodden snow is packed, grey and full of footprints; deep snow swallows the tufts
+    float lying = smoothstep(0.0, 1.0, paint.a * 6.0 - noise(xz * 2.7) * 0.6 - noise(xz * 9.0) * 0.3), deep = smoothstep(0.10, 0.45, paint.a + (noise(xz * 3.3) - 0.5) * 0.16);
+    c = snowOn(c, flatN.y - rock * 0.1 + slope * 0.05 + deep * 0.08, xz, cover, lying);
+    c = mix(c, c * vec3(0.80, 0.79, 0.80), lying * (1.0 - deep));
+    c *= 1.0 - 0.22 * footprints(xz) * lying * (1.0 - deep) * step(0.05, h);
+    c = mix(c, vec3(0.12, 0.10, 0.07), tufts(pl + vec2(0.13, 0.31), px) * grassy * lying * (1.0 - 0.7 * deep) * 0.75);  // dry stalks stand proud of it
 
     // the high places keep their snow all year
     c = mix(c, vec3(0.50, 0.545, 0.61), smoothstep(5.6, 7.4, vWorld.y + (noise(xz * 1.4) - 0.5) * 1.6) * smoothstep(0.55, 0.80, flatN.y + 0.1) * 0.9);

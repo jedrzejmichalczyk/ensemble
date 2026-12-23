@@ -53,6 +53,8 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 - **Hunt.** Hunters carry home what they kill, thirty pieces at a time, and meat keeps in the frost. The elders tell you
   where mammoths and bears live.
 - **Cook.** Meat and fish arrive raw. Every fire cooks a little at a time; a campfire by the water cooks too.
+- **Tread your paths.** Deep snow and steep slopes slow everybody, most of all with a load. Ways that many feet have trodden are
+  quicker, in winter as well.
 - **Cold kills.** A person far from any fire in deep winter has about a minute and a half. A hut is only warm with a
   fire burning not far off. Campfires are cheap: put one where you work.
 - **Stay in the light.** Wolves, cave lions and bears avoid fires. One hunter is no match for a lion; go in threes.

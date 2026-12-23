@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include "sim/defs.h"
+#include "sim/ground.h"
 #include "sim/map.h"
 #include "sim/physics.h"
 
@@ -194,6 +195,7 @@ public:
     uint32_t now() const { return now_; }
     const std::vector<Entity>& entities() const { return ents_; }  // slots; type None = free
     const Entity* find(Id id) const;
+    const Ground& ground() const { return ground_; }
     const std::vector<Body>& bodies() const { return physics_.bodies; }   // spears and boulders
     const Player& player(int p) const { return players_[static_cast<size_t>(p)]; }
     const std::vector<Event>& events() const { return events_; }
@@ -275,6 +277,13 @@ private:
     Entity* apprenticeFor(const Entity& lodge);
     void fell(Entity& tree, Vec2 away, Vec2 from, uint8_t owner);
 
+    // ground.cpp
+    void changeGround();
+    void tread(const Entity& e);
+    Fixed going(const Entity& e, Vec2 dir) const;
+    uint32_t toll(size_t from, size_t to) const;
+    uint32_t tollOf(Vec2 a, Vec2 b) const;
+
     // loose.cpp: spears, boulders and falling trunks
     void moveBodies();
     void bump(const Knock& k);
@@ -323,6 +332,8 @@ private:
     std::vector<uint32_t> generation_;
     std::vector<uint16_t> occupant_;                                // tile -> slot
     std::vector<uint16_t> actors_;                                  // slots of people, animals and buildings
+    Ground ground_;
+    std::vector<int16_t> high_;                                     // the land in tenths, for a quick look
     Physics physics_;
     std::vector<Knock> knocks_;
     static constexpr int kCells = Map::N / 2;                       // squares of two by two tiles ...

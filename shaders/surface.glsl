@@ -118,10 +118,15 @@ vec3 fogOfWar(vec3 color, vec3 world) { return fogOfWar(color, world, knowledge(
 // --- surfaces ---------------------------------------------------------------------------------
 
 // Snow lies on whatever faces the sky.
+vec3 snowOn(vec3 albedo, float up, vec2 where, float cover, float lying) {
+    float n = noise(where * 2.7) * 0.7 + noise(where * 9.0) * 0.3;
+    float k = smoothstep(0.66, 0.74, up + (n - 0.5) * 0.45) * lying;
+    return mix(albedo, vec3(0.50, 0.545, 0.61) * (0.92 + 0.16 * noise(where * 0.6 + 9.0)), k * cover);
+}
+
 vec3 settleSnow(vec3 albedo, float up, vec2 where, float cover) {
     float n = noise(where * 2.7) * 0.7 + noise(where * 9.0) * 0.3;
-    float k = smoothstep(0.66, 0.74, up + (n - 0.5) * 0.45) * smoothstep(0.0, 1.0, F.ambient.w * 1.9 - n * 0.9);
-    return mix(albedo, vec3(0.50, 0.545, 0.61) * (0.92 + 0.16 * noise(where * 0.6 + 9.0)), k * cover);
+    return snowOn(albedo, up, where, cover, smoothstep(0.0, 1.0, F.ambient.w * 1.9 - n * 0.9));
 }
 
 // The shade of clouds sailing over the valley, 0..1.

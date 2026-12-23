@@ -13,6 +13,8 @@ World::World(uint64_t seed) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL) {
     map_.generate(seed);
     const size_t tiles = static_cast<size_t>(Map::N) * Map::N;
     occupant_.assign(tiles, 0);
+    high_.resize(tiles);
+    for (int i = 0; i < static_cast<int>(tiles); ++i) high_[static_cast<size_t>(i)] = static_cast<int16_t>((map_.height(Tile{i % Map::N, i / Map::N}) * 10).floor());
     mark_.assign(tiles, 0);
     cost_.assign(tiles, 0);
     from_.assign(tiles, 0);
@@ -173,6 +175,8 @@ void World::tick() {
     mourn();
     if (now_ % 100 == 0) rot();
     separate();
+    for (uint16_t i : actors_) if (isMobile(ents_[i].type)) tread(ents_[i]);
+    if (now_ % 20 == 0) changeGround();
     if (dayTick() == kDayTicks * 74 / 100) eveningMeal();
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();
