@@ -22,9 +22,9 @@ struct Renderer::Impl {
     Gpu& gpu;
     const Models& models;
     SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_4;
-    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *outline, *water, *decal, *particle, *blur, *post, *ui;
+    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *outline, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline;
     SDL_GPUSampler *linear, *compare;
-    SDL_GPUBuffer *meshVerts, *groundVerts;
+    SDL_GPUBuffer *meshVerts, *groundVerts, *figureVerts, *figureIndices;
     uint32_t groundCount = 0;
     StreamBuffer instances, particles, uiVerts;
     Texture shadowMap, colorMs, depth, scene, bloomA, bloomB, final;
@@ -37,6 +37,9 @@ struct Renderer::Impl {
         makePipelines();
         const auto& v = m.builder.vertices();
         meshVerts = g.vertexBuffer(v.data(), static_cast<uint32_t>(v.size() * sizeof(Vertex)));
+        const Figures& f = m.figures;
+        figureVerts = g.vertexBuffer(f.vertices.data(), static_cast<uint32_t>(f.vertices.size() * sizeof(engine::SkinVertex)));
+        figureIndices = g.vertexBuffer(f.indices.data(), static_cast<uint32_t>(f.indices.size() * sizeof(uint32_t)), true);
         makeGround(w);
         shadowMap = g.texture(kDepth, kShadowSize, kShadowSize, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
         sight = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8_UNORM, Map::N, Map::N, SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -47,7 +50,7 @@ struct Renderer::Impl {
     ~Impl() {
         for (Texture* t : {&shadowMap, &colorMs, &depth, &scene, &bloomA, &bloomB, &final, &sight, &paint, &heights, &minimap}) gpu.release(*t);
         SDL_ReleaseGPUBuffer(gpu.device(), meshVerts);
-        SDL_ReleaseGPUBuffer(gpu.device(), groundVerts);
+        for (SDL_GPUBuffer* b : {groundVerts, figureVerts, figureIndices}) SDL_ReleaseGPUBuffer(gpu.device(), b);
     }
 
     SDL_GPUTextureFormat outputFormat() const {
@@ -101,6 +104,17 @@ struct Renderer::Impl {
         mesh = world({.vert = "mesh.vert", .frag = "mesh.frag", .fragSamplers = 3, .buffers = meshBuffers, .attributes = meshAttrs});
         outline = world({.vert = "outline.vert", .frag = "outline.frag", .fragSamplers = 3, .buffers = meshBuffers, .attributes = meshAttrs,
                          .cull = SDL_GPU_CULLMODE_FRONT});
+        const SDL_GPUVertexBufferDescription skinBuffers[] = {{0, sizeof(engine::SkinVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0}};
+        const SDL_GPUVertexAttribute skinAttrs[] = {
+            {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(engine::SkinVertex, pos)},
+            {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(engine::SkinVertex, normal)},
+            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(engine::SkinVertex, color)},
+            {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(engine::SkinVertex, bone)}};
+        person = world({.vert = "person.vert", .frag = "person.frag", .fragSamplers = 3, .vertUniforms = 2, .fragUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs});
+        personOutline = world({.vert = "person_outline.vert", .frag = "outline.frag", .fragSamplers = 3, .vertUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs,
+                               .cull = SDL_GPU_CULLMODE_FRONT});
+        personShadow = gpu.pipeline({.vert = "person_shadow.vert", .vertUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs, .depth = kDepth,
+                                     .cull = SDL_GPU_CULLMODE_NONE, .depthBias = 1.5f, .slopeBias = 1.5f});
         water = world({.vert = "water.vert", .frag = "water.frag", .fragSamplers = 4, .cull = SDL_GPU_CULLMODE_NONE, .blend = true, .depthWrite = false});
         decal = particle = world({.vert = "particle.vert", .frag = "particle.frag", .fragSamplers = 3, .buffers = particleBuffers,
                                   .attributes = particleAttrs, .cull = SDL_GPU_CULLMODE_NONE, .blend = true, .depthWrite = false});
@@ -281,6 +295,24 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         }
     };
 
+    auto drawPeople = [&](SDL_GPURenderPass* pass, bool shadows) {
+        if (list.people.empty()) return;
+        const SDL_GPUBufferBinding v{r.figureVerts, 0}, i{r.figureIndices, 0};
+        SDL_BindGPUVertexBuffers(pass, 0, &v, 1);
+        SDL_BindGPUIndexBuffer(pass, &i, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        for (const Person& p : list.people) {
+            SDL_PushGPUVertexUniformData(cmd, 1, p.bone, offsetof(Person, dye));
+            struct { vec4 dye[static_cast<size_t>(Stuff::Count)], look, origin, params; } paint;
+            std::copy(std::begin(p.dye), std::end(p.dye), paint.dye);
+            paint.look = p.look, paint.origin = p.origin, paint.params = p.params;
+            if (!shadows) SDL_PushGPUFragmentUniformData(cmd, 1, &paint, sizeof paint);
+            for (size_t w = 0; w < static_cast<size_t>(Wear::Count); ++w) {
+                const engine::MeshRange range = r.models.figures.levels[shadows ? std::min<size_t>(p.level, 1) : p.level].range[w];
+                if (p.wears >> w & 1 && range.count) SDL_DrawGPUIndexedPrimitives(pass, range.count, 1, range.first, 0, 0);
+            }
+        }
+    };
+
     // --- shadows
     {
         SDL_GPUDepthStencilTargetInfo d{};
@@ -291,6 +323,8 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, nullptr, 0, &d);
         SDL_BindGPUGraphicsPipeline(pass, r.shadow);
         drawMeshes(pass, true);
+        SDL_BindGPUGraphicsPipeline(pass, r.personShadow);
+        drawPeople(pass, true);
         SDL_EndGPURenderPass(pass);
     }
 
@@ -338,6 +372,11 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
             SDL_BindGPUGraphicsPipeline(pass, p);
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
             drawMeshes(pass, false);
+        }
+        for (SDL_GPUGraphicsPipeline* p : {r.person, r.personOutline}) {
+            SDL_BindGPUGraphicsPipeline(pass, p);
+            SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
+            drawPeople(pass, false);
         }
         tex[3] = {r.heights.handle, r.linear};
         SDL_BindGPUGraphicsPipeline(pass, r.water);

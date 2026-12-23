@@ -68,7 +68,7 @@ public:
     virtual void draw(Ctx&, const sim::Entity&, glm::vec3 at, float yaw) = 0;
 };
 
-std::unique_ptr<Part> makePeople();     // people.cpp: gatherers, hunters, children, cairns, spears in flight
+std::unique_ptr<Part> makePeople(const Models& m);     // people.cpp: gatherers, hunters, children, cairns, spears in flight
 std::unique_ptr<Part> makeBeasts();     // beasts.cpp: animals and carcasses
 std::unique_ptr<Part> makeNature();     // nature.cpp: trees, bushes, flint, fish, ground cover
 std::unique_ptr<Part> makeCamp();       // camp.cpp: buildings, fire, smoke, building sites, snowfall

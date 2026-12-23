@@ -41,6 +41,11 @@ Studio mode renders pictures without opening a window:
   --wav FILE.wav   the sound that belongs to those pictures
   --glide H        zoom to this height during the film
   --reveal         no fog of war
+  --lineup N       a row of sample people, chosen by N
+  --only I         ... just one of them, 0..7
+  --acts K         ... at eight kinds of work, K = 1, 2 or 3
+  --portrait Y,P   a free camera turned Y degrees and raised P, for posters
+  --frame H,L      with --portrait: H tiles high, looking L tiles above the ground
   --no-hud
   --select         select what the picture is centred on
 )";
@@ -78,7 +83,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     }
     sim::World world = saved ? std::move(saved->world) : sim::World(seed);
     const Models models = buildModels();
-    Scene scene(world);
+    Scene scene(world, models);
     Renderer renderer(gpu, world, models);
     engine::Ui ui(gpu);
     Hud hud(1);
@@ -124,6 +129,13 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
 
     ViewState view = hud.view();
     view.revealAll = args.has("--reveal");
+    view.lineUp = static_cast<int>(args.number("--lineup", 0));
+    view.lineUpOnly = static_cast<int>(args.number("--only", -1));
+    view.lineUpWork = static_cast<int>(args.number("--acts", 0));
+    if (args.has("--portrait")) {
+        const glm::vec2 turn = args.pair("--portrait", ',', {45, 8}), frame = args.pair("--frame", ',', {1.6f, 0.8f});
+        view.portrait = {glm::radians(turn.x), glm::radians(turn.y), frame.x, frame.y};
+    }
     const int frames = std::max(1, static_cast<int>(args.number("--frames", 1)));
     const std::string file = args.text("--shot");
     DrawList list;
@@ -232,7 +244,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         while (!leave) {  // one turn of this loop is one valley
             const bool resumed = next.has_value();
             sim::World world = next ? std::move(next->world) : sim::World(seed);
-            Scene scene(world);
+            Scene scene(world, models);
             Renderer renderer(gpu, world, models);
             Hud hud(1);
             hud.sound = sound;

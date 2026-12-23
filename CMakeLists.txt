@@ -50,7 +50,7 @@ if(ENSEMBLE_GAME)
   include(cmake/Shaders.cmake)
 
   add_library(engine STATIC
-    src/engine/gpu.cpp src/engine/mesh.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/audio.cpp
+    src/engine/gpu.cpp src/engine/mesh.cpp src/engine/sculpt.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/audio.cpp
     src/engine/stb_impl.cpp)
   target_include_directories(engine PUBLIC src)
   target_link_libraries(engine PUBLIC SDL3::SDL3 glm::glm PRIVATE stb warnings)
@@ -58,9 +58,9 @@ if(ENSEMBLE_GAME)
 
   add_executable(ensemble
     src/game/main.cpp src/game/scene.cpp src/game/renderer.cpp src/game/hud.cpp
-    src/game/people.cpp src/game/beasts.cpp src/game/nature.cpp src/game/camp.cpp
+    src/game/people.cpp src/game/figure.cpp src/game/beasts.cpp src/game/nature.cpp src/game/camp.cpp
     src/game/sounds.cpp src/game/soundscape.cpp)
-  target_link_libraries(ensemble PRIVATE engine sim warnings)
+  target_link_libraries(ensemble PRIVATE engine sim warnings Threads::Threads)
 
   set(ENSEMBLE_DATA $<TARGET_FILE_DIR:ensemble>/data)
   ensemble_shaders(ensemble ${CMAKE_SOURCE_DIR}/shaders)

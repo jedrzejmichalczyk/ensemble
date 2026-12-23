@@ -2,18 +2,12 @@
 #pragma once
 #include <array>
 #include "engine/mesh.h"
+#include "game/figure.h"
 
 namespace game {
 
 enum class M : int {
-    // --- people. Limbs are segments that run from the origin to (0,1,0); the animator
-    // stretches them between two joints, so they must look right at any length 0.15..0.4.
-    Torso,          // hips at origin, shoulders at y=0.34; hide tunic with a team-pigment sash
-    Head,           // neck joint at origin, chin y=0, crown y=0.36, face towards +Z; drawn at about half size on adults
-    Cloak,          // pelt over the shoulders, in the Torso's space
-    HairWild, HairBun, HairBeard, HairLong,   // sit on Head, same origin
-    UpperArm, LowerArm, UpperLeg, LowerLeg,   // unit segments along +Y, radius ~0.035..0.05
-    Hand, Foot,     // hand: blob r~0.05; foot: origin at ankle, sole at y=-0.05, toes towards +Z
+    // People themselves are in figure.h.
     // --- things people hold: the grip is at the origin, the business end along +Y
     Axe,            // total 0.55, stone blade at the top pointing towards +Z
     Spear,          // from y=-0.55 to y=0.75, flint tip at the top
@@ -60,6 +54,7 @@ enum class M : int {
 struct Models {
     engine::MeshBuilder builder;    // holds the vertices of all meshes
     std::array<engine::MeshRange, static_cast<size_t>(M::Count)> range{};
+    Figures figures;                // the people
 };
 Models buildModels();
 // One sculptor per subject; each fills its own entries of `range`.

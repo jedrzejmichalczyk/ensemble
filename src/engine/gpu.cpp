@@ -165,8 +165,8 @@ void Gpu::upload(const Texture& t, const void* pixels, uint32_t bytesPerPixel) {
     SDL_ReleaseGPUTransferBuffer(device_, tb);
 }
 
-SDL_GPUBuffer* Gpu::vertexBuffer(const void* data, uint32_t bytes) {
-    SDL_GPUBufferCreateInfo info{SDL_GPU_BUFFERUSAGE_VERTEX, bytes, 0};
+SDL_GPUBuffer* Gpu::vertexBuffer(const void* data, uint32_t bytes, bool indices) {
+    SDL_GPUBufferCreateInfo info{indices ? SDL_GPU_BUFFERUSAGE_INDEX : SDL_GPU_BUFFERUSAGE_VERTEX, bytes, 0};
     SDL_GPUBuffer* b = SDL_CreateGPUBuffer(device_, &info);
     SDL_GPUTransferBufferCreateInfo tinfo{SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, bytes, 0};
     SDL_GPUTransferBuffer* tb = SDL_CreateGPUTransferBuffer(device_, &tinfo);

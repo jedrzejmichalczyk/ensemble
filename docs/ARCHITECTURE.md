@@ -27,7 +27,10 @@ All rules live here. No graphics, no libraries, no floating point.
 ## The engine (`src/engine`)
 
 - `gpu` wraps SDL3's GPU API, which speaks Vulkan and Metal.
-- `mesh` is a small modelling kit. There are no model files: people, mammoths and huts are sculpted in code.
+- `mesh` is a small modelling kit. There are no model files: mammoths, trees and huts are put together in code.
+- `sculpt` is the finer kit, for people. Clay is a distance field: masses melt into each other, others are pressed
+  in or cut away. `cover` wraps it in one skin with bone weights, colour and the darkness of creases baked in, and
+  can lay cloth over it at any distance. `addLock` and `scatter` grow hair and fur.
 - `ui` and `glyphs` draw panels, text and pictographs. The same pictographs serve as icons and as paintings
   on the cave wall.
 
@@ -45,6 +48,15 @@ a field raises `kVersion` in `save.cpp`: old saves are then refused instead of m
 `Scene` reads the world and fills a `DrawList`. Four specialists do the work: `people`, `beasts`, `nature`
 and `camp`. Each owns the models, animation and effects of its subject. They may use floats and randomness
 freely, because nothing they do flows back into the simulation.
+
+### People
+
+`figure.cpp` sculpts the anatomy of a man, a woman and a child, five faces, and everything they wear, each at three
+levels of detail, on all cores at start-up. `people.cpp` decides who wears what (always the same for the same
+person), strikes the pose and turns its joints into 19 bones. `person.vert` bends the skin; `person.frag` paints
+skin, hair, hide, eyes and war paint by the *rest* position, so that paint stays put when a muscle moves.
+
+A new piece of clothing is an entry in `Wear`, a function in `figure.cpp` and a line in `People::figure`.
 
 One frame, in `renderer.cpp`:
 
@@ -66,6 +78,13 @@ Things to know when changing shaders:
 `ensemble --shot picture.png` renders without a window or a graphics card, with both tribes played by the
 computer. `--focus Mammoth`, `--work --focus Tree --frames 24` and friends point the camera. It is how
 animation is reviewed and how CI checks the renderer. See `--help`.
+
+For people there is a row to choose from, at rest or at every kind of work, and a camera that may go low and close:
+
+```
+ensemble --shot row.png  --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --acts 1 --zoom 9
+ensemble --shot face.png --focus Hearth --ticks 4300 --reveal --no-hud --lineup 3 --only 1 --zoom 6 --portrait 62,3 --frame 0.86,0.92 --size 1200x1500
+```
 
 ## Tests
 

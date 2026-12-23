@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
+#include <string_view>
 #include <unordered_map>
 #include "game/parts.h"
 
@@ -17,11 +18,11 @@ constexpr uint32_t kHideDark = 0x6e4a30, kFur = 0x60442f, kBone = 0xe6dabb, kWoo
 
 // Parts painted pure "dye" take the instance's colour: each person's own skin, hide, hair or tribe pigment.
 constexpr uint32_t kDye = 0xffffff;
-constexpr uint32_t kSkinTones[] = {0xa8764f, 0x94653f, 0xb3835c, 0x845634, 0x9c6b46};
+constexpr uint32_t kSkinTones[] = {0x9c6a46, 0x865535, 0xa67550, 0x6c4229, 0x8f5e3d, 0x784b31};
 constexpr uint32_t kHideTones[] = {0x8f7350, 0xa3906c, 0x7c5238, 0x86694a};
 constexpr uint32_t kPeltTones[] = {0x5b4634, 0x463a31, 0x6d5338, 0x3b322d, 0x77644e};
-constexpr uint32_t kHairTones[] = {0x4a3324, 0x5e3620, 0x7d766d, 0x33281f, 0x6b5236};
-constexpr uint32_t kSoot = 0x2a1d16;
+constexpr uint32_t kHairTones[] = {0x4a3324, 0x6b3a1e, 0x8a847a, 0x30261f, 0x6b5236, 0x3c2a20};
+constexpr uint32_t kEyeTones[] = {0x6a4320, 0x4e6a78, 0x7a6a34, 0x3c2616};
 constexpr float kBigness = 1.04f;  // people are drawn a little larger than life so they read first
 constexpr float kTall = 1.22f;     // poses are struck in a stocky frame, then drawn out to a grown body's height
 
@@ -30,145 +31,40 @@ template <size_t N> vec4 pick(const uint32_t (&tones)[N], uint32_t seed) { retur
 
 // --- sculpture -------------------------------------------------------------------------------
 
-void sculptBody(engine::MeshBuilder& b, const std::function<void(M)>& done) {
-    // Tunic: profiles run top to bottom so the skin faces outwards; the torn hem comes last.
-    // The sash and shoulder mantle are added by the animator in the tribe's pigment.
-    b.ink(0.7f).color(kDye).team(1).tube({{0, 0.2f, 0}, {0, 0.38f, 0}}, {0.055f, 0.048f});
-    b.lathe({{0.0f, 0.355f}, {0.078f, 0.345f}, {0.13f, 0.29f}, {0.115f, 0.21f}, {0.094f, 0.11f},
-             {0.112f, 0.03f}, {0.155f, -0.11f}}, 13, 0.07f, 3, true);
-    b.team(0).ink(0).color(kHideDark).blob({-0.065f, 0.02f, 0.098f}, {0.035f, 0.04f, 0.02f}, 0.3f, 4, 7, 9);
-    b.ink(0.4f).color(kFur).tube({{-0.115f, 0.318f, 0.0f}, {0, 0.338f, -0.08f}, {0.115f, 0.318f, 0.0f}}, {0.028f, 0.038f, 0.028f}, 6);
-    b.color(kBone).blob({0.0f, 0.3f, 0.122f}, {0.017f, 0.032f, 0.014f}, 0, 4, 6);                   // tooth on a thong
-    b.ink(1);
-    done(M::Torso);
-
-    // Head: a heavy brow over eyes that are only shadow, a broken nose, a hard jaw.
-    b.ink(0.7f).color(kDye).team(1).lathe({{0.0f, 0.362f}, {0.082f, 0.352f}, {0.138f, 0.31f}, {0.160f, 0.235f}, {0.150f, 0.155f},
-                          {0.122f, 0.075f}, {0.085f, 0.022f}, {0.0f, 0.0f}}, 14, 0, 2);
-    b.ink(0).tube({{-0.115f, 0.232f, 0.088f}, {-0.055f, 0.238f, 0.150f}, {0.0f, 0.226f, 0.164f}, {0.055f, 0.238f, 0.150f}, {0.115f, 0.232f, 0.088f}},
-                  {0.018f, 0.027f, 0.022f, 0.027f, 0.018f}, 6);                                                         // brow
-    b.tube({{0.0f, 0.222f, 0.152f}, {0.004f, 0.165f, 0.196f}, {0.0f, 0.138f, 0.176f}}, {0.016f, 0.027f, 0.022f}, 6);       // nose
-    b.tube({{-0.075f, 0.035f, 0.075f}, {0.0f, 0.028f, 0.118f}, {0.075f, 0.035f, 0.075f}}, {0.026f, 0.038f, 0.026f}, 6);    // jaw
-    for (float s : {-1.0f, 1.0f}) {
-        b.blob({0.083f * s, 0.145f, 0.105f}, {0.036f, 0.024f, 0.030f}, 0, 4, 7);                                         // cheekbone
-        b.team(0).color(kInk).blob({0.060f * s, 0.196f, 0.136f}, {0.036f, 0.018f, 0.016f}, 0, 4, 8);
-        b.team(1).color(kDye);
-    }
-    b.team(0).color(0x3a1c14).tube({{-0.042f, 0.084f, 0.126f}, {0.0f, 0.080f, 0.142f}, {0.042f, 0.084f, 0.126f}}, {0.005f, 0.009f, 0.005f}, 4);
-    b.ink(0.3f).color(kDye).team(1);
-    for (float s : {-1.0f, 1.0f}) b.blob({0.158f * s, 0.18f, -0.005f}, {0.020f, 0.036f, 0.020f}, 0.1f, 4, 7);
-    done(M::Head);
-
-    // Hair: a cap set back from the face, and tufts to make each silhouette its own.
-    auto cap = [&](uint32_t seed) {
-        b.transform(glm::translate(mat4(1), vec3(0, 0.035f, -0.012f)) * glm::scale(mat4(1), vec3(0.92f, 0.9f, 0.92f)));
-        b.ink(0.45f).color(kDye).team(1).blob({0, 0.285f, -0.055f}, {0.18f, 0.1f, 0.155f}, 0.1f, 6, 11, seed);
-    };
-    auto tuft = [&](vec3 from, vec3 to, float r) { b.tube({from, glm::mix(from, to, 0.55f) + vec3(0, 0.012f, 0), to}, {r, r * 0.6f, 0}, 5); };
-
-    cap(4);
-    for (int i = 0; i < 17; ++i) {
-        const float a = static_cast<float>(i) * 2.4f, h = engine::hash01(static_cast<uint32_t>(i) + 40);
-        const vec3 d = glm::normalize(vec3(std::cos(a) * 0.9f, 0.25f + h, std::sin(a) * 0.8f - 0.35f));
-        const vec3 root = vec3(0, 0.25f, -0.035f) + d * vec3(0.15f, 0.1f, 0.13f);
-        if (d.z < 0.45f) tuft(root, root + d * (0.09f + 0.09f * h), 0.045f);
-    }
-    for (float s : {-1.0f, 1.0f}) tuft({0.09f * s, 0.34f, 0.07f}, {0.19f * s, 0.34f + 0.04f * s, 0.14f}, 0.035f);
-    done(M::HairWild);
-
-    cap(8);
-    b.blob({0.015f, 0.415f, -0.05f}, {0.088f, 0.078f, 0.085f}, 0.14f, 5, 9, 3);
-    b.team(0).color(kHideDark).blob({0.01f, 0.362f, -0.045f}, {0.06f, 0.022f, 0.06f}, 0.1f, 3, 8);
-    b.color(kBone).tube({{-0.13f, 0.39f, -0.05f}, {0.15f, 0.455f, -0.05f}}, {0.012f, 0.016f}, 5);
-    b.blob({0.155f, 0.457f, -0.05f}, {0.028f, 0.024f, 0.022f}, 0, 4, 6);
-    b.color(kDye).team(1);
-    for (float s : {-1.0f, 1.0f}) tuft({0.155f * s, 0.25f, 0.04f}, {0.19f * s, 0.07f, 0.08f}, 0.028f);
-    done(M::HairBun);
-
-    cap(12);
-    b.transform(mat4(1));
-    b.blob({0, 0.05f, 0.092f}, {0.105f, 0.062f, 0.07f}, 0.16f, 5, 11, 7);
-    for (int i = -3; i <= 3; ++i) {
-        const float x = 0.04f * static_cast<float>(i), h = engine::hash01(static_cast<uint32_t>(i + 90));
-        tuft({x, 0.045f, 0.11f}, {x * 1.25f, -0.085f - 0.06f * h + std::abs(x) * 0.5f, 0.145f}, 0.032f);
-    }
-    for (float s : {-1.0f, 1.0f}) {
-        b.tube({{0.158f * s, 0.21f, 0.02f}, {0.13f * s, 0.11f, 0.085f}, {0.07f * s, 0.055f, 0.135f}}, {0.025f, 0.035f, 0.02f}, 6);
-        tuft({0.012f * s, 0.112f, 0.163f}, {0.105f * s, 0.075f, 0.15f}, 0.018f);
-        tuft({0.1f * s, 0.34f, -0.04f}, {0.2f * s, 0.39f, -0.08f}, 0.045f);
-    }
-    done(M::HairBeard);
-
-    cap(16);
-    for (int i = 0; i < 9; ++i) {
-        const float a = kPi * (0.02f + 0.96f * static_cast<float>(i) / 8.0f), h = engine::hash01(static_cast<uint32_t>(i) + 60);
-        const float x = std::cos(a), z = -std::sin(a);
-        b.tube({{x * 0.14f, 0.3f, z * 0.12f - 0.02f}, {x * 0.195f, 0.15f, z * 0.165f - 0.02f},
-                {x * (0.18f + 0.05f * h), -0.01f - 0.09f * h, z * 0.17f - 0.02f}}, {0.052f, 0.045f, 0}, 6);
-    }
-    tuft({-0.06f, 0.355f, 0.08f}, {-0.2f, 0.25f, 0.13f}, 0.042f);
-    b.team(0).color(kOchre).tube({{-0.182f, 0.27f, 0.0f}, {-0.1f, 0.322f, 0.12f}, {0.0f, 0.33f, 0.152f},
-                                    {0.1f, 0.322f, 0.12f}, {0.182f, 0.27f, 0.0f}}, {0.014f, 0.016f, 0.016f, 0.016f, 0.014f}, 5);
-    done(M::HairLong);
-
-    // A pelt thrown over the shoulders, hanging ragged to the back of the knee.
-    {
-        constexpr int kCols = 9, kRows = 5;
-        auto at = [](int c, int r, float in) {
-            const float a = kPi * (-0.10f + 1.20f * static_cast<float>(c) / kCols), v = static_cast<float>(r) / kRows;
-            const float wide = glm::mix(0.150f, 0.225f, std::sqrt(v)) - in, deep = glm::mix(0.105f, 0.205f, v) - in;
-            const float torn = r == kRows ? 0.09f * engine::hash01(static_cast<uint32_t>(c) * 7 + 5) : 0.0f;
-            const float fold = 1 + 0.07f * std::sin(static_cast<float>(c) * 2.3f) * v;
-            return vec3(std::cos(a) * wide * fold, 0.345f - 0.60f * v + torn + 0.05f * std::abs(std::cos(a)) * (v - 0.5f), -std::sin(a) * deep * fold - 0.015f);
-        };
-        b.ink(0.7f).color(kDye).team(1);
-        for (int r = 0; r < kRows; ++r)
-            for (int c = 0; c < kCols; ++c) {
-                b.quad(at(c, r, 0), at(c + 1, r, 0), at(c + 1, r + 1, 0), at(c, r + 1, 0));
-                b.quad(at(c, r + 1, 0.012f), at(c + 1, r + 1, 0.012f), at(c + 1, r, 0.012f), at(c, r, 0.012f));
-            }
-        b.ink(0.25f).team(0.35f).color(0x2e2620);
-        for (int i = 0; i < 26; ++i) {  // the ruff
-            const float a = kPi * (-0.22f + 1.44f * static_cast<float>(i) / 25), h = engine::hash01(static_cast<uint32_t>(i) + 300);
-            const vec3 root(std::cos(a) * 0.115f, 0.345f, -std::sin(a) * 0.085f), out(std::cos(a), 0.15f - 0.5f * h, -std::sin(a));
-            b.tube({root, root + out * 0.055f + vec3(0, 0.022f, 0), root + out * (0.095f + 0.035f * h) + vec3(0, -0.02f, 0)}, {0.036f, 0.026f, 0}, 4);
-        }
-        b.team(0);
-        done(M::Cloak);
-    }
-
-    // Limbs: knobbly, a shade lumpy, and inked finely. They are stretched between joints.
-    b.ink(0.4f).color(kDye).team(1).tube({{0, -0.03f, 0}, {0, 0.1f, 0}, {0, 0.6f, 0}, {0, 1.02f, 0}}, {0.029f, 0.056f, 0.039f, 0.042f}, 7);
-    done(M::UpperArm);
-    b.ink(0.4f).color(kDye).team(1).tube({{0, -0.02f, 0}, {0, 0.25f, 0}, {0, 0.75f, 0}, {0, 1.0f, 0}}, {0.043f, 0.048f, 0.034f, 0.035f}, 7);
-    b.team(0).color(kHideDark).tube({{0, 0.68f, 0}, {0, 0.86f, 0}}, {0.043f, 0.043f}, 7);
-    done(M::LowerArm);
-    b.ink(0.4f).color(kDye).team(1).tube({{0, -0.02f, 0}, {0, 0.2f, 0}, {0, 0.7f, 0}, {0, 1.02f, 0}}, {0.046f, 0.069f, 0.043f, 0.05f}, 7);
-    done(M::UpperLeg);
-    b.ink(0.4f).color(kDye).team(1).tube({{0, -0.02f, 0}, {0, 0.3f, 0}, {0, 1.0f, 0}}, {0.049f, 0.056f, 0.033f}, 7);
-    b.team(0).color(kFur).tube({{0, 0.68f, 0}, {0, 0.76f, 0}, {0, 1.0f, 0}}, {0.058f, 0.05f, 0.044f}, 7);
-    done(M::LowerLeg);
-    b.ink(0.4f).color(kDye).team(1).blob({0, 0, 0}, {0.052f, 0.059f, 0.052f}, 0.12f, 5, 8);
-    b.blob({0.032f, 0.01f, 0.032f}, {0.021f, 0.032f, 0.021f}, 0, 4, 6);
-    done(M::Hand);
-    b.ink(0.4f).color(kHideDark).blob({0, -0.018f, 0.03f}, {0.06f, 0.038f, 0.097f}, 0.1f, 5, 9);
-    b.color(kFur).blob({0, 0.008f, -0.005f}, {0.05f, 0.028f, 0.05f}, 0.2f, 3, 7);
-    done(M::Foot);
-}
-
 void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
     b.ink(0.45f);
+    auto binding = [&](float from, float to, float r, uint32_t color) {     // sinew wound round a haft
+        b.color(color);
+        const int turns = std::max(2, static_cast<int>((to - from) / 0.011f));
+        for (int i = 0; i < turns; ++i) {
+            const float y = glm::mix(from, to, (static_cast<float>(i) + 0.5f) / static_cast<float>(turns)), h = (to - from) / static_cast<float>(turns) * 0.42f;
+            b.tube({{0, y - h, 0}, {0, y, 0}, {0, y + h, 0}}, {r, r * 1.16f, r}, 7);
+        }
+    };
     // Axe: a crooked haft and a knapped wedge lashed across it, edge towards +Z.
-    b.color(kWood).tube({{0, -0.09f, 0}, {0.008f, 0.12f, -0.008f}, {0, 0.3f, 0.005f}, {0, 0.45f, 0}}, {0.034f, 0.028f, 0.029f, 0.036f}, 6);
-    b.color(kStone).flat(true).tube({{0, 0.385f, -0.075f}, {0, 0.39f, 0.01f}, {0, 0.385f, 0.085f}, {0, 0.38f, 0.145f}},
-                                    {0.03f, 0.055f, 0.062f, 0.004f}, 5);
-    b.flat(false).color(kBone).tube({{-0.01f, 0.34f, 0}, {0.012f, 0.435f, 0}}, {0.035f, 0.035f}, 6);
+    b.color(kWood).tube({{0.006f, -0.11f, 0.004f}, {0, -0.07f, 0}, {0.008f, 0.12f, -0.010f}, {-0.002f, 0.3f, 0.006f}, {0, 0.40f, 0}, {0, 0.47f, -0.006f}}, {0.026f, 0.018f, 0.018f, 0.020f, 0.029f, 0.020f}, 7);
+    b.color(kFlint).flat(true).tube({{0, 0.392f, -0.070f}, {0, 0.396f, -0.03f}, {0, 0.395f, 0.04f}, {0, 0.390f, 0.095f}, {0, 0.386f, 0.140f}}, {0.014f, 0.028f, 0.035f, 0.040f, 0.003f}, 6);
+    b.flat(false).color(kHideDark);
+    for (float s : {-1.0f, 1.0f}) b.tube({{-0.030f, 0.350f, -0.034f * s}, {0.036f, 0.395f, 0}, {0.030f, 0.445f, 0.034f * s}, {-0.036f, 0.400f, 0.0f}, {-0.030f, 0.350f, -0.034f * s}}, {0.009f, 0.009f, 0.009f, 0.009f, 0.009f}, 5);
+    binding(0.315f, 0.360f, 0.026f, 0xa48a66);
+    binding(-0.055f, 0.045f, 0.019f, 0x4f3a2b);
     done(M::Axe);
 
-    b.ink(0.4f).color(kWood).tube({{0, -0.55f, 0}, {0.012f, -0.1f, 0}, {-0.006f, 0.3f, 0}, {0, 0.62f, 0}}, {0.018f, 0.026f, 0.025f, 0.022f}, 6);
-    b.color(kFlint).flat(true).tube({{0, 0.6f, 0}, {0, 0.65f, 0}, {0, 0.76f, 0}}, {0.018f, 0.045f, 0}, 4);
-    b.flat(false).color(kBone).tube({{0, 0.575f, 0}, {0, 0.625f, 0}}, {0.027f, 0.025f}, 6);
-    b.color(kOchre).leaf({0, 0.56f, 0}, {0.09f, 0.45f, 0.02f}, 0.022f);
+    // Spear: a peeled ash shaft, a long leaf of flint, sinew, hide at the grip and feathers under the point.
+    b.ink(0.4f).color(0x6e4f36).tube({{0.004f, -0.56f, 0}, {-0.004f, -0.36f, 0.003f}, {0.005f, -0.1f, -0.002f}, {-0.003f, 0.2f, 0.003f}, {0.002f, 0.42f, 0}, {0, 0.62f, 0}}, {0.0105f, 0.0135f, 0.0150f, 0.0145f, 0.0135f, 0.0120f}, 7);
+    b.color(kFlint).flat(true);
+    const mat4 thin = glm::scale(mat4(1), vec3(1, 1, 0.42f));
+    b.transform(thin).tube({{0, 0.600f, 0}, {0, 0.635f, 0}, {0, 0.665f, 0}, {0, 0.705f, 0}, {0, 0.750f, 0}, {0, 0.800f, 0}}, {0.012f, 0.026f, 0.037f, 0.036f, 0.023f, 0}, 6);
+    b.transform(mat4(1)).flat(false);
+    binding(0.560f, 0.635f, 0.0155f, 0xb59c76);
+    binding(-0.075f, 0.075f, 0.0155f, 0x4a3628);
+    b.color(kOchre).tube({{0, 0.535f, 0}, {0, 0.552f, 0}}, {0.0175f, 0.0175f}, 7);
+    for (int i = 0; i < 3; ++i) {
+        const float k = static_cast<float>(i), side = i == 1 ? -1.0f : 1.0f;
+        const vec3 root(0.012f * side, 0.545f - 0.012f * k, 0.006f * (k - 1)), tip = root + vec3(side * (0.030f + 0.012f * k), -0.115f - 0.020f * k, 0.022f * (k - 1));
+        b.color(i == 1 ? kOchre : 0xb3a68c).leaf(root, glm::mix(root, tip, 0.66f), 0.016f);
+        b.color(0x2a2422).leaf(glm::mix(root, tip, 0.55f), tip, 0.014f);
+    }
     done(M::Spear);
     b.ink(0.45f);
 
@@ -231,9 +127,9 @@ void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
     done(M::LogBundle);
     b.ink(0.45f);
 
-    b.color(kWood).tube({{0, -0.14f, 0}, {0.008f, 0.08f, 0}, {0, 0.26f, 0}}, {0.018f, 0.024f, 0.03f}, 6);
-    b.color(kHideDark).blob({0, 0.29f, 0}, {0.052f, 0.065f, 0.052f}, 0.25f, 5, 8, 6);
-    b.color(kBone).tube({{0, 0.235f, 0}, {0, 0.255f, 0}}, {0.042f, 0.042f}, 7);
+    b.color(kWood).tube({{0, -0.16f, 0}, {0.008f, 0.08f, 0}, {0, 0.26f, 0}}, {0.012f, 0.016f, 0.021f}, 7);
+    b.color(kHideDark).blob({0, 0.29f, 0}, {0.036f, 0.058f, 0.036f}, 0.25f, 5, 8, 6);
+    b.color(kBone).tube({{0, 0.232f, 0}, {0, 0.246f, 0}}, {0.029f, 0.029f}, 7);
     done(M::Torch);
     b.ink(0.8f);
 
@@ -595,6 +491,13 @@ class People : public Part {
     std::vector<Vec2> fires_;
     int torchLights_ = 0;
     float swept_ = 0;
+    int posing_ = -1;                       // studio: the act to strike, whatever the world says
+    static inline const Figures* figures_ = nullptr;
+
+public:
+    explicit People(const Figures& f) { figures_ = &f; }
+
+private:
 
     bool owns(Type t) const override { return isHuman(t) || t == Type::Grave; }
 
@@ -603,6 +506,7 @@ class People : public Part {
     }
 
     void begin(Ctx& c) override {
+        if (c.view.lineUp) lineUp(c);
         torchLights_ = 0;
         for (const Event& e : pending_) effects(c, e);
         pending_.clear();
@@ -785,8 +689,10 @@ class People : public Part {
             }
         }
 
+        if (posing_ >= 0) act = static_cast<Act>(posing_), target = &e;
+
         // Face the work squarely, turning quickly rather than jumping.
-        const bool facesTarget = target && (act >= Act::Throw && act <= Act::Watch) && act != Act::Practise;
+        const bool facesTarget = posing_ < 0 && target && (act >= Act::Throw && act <= Act::Watch) && act != Act::Practise;
         float want = yaw, reach = 0.8f;
         if (facesTarget) {
             vec2 aim = flat2(target->workPos());
@@ -957,52 +863,13 @@ class People : public Part {
         const float tall = lies ? glm::mix(kTall, 1.0f, smooth01(m.blend)) : child ? 1.08f : kTall;
         body = glm::translate(glm::scale(body, vec3(1, tall, 1)), q.root);
 
-        // A touch of self-light keeps the shaded side of a person from sinking into ink, less so at night.
-        const vec4 params(static_cast<float>(e.seed % 64), 0.0f, 1e6f, act == Act::Down ? 0.9f : 1.0f);
-        const vec4 skin = sick ? glm::mix(pick(kSkinTones, e.seed + 41), vec4(0.78f, 0.8f, 0.68f, 1), 0.55f) : pick(kSkinTones, e.seed + 41);
-        const vec4 hide = pick(kHideTones, e.seed + 43), locks = pick(kHairTones, e.seed + 23);
+        // Tools and burdens live in the stocky frame of the poses; the body is built true to size on the joints between.
+        const vec4 plain(1), params(static_cast<float>(e.seed % 64), 0.0f, 1e6f, act == Act::Down ? 0.9f : 1.0f);
         auto add = [&](M id, const mat4& local, vec4 tint) { c.out.add(id, instance(body * local, tint, params)); };
-        const vec4 plain(1);
-
         const mat4 trunk = glm::translate(mat4(1), q.hips) * euler(q.twist, q.lean, q.roll);
-        add(M::Torso, trunk * glm::scale(mat4(1), vec3(1.14f, 1, 0.94f)), hide);
-        const vec4 pelt = glm::mix(pick(kPeltTones, e.seed + 47), pigment, 0.38f);  // rubbed with the tribe's colour, to be told apart from behind
-        if (!child) add(M::Cloak, trunk, pelt);
-        // Tribe pigment: a broad sash front and back, and a mantle over the left shoulder.
-        const vec3 sash[] = {{0.095f, 0.32f, 0.07f}, {0.02f, 0.22f, 0.114f}, {-0.065f, 0.11f, 0.08f}, {-0.1f, 0.075f, 0.0f},
-                             {-0.05f, 0.13f, -0.09f}, {0.025f, 0.23f, -0.114f}, {0.095f, 0.32f, -0.07f}};
-        for (size_t i = 0; i + 1 < std::size(sash); ++i) add(M::UpperArm, segment(apply(trunk, sash[i]), apply(trunk, sash[i + 1]), 0.8f), pigment);
-        add(M::Hand, trunk * glm::translate(mat4(1), vec3(0.062f, 0.315f, 0.03f)) * glm::scale(mat4(1), vec3(1.7f, 0.8f, 2.1f)), pigment);
-        const float headScale = child ? 0.86f : 0.56f;
-        const vec3 neck = apply(trunk, {0, 0.33f, 0.012f});
-        const mat4 head = glm::scale(glm::translate(mat4(1), neck) *
-                                         euler(q.twist * 0.35f + q.look, q.lean * 0.3f + q.nod, q.roll * 0.3f + q.tilt),
-                                     vec3(headScale, headScale * 0.94f, headScale));
-        add(M::Head, head, skin);
-        const uint32_t style = engine::hash01(e.seed + 17) * 4;
-        const M hairs[] = {M::HairWild, M::HairBun, M::HairBeard, M::HairLong};
-        add(child && style == 2 ? M::HairWild : hairs[style], head, locks);
-        if (hunter) {
-            // Soot bars under the eyes.
-            for (float x : {-1.0f, 1.0f})
-                for (int i = 0; i < 2; ++i)
-                    add(M::Hand, head * glm::translate(mat4(1), vec3(x * (0.095f + 0.008f * static_cast<float>(i)), 0.128f - 0.035f * static_cast<float>(i), 0.122f)) *
-                                     euler(x * 0.6f, 0, x * 0.3f) * glm::scale(mat4(1), vec3(0.85f, 0.14f, 0.32f)), dye(kSoot));
-        }
-
-        for (int h = 0; h < 2; ++h) {
-            const float x = h == R ? -1.0f : 1.0f;
-            const vec3 shoulder = apply(trunk, {(child ? 0.11f : 0.138f) * x, 0.29f, 0});
-            const vec3 elbow = bend(shoulder, q.hand[h], 0.175f, 0.175f, {x, -0.5f, -0.6f});
-            add(M::UpperArm, segment(shoulder, elbow, 0.9f), skin);
-            add(M::LowerArm, segment(elbow, q.hand[h], 0.85f), skin);
-            add(M::Hand, glm::scale(glm::translate(mat4(1), q.hand[h]), vec3(child ? 0.9f : 0.78f)), skin);
-            const vec3 hip = q.hips + vec3(glm::rotate(mat4(1), q.twist * 0.4f, vec3(0, 1, 0)) * vec4(0.065f * x, 0.01f, 0, 0));
-            const vec3 knee = bend(hip, q.foot[h], 0.19f, 0.19f, {x * 0.35f, 0, 1});
-            add(M::UpperLeg, segment(hip, knee, 0.95f), skin);
-            add(M::LowerLeg, segment(knee, q.foot[h], 0.9f), skin);
-            add(M::Foot, glm::translate(mat4(1), q.foot[h]) * euler(x * 0.22f, 0, 0) * glm::scale(mat4(1), vec3(0.88f)), plain);
-        }
+        const mat4 stand = glm::scale(body, vec3(1, 1 / tall, 1));
+        const bool armed = held == Held::Axe || held == Held::Spear;
+        const mat4 mouth = figure(c, e, q, stand, tall, child, hunter, sick, moving ? speed : 0.0f, armed, act == Act::Down);
 
         // --- things in the hands
         switch (held) {
@@ -1035,7 +902,151 @@ class People : public Part {
             add(M::FlintLump, glm::scale(glm::translate(mat4(1), (q.hand[R] + q.hand[L]) * 0.5f + vec3(0, 0.03f, 0.02f)), vec3(1.3f)), plain);
         if (torch) flame(c, e, apply(body, q.hand[L] + vec3(0, 0.34f, 0)), body, q.hand[L]);
 
-        atmosphere(c, e, m, at, body, head, act, moving, speed, wading, breathe);
+        atmosphere(c, e, m, at, stand, mouth, act, moving, speed, wading, breathe);
+    }
+
+    static bool woman(const Entity& e) {
+        static const std::array<bool, kNameCount> table = [] {
+            std::array<bool, kNameCount> t{};
+            for (const std::string_view n : {"Bena", "Isha", "Sefa", "Nuri", "Yara", "Emi", "Lune", "Ansa", "Mika", "Ulla", "Sorrel", "Ama", "Ibi", "Zuri", "Fenna", "Nema",
+                                             "Wila", "Tamsin", "Oona", "Kaya", "Marra", "Suri", "Vala", "Bryn", "Dara", "Fia", "Hesta", "Inka", "Liv", "Nild", "Orla", "Reva", "Tove",
+                                             "Una", "Wren", "Zel", "Cora", "Elva", "Greta", "Ilse", "Kestrel", "Lark", "Mab", "Petra", "Runa", "Ursa"})
+                for (size_t i = 0; i < t.size(); ++i) t[i] = t[i] || n == kNames[i];
+            return t;
+        }();
+        return table[static_cast<size_t>(e.name) % table.size()];
+    }
+
+    // Sets every bone from the joints of the pose, and dresses the person. Returns where the head went.
+    static mat4 figure(Ctx& c, const Entity& e, const Pose& q, const mat4& stand, float tall, bool child, bool hunter, bool sick, float speed, bool armed, bool down) {
+        const bool she = woman(e);
+        const Build build = child ? Build::Child : she ? Build::Woman : Build::Man;
+        const Rest rest = restOf(build);
+        const auto up = [tall](vec3 p) { return vec3(p.x, p.y * tall, p.z); };
+        vec3 hips = up(q.hips);
+        const vec3 ahead(0, 0, 1);
+        // Stand as tall as the legs allow: the poses were struck by someone with shorter ones.
+        float room = 0.035f;
+        for (int h = 0; h < 2; ++h) {
+            const vec3 H = hips + (rest.hip * vec3(h == R ? -1 : 1, 1, 1) - rest.hips), A = up(q.foot[h]);
+            const float leg = (glm::distance(rest.hip, rest.knee) + glm::distance(rest.knee, rest.ankle)) * 0.985f, away = glm::length(vec2(H.x - A.x, H.z - A.z));
+            room = std::min(room, std::sqrt(std::max(leg * leg - away * away, 0.0f)) + A.y - H.y);
+        }
+        hips.y += std::max(room, 0.0f);
+        std::array<mat4, BoneCount> b;
+        const auto at = [](vec3 p) { return glm::translate(mat4(1), p); };
+        b[Pelvis] = at(hips) * euler(q.twist * 0.4f, q.lean * 0.35f, q.roll * 0.3f);
+        b[Chest] = at(hips) * euler(q.twist, q.lean, q.roll);
+        const vec3 nape = rest.neck - vec3(0, 0.03f, 0);
+        b[Neck] = at(apply(b[Chest], nape - rest.hips)) * euler(q.twist * 0.7f + q.look * 0.4f, q.lean * 0.65f + q.nod * 0.4f, q.roll * 0.6f + q.tilt * 0.4f);
+        b[Head] = at(apply(b[Neck], rest.skull - nape)) * euler(q.twist * 0.35f + q.look, q.lean * 0.3f + q.nod, q.roll * 0.3f + q.tilt) *
+                  glm::scale(mat4(1), vec3(child ? 1.34f : she ? 0.955f : 1.0f));
+        const vec3 shaft = glm::normalize(up(q.shaft)), grip = up(q.grip), forward = vec3(b[Chest] * vec4(ahead, 0));
+        for (int h = 0; h < 2; ++h) {
+            const float x = h == R ? -1.0f : 1.0f;
+            const vec3 side(x, 1, 1), S = apply(b[Chest], rest.shoulder * side - rest.hips), P = up(q.hand[h]);
+            const float ua = glm::distance(rest.shoulder, rest.elbow) * 1.03f, fa = glm::distance(rest.elbow, rest.palm) * 1.03f;
+            const vec3 E = bend(S, P, ua, fa, vec3(x * 0.9f, -0.5f, -0.75f));
+            const vec3 bent = (S + P) * 0.5f - E, inner = glm::normalize(bent * 8.0f + forward * 0.30f);
+            b[static_cast<size_t>(ArmR + h)] = boneFrame(S, E - S, inner, glm::distance(S, E));
+            b[static_cast<size_t>(ForeR + h)] = boneFrame(E, P - E, inner, glm::distance(E, P));
+            const vec3 off = P - grip, along = P - E;
+            const bool holds = armed && glm::length(off - shaft * glm::dot(off, shaft)) < 0.05f;
+            const vec3 cross = along - shaft * glm::dot(along, shaft);
+            b[static_cast<size_t>(HandR + h)] = holds && glm::length(cross) > 0.02f ? boneFrame(P, cross, shaft) : boneFrame(P, along, inner + forward * 0.4f);
+
+            const vec3 H = apply(b[Pelvis], rest.hip * side - rest.hips), A = up(q.foot[h]);
+            const float th = glm::distance(rest.hip, rest.knee), sh = glm::distance(rest.knee, rest.ankle);
+            const vec3 K = bend(H, A, th, sh, {x * 0.35f, 0, 1}), shin = (H + A) * 0.5f - K;
+            const vec3 knees = glm::normalize(shin * -8.0f + vec3(x * 0.1f, 0, 0.30f));
+            b[static_cast<size_t>(ThighR + h)] = boneFrame(H, K - H, knees, glm::distance(H, K));
+            b[static_cast<size_t>(ShinR + h)] = boneFrame(K, A - K, knees, glm::distance(K, A));
+            const float lifted = glm::clamp((q.foot[h].y - 0.055f) * 4.5f, 0.0f, 0.7f) * (q.foot[h].z < 0 ? 1.0f : 0.3f), knelt = q.hips.y < 0.27f && q.foot[h].z < -0.2f ? 0.9f : 0.0f;
+            b[static_cast<size_t>(FootR + h)] = at(A) * euler(x * 0.22f, std::max(lifted, knelt), 0);
+        }
+
+        const float sway = std::sin(c.time * 1.3f + static_cast<float>(e.seed % 31)) * 0.03f, trail = std::min(speed, 3.0f) * 0.13f, crouch = std::max(0.0f, 0.385f - q.hips.y);
+        float kicked = 0;       // a leg stretched back lifts the cape
+        for (const int t : {ThighR, ThighL}) kicked = std::max(kicked, std::atan2(-b[static_cast<size_t>(t)][1].z, -b[static_cast<size_t>(t)][1].y));
+        const vec3 top(0, 0.87f, -0.06f), tail(0, 0.58f, -0.13f);
+        b[CapeTop] = at(apply(b[Chest], top - rest.hips)) * euler(q.twist * 0.9f, q.lean * 1.05f + 0.05f + trail * 0.7f + crouch * 1.4f, q.roll * 0.6f + sway * 0.4f);
+        b[CapeTail] = at(apply(b[CapeTop], tail - top)) * euler(q.twist * 0.7f, std::max(q.lean, 0.0f) * 0.70f + trail * 1.5f + std::min(kicked, 1.2f) * 0.55f + crouch * 3.0f + sway + std::sin(c.time * 7.0f + static_cast<float>(e.seed % 17)) * trail * 0.25f, sway);
+
+        // The flap in front rides on whichever thigh is lifted higher.
+        float raised = 0;
+        for (const int t : {ThighR, ThighL}) raised = std::max(raised, std::atan2(b[static_cast<size_t>(t)][1].z, -b[static_cast<size_t>(t)][1].y));
+        b[Apron] = at(apply(b[Pelvis], vec3(0, 0.545f, 0.09f) - rest.hips)) * euler(q.twist * 0.4f, -std::clamp(raised * 0.9f, -0.2f, 1.5f), 0);
+
+        Person p{};
+        const auto& unrest = figures_->unrest[static_cast<size_t>(build)];
+        for (size_t i = 0; i < b.size(); ++i) {
+            const mat4 m = glm::transpose(stand * b[i] * unrest[i]);
+            for (size_t k = 0; k < 3; ++k) p.bone[i * 3 + k] = m[static_cast<glm::length_t>(k)];
+        }
+        const auto roll = [&](uint32_t salt) { return engine::hash01(e.seed + salt); };
+        const vec4 pigment(tribeColor(e.owner), 1), skin = pick(kSkinTones, e.seed + 41), hair = pick(kHairTones, e.seed + 23);
+        const auto dye = [&p](Stuff s) -> vec4& { return p.dye[static_cast<size_t>(s)]; };
+        dye(Stuff::Skin) = sick ? glm::mix(skin, vec4(0.62f, 0.62f, 0.50f, 1), 0.5f) : skin;
+        dye(Stuff::Hair) = hair;
+        dye(Stuff::Fur) = pick(kPeltTones, e.seed + 47) * 1.15f;
+        dye(Stuff::Hide) = pick(kHideTones, e.seed + 43);
+        if (she || child) dye(Stuff::Hide) = glm::mix(dye(Stuff::Hide), vec4(0.74f, 0.69f, 0.58f, 1), 0.35f + 0.5f * roll(44));      // well-scraped, pale
+        dye(Stuff::Bone) = ::game::dye(0xd8c9a6);
+        dye(Stuff::Eye) = pick(kEyeTones, e.seed + 61);
+        dye(Stuff::Pigment) = pigment * 1.12f;
+        dye(Stuff::Plain) = vec4(1);
+        p.params = {static_cast<float>(e.seed % 64), 1, 0, 0};
+        p.origin = {vec3(stand[3]), roll(71)};
+        p.level = c.out.frame.right.w > 260 ? 2 : c.out.frame.right.w > 105 ? 1 : 0;
+
+        const float style = roll(17), other = roll(18);
+        p.wear(child ? Wear::ChildBody : she ? Wear::WomanBody : Wear::ManBody);
+        p.wear(child ? Wear::ChildGarb : she ? Wear::WomanGarb : Wear::ManGarb);
+        if (child) {
+            p.wear(Wear::FaceChild);
+            p.wear(Wear::Mop);
+        } else {
+            p.wear(she ? (other < 0.5f ? Wear::FaceSharp : Wear::FaceSoft) : other < 0.5f ? Wear::FaceHawk : Wear::FaceBroad);
+            const bool hood = hunter && style < 0.55f;
+            if (hood) p.wear(Wear::WolfHood);
+            else if (she) p.wear(style < 0.75f ? Wear::Braids : Wear::Loose);
+            else p.wear(roll(19) < 0.36f ? Wear::Mane : roll(19) < 0.68f ? Wear::Topknot : Wear::Ropes);
+            if (!she && roll(20) < 0.80f) p.wear(roll(20) < 0.45f ? Wear::BeardLong : Wear::BeardShort);
+            if (hunter) p.wear(Wear::Mantle), p.wear(Wear::Teeth), p.wear(Wear::Cape);
+            else if (roll(21) < 0.62f) p.wear(Wear::Cape), p.wear(Wear::Mantle);
+            else if (!she) p.wear(Wear::Teeth);
+            if (!hood && (hunter || roll(22) < 0.3f)) p.wear(Wear::Feathers);
+        }
+        const int warlike[] = {1, 2, 5, 3}, peaceful[] = {0, 3, 4, 1, 0, 4};
+        p.look = {child ? 0.0f : static_cast<float>(hunter ? warlike[static_cast<size_t>(roll(29) * 4)] : peaceful[static_cast<size_t>(roll(29) * 6)]),
+                  child ? 0.0f : 1.0f + std::floor(roll(30) * 3), child ? 0.55f : 0.6f + 0.4f * roll(31), down ? 0.85f : 1.0f};
+        c.out.people.push_back(p);
+        return b[Head] * unrest[Head];
+    }
+
+    // A row of sample people for the studio, so that every kind can be judged side by side.
+    void lineUp(Ctx& c) {
+        const Entity* like = nullptr;
+        for (const Entity& e : c.w.entities()) if (isHuman(e.type) && !c.w.child(e)) { like = &e; break; }
+        if (!like) return;
+        const int first = c.view.lineUpOnly;                    // one of them alone, for a portrait
+        for (int i = std::max(first, 0); i < (first < 0 ? 8 : first + 1); ++i) {
+            Entity e = *like;
+            e.id.v = 0xFFFF0000u + static_cast<uint32_t>(i);
+            e.seed = static_cast<uint32_t>(c.view.lineUp) * 100 + static_cast<uint32_t>(i) * 7 + 1;
+            e.type = i < 4 ? Type::Hunter : Type::Gatherer;
+            e.grownAt = i == 5 && c.view.lineUp % 2 == 0 ? c.w.now() + 9999 : 0;
+            e.name = static_cast<decltype(e.name)>(i % 4 == 3 || i == 6 ? 1 : 0);
+            e.task = Task::Idle, e.work = Work::None, e.target = {}, e.cargo = 0, e.prev = e.pos, e.hp = def(e.type).hp, e.warmth = kWarm, e.sick = 0;
+            const vec2 at = c.cam.target + vec2(0.7071f, -0.7071f) * (first < 0 ? static_cast<float>(i) - 3.5f : 0.0f) * 0.72f;
+            if (c.view.lineUpWork) {            // each at another kind of work, or walking on the spot
+                posing_ = (i + 8 * (c.view.lineUpWork - 1)) % 17;
+                e.workTick = static_cast<int>(c.w.now()) % 26;
+                if (posing_ == static_cast<int>(Act::Walk)) mem_[e.id.v].odometer = c.time * 1.4f;
+            }
+            draw(c, e, {at.x, c.ground(at), at.y}, kPi / 4);
+            posing_ = -1;
+        }
     }
 
     bool farFromFire(const Entity& e) const {
@@ -1081,7 +1092,7 @@ class People : public Part {
                 m.breath = act == Act::Walk ? 1.1f : 2.2f;
                 const mat4 mouth = body * head;
                 Effects::Spec s;
-                s.look = {apply(mouth, {0, 0.07f, 0.21f}), 0.024f, {0.86f, 0.88f, 0.9f, 0.34f}, Puff, 0, Effects::random(), 0};
+                s.look = {apply(mouth, {0, 0.972f, 0.115f}), 0.024f, {0.86f, 0.88f, 0.9f, 0.34f}, Puff, 0, Effects::random(), 0};
                 s.velocity = glm::vec3(mouth * vec4(0, 0, 0.28f, 0)) + vec3(0, 0.09f, 0);
                 s.drag = 1.4f, s.grow = 0.09f, s.life = 1.1f;
                 c.fx.spawn(s);
@@ -1093,9 +1104,9 @@ class People : public Part {
 
 void sculptPeople(Models& m) {
     const std::function<void(M)> done = [&m](M id) { m.range[static_cast<size_t>(id)] = m.builder.finish(); };
-    sculptBody(m.builder, done);
+    m.figures = sculptFigures();
     sculptGear(m.builder, done);
 }
 
-std::unique_ptr<Part> makePeople() { return std::make_unique<People>(); }
+std::unique_ptr<Part> makePeople(const Models& m) { return std::make_unique<People>(m.figures); }
 }  // namespace game

@@ -8,6 +8,10 @@ somebody dies there is a cairn on the hill and the axes swing slower for a while
 
 ![A camp below the cliffs](docs/valley.png)
 
+Nobody in the tribe is a copy. Faces, hair, furs and war paint differ, and all of it is sculpted by the game itself:
+
+![Two hunters by torchlight and a forager, as drawn by the game](docs/people.png)
+
 Land you have not explored is bare cave wall, covered in paintings. Scouting paints the valley onto the rock.
 
 | Night | Winter |

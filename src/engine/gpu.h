@@ -49,7 +49,7 @@ public:
     void upload(const Texture& t, const void* pixels, uint32_t bytesPerPixel);
     void release(Texture& t);
 
-    SDL_GPUBuffer* vertexBuffer(const void* data, uint32_t bytes);  // immutable
+    SDL_GPUBuffer* vertexBuffer(const void* data, uint32_t bytes, bool indices = false);  // immutable
     std::vector<uint8_t> readback(const Texture& t);                // RGBA8 only; stalls
 
 private:

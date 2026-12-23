@@ -104,8 +104,8 @@ struct Scene::Impl {
     }
 };
 
-Scene::Scene(const World&) : impl_(std::make_unique<Impl>()) {
-    impl_->parts.push_back(makePeople());
+Scene::Scene(const World&, const Models& m) : impl_(std::make_unique<Impl>()) {
+    impl_->parts.push_back(makePeople(m));
     impl_->parts.push_back(makeBeasts());
     impl_->parts.push_back(makeNature());
     impl_->parts.push_back(makeCamp());
@@ -151,6 +151,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     Impl& s = *impl_;
     s.time += dt;
     for (auto& m : out.meshes) m.clear();
+    out.people.clear();
     out.decals.clear();
     out.particles.clear();
 
@@ -177,8 +178,21 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     f.screen = vec4(cam.screen, Map::N, 0);
 
     // --- shadow camera: a box around the visible ground, snapped to texels so shadows do not crawl
-    const float r = std::sqrt(std::pow(cam.height * cam.screen.x / cam.screen.y / 2, 2.0f) + cam.height * cam.height) + 4;
-    const vec3 L(f.sunDir), focus = cam.focus();
+    const ViewState::Portrait& pose = view.portrait;
+    const float r = pose.height > 0 ? pose.height * 1.15f + 0.6f : std::sqrt(std::pow(cam.height * cam.screen.x / cam.screen.y / 2, 2.0f) + cam.height * cam.height) + 4;
+    vec3 focus = cam.focus();
+    if (pose.height > 0) {
+        const vec3 back(std::sin(pose.yaw) * std::cos(pose.pitch), std::sin(pose.pitch), std::cos(pose.yaw) * std::cos(pose.pitch));
+        const vec3 side = glm::normalize(glm::cross(vec3(0, 1, 0), back)), up = glm::cross(back, side);
+        focus = vec3(cam.target.x, height(w, cam.target) + pose.lift, cam.target.y);
+        const float half = pose.height / 2, wide = half * cam.screen.x / cam.screen.y;
+        f.viewProj = glm::ortho(-wide, wide, -half, half, 38.2f, 158.2f)      // nothing in front of the sitter
+                    * glm::lookAt(focus + back * 40.0f, focus, up);
+        f.right = vec4(side, cam.screen.y / pose.height);
+        f.up = vec4(up, f.up.w);
+        f.sunDir = vec4(glm::normalize(-side * 0.80f + vec3(0, 0.62f, 0) + back * 0.42f), s.time);
+    }
+    const vec3 L(f.sunDir);
     mat4 lv = glm::lookAt(L * 60.0f, vec3(0), vec3(0, 1, 0));
     vec3 c = vec3(lv * vec4(focus, 1));
     const float texel = 2 * r / 2048;
@@ -200,7 +214,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
 
     for (auto& p : s.parts) p->begin(ctx);
     for (const Entity& e : w.entities()) {
-        if (e.type == Type::None) continue;
+        if (e.type == Type::None || view.lineUp) continue;
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
         const vec3 at(p.x, height(w, p), p.y);
         if (!ctx.onScreen(at, isBuilding(e.type) ? 5.0f : e.type == Type::Tree ? 3.0f + 3.6f * treeSize(e.seed) * treeTall(e.seed) : 3.0f)) continue;
