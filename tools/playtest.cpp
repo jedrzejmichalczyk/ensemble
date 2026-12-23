@@ -127,7 +127,7 @@ struct Game {
                 case Event::Downed: s = "! " + nameOf(e.target) + " has fallen at " + at(e.at) + " (" + (w.find(e.who) ? nameOf(e.who) : e.value ? "HUNGER" : "cold or illness") + "), 45 s to save them"; bad = true; break;
                 case Event::Saved: s = nameOf(e.target) + " is saved"; break;
                 case Event::Death: s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
-                case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: send an adult to sit with them by the fire (help WHO NAME)" : " is ill"); break;
+                case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: send an adult to sit with them by the fire (help WHO NAME)" : " is ill"); bad |= w.find(e.target) && w.child(*w.find(e.target)); break;
                 case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
                 case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
                 case Event::FireLit: s = "fire lit at " + at(e.at); break;
@@ -148,8 +148,8 @@ struct Game {
                 case Event::Rumour: s = "the elders say: " + std::string(e.type == Type::Bear ? "a cave with a bear in it" : "mammoths") + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter", "a beast lives in that cave, drive it out first"};
-                    s = std::string("refused: ") + why[e.value];
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round"};
+                    s = std::string(e.value == static_cast<int>(Deny::Far) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
                 default: break;
@@ -217,7 +217,7 @@ struct Game {
         if (t == Type::None || isAnimal(t) != hunted) return nullptr;
         const Entity* best = nullptr;
         for (const Entity& e : w.entities())
-            if (e.type == t && knows(w, e) && (e.amount > 0 || isAnimal(t) || (t == Type::Cave && !e.owner)) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
+            if (e.type == t && knows(w, e) && (e.amount > 0 || isAnimal(t) || t == Type::Cave) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
         return best;
     }
 
@@ -282,6 +282,7 @@ struct Game {
             if (!t) return fail("you know of no such thing");
             c.kind = Command::Target;
             c.target = t->id;
+            if (verb == "settle" && t->owner == kMe) { c.kind = Command::Move; c.at = t->pos + Vec2{2, 2}; news += "  the cave is yours already, they go to it\n"; }
             news += "  " + who + " -> " + nameOf(t->id) + " at " + at(t->pos) + "\n";
         } else if (verb == "build") {
             c.kind = Command::Build;

@@ -154,7 +154,7 @@ struct Event {
     int value = 0;
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -226,7 +226,7 @@ private:
     void bringHome(Entity& e);
     void construct(Entity& e);
     void fight(Entity& e);
-    void plunder(Entity& e, const Entity& store);
+    void plunder(Entity& e, Entity& store);
     std::optional<Res> prize(const Entity& thief, const Entity& store) const;
     int open(uint8_t owner, Res r) const;                           // how much of the stores thieves can find
     void put(uint8_t owner, Res r, int n);                          // into the stores

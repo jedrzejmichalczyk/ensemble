@@ -112,6 +112,7 @@ void Bot::think(World& w) {
         const Entity* dark = nullptr;
         for (const Entity& e : w.entities())
             if (e.type == Type::Cave && e.owner == me_ && !w.warmRoof(e)) dark = &e;
+        if (dark && std::any_of(w.entities().begin(), w.entities().end(), [&](const Entity& f) { return f.type == Type::Campfire && f.owner == me_ && distance(f.pos, dark->pos) < 6; })) dark = nullptr;  // it only wants wood
         if (tight) placed = build(Type::Hut, home, 5);
         else if (dark && pl.wood > 80 && w.night()) placed = build(Type::Campfire, dark->pos + Vec2{3, 3}, 0);
         else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);

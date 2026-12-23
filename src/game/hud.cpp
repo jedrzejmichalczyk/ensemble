@@ -159,6 +159,7 @@ std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
         case Deny::Busy: return "Not possible just now.";
+        case Deny::Far: return "Forest bars the way. They are taking a very long way round.";
         case Deny::Den: return "Something lives in that cave. Drive it out first.";
         case Deny::Bare: return "The bushes are bare in winter. Hunt or fish.";
         case Deny::None: break;
@@ -1058,6 +1059,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             meter("Fire", static_cast<float>(e->fuel) / static_cast<float>(fuelRoom(e->type)), kOchre, e->fuel ? std::to_string(e->fuel) + " wood" : "out!");
             if (!e->fuel) line("Gather wood, the fire is cold.", kRed);
         }
+        if (e->amount && (e->type == Type::Hearth || e->type == Type::DryingRack)) line("Winter store " + std::to_string(e->amount) + ". You leave it alone, raiders will not.", kDim);
         if (d.pop) line("Shelters " + std::to_string(d.pop) + " people", kDim);
         if (e->queue.empty()) {
             if (!d.pop) line(d.blurb, kDim);

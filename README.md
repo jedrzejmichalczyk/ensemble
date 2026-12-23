@@ -63,8 +63,9 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
   A hunter is a grown gatherer whom you teach.
 - **Raiding pays.** From the first day you may attack the other tribe. March hunters into their camp (A, then click a
   store): they fight whoever resists, fill their arms, up to 120 each, and run home. It is yours once it is home. Racks
-  hold food, stockpiles hold wood and flint, the hearth holds everything. Every tribe hides enough for one evening, so a
-  tribe you leave standing can be robbed again. Right-click a building to tear it down instead: that takes long, but
+  hold food, stockpiles hold wood and flint, the hearth holds everything. Hearths and
+  racks also have a winter store that fills up again day by day, so a tribe you leave standing can be robbed again. People
+  who do not fight are left alone, and a raider who is badly hurt runs home. Right-click a building to tear it down instead: that takes long, but
   nothing stays hidden in the ruins.
 - **Stop the thieves.** They do the same to you. A loaded raider is slow; bring them down and you get everything back.
 - **The neighbours** leave you in peace for the first year. After that, watch for smoke: they camp near you before they

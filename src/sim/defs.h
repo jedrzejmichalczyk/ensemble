@@ -68,12 +68,12 @@ inline constexpr auto kDefs = [] {
         .sight = 9, .damage = 9, .range = 4.2_fx, .reload = 32, .cost = {0, 20, 10}, .makeTicks = 200,
         .blurb = "Throws spears and carries the kill home. Guards the tribe and brings down big game."};
     at(Type::Deer) = {.name = "Deer", .kind = Kind::Animal, .hp = 16, .speed = 2.5_fx, .radius = 0.35_fx,
-        .sight = 4, .amount = 120};
+        .sight = 4, .amount = 90};
     at(Type::Wolf) = {.name = "Wolf", .kind = Kind::Animal, .hp = 32, .speed = 2.3_fx, .radius = 0.35_fx,
         .sight = 6, .damage = 6, .range = 0.5_fx, .reload = 28, .amount = 30};
     at(Type::Lion) = {.name = "Cave lion", .kind = Kind::Animal, .hp = 105, .speed = 2.6_fx, .radius = 0.45_fx,
         .sight = 7, .damage = 11, .range = 0.6_fx, .reload = 32, .amount = 110};
-    at(Type::Bear) = {.name = "Cave bear", .kind = Kind::Animal, .hp = 130, .speed = 1.9_fx, .radius = 0.55_fx,
+    at(Type::Bear) = {.name = "Cave bear", .kind = Kind::Animal, .hp = 180, .speed = 1.9_fx, .radius = 0.55_fx,
         .sight = 5, .damage = 15, .range = 0.6_fx, .reload = 40, .amount = 260};
     at(Type::Mammoth) = {.name = "Mammoth", .kind = Kind::Animal, .hp = 260, .speed = 1.35_fx, .radius = 0.9_fx,
         .sight = 6, .damage = 26, .range = 0.8_fx, .reload = 44, .amount = 450};
@@ -84,12 +84,12 @@ inline constexpr auto kDefs = [] {
     at(Type::Flint) = {.name = "Flint outcrop", .kind = Kind::Resource, .radius = 0.45_fx, .footprint = 1, .amount = 260, .res = Res::Stone};
     at(Type::Shoal) = {.name = "Fish shoal", .kind = Kind::Resource, .radius = 0.4_fx, .amount = 300};
     at(Type::Hearth) = {.name = "Hearth", .kind = Kind::Building, .hp = 700, .footprint = 3, .sight = 11,
-        .cost = {0, 300, 100}, .makeTicks = 2400, .pop = 8,
+        .cost = {0, 300, 100}, .makeTicks = 2400, .amount = 400, .pop = 8,
         .blurb = "The fire at the heart of the tribe. It cooks, it warms, and beasts fear it. It eats wood."};
     at(Type::Hut) = {.name = "Hide hut", .kind = Kind::Building, .hp = 220, .footprint = 2, .sight = 4,
         .cost = {0, 40, 0}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. The hurt and the sick mend here. It is only warm with a burning fire not far off."};
     at(Type::DryingRack) = {.name = "Drying rack", .kind = Kind::Building, .hp = 160, .footprint = 2, .sight = 4,
-        .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Food store. Raw meat and fish no longer rot, and every rack keeps 200 more food from going bad."};
+        .cost = {0, 60, 0}, .makeTicks = 360, .amount = 100, .blurb = "Food store. Raw meat and fish no longer rot, and every rack keeps 200 more food from going bad."};
     at(Type::Stockpile) = {.name = "Stockpile", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,
         .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Store for wood and flint."};
     at(Type::Lodge) = {.name = "Hunting lodge", .kind = Kind::Building, .hp = 320, .footprint = 3, .sight = 6,

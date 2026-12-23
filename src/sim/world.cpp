@@ -257,6 +257,12 @@ void World::apply(const Command& c) {
                 e.home = spots[std::min(i, spots.size() - 1)];
                 walkTo(e, e.home);
             }
+            if (!people.empty() && !people[0]->path.empty()) {  // forests hide long detours: say so before somebody freezes on one
+                Fixed way = 0;
+                Vec2 at = people[0]->pos;
+                for (const Vec2 p : people[0]->path) { way += distance(at, p); at = p; }
+                if (way > 40 && way > distance(people[0]->pos, c.at) * 5 / 2) deny(Deny::Far);
+            }
             break;
         }
         case Command::Target:
@@ -459,6 +465,9 @@ void World::newcomers() {
 
 // What does not fit on the racks goes bad, a quarter of it every morning. The frost keeps everything.
 void World::spoil() {
+    // Every hearth and rack has a winter store of fat and smoked meat that its people do not touch. Raiders do.
+    for (uint16_t s : actors_)
+        if (Entity& b = ents_[s]; (b.type == Type::Hearth || b.type == Type::DryingRack) && b.built()) b.amount = std::min(b.amount + def(b.type).amount / 5, def(b.type).amount);
     for (uint8_t p = 1; p < kPlayers; ++p) {
         Player& pl = players_[p];
         const int lost = (pl.food - foodRoom(p)) / 4;
@@ -590,6 +599,7 @@ struct Setup {
         for (int y = -2; y <= 3; ++y)
             for (int x = -2; x <= 3; ++x)
                 if (!free({c.x + x, c.y + y}) || w.map_.water({c.x + x, c.y + y})) return false;
+        for (const Entity& e : w.ents_) if (e.type == Type::Cave && distance(e.pos, center(c)) < 14) return false;
         w.spawn(Type::Cave, 0, center(c));
         for (int i = 0; i < count; ++i) {
             const Vec2 p = center(c) + Vec2{2.6_fx - Fixed(i), 2.2_fx + Fixed(i)};
@@ -667,6 +677,8 @@ void World::populate() {
     // Trees may have grown shut around a beast. Let it out, or nobody will ever meet it.
     updateRegions();
     const Vec2 camp = center(map_.start[1]) + Vec2{0, 3};
+    for (Entity& e : ents_) if (e.type == Type::Cave && !reachable(camp, e)) remove(e);  // a cave nobody can walk to is only a taunt
+    updateRegions();
     for (Entity& e : ents_) {
         if (!isAnimal(e.type) || reachable(camp, e)) continue;
         for (int r = 1; r < 30 && !reachable(camp, e); ++r)
