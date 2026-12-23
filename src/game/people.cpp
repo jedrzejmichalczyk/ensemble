@@ -755,7 +755,7 @@ class People : public Part {
                 case Type::Flint: act = Act::Knap; break;
                 case Type::Shoal: act = Act::Fish; break;
                 case Type::Carcass: act = Act::Butcher; break;
-                default: break;
+                default: if (isBuilding(target->type)) act = Act::Tend; break;  // rummaging through somebody else's stores
             }
         }
 
@@ -764,7 +764,7 @@ class People : public Part {
         float want = yaw, reach = 0.8f;
         if (facesTarget) {
             vec2 aim = flat2(target->workPos());
-            if (act == Act::Build) {  // hammer at the nearest side, not the far-off middle
+            if (isBuilding(target->type)) {  // work at at the nearest side, not the far-off middle
                 const float half = static_cast<float>(def(target->type).footprint) * 0.47f;
                 aim = glm::clamp(here, aim - half, aim + half);
             }
@@ -883,7 +883,8 @@ class People : public Part {
 
         // --- what they carry while going about
         const int load = e.cargo > 0 && (afoot) ? e.cargo : 0;
-        const bool logs = load && e.cargoFrom == Type::Tree, haunch = load && e.cargoFrom == Type::Carcass;
+        const Type goods = !e.hasLoot() ? e.cargoFrom : e.cargoRes == Res::Food ? Type::Carcass : e.cargoRes == Res::Wood ? Type::Tree : Type::Flint;
+        const bool logs = load && goods == Type::Tree, haunch = load && goods == Type::Carcass;
         const bool torch = afoot && !child && !wading && c.night > 0.6f && !load && farFromFire(e);
         if (afoot) {
             if (logs) {
@@ -893,7 +894,7 @@ class People : public Part {
             if (haunch) p.lean += 0.14f, p.hand[R] = {-0.11f, 0.68f, 0.17f};
             if (load && e.cargoFrom == Type::BerryBush) p.hand[L] = {0.25f, 0.41f, 0.1f}, held = Held::Basket;
             if (load && e.cargoFrom == Type::Shoal) p.hand[R] = {-0.23f, 0.43f, 0.09f};
-            if (load && e.cargoFrom == Type::Flint)
+            if (load && goods == Type::Flint)
                 p.hand[R] = {-0.07f, 0.44f, 0.22f}, p.hand[L] = {0.07f, 0.44f, 0.22f}, p.lean += 0.06f;
             if (hunter) {  // the spear never leaves a hunter's hand
                 const int h = load ? L : R;
@@ -1003,7 +1004,7 @@ class People : public Part {
             for (int i = 0; i < (load > 5 ? 2 : 1); ++i)
                 add(M::FishInHand, frameAt(q.hand[R] + vec3(-0.035f * static_cast<float>(i), -0.02f, 0.02f * static_cast<float>(i)),
                                            {std::sin(c.time * 3 + static_cast<float>(i)) * 0.12f - 0.15f * static_cast<float>(i), -1, 0}, {0, 0, 1}), plain);
-        if (load && e.cargoFrom == Type::Flint)
+        if (load && goods == Type::Flint)
             add(M::FlintLump, glm::scale(glm::translate(mat4(1), (q.hand[R] + q.hand[L]) * 0.5f + vec3(0, 0.03f, 0.02f)), vec3(1.3f)), plain);
         if (torch) flame(c, e, apply(body, q.hand[L] + vec3(0, 0.34f, 0)), body, q.hand[L]);
 

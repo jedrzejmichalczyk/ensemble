@@ -20,7 +20,7 @@ All rules live here. No graphics, no libraries, no floating point.
   lands, so the axe on screen bites at the moment the simulation counts the blow, and a fisher who
   misses has really missed.
 - **People are kept, not counted.** A body has health, warmth and illness. At zero health a person
-  collapses and can be saved for 45 seconds. Death leaves a cairn and a grieving tribe.
+  collapses and can be saved for 45 seconds, less with every further fall. Death leaves a cairn and a grieving tribe.
 - **Path-finding** is A* on tiles with the path pulled taut afterwards. Connected regions are labelled once
   a second, so asking "can I get there?" costs nothing and nobody searches for the unreachable.
 
@@ -30,6 +30,15 @@ All rules live here. No graphics, no libraries, no floating point.
 - `mesh` is a small modelling kit. There are no model files: people, mammoths and huts are sculpted in code.
 - `ui` and `glyphs` draw panels, text and pictographs. The same pictographs serve as icons and as paintings
   on the cave wall.
+
+- `audio` is a mixer with positions, fades and echoes. There are no sound files either: `src/game/sounds` makes
+  every axe blow, howl and flute note at start-up, and `soundscape` decides when to play them.
+
+## Saved games
+
+A save is the whole state of the world, not a list of commands, plus what the rival chieftain has in mind. A loaded
+world carries on tick for tick like the one that was saved; a test makes sure of it. Whoever changes a rule or adds
+a field raises `kVersion` in `save.cpp`: old saves are then refused instead of misread.
 
 ## The picture (`src/game`, `shaders`)
 
@@ -61,4 +70,5 @@ animation is reviewed and how CI checks the renderer. See `--help`.
 ## Tests
 
 `ctest --test-dir build -j` plays whole matches: determinism, felling, fishing, hunting, cooking, fire and
-frost, rescue and mourning, forged commands, raids, and eight maps on which two tribes must reach the Tool Age.
+frost, rescue and mourning, forged commands, raids and loot, saves, and eight maps on which two tribes must live
+through their first year. `playtest` lets people and agents play in text; see [PLAYTESTING.md](PLAYTESTING.md).

@@ -102,6 +102,8 @@ std::string nameOf(const World& w, Id id) {
     return e ? kNames[e->name] : "Someone";
 }
 
+std::string goods(Type sign) { return sign == Type::Tree ? " wood" : sign == Type::Flint ? " flint" : " food"; }
+
 std::string doing(const World& w, const Entity& e) {
     const Entity* t = w.find(e.target);
     const bool walking = e.work == Work::None;
@@ -117,11 +119,11 @@ std::string doing(const World& w, const Entity& e) {
                 case Type::Carcass: return walking ? "Off to the kill" : "Cutting meat";
                 default: return "Looking for work";
             }
-        case Task::Return: return e.cargoRes == Res::Wood ? "Hauling wood home" : e.cargoRes == Res::Stone ? "Hauling flint home" : "Carrying food home";
+        case Task::Return: if (e.hasLoot()) return "Running home with the loot"; return e.cargoRes == Res::Wood ? "Hauling wood home" : e.cargoRes == Res::Stone ? "Hauling flint home" : "Carrying food home";
         case Task::Build:
             if (!t) return "Building";
             return std::string(t->built() ? "Mending the " : "Building the ") + lower(def(t->type).name);
-        case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : "Fighting";
+        case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
         case Task::Flee: return "Running for it";
         case Task::Warm: return "Warming up by the fire";
         case Task::Rest: return e.sick ? "Ill, resting" : e.hp * 10 < def(e.type).hp * 9 ? "Wounded, resting" : "Resting";
@@ -241,7 +243,7 @@ void Hud::onTick(const World& w) {
             case Event::Born: say(w, nameOf(w, e.target) + " is born", kMoss, &e.at); break;
             case Event::Grown: say(w, name + " is grown", kMoss, &e.at); break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
-            case Event::Downed: alarm(e); say(w, name + " has fallen! Hurry.", kRed, &e.at); break;
+            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : " has fallen! Hurry."), kRed, &e.at); break;
             case Event::Saved: say(w, name + " is saved", kMoss, &e.at); break;
             case Event::Death:
                 if (isHuman(e.type)) {
@@ -279,6 +281,12 @@ void Hud::onTick(const World& w) {
                 alarm(e);
                 say(w, "Smoke to the " + std::string(bearing(home, e.at)) + "! " + std::to_string(e.value) + " strangers have made camp.", kRed, &e.at);
                 break;
+            case Event::Robbed:
+                alarm(e);
+                if (fresh(e.kind, 0, 10)) say(w, "They are plundering our " + lower(def(w.find(e.target) ? w.find(e.target)->type : Type::Hearth).name) + "! Stop the thieves.", kRed, &e.at);
+                break;
+            case Event::Recovered: say(w, "A thief is down. " + std::to_string(e.value) + goods(e.type) + " recovered.", kMoss, &e.at); break;
+            case Event::Looted: say(w, "Loot: " + std::to_string(e.value) + goods(e.type) + " brought home", kOchre, &e.at); break;
             case Event::Rumour:
                 say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze" : "a cave bear lives") + " to the " + bearing(home, e.at), kOchre, &e.at);
                 break;
@@ -801,7 +809,7 @@ void Hud::layoutButtons(const World& w) {
         }
         int slot = 0;
         if (!gatherers.empty()) add(slot++, engine::GlHut, "Build", "Raise a shelter, a store or a fire.", SDLK_B);
-        Button& a = add(slot++, engine::GlAttack, "Attack-move", "March somewhere and fight whatever threatens on the way.", SDLK_A);
+        Button& a = add(slot++, engine::GlAttack, "Attack-move", "March and fight whatever threatens. At the other tribe's camp, hunters fill their arms from the stores and run home.", SDLK_A);
         a.command.kind = Command::AttackMove;
         Button& s = add(slot++, engine::GlStop, "Stop", "Drop what you are doing.", SDLK_S);
         s.command.kind = Command::Stop;
@@ -918,7 +926,7 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     };
     if (speed > 1) badge(engine::GlSpiral, "x" + std::to_string(speed), kBone);
     if (pl.grief > 0) badge(engine::GlGrief, "Mourning", kDim);
-    if (pl.owed > 0) badge(engine::GlFood, "Hungry", kRed);
+    if (pl.owed > 0) badge(engine::GlFood, pl.hungry > 1 ? "Starving" : "Hungry", kRed);
     if (paused && !st.modal()) centred(ui, "Paused", {width / 2, st.screen.y * 0.36f}, 54 * s, kBone, Font::Title);
 }
 
@@ -1018,7 +1026,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         std::string rest;
         if (e->sick) rest = "Ill. Rest by a fire or in a hut.";
         if (e->cargo) rest += (rest.empty() ? "Carries " : " Carries ") + std::to_string(e->cargo) +
-                              (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " stone" : e->cargoFrom == Type::BerryBush ? " berries" : " meat");
+                              (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : e->cargoFrom == Type::BerryBush ? " berries" : " meat");
         if (!rest.empty()) line(rest, e->sick ? kMoss : kDim);
         return;
     }

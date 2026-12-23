@@ -188,6 +188,7 @@ int World::temperature() const {
 
 int World::carryLimit(const Entity& e) const {
     if (child(e)) return 5;
+    if (e.cargoFrom == Type::Hearth) return kLoot;
     return (e.cargoFrom == Type::Carcass ? 30 : 10) + (player(e.owner).has(Tech::Baskets) ? 5 : 0);
 }
 
@@ -414,7 +415,7 @@ void World::eveningMeal() {
         pl.food -= cooked;
         pl.raw -= raw;
         const int eaten = cooked + raw;
-        pl.owed = std::min(pl.owed + need - eaten, need * 2);  // debts to the belly add up
+        pl.owed = std::min(pl.owed + need - eaten, need);  // one full meal makes up for everything
         pl.hungry = pl.owed ? pl.hungry + 1 : 0;
         // Raw meat fills the belly, but not everybody keeps it down.
         for (uint16_t s : actors_)
@@ -437,6 +438,7 @@ void World::recountPop() {
     for (size_t p = 1; p < kPlayers; ++p) {
         Player& pl = players_[p];
         pl.pop = pop[p];
+        pl.owed = std::min(pl.owed, pop[p] * kWinterMeal);  // the dead do not eat
         pl.popCap = std::min(cap[p], kMaxPop);
         if (pl.alive && (!pop[p] || (!seats[p] && !hands[p]))) {
             pl.alive = false;
@@ -580,6 +582,23 @@ void World::populate() {
             default: s.herd(Type::Mammoth, at, 2); break;
         }
         ++i;
+    }
+    // Trees may have grown shut around a beast. Let it out, or nobody will ever meet it.
+    updateRegions();
+    const Vec2 camp = center(map_.start[1]) + Vec2{0, 3};
+    for (Entity& e : ents_) {
+        if (!isAnimal(e.type) || reachable(camp, e)) continue;
+        for (int r = 1; r < 30 && !reachable(camp, e); ++r)
+            for (int y = -r; y <= r && !reachable(camp, e); ++y)
+                for (int x = -r; x <= r; ++x) {
+                    const Tile t{e.home.x.floor() + x, e.home.y.floor() + y};
+                    if (std::max(std::abs(x), std::abs(y)) != r || !Map::inside(t) || !s.free(t)) continue;
+                    const Vec2 was = e.pos;
+                    e.pos = center(t);
+                    if (reachable(camp, e)) break;
+                    e.pos = was;
+                }
+        e.prev = e.home = e.pos;
     }
 }
 

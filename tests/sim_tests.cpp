@@ -328,6 +328,40 @@ static void tribesThriveOnEveryMap() {
     }
 }
 
+// A raider finds the camp empty, fills their arms and gets home with it; caught on the way, everything goes back.
+static void raidersCarryOffLoot() {
+    for (const bool caught : {false, true}) {
+        World w(5);  // no wolves on the way here
+        const Id thief = first(w, Type::Hunter, 2)->id;
+        const Vec2 camp = first(w, Type::Hearth, 1)->pos, theirs = first(w, Type::Hearth, 2)->pos;
+        Command away{.kind = Command::Move, .player = 1, .at = camp + normalize(camp - theirs) * 14};
+        for (const Entity& e : w.entities()) if (isHuman(e.type) && e.owner == 1) away.units.push_back(e.id);
+        w.apply(away);
+        Command march = order(2, Command::AttackMove, thief);
+        march.at = camp + Vec2{0, 3};
+        w.apply(march);
+        int robbed = 0, looted = 0, recovered = 0;
+        for (int i = 0; i < 7000 && !looted && !recovered && !w.find(thief)->downed(); ++i) {
+            w.tick();
+            for (const Event& e : w.events()) {
+                if (e.kind == Event::Robbed && e.player == 1) ++robbed;
+                if (e.kind == Event::Looted && e.player == 2) looted += e.value;
+                if (e.kind == Event::Recovered && e.player == 1) recovered += e.value;
+            }
+            w.clearEvents();
+            if (caught && robbed) {  // the band comes running
+                Command chase = away;
+                chase.kind = Command::Target;
+                chase.target = thief;
+                if (i % 40 == 0) w.apply(chase);
+            }
+        }
+        std::printf("  robbed %d  brought home %d  recovered %d\n", robbed, looted, recovered);
+        CHECK(robbed == 1);
+        CHECK(caught ? recovered > 0 && !looted : looted == kLoot && !recovered);
+    }
+}
+
 static void raidsDecideMatches() {
     World w(3);
     Bot b(2, true);  // player 1 never lifts a finger
@@ -397,6 +431,7 @@ int main(int argc, char** argv) {
         {"orders", ordersFromTheWrongPlayerAreIgnored},
         {"walls", peopleNeverStandInWalls},
         {"thrive", tribesThriveOnEveryMap},
+        {"loot", raidersCarryOffLoot},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

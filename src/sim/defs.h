@@ -16,6 +16,7 @@ constexpr int kGriefTicks = 120 * kTicksPerSecond;
 constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
 constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
+constexpr int kLoot = 80;                            // what one raider drags home from a plundered store
 constexpr int kPlayers = 3;  // 0 is nature
 
 enum class Type : uint8_t {
@@ -73,7 +74,7 @@ inline constexpr auto kDefs = [] {
     at(Type::Bear) = {.name = "Cave bear", .kind = Kind::Animal, .hp = 130, .speed = 1.9_fx, .radius = 0.55_fx,
         .sight = 5, .damage = 15, .range = 0.6_fx, .reload = 40, .amount = 260};
     at(Type::Mammoth) = {.name = "Mammoth", .kind = Kind::Animal, .hp = 260, .speed = 1.35_fx, .radius = 0.9_fx,
-        .sight = 6, .damage = 26, .range = 0.8_fx, .reload = 44, .amount = 700};
+        .sight = 6, .damage = 26, .range = 0.8_fx, .reload = 44, .amount = 450};
     at(Type::Carcass) = {.name = "Carcass", .kind = Kind::Resource, .radius = 0.4_fx, .amount = 1};
     at(Type::Grave) = {.name = "Cairn", .kind = Kind::Marker, .radius = 0.3_fx};
     at(Type::Tree) = {.name = "Tree", .kind = Kind::Resource, .radius = 0.25_fx, .footprint = 1, .amount = 80, .res = Res::Wood};

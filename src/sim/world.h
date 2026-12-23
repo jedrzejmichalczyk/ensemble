@@ -86,6 +86,7 @@ struct Entity {
 
     bool built() const { return progress >= def(type).makeTicks; }
     bool downed() const { return downedAt != 0; }
+    bool hasLoot() const { return cargo > 0 && cargoFrom == Type::Hearth; }  // stolen, not gathered
     uint32_t diesAt() const { return downedAt + static_cast<uint32_t>(kDownedTicks >> (falls > 1 ? (falls < 4 ? falls - 1 : 3) : 0)); }
     bool lit() const { return fuel > 0 && built(); }
     bool felled() const { return fellAt != 0; }
@@ -132,10 +133,14 @@ struct Event {
     enum Kind : uint8_t {
         Strike, TreeCracks, TreeLands, FishCaught, FishMissed, Deposit, Launch, Hit, Death,
         Placed, Built, Trained, Researched, Meal, Hungry, UnderAttack, Denied, PlayerFallen,
-        Downed, Saved, Sick, Born, Grown, FireOut, FireLit, Freezing,
+        Downed,                // value 1: from hunger
+        Saved, Sick, Born, Grown, FireOut, FireLit, Freezing,
         Strangers,             // `value` people of the other tribe have camped at `at`
         LowFire,               // no wood left and the fire is half burnt down
         NoWork,                // somebody cannot find any more of a `type` nearby
+        Robbed,                // `who` has begun to plunder the store `target`
+        Recovered,             // `value` of stolen goods (type as below) is back where it belongs
+        Looted,                // `value` of loot is safely home; type: BerryBush food, Tree wood, Flint flint
         Rumour                 // the elders know where a `type` lives
     } kind;
     uint8_t player = 0;
@@ -216,6 +221,9 @@ private:
     void bringHome(Entity& e);
     void construct(Entity& e);
     void fight(Entity& e);
+    void plunder(Entity& e, const Entity& store);
+    std::optional<Res> prize(const Entity& thief, const Entity& store) const;
+    void put(uint8_t owner, Res r, int n);                          // into the stores
     void hurt(Entity& victim, Id by, int damage);
     bool approach(Entity& e, const Entity& target, Fixed reach);    // true once within reach
     void walkTo(Entity& e, Vec2 goal);

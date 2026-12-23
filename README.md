@@ -54,6 +54,11 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
   falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
 - **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
   A hunter is a grown gatherer whom you teach.
+- **Raiding pays.** From the first day you may attack the other tribe. March hunters into their camp (A, then click):
+  they fight whoever resists, fill their arms from the stores, up to 80 each, and run home. It is yours once it is home.
+  Racks hold food, stockpiles hold wood and flint, the hearth holds everything. Right-click a building to tear it down
+  instead: slow and dangerous, but a store yields a quarter of what the tribe owns, and the hearth half.
+- **Stop the thieves.** They do the same to you. A loaded raider is slow; bring them down and you get everything back.
 - **The neighbours** leave you in peace for the first year. After that, watch for smoke: they camp near you before they
   attack. Hunters who stand together near the hearth are your best defence.
 

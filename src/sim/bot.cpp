@@ -56,7 +56,7 @@ void Bot::think(World& w) {
             for (Tech t : {Tech::Furs, Tech::HaftedAxe, Tech::Baskets, Tech::BoneHooks, Tech::Atlatl})
                 if (const Entity* b = w.find(id); b && research(*b, t)) break;
     if (gatherers.size() >= 9) research(*hearth, Tech::ToolAge);
-    const size_t wantHunters = gatherers.size() < 8 ? 1 : pl.has(Tech::ToolAge) ? 8 : 4;
+    const size_t wantHunters = pl.has(Tech::ToolAge) ? 8 : gatherers.size() >= 8 ? 4 : w.day() >= 6 && gatherers.size() >= 5 ? 3 : 1;
     if (lodge && hunters.size() < wantHunters && w.now() % 400 < 20)
         if (w.canQueue(me_, *lodge, Type::Hunter, Tech::Count) == Deny::None)
             send({.kind = Command::Train, .units = {lodge->id}, .type = Type::Hunter});
@@ -98,6 +98,7 @@ void Bot::think(World& w) {
                 }
         return false;
     };
+    bool placed = false;  // a new building may move everything in memory: `hearth`, `idle` and the rest are void after it
     if (sites == 0) {
         const bool tight = pl.pop + training + 3 > pl.popCap && pl.popCap < kMaxPop;
         const Entity* berries = nearest(Type::BerryBush, home, 16);
@@ -107,18 +108,20 @@ void Bot::think(World& w) {
                 if (e.owner == me_ && w.accepts(e.type, r) && distance(e.pos, at) < 6) return true;
             return false;
         };
-        if (tight) build(Type::Hut, home, 5);
-        else if (trees && !covered(trees->pos, Res::Wood)) build(Type::Stockpile, trees->pos, 0);
-        else if (berries && !covered(berries->pos, Res::Food)) build(Type::DryingRack, berries->pos, 0);
-        else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) build(Type::DryingRack, home, 5);
-        else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) build(Type::Lodge, home, 6);
+        if (tight) placed = build(Type::Hut, home, 5);
+        else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);
+        else if (berries && !covered(berries->pos, Res::Food)) placed = build(Type::DryingRack, berries->pos, 0);
+        else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) placed = build(Type::DryingRack, home, 5);
+        else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) placed = build(Type::Lodge, home, 6);
         else if (const Entity* fish = nearest(Type::Shoal, home, 36); fish && gatherers.size() >= 9 && !covered(fish->pos, Res::Food))
-            build(Type::DryingRack, fish->pos, 0);
+            placed = build(Type::DryingRack, fish->pos, 0);
     }
+    if (placed) return;
 
     // --- who does what: keep food : wood : flint near 6 : 3 : 1
     const int weight[3] = {6, pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
-    if (idle.empty() && gatherers.size() > 6 && w.now() % 200 < 20) {
+    const bool cold = pl.wood < 40;  // a fire without wood kills faster than hunger
+    if (idle.empty() && (gatherers.size() > 6 || cold) && w.now() % 200 < 20) {
         // Nobody is free: call one person off the most crowded job if another is short of hands.
         int share[3];
         for (int r = 0; r < 3; ++r) share[r] = weight[r] ? busy[static_cast<size_t>(r)] * 100 / weight[r] : busy[static_cast<size_t>(r)] * 10000;
@@ -126,7 +129,7 @@ void Bot::think(World& w) {
         const int least = static_cast<int>(std::min_element(share, share + 3) - share);
         if (share[most] > share[least] + 40)
             for (const Entity* g : gatherers)
-                if (g->task == Task::Gather && !g->cargo && g->lastWork != Type::None && static_cast<int>(def(g->lastWork).res) == most) {
+                if (g->task == Task::Gather && (!g->cargo || cold) && g->lastWork != Type::None && static_cast<int>(def(g->lastWork).res) == most) {
                     send({.kind = Command::Stop, .units = {g->id}});
                     --busy[static_cast<size_t>(most)];
                     idle.push_back(g);

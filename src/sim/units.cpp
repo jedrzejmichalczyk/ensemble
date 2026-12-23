@@ -17,6 +17,9 @@ constexpr Fixed reachFor(Type t) {
     }
 }
 
+int& stockOf(Player& p, Res r) { return r == Res::Food ? p.food : r == Res::Wood ? p.wood : p.stone; }
+constexpr Type signOf(Res r) { return r == Res::Food ? Type::BerryBush : r == Res::Wood ? Type::Tree : Type::Flint; }
+
 void turnTo(Entity& e, Vec2 at) {
     const Vec2 d = at - e.pos;
     if (length(d) < 0.02_fx) return;
@@ -121,6 +124,7 @@ bool World::follow(Entity& e) {
         if (player(e.owner).owed) pace = pace * 0.8_fx;
         if (e.sick || e.hp * 3 < def(e.type).hp) pace = pace * 0.65_fx;
         else if (e.warmth < 200) pace = pace * 0.8_fx;
+        if (e.hasLoot()) pace = pace * 0.85_fx;  // a thief can be caught
         if (child(e)) pace = pace * 0.85_fx;
     }
     if (isAnimal(e.type) && e.task == Task::Move) pace = pace * 0.35_fx;
@@ -328,11 +332,12 @@ Entity* World::nearestFoe(const Entity& e, Fixed radius) {
         if (f.type == Type::None || f.owner == e.owner) continue;
         // The other tribe is left in peace until somebody comes for blood.
         const Entity* prey = f.owner && f.task == Task::Attack ? find(f.target) : nullptr;
-        const bool war = e.aggressive || f.aggressive || (prey && prey->owner == e.owner);
+        const bool war = e.aggressive || f.aggressive || f.hasLoot() || (prey && prey->owner == e.owner);
         const bool rival = f.owner != 0 && war && (isHuman(f.type) || (e.aggressive && isBuilding(f.type)));
         if (f.downed() || (!rival && f.type != Type::Wolf && f.type != Type::Lion && f.type != Type::Bear)) continue;
         Fixed d = gap(e.pos, f);
-        if (isBuilding(f.type)) d += 3;  // people first
+        if (isBuilding(f.type)) d += prize(e, f) ? 3 : 9;  // people first, then the stores
+        if (d >= 9 + radius) continue;
         if (d < bestD) { best = &f; bestD = d; }
     }
     return best;
@@ -446,7 +451,7 @@ void World::feel(Entity& e) {
         hurt(e, {}, 1);
         if (e.downed()) return;
     }
-    if (pl.hungry >= 2 && beat % 14 == 0) {  // the second evening without food, and every one after it
+    if (pl.hungry >= 2 && pl.owed * 2 > mealFor(e.owner) && beat % (16 + e.seed % 4 * 8) == 0) {  // from the second evening without food; some last longer than others
         hurt(e, {}, 1);
         if (e.downed()) return;
     }
@@ -704,6 +709,13 @@ void World::bringHome(Entity& e) {
     Entity* d = nearestDropoff(e, e.cargoRes);
     if (!d) { idle(e); return; }
     if (!approach(e, *d, kBuildReach)) return;
+    if (e.hasLoot()) {
+        put(e.owner, e.cargoRes, e.cargo);
+        emit({.kind = Event::Looted, .player = e.owner, .at = d->pos, .who = e.id, .target = d->id, .type = signOf(e.cargoRes), .value = e.cargo});
+        e.cargo = 0;
+        idle(e);
+        return;
+    }
     Player& pl = players_[e.owner];
     const int n = e.cargo;
     pl.gathered[static_cast<int>(e.cargoRes)] += n;
@@ -763,6 +775,53 @@ void World::construct(Entity& e) {
     }
 }
 
+// What a thief would take from this store: mostly food, but not everybody goes for the same.
+std::optional<Res> World::prize(const Entity& thief, const Entity& store) const {
+    if (!store.owner || store.owner == thief.owner || !store.built()) return {};
+    const Player& pl = player(store.owner);
+    const int have[3] = {pl.food, pl.wood, pl.stone};
+    constexpr Res wish[2][3] = {{Res::Food, Res::Stone, Res::Wood}, {Res::Stone, Res::Food, Res::Wood}};
+    for (Res r : wish[thief.seed % 3 == 0])
+        if (accepts(store.type, r) && have[static_cast<int>(r)] >= 10) return r;
+    return {};
+}
+
+void World::put(uint8_t owner, Res r, int n) {
+    Player& pl = players_[owner];
+    if (r == Res::Food) {
+        const int paid = std::min(n, pl.owed);
+        pl.owed -= paid;
+        if (!pl.owed) pl.hungry = 0;
+        n -= paid;
+    }
+    stockOf(pl, r) += n;
+}
+
+void World::plunder(Entity& e, const Entity& store) {
+    auto away = [&] {
+        idle(e);
+        e.lastWork = Type::None;
+        e.task = Task::Return;
+    };
+    if (!e.hasLoot()) e.cargo = 0;
+    if (e.cargo >= kLoot) { away(); return; }
+    if (!approach(e, store, kBuildReach)) return;
+    if (!e.cargo) {
+        e.cargoRes = *prize(e, store);
+        e.cargoFrom = Type::Hearth;
+    }
+    e.work = Work::Swing;
+    turnTo(e, store.pos);
+    e.workTick = (e.workTick + 1) % 30;
+    if (e.workTick % 10) return;
+    int& have = stockOf(players_[store.owner], e.cargoRes);
+    const int n = accepts(store.type, e.cargoRes) ? std::min({4, have, kLoot - e.cargo}) : 0;
+    if (!n) { away(); return; }
+    if (!e.cargo) emit({.kind = Event::Robbed, .player = store.owner, .at = store.pos, .who = e.id, .target = store.id, .type = signOf(e.cargoRes)});
+    have -= n;
+    e.cargo += n;
+}
+
 void World::fight(Entity& e) {
     const Entity* t = get(e.target);
     if (t && t->type == Type::Carcass && (e.type == Type::Gatherer || e.lastWork == Type::Carcass)) {
@@ -791,6 +850,8 @@ void World::fight(Entity& e) {
         else { e.task = Task::Move; walkTo(e, post); }
         return;
     }
+    // On a march the stores are for plundering. Only a direct order tears them down.
+    if (e.aggressive && e.type == Type::Hunter && isBuilding(t->type) && (e.hasLoot() || prize(e, *t))) { plunder(e, *t); return; }
     const Def& d = def(e.type);
     const Player& pl = player(e.owner);
     const bool atlatl = e.type == Type::Hunter && pl.has(Tech::Atlatl);
@@ -827,16 +888,27 @@ void World::hurt(Entity& v, Id by, int damage) {
         v.downedAt = now_;
         v.tended = 0;
         if (v.falls < 100) ++v.falls;
+        if (v.hasLoot() && a && a->owner && a->owner != v.owner) {  // the thief is caught: everything goes back
+            put(a->owner, v.cargoRes, v.cargo);
+            emit({.kind = Event::Recovered, .player = a->owner, .at = v.pos, .who = by, .target = v.id, .type = signOf(v.cargoRes), .value = v.cargo});
+        }
         v.cargo = 0;
-        emit({.kind = Event::Downed, .player = v.owner, .at = v.pos, .who = by, .target = v.id, .type = v.type});
+        const bool starved = !a && v.warmth > 0 && !v.sick && players_[v.owner].hungry >= 2;
+        emit({.kind = Event::Downed, .player = v.owner, .at = v.pos, .who = by, .target = v.id, .type = v.type, .value = starved});
         return;
     }
     if (v.hp <= 0) {
         emit({.kind = Event::Death, .player = v.owner, .at = v.pos, .who = by, .target = v.id, .type = v.type});
-        if (v.type == Type::Hearth && a && a->owner) {  // whoever puts out a tribe's fire carries off half of what it guarded
-            Player &from = players_[v.owner], &to = players_[a->owner];
-            for (int Player::*r : {&Player::food, &Player::wood, &Player::stone}) { const int half = from.*r / 2; from.*r -= half; to.*r += half; }
-        }
+        if (v.built() && a && a->owner && a->owner != v.owner)  // tearing down a store takes long, but everybody carries off a share
+            for (Res r : {Res::Food, Res::Wood, Res::Stone}) {
+                if (!accepts(v.type, r)) continue;
+                int& have = stockOf(players_[v.owner], r);
+                const int share = have / (v.type == Type::Hearth ? 2 : 4);
+                if (!share) continue;
+                have -= share;
+                put(a->owner, r, share);
+                emit({.kind = Event::Looted, .player = a->owner, .at = v.pos, .who = by, .target = v.id, .type = signOf(r), .value = share});
+            }
         if (!isAnimal(v.type)) { remove(v); return; }
         v.was = v.type;
         v.amount = def(v.type).amount;
@@ -861,7 +933,7 @@ void World::hurt(Entity& v, Id by, int damage) {
             for (uint16_t slot : actors_) {
                 Entity& f = ents_[slot];
                 if (f.id == v.id || f.owner != v.owner || !isHuman(f.type) || f.downed() || child(f) || f.sick) continue;
-                const bool busy = f.task == Task::Attack || f.task == Task::Move || f.task == Task::Tend || f.task == Task::Rest;
+                const bool busy = f.task == Task::Attack || f.task == Task::Move || f.task == Task::Tend || f.task == Task::Rest || f.hasLoot();
                 if (busy || distance(f.pos, v.pos) > (f.type == Type::Hunter ? 13 : 7)) continue;
                 f.home = f.lastWork == Type::None ? f.pos : f.home;
                 f.work = Work::None;
@@ -872,6 +944,14 @@ void World::hurt(Entity& v, Id by, int damage) {
             }
         }
         if (v.task == Task::Tend || v.task == Task::Learn) return;
+        if (const Entity* store = get(v.target); v.task == Task::Attack && isHuman(a->type) && store && isBuilding(store->type)) {
+            v.work = Work::None;            // caught at it: run with what there is, or turn and fight
+            v.path.clear();
+            v.step = 0;
+            if (v.hasLoot()) v.task = Task::Return, v.lastWork = Type::None, v.aggressive = false;
+            else v.target = by;
+            return;
+        }
         const bool free = v.task == Task::Idle || (v.type == Type::Gatherer && v.task != Task::Move && v.task != Task::Attack);
         if (free) {
             if (v.lastWork == Type::None) v.home = v.pos;

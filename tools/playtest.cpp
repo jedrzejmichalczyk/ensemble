@@ -29,6 +29,9 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
   hunt WHO KIND|#id      deer, wolf, lion, bear, mammoth (nearest in sight)
   move WHO x,y           march WHO x,y = attack-move
+                         hunters who march into the rival camp fight, then fill their arms from its
+                         stores (80 each) and run home. hunt WHO #id tears one building down instead:
+                         slow, but a rack or stockpile yields a quarter and the hearth half of the stores
   rest WHO               stop WHO
   child                  raise a child at the hearth
   hunter                 teach a gatherer the spear at the lodge
@@ -40,13 +43,15 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   map                    the valley as characters
 
 Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood | rack 60 wood | stockpile 60 wood | campfire 20 wood
-  lodge 110 wood 20 flint | hearth 300 wood 100 flint | axe, baskets (stockpile) | hooks, furs (rack) | atlatl (lodge) | toolage (hearth)
+  lodge 110 wood 20 flint | hearth 300 wood 100 flint
+  techs (food/wood/flint): axe 60/40/20, baskets 80/60/0 (stockpile) | hooks 60/30/0, furs 60/0/20 (rack) | atlatl 100/60/30 (lodge) | toolage 300/120/80 (hearth)
 An alarm ends the waiting and drops the orders after it, so that you can react.
 
 Pictures: ensemble --load GAME --shot picture.png [--look x,y] [--zoom 17]
 )";
 
 constexpr int kMe = 1;
+std::string goods(Type sign) { return sign == Type::Tree ? " wood" : sign == Type::Flint ? " flint" : " food"; }
 
 struct Named { const char* word; Type type; };
 constexpr Named kThings[] = {
@@ -116,7 +121,7 @@ struct Game {
                 case Event::Born: s = nameOf(e.target) + " is born"; break;
                 case Event::Grown: s = nameOf(e.target) + " is grown"; break;
                 case Event::Trained: s = nameOf(e.who) + " is now a hunter"; break;
-                case Event::Downed: s = "! " + nameOf(e.target) + " has fallen at " + at(e.at) + " (" + (w.find(e.who) ? nameOf(e.who) : "cold or illness") + "), 45 s to save them"; bad = true; break;
+                case Event::Downed: s = "! " + nameOf(e.target) + " has fallen at " + at(e.at) + " (" + (w.find(e.who) ? nameOf(e.who) : e.value ? "HUNGER" : "cold or illness") + "), 45 s to save them"; bad = true; break;
                 case Event::Saved: s = nameOf(e.target) + " is saved"; break;
                 case Event::Death: s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
                 case Event::Sick: s = nameOf(e.target) + " is ill"; break;
@@ -131,6 +136,9 @@ struct Game {
                 case Event::Researched: s = "learned: " + std::string(def(e.tech).name); break;
                 case Event::UnderAttack: if (quietAll(e, 400)) s = "! " + nameOf(e.target) + " is under attack at " + at(e.at) + " by " + attacker(e.target), bad = true; break;
                 case Event::Strangers: s = "! smoke to the " + std::string(bearing(home(), e.at)) + ": " + std::to_string(e.value) + " strangers have camped at " + at(e.at); bad = true; break;
+                case Event::Robbed: s = "! " + nameOf(e.who) + " of the rival tribe is plundering your " + lower(nameOf(e.target)) + " at " + at(e.at) + ": bring the thief down before they are home, and you get it back"; bad = true; break;
+                case Event::Recovered: s = "a thief is down, " + std::to_string(e.value) + goods(e.type) + " recovered"; break;
+                case Event::Looted: s = "LOOT: " + std::to_string(e.value) + goods(e.type) + " brought home"; break;
                 case Event::Rumour: s = "the elders say: " + lower(def(e.type).name) + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Denied: {
@@ -318,7 +326,7 @@ struct Game {
             for (const auto& [from, n] : income) o << "  " << lower(from) << " " << n;
             o << "\n";
         }
-        if (p.owed) o << "HUNGRY: owes " << p.owed << " food, people are weak\n";
+        if (p.owed) o << "HUNGRY: owes " << p.owed << " food, " << (p.hungry > 1 ? "people are STARVING: they lose health until half a meal is paid off" : "people are weak; a second evening like this and they waste away") << "\n";
         if (p.grief) o << "MOURNING for " << p.grief / kTicksPerSecond << " s more: slower work\n";
         if (!p.fallen.empty()) {
             o << "the dead:";
@@ -397,7 +405,7 @@ struct Game {
 
 struct Match {
     std::map<std::string, int> causes;      // of death
-    int dead[3] = {}, hungry[3] = {}, peak[3] = {}, pop[3] = {}, births[3] = {}, food[3] = {}, wood[3] = {};
+    int dead[3] = {}, loot[3] = {}, hungry[3] = {}, peak[3] = {}, pop[3] = {}, births[3] = {}, food[3] = {}, wood[3] = {};
     double age[3] = {}, fell[3] = {};       // minutes
 };
 
@@ -417,6 +425,7 @@ Match match(uint64_t seed, int days) {
                 ++m.dead[e.player];
                 ++m.causes[lastHit.contains(e.target.v) ? lastHit[e.target.v] : "cold or illness"];
             }
+            if (e.kind == Event::Looted) m.loot[e.player] += e.value;
             if (e.kind == Event::Hungry) ++m.hungry[e.player];
             if (e.kind == Event::Researched && e.tech == Tech::ToolAge) m.age[e.player] = w.now() / 1200.0;
             if (e.kind == Event::PlayerFallen) m.fell[e.player] = w.now() / 1200.0;
@@ -445,11 +454,11 @@ int balance(int seeds, int days) {
     std::map<std::string, int> causes;
     int deaths = 0, born = 0, lost = 0, reached = 0;
     double toolAge = 0;
-    std::printf("seed tribe  people peak dead born hungry-nights  food wood  tool-age(min)  fate\n");
+    std::printf("seed tribe  people peak dead born loot hungry-nights  food wood  tool-age(min)  fate\n");
     for (int s = 0; s < seeds; ++s) {
         const Match& m = all[static_cast<size_t>(s)];
         for (int p = 1; p < kPlayers; ++p) {
-            std::printf("%4d %5d %7d %4d %4d %4d %13d %5d %4d %14.1f  %s\n", s + 1, p, m.pop[p], m.peak[p], m.dead[p], m.births[p], m.hungry[p], m.food[p], m.wood[p],
+            std::printf("%4d %5d %7d %4d %4d %4d %4d %13d %5d %4d %14.1f  %s\n", s + 1, p, m.pop[p], m.peak[p], m.dead[p], m.births[p], m.loot[p], m.hungry[p], m.food[p], m.wood[p],
                         m.age[p], m.fell[p] > 0 ? ("fell at " + std::to_string(static_cast<int>(m.fell[p])) + " min").c_str() : "alive");
             deaths += m.dead[p];
             born += m.births[p];
