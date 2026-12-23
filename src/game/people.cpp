@@ -1,25 +1,1041 @@
-// Placeholder. Replaced by the specialist for this subject.
-#include "game/parts.h"
+// The people of the tribe: their sculpture, every way they move, and the things they hold.
+#include <algorithm>
+#include <cmath>
 #include <glm/gtc/constants.hpp>
+#include <unordered_map>
+#include "game/parts.h"
 
 namespace game {
 using namespace sim;
 using glm::vec2, glm::vec3, glm::vec4, glm::mat4;
 
-void sculptPeople(Models& m) {
-    for (M id : {M::Torso, M::Cairn}) {
-        m.builder.color(0x8a6a48).blob({0, 0.3f, 0}, {0.25f, 0.3f, 0.25f}, 0.1f);
-        m.range[static_cast<size_t>(id)] = m.builder.finish();
+namespace {
+constexpr float kPi = glm::pi<float>(), kTau = glm::two_pi<float>();
+
+constexpr uint32_t kSkin = 0xbd8c62, kSkinShade = 0x8f5f42, kHide = 0x7d5a38, kHideDark = 0x533a26, kFur = 0x3d2b1f,
+                   kHair = 0x2a1c15, kBone = 0xd9ccae, kWood = 0x6b4a2c, kStone = 0x6d6760, kStoneDark = 0x4a4642,
+                   kFlint = 0x39383c, kInk = 0x140e0b, kEye = 0xece0c2, kOchre = 0x9a3b22;
+
+// --- sculpture -------------------------------------------------------------------------------
+
+void sculptBody(engine::MeshBuilder& b, const std::function<void(M)>& done) {
+    // Tunic: profiles run top to bottom so the skin faces outwards; the torn hem comes last.
+    b.color(kSkin).tube({{0, 0.2f, 0}, {0, 0.38f, 0}}, {0.05f, 0.042f});
+    b.color(kHide).lathe({{0.0f, 0.355f}, {0.075f, 0.345f}, {0.128f, 0.29f}, {0.112f, 0.21f}, {0.088f, 0.11f},
+                          {0.108f, 0.03f}, {0.152f, -0.11f}}, 13, 0.07f, 3, true);
+    b.color(kHideDark).blob({0.06f, 0.25f, 0.085f}, {0.045f, 0.05f, 0.028f}, 0.25f, 4, 7, 5);       // patches
+    b.color(kHideDark).blob({-0.07f, 0.02f, 0.095f}, {0.04f, 0.045f, 0.022f}, 0.3f, 4, 7, 9);
+    b.color(kFur).tube({{-0.115f, 0.315f, 0.01f}, {0, 0.335f, -0.08f}, {0.115f, 0.315f, 0.01f}}, {0.035f, 0.045f, 0.035f}, 6);
+    // Sash in the tribe's pigment, slung from the left shoulder to the right hip, with a knot.
+    b.color(0xffffff).team(1);
+    b.tube({{0.095f, 0.33f, 0.035f}, {0.045f, 0.25f, 0.122f}, {-0.04f, 0.15f, 0.112f}, {-0.105f, 0.075f, 0.045f},
+            {-0.09f, 0.085f, -0.075f}, {0.0f, 0.18f, -0.115f}, {0.09f, 0.32f, -0.055f}},
+           {0.03f, 0.035f, 0.035f, 0.036f, 0.033f, 0.033f, 0.028f}, 6);
+    b.blob({-0.11f, 0.065f, 0.055f}, {0.036f, 0.032f, 0.032f}, 0.2f, 4, 7);
+    b.leaf({-0.11f, 0.06f, 0.07f}, {-0.155f, -0.08f, 0.115f}, 0.028f);
+    b.team(0).color(kBone).blob({0.0f, 0.3f, 0.118f}, {0.016f, 0.03f, 0.014f}, 0, 4, 6);             // tooth on a thong
+    done(M::Torso);
+
+    // Head: a big egg, eyes wide and ringed in ink, a small wonky nose.
+    b.color(kSkin).lathe({{0.0f, 0.362f}, {0.082f, 0.352f}, {0.14f, 0.31f}, {0.172f, 0.235f}, {0.165f, 0.155f},
+                          {0.125f, 0.085f}, {0.075f, 0.035f}, {0.0f, 0.018f}}, 14, 0, 2);
+    for (float s : {-1.0f, 1.0f}) {
+        const float x = 0.068f * s, r = s < 0 ? 0.056f : 0.049f, y = s < 0 ? 0.2f : 0.205f;
+        b.ink(0.2f).color(kInk).blob({x, y, 0.128f}, {r + 0.013f, r + 0.017f, 0.03f}, 0.06f, 6, 11);
+        b.color(kEye).blob({x, y, 0.147f}, {r, r + 0.004f, 0.022f}, 0, 6, 11);
+        b.ink(0).color(kInk).blob({x - 0.008f * s, y - 0.006f, 0.17f}, {0.019f, 0.022f, 0.008f}, 0, 4, 8);
+        b.ink(0.3f).color(kHair).tube({{x - 0.055f, y + 0.066f + 0.012f * s, 0.13f}, {x, y + 0.083f, 0.155f},
+                                       {x + 0.055f, y + 0.066f - 0.012f * s, 0.13f}}, {0.008f, 0.014f, 0.008f}, 5);
     }
+    b.ink(0.6f).color(kSkinShade).tube({{0.0f, 0.19f, 0.16f}, {0.008f, 0.135f, 0.19f}}, {0.012f, 0.025f}, 6);
+    b.ink(0).color(kInk).tube({{-0.045f, 0.085f, 0.131f}, {0.0f, 0.078f, 0.147f}, {0.038f, 0.092f, 0.135f}},
+                              {0.004f, 0.008f, 0.004f}, 4);
+    b.color(kOchre).blob({0.11f, 0.125f, 0.118f}, {0.03f, 0.009f, 0.014f}, 0, 3, 6);               // a daub of red on one cheek
+    b.ink(1).color(kSkin);
+    for (float s : {-1.0f, 1.0f}) b.blob({0.17f * s, 0.18f, -0.005f}, {0.028f, 0.042f, 0.022f}, 0.1f, 4, 7);
+    done(M::Head);
+
+    // Hair: a cap set back from the face, and tufts to make each silhouette its own.
+    auto cap = [&](uint32_t seed) {
+        b.ink(1).color(kHair).blob({0, 0.28f, -0.048f}, {0.182f, 0.11f, 0.158f}, 0.1f, 6, 11, seed);
+    };
+    auto tuft = [&](vec3 from, vec3 to, float r) { b.tube({from, glm::mix(from, to, 0.55f) + vec3(0, 0.012f, 0), to}, {r, r * 0.6f, 0}, 5); };
+
+    cap(4);
+    for (int i = 0; i < 17; ++i) {
+        const float a = static_cast<float>(i) * 2.4f, h = engine::hash01(static_cast<uint32_t>(i) + 40);
+        const vec3 d = glm::normalize(vec3(std::cos(a) * 0.9f, 0.25f + h, std::sin(a) * 0.8f - 0.35f));
+        const vec3 root = vec3(0, 0.25f, -0.035f) + d * vec3(0.15f, 0.1f, 0.13f);
+        if (d.z < 0.45f) tuft(root, root + d * (0.09f + 0.09f * h), 0.045f);
+    }
+    for (float s : {-1.0f, 1.0f}) tuft({0.09f * s, 0.34f, 0.07f}, {0.19f * s, 0.34f + 0.04f * s, 0.14f}, 0.035f);
+    done(M::HairWild);
+
+    cap(8);
+    b.blob({0.015f, 0.415f, -0.05f}, {0.088f, 0.078f, 0.085f}, 0.14f, 5, 9, 3);
+    b.color(kHideDark).blob({0.01f, 0.362f, -0.045f}, {0.06f, 0.022f, 0.06f}, 0.1f, 3, 8);
+    b.color(kBone).tube({{-0.13f, 0.39f, -0.05f}, {0.15f, 0.455f, -0.05f}}, {0.012f, 0.016f}, 5);
+    b.blob({0.155f, 0.457f, -0.05f}, {0.028f, 0.024f, 0.022f}, 0, 4, 6);
+    b.color(kHair);
+    for (float s : {-1.0f, 1.0f}) tuft({0.155f * s, 0.25f, 0.04f}, {0.19f * s, 0.07f, 0.08f}, 0.028f);
+    done(M::HairBun);
+
+    cap(12);
+    b.blob({0, 0.05f, 0.092f}, {0.105f, 0.062f, 0.07f}, 0.16f, 5, 11, 7);
+    for (int i = -3; i <= 3; ++i) {
+        const float x = 0.04f * static_cast<float>(i), h = engine::hash01(static_cast<uint32_t>(i + 90));
+        tuft({x, 0.045f, 0.11f}, {x * 1.25f, -0.085f - 0.06f * h + std::abs(x) * 0.5f, 0.145f}, 0.032f);
+    }
+    for (float s : {-1.0f, 1.0f}) {
+        b.tube({{0.158f * s, 0.21f, 0.02f}, {0.13f * s, 0.11f, 0.085f}, {0.07f * s, 0.055f, 0.135f}}, {0.025f, 0.035f, 0.02f}, 6);
+        tuft({0.012f * s, 0.112f, 0.163f}, {0.105f * s, 0.075f, 0.15f}, 0.018f);
+        tuft({0.1f * s, 0.34f, -0.04f}, {0.2f * s, 0.39f, -0.08f}, 0.045f);
+    }
+    done(M::HairBeard);
+
+    cap(16);
+    for (int i = 0; i < 9; ++i) {
+        const float a = kPi * (0.02f + 0.96f * static_cast<float>(i) / 8.0f), h = engine::hash01(static_cast<uint32_t>(i) + 60);
+        const float x = std::cos(a), z = -std::sin(a);
+        b.tube({{x * 0.14f, 0.3f, z * 0.12f - 0.02f}, {x * 0.195f, 0.15f, z * 0.165f - 0.02f},
+                {x * (0.18f + 0.05f * h), -0.01f - 0.09f * h, z * 0.17f - 0.02f}}, {0.052f, 0.045f, 0}, 6);
+    }
+    tuft({-0.06f, 0.355f, 0.08f}, {-0.2f, 0.25f, 0.13f}, 0.042f);
+    b.color(0xffffff).team(1).tube({{-0.182f, 0.27f, 0.0f}, {-0.1f, 0.322f, 0.12f}, {0.0f, 0.33f, 0.152f},
+                                    {0.1f, 0.322f, 0.12f}, {0.182f, 0.27f, 0.0f}}, {0.014f, 0.016f, 0.016f, 0.016f, 0.014f}, 5);
+    b.team(0);
+    done(M::HairLong);
+
+    // Limbs: thin, knobbly, a shade lumpy. They are stretched between joints.
+    b.color(kSkin).tube({{0, -0.03f, 0}, {0, 0.1f, 0}, {0, 0.6f, 0}, {0, 1.02f, 0}}, {0.022f, 0.043f, 0.03f, 0.032f}, 7);
+    done(M::UpperArm);
+    b.color(kSkin).tube({{0, -0.02f, 0}, {0, 0.25f, 0}, {0, 0.75f, 0}, {0, 1.0f, 0}}, {0.033f, 0.037f, 0.026f, 0.027f}, 7);
+    b.color(kHideDark).tube({{0, 0.68f, 0}, {0, 0.86f, 0}}, {0.035f, 0.035f}, 7);
+    done(M::LowerArm);
+    b.color(kSkin).tube({{0, -0.02f, 0}, {0, 0.2f, 0}, {0, 0.7f, 0}, {0, 1.02f, 0}}, {0.035f, 0.053f, 0.033f, 0.038f}, 7);
+    done(M::UpperLeg);
+    b.color(kSkin).tube({{0, -0.02f, 0}, {0, 0.3f, 0}, {0, 1.0f, 0}}, {0.038f, 0.043f, 0.025f}, 7);
+    b.color(kFur).tube({{0, 0.68f, 0}, {0, 0.76f, 0}, {0, 1.0f, 0}}, {0.047f, 0.04f, 0.035f}, 7);
+    done(M::LowerLeg);
+    b.color(kSkin).blob({0, 0, 0}, {0.045f, 0.052f, 0.045f}, 0.12f, 5, 8);
+    b.blob({0.028f, 0.008f, 0.028f}, {0.018f, 0.028f, 0.018f}, 0, 4, 6);
+    done(M::Hand);
+    b.color(kHideDark).blob({0, -0.018f, 0.03f}, {0.052f, 0.035f, 0.088f}, 0.1f, 5, 9);
+    b.color(kFur).blob({0, 0.008f, -0.005f}, {0.042f, 0.025f, 0.042f}, 0.2f, 3, 7);
+    done(M::Foot);
 }
 
-namespace {
+void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
+    // Axe: a crooked haft and a knapped wedge lashed across it, edge towards +Z.
+    b.color(kWood).tube({{0, -0.09f, 0}, {0.008f, 0.12f, -0.008f}, {0, 0.3f, 0.005f}, {0, 0.45f, 0}}, {0.028f, 0.022f, 0.023f, 0.03f}, 6);
+    b.color(kStone).flat(true).tube({{0, 0.385f, -0.075f}, {0, 0.39f, 0.01f}, {0, 0.385f, 0.085f}, {0, 0.38f, 0.145f}},
+                                    {0.03f, 0.055f, 0.062f, 0.004f}, 5);
+    b.flat(false).color(kBone).tube({{-0.01f, 0.34f, 0}, {0.012f, 0.435f, 0}}, {0.035f, 0.035f}, 6);
+    done(M::Axe);
+
+    b.color(kWood).tube({{0, -0.55f, 0}, {0.012f, -0.1f, 0}, {-0.006f, 0.3f, 0}, {0, 0.62f, 0}}, {0.014f, 0.021f, 0.02f, 0.017f}, 6);
+    b.color(kFlint).flat(true).tube({{0, 0.6f, 0}, {0, 0.65f, 0}, {0, 0.76f, 0}}, {0.018f, 0.045f, 0}, 4);
+    b.flat(false).color(kBone).tube({{0, 0.575f, 0}, {0, 0.625f, 0}}, {0.027f, 0.025f}, 6);
+    b.color(kOchre).leaf({0, 0.56f, 0}, {0.09f, 0.45f, 0.02f}, 0.022f);
+    done(M::Spear);
+
+    b.color(kStone).flat(true).blob({0, 0.015f, 0}, {0.062f, 0.055f, 0.07f}, 0.18f, 4, 7, 3);
+    done(M::Hammerstone);
+
+    b.flat(false).color(0x8c6b3a).lathe({{0.13f, -0.1f}, {0.118f, -0.18f}, {0.075f, -0.245f}, {0.0f, -0.25f}}, 11, 0, 4, true);
+    b.color(kWood).tube({{-0.128f, -0.1f, 0}, {-0.08f, -0.02f, 0}, {0, 0.008f, 0}, {0.08f, -0.02f, 0}, {0.128f, -0.1f, 0}},
+                        {0.013f, 0.013f, 0.013f, 0.013f, 0.013f}, 5);
+    for (float y : {-0.105f, -0.17f}) {
+        const float r = y > -0.12f ? 0.133f : 0.121f;
+        std::vector<vec3> rim;
+        for (int i = 0; i <= 10; ++i)
+            rim.push_back({std::cos(kTau * static_cast<float>(i) / 10) * r, y, std::sin(kTau * static_cast<float>(i) / 10) * r});
+        b.color(kHideDark).tube(rim, std::vector<float>(rim.size(), 0.012f), 5);
+    }
+    for (int i = 0; i < 7; ++i) {
+        const float a = static_cast<float>(i) * 2.4f, r = i ? 0.07f : 0.0f;
+        b.color(i % 3 ? 0x8e2430 : 0x5d2440).blob({std::cos(a) * r, -0.085f, std::sin(a) * r}, {0.033f, 0.03f, 0.033f}, 0, 4, 7);
+    }
+    done(M::Basket);
+
+    // A fish hung by the mouth: dull silver belly, dark back, forked tail.
+    b.color(0x9aa08c).tube({{0, 0, 0}, {0, 0.05f, 0}, {0, 0.13f, 0}, {0, 0.23f, 0}, {0, 0.27f, 0}},
+                           {0.012f, 0.045f, 0.055f, 0.018f, 0.01f}, 7);
+    b.color(0x4d5a4a).tube({{0, 0.03f, -0.025f}, {0, 0.13f, -0.038f}, {0, 0.23f, -0.008f}}, {0.012f, 0.03f, 0.005f}, 6);
+    b.leaf({0, 0.255f, 0}, {0.055f, 0.34f, 0}, 0.022f);
+    b.leaf({0, 0.255f, 0}, {-0.055f, 0.34f, 0}, 0.022f);
+    b.leaf({0, 0.1f, -0.05f}, {0, 0.17f, -0.11f}, 0.025f);
+    b.color(kEye).blob({0.035f, 0.05f, 0.015f}, {0.014f, 0.017f, 0.017f}, 0, 3, 6);
+    b.color(kInk).blob({0.047f, 0.05f, 0.017f}, {0.006f, 0.008f, 0.008f}, 0, 3, 5);
+    done(M::FishInHand);
+
+    b.color(0x80332a).blob({0, 0.14f, 0}, {0.09f, 0.14f, 0.085f}, 0.12f, 6, 9, 5);
+    b.color(0xc9a58a).blob({0.0f, 0.15f, 0.068f}, {0.045f, 0.08f, 0.025f}, 0.2f, 4, 7, 2);
+    b.color(kBone).tube({{0, -0.09f, 0}, {0, 0.05f, 0}}, {0.022f, 0.028f}, 6);
+    for (float s : {-1.0f, 1.0f}) b.blob({0.022f * s, -0.095f, 0}, {0.028f, 0.028f, 0.028f}, 0, 4, 6);
+    done(M::MeatHaunch);
+
+    b.color(kFlint).flat(true).blob({0, 0, 0}, {0.085f, 0.065f, 0.07f}, 0.35f, 4, 7, 11);
+    b.color(0x8d877c).blob({0.055f, 0.03f, 0.02f}, {0.045f, 0.045f, 0.04f}, 0.3f, 3, 6, 4);
+    done(M::FlintLump);
+
+    b.flat(false);
+    const vec3 ends[] = {{-0.055f, 0, 0}, {0.06f, -0.005f, 0.01f}, {0.0f, 0.085f, -0.01f}};
+    for (size_t i = 0; i < 3; ++i) {
+        const vec3 o = ends[i], a = o + vec3(0.01f, 0, -0.29f - 0.02f * static_cast<float>(i)), z = o + vec3(-0.01f, 0.01f, 0.29f);
+        b.color(kWood).tube({a, o, z}, {0.055f, 0.06f, 0.05f}, 7);
+        b.color(0xc9a46c).tube({a - vec3(0, 0, 0.006f), a + vec3(0, 0, 0.01f)}, {0.044f, 0.044f}, 7);
+        b.color(0xc9a46c).tube({z - vec3(0, 0, 0.01f), z + vec3(0, 0, 0.006f)}, {0.041f, 0.041f}, 7);
+    }
+    for (float z : {-0.16f, 0.16f})
+        b.color(kHideDark).tube({{-0.115f, 0, z}, {0, 0.15f, z}, {0.12f, 0, z}, {0, -0.065f, z}, {-0.115f, 0, z}},
+                                {0.012f, 0.012f, 0.012f, 0.012f, 0.012f}, 5);
+    done(M::LogBundle);
+
+    b.color(kWood).tube({{0, -0.14f, 0}, {0.008f, 0.08f, 0}, {0, 0.26f, 0}}, {0.018f, 0.024f, 0.03f}, 6);
+    b.color(kHideDark).blob({0, 0.29f, 0}, {0.052f, 0.065f, 0.052f}, 0.25f, 5, 8, 6);
+    b.color(kBone).tube({{0, 0.235f, 0}, {0, 0.255f, 0}}, {0.042f, 0.042f}, 7);
+    done(M::Torch);
+
+    // Cairn: stacked stones, and before them a slab that carries the print of a hand.
+    for (int i = 0; i < 17; ++i) {
+        const int ring = i < 8 ? 0 : i < 13 ? 1 : i < 16 ? 2 : 3;
+        const float a = static_cast<float>(i) * (ring ? 1.9f : kTau / 8) + 0.3f, r = 0.24f - 0.075f * static_cast<float>(ring);
+        const float s = 0.125f - 0.017f * static_cast<float>(ring), h = engine::hash01(static_cast<uint32_t>(i) + 7);
+        b.color(i % 3 == 0 ? kStoneDark : kStone).flat(true)
+            .blob({std::cos(a) * r, 0.06f + 0.14f * static_cast<float>(ring), std::sin(a) * r}, {s * (1 + 0.3f * h), s * 0.75f, s}, 0.22f, 4, 8,
+                  static_cast<uint32_t>(i) + 2);
+    }
+    b.blob({0.02f, 0.57f, -0.01f}, {0.055f, 0.07f, 0.05f}, 0.2f, 4, 7, 31);
+    const mat4 slab = glm::rotate(glm::translate(mat4(1), vec3(0.2f, 0.19f, 0.2f)), kPi / 4, vec3(0, 1, 0)) *
+                      glm::rotate(mat4(1), -0.22f, vec3(1, 0, 0));
+    b.transform(slab).flat(true).color(0xa89c86).blob({0, 0, 0}, {0.15f, 0.2f, 0.038f}, 0.09f, 5, 9, 13);
+    b.flat(false).ink(0).color(0xffffff).team(1).blob({0, -0.03f, 0.042f}, {0.047f, 0.05f, 0.008f}, 0, 4, 9);
+    const vec2 fingers[] = {{-0.085f, 0.0f}, {-0.048f, 0.062f}, {-0.004f, 0.084f}, {0.04f, 0.072f}, {0.074f, 0.038f}};
+    for (vec2 f : fingers) b.tube({{f.x * 0.45f, -0.02f, 0.042f}, {f.x, f.y, 0.042f}}, {0.015f, 0.013f}, 5);
+    b.team(0).ink(1).transform(mat4(1));
+    done(M::Cairn);
+}
+
+// --- posture ---------------------------------------------------------------------------------
+
+enum Side { R = 0, L = 1 };  // facing +Z, the right hand is at -x
+
+// Joint positions in body space, plus the one tool that may be in the hands.
+struct Pose {
+    vec3 hips{0, 0.39f, 0};
+    float lean = 0.06f, twist = 0, roll = 0;            // the trunk: forwards, turned, sideways
+    float nod = 0, look = 0, tilt = 0;                  // the head: down, turned, cocked
+    vec3 hand[2] = {{-0.17f, 0.36f, 0.04f}, {0.17f, 0.36f, 0.04f}};
+    vec3 foot[2] = {{-0.085f, 0.05f, 0}, {0.085f, 0.05f, 0}};
+    vec3 grip{0}, shaft{0, 1, 0}, edge{0, 0, 1};        // where the tool is held and how
+    vec3 root{0};                                       // the whole body stepped towards its work
+};
+
+Pose blendPose(const Pose& a, const Pose& b, float t) {
+    auto v = [t](vec3 x, vec3 y) { return glm::mix(x, y, t); };
+    auto f = [t](float x, float y) { return glm::mix(x, y, t); };
+    Pose p;
+    p.hips = v(a.hips, b.hips);
+    p.lean = f(a.lean, b.lean), p.twist = f(a.twist, b.twist), p.roll = f(a.roll, b.roll);
+    p.nod = f(a.nod, b.nod), p.look = f(a.look, b.look), p.tilt = f(a.tilt, b.tilt);
+    for (int s = 0; s < 2; ++s) p.hand[s] = v(a.hand[s], b.hand[s]), p.foot[s] = v(a.foot[s], b.foot[s]);
+    p.grip = v(a.grip, b.grip), p.shaft = v(a.shaft, b.shaft), p.edge = v(a.edge, b.edge);
+    p.root = v(a.root, b.root);
+    return p;
+}
+
+// One drawing in an action: where things are at a given tick, and how to get there.
+struct Key {
+    float t;
+    float ease;  // < 0 settles in, 0 smooth, > 0 winds up and snaps
+    Pose p;
+};
+
+Pose sample(const std::vector<Key>& keys, float t) {
+    size_t i = 1;
+    while (i + 1 < keys.size() && keys[i].t < t) ++i;
+    const Key &a = keys[i - 1], &b = keys[i];
+    float u = glm::clamp((t - a.t) / std::max(b.t - a.t, 1e-3f), 0.0f, 1.0f);
+    u = b.ease > 0 ? std::pow(u, 1 + 2 * b.ease) : b.ease < 0 ? 1 - std::pow(1 - u, 1 - 2 * b.ease) : smooth01(u);
+    return blendPose(a.p, b.p, u);
+}
+
+void squat(Pose& p, float hipY, float spread = 0.11f, float stagger = 0.07f) {
+    p.hips.y = hipY;
+    p.foot[R] = {-spread, 0.05f, -stagger};
+    p.foot[L] = {spread, 0.05f, stagger};
+}
+
+void kneel(Pose& p) {
+    p.hips = {0, 0.23f, -0.04f};
+    p.foot[R] = {-0.1f, 0.04f, -0.27f};
+    p.foot[L] = {0.12f, 0.05f, 0.14f};
+}
+
+// A sideways felling stroke. `hit` is where the blade must bite, `u` the tick within the stroke.
+Pose chopTree(float u, float s, float c, vec3 hit) {
+    Pose rest;
+    squat(rest, 0.37f, 0.13f, 0.11f);
+    rest.lean = 0.16f;
+    rest.grip = {-0.1f, 0.46f, 0.2f};
+    rest.shaft = {-0.2f, 0.55f, 0.75f};
+    rest.edge = {1, 0, 0};
+    Pose wind = rest;
+    wind.twist = -0.85f, wind.lean = -0.04f, wind.look = 0.55f, wind.root = {0, 0, -0.04f};
+    wind.grip = {-0.27f, 0.6f, -0.02f};
+    wind.shaft = {-0.75f, 0.4f, -0.55f};
+    wind.edge = {0.55f, 0, -0.75f};
+    Pose coil = wind;
+    coil.twist = -1.0f, coil.lean = -0.1f, coil.hips.y = 0.385f;
+    coil.grip = {-0.29f, 0.63f, -0.05f};
+    coil.shaft = {-0.6f, 0.45f, -0.7f};
+    Pose bite = rest;
+    bite.twist = 0.3f, bite.lean = 0.34f, bite.look = -0.1f, bite.nod = 0.12f, bite.root = {0, 0, 0.05f};
+    squat(bite, 0.33f, 0.13f, 0.13f);
+    bite.shaft = glm::normalize(vec3(0.12f, -0.03f, 1));
+    bite.edge = {1, 0, -0.12f};
+    bite.grip = hit - bite.shaft * 0.385f - vec3(0.1f, 0, 0) - bite.root;
+    Pose deeper = bite;
+    deeper.twist = 0.38f, deeper.lean = 0.38f, deeper.grip += vec3(0.02f, -0.012f, 0);
+    Pose wrench = bite;
+    wrench.twist = -0.05f, wrench.lean = 0.1f, wrench.nod = 0;
+    wrench.grip = glm::mix(bite.grip, rest.grip, 0.6f) + vec3(-0.08f, 0.03f, -0.03f);
+    wrench.shaft = {-0.25f, 0.2f, 0.95f};
+    Pose p = sample({{0, 0, rest}, {s - 6, -0.4f, wind}, {s - 3, 0, coil}, {s, 0.7f, bite}, {s + 1.5f, -1, deeper},
+                     {s + 4, 0, bite}, {s + 7, 0.3f, wrench}, {c, 0, rest}}, u);
+    if (u > s && u < s + 4) {  // the haft rings in the hands
+        const float k = std::sin(u * 9) * 0.014f * (1 - (u - s) / 4);
+        p.grip.y += k, p.lean += k * 1.5f, p.tilt += k * 3;
+    }
+    p.shaft = glm::normalize(p.shaft);
+    p.hand[R] = p.grip + p.shaft * 0.1f;
+    p.hand[L] = p.grip - p.shaft * 0.04f;
+    return p;
+}
+
+// Splitting and lopping the fallen trunk: up over the head and down.
+Pose chopLog(float u, float s, float c, float reach) {
+    Pose rest;
+    squat(rest, 0.36f, 0.14f, 0.08f);
+    rest.lean = 0.2f, rest.nod = 0.2f;
+    rest.grip = {0, 0.43f, 0.22f};
+    rest.shaft = {0, 0.4f, 0.9f};
+    rest.edge = {0, -0.9f, 0.4f};
+    Pose high = rest;
+    high.lean = -0.24f, high.nod = -0.15f, high.hips.y = 0.4f;
+    high.grip = {-0.13f, 0.96f, -0.02f};
+    high.shaft = {-0.45f, 0.3f, -0.85f};
+    high.edge = {0, 0.97f, 0.25f};
+    Pose top = high;
+    top.lean = -0.32f, top.grip.z = -0.07f, top.shaft = {-0.5f, -0.05f, -0.87f};
+    Pose bite = rest;
+    squat(bite, 0.29f, 0.15f, 0.08f);
+    bite.lean = 0.55f, bite.nod = 0.25f;
+    bite.shaft = glm::normalize(vec3(0, -0.45f, 0.9f));
+    bite.edge = {0, -0.9f, -0.45f};
+    bite.grip = vec3(0, 0.27f, reach) - bite.shaft * 0.39f;
+    Pose follow = bite;
+    follow.lean = 0.62f, follow.hips.y = 0.27f;
+    Pose p = sample({{0, 0, rest}, {s - 6, -0.4f, high}, {s - 3, 0, top}, {s, 0.8f, bite}, {s + 1.5f, -1, follow},
+                     {s + 5, 0, bite}, {c, 0, rest}}, u);
+    if (u > s && u < s + 3) p.grip.y += std::sin(u * 9) * 0.01f;
+    p.shaft = glm::normalize(p.shaft);
+    p.hand[R] = p.grip + p.shaft * 0.08f;
+    p.hand[L] = p.grip - p.shaft * 0.04f;
+    return p;
+}
+
+// Both hands busy in the bush in turn, each fistful dropped into the basket at the belly.
+Pose pickBerries(float u, float s, float c) {
+    Pose p;
+    squat(p, 0.35f, 0.11f, 0.06f);
+    p.lean = 0.26f, p.nod = 0.18f;
+    const vec3 basket(0.02f, 0.45f, 0.2f);
+    for (int h = 0; h < 2; ++h) {
+        const float phase = glm::fract((u - s) / c + (h == R ? 0.0f : 0.5f));
+        const float out = smooth01(1 - std::abs(phase > 0.5f ? phase - 1 : phase) * 2.6f);
+        const float x = h == R ? -1.0f : 1.0f;
+        const vec3 bush(0.13f * x + 0.03f * std::sin(u * 0.7f), 0.5f + 0.1f * x * std::sin(u * 0.24f), 0.47f);
+        p.hand[h] = glm::mix(basket + vec3(0.07f * x, 0.03f, 0), bush, out);
+        p.hand[h].y += std::sin(out * kPi) * 0.06f - (out > 0.96f ? 0.025f : 0.0f);
+        p.twist += -0.22f * x * out;
+        p.lean += 0.08f * out;
+    }
+    p.look = p.twist * 0.6f;
+    p.grip = basket;
+    return p;
+}
+
+// Kneeling over the core: the hammerstone rises and cracks down.
+Pose knap(float u, float s, float c) {
+    Pose rest;
+    kneel(rest);
+    rest.lean = 0.3f, rest.nod = 0.35f;
+    rest.hand[L] = {0.08f, 0.21f, 0.27f};
+    rest.hand[R] = {-0.12f, 0.33f, 0.2f};
+    Pose up = rest;
+    up.lean = 0.14f, up.twist = -0.3f, up.nod = 0.2f;
+    up.hand[R] = {-0.27f, 0.66f, 0.04f};
+    Pose hit = rest;
+    hit.lean = 0.44f, hit.twist = 0.12f, hit.nod = 0.45f;
+    hit.hand[R] = {0.03f, 0.27f, 0.3f};
+    Pose bounce = hit;
+    bounce.hand[R] = {-0.03f, 0.33f, 0.27f};
+    Pose turn = rest;  // turns the lump to find the next edge
+    turn.hand[L] = {0.05f, 0.3f, 0.23f};
+    turn.tilt = 0.2f, turn.nod = 0.3f;
+    return sample({{0, 0, rest}, {s - 4, -0.3f, up}, {s - 2, 0, up}, {s, 0.7f, hit}, {s + 3, -1, bounce}, {s + 7, 0, turn}, {c, 0, rest}}, u);
+}
+
+// Kneeling to take the carcass apart with a flake, long sawing pulls.
+Pose butcher(float u, float s, float c) {
+    Pose p;
+    kneel(p);
+    const float w = std::sin((u - s) / c * kTau), saw = w * 0.085f;
+    p.lean = 0.5f - w * 0.1f, p.nod = 0.25f, p.twist = w * 0.2f;
+    p.hand[R] = {-0.05f, 0.19f, 0.32f - saw};
+    p.hand[L] = {0.11f, 0.17f + std::max(0.0f, w) * 0.03f, 0.36f + saw * 0.25f};
+    return p;
+}
+
+// The patient hunter of the shallows: stock still, coil, strike, and hold the prize high.
+// `water` is where the fish is, relative to the body.
+Pose fish(float u, float s, float c, vec3 water, bool hit, float time) {
+    const vec3 aim = glm::normalize(water - vec3(-0.15f, 0.85f, 0.0f));
+    Pose ready;
+    squat(ready, 0.33f, 0.14f, 0.12f);
+    ready.lean = 0.3f, ready.nod = 0.1f, ready.twist = -0.25f, ready.look = 0.25f;
+    ready.shaft = aim;
+    ready.grip = {-0.26f, 0.83f, 0.0f};
+    ready.hand[L] = {0.19f, 0.47f, 0.24f};
+    Pose coil = ready;
+    coil.lean = 0.2f, coil.twist = -0.7f, coil.look = 0.6f, coil.hips = {0, 0.35f, -0.04f};
+    coil.grip = ready.grip - aim * 0.2f + vec3(-0.04f, 0.09f, 0);
+    coil.hand[L] = {0.14f, 0.55f, 0.36f};
+    Pose stab = ready;
+    squat(stab, 0.26f, 0.15f, 0.17f);
+    stab.lean = 0.8f, stab.twist = 0.35f, stab.look = -0.2f, stab.nod = 0.05f;
+    stab.root = {0, 0, 0.05f};
+    stab.grip = water - aim * 0.66f - stab.root;
+    stab.hand[L] = {0.3f, 0.44f, -0.08f};
+    std::vector<Key> keys{{0, 0, ready}, {s - 12, 0, ready}, {s - 3, -0.5f, coil}, {s, 1, stab}, {s + 4, 0, stab}};
+    if (hit) {
+        Pose high;
+        squat(high, 0.41f, 0.13f, 0.04f);
+        high.lean = -0.16f, high.nod = -0.38f, high.look = 0.1f;
+        high.grip = {-0.21f, 1.02f, 0.06f};
+        high.shaft = glm::normalize(vec3(0.08f, 0.82f, 0.56f));
+        high.hand[L] = {0.3f, 0.82f, 0.02f};
+        Pose over = high;
+        over.lean = -0.22f, over.grip.y += 0.05f, over.hips.y = 0.42f;
+        keys.insert(keys.end(), {{s + 13, 0, over}, {s + 17, 0, high}, {c - 9, 0, high}, {c, 0, ready}});
+    } else {
+        Pose slump;
+        slump.lean = 0.5f, slump.nod = 0.65f, slump.hips.y = 0.36f;
+        slump.grip = {-0.22f, 0.36f, 0.12f};
+        slump.shaft = glm::normalize(vec3(0.1f, -0.45f, 0.85f));
+        slump.hand[L] = {0.13f, 0.22f, 0.12f};
+        Pose shake = slump;
+        shake.look = 0.4f, shake.tilt = 0.2f;
+        keys.insert(keys.end(), {{s + 14, -0.6f, slump}, {s + 21, 0, shake}, {s + 28, 0, slump}, {c, 0, ready}});
+    }
+    Pose p = sample(keys, u);
+    const float still = 1 - smooth01((u - (s - 14)) / 4) * (u < s ? 1.0f : 0.0f);
+    p.grip.x += std::sin(time * 1.3f) * 0.006f * still;
+    p.grip.y += std::sin(time * 2.1f) * 0.007f * still;
+    p.shaft = glm::normalize(p.shaft);
+    if (u > s && u < s + 4) p.grip += p.shaft * std::sin(u * 8) * 0.014f;
+    p.hand[R] = p.grip;
+    return p;
+}
+
+Pose hammer(float u, float s, float c) {
+    Pose rest;
+    squat(rest, 0.31f, 0.13f, 0.09f);
+    rest.lean = 0.34f, rest.nod = 0.15f;
+    rest.hand[L] = {0.11f, 0.42f, 0.32f};
+    rest.hand[R] = {-0.16f, 0.46f, 0.2f};
+    Pose up = rest;
+    up.lean = 0.12f, up.twist = -0.45f;
+    up.hand[R] = {-0.27f, 0.82f, -0.05f};
+    Pose hit = rest;
+    hit.lean = 0.48f, hit.twist = 0.18f, hit.nod = 0.28f;
+    hit.hand[R] = {-0.01f, 0.42f, 0.4f};
+    Pose back = hit;
+    back.hand[R] = {-0.07f, 0.5f, 0.34f};
+    return sample({{0, 0, rest}, {s - 4, -0.4f, up}, {s - 2.5f, 0, up}, {s, 0.7f, hit}, {s + 3, -1, back}, {c, 0, rest}}, u);
+}
+
+// Spear drill before the lodge: draw back, lunge, recover.
+Pose practise(float u) {
+    Pose guard;
+    squat(guard, 0.34f, 0.12f, 0.13f);
+    guard.lean = 0.14f, guard.twist = -0.4f, guard.look = 0.35f;
+    guard.grip = {-0.16f, 0.46f, 0.06f};
+    guard.shaft = {0.05f, 0.1f, 1};
+    Pose draw = guard;
+    draw.twist = -0.7f, draw.grip = {-0.2f, 0.5f, -0.16f}, draw.lean = 0.04f;
+    Pose lunge = guard;
+    squat(lunge, 0.3f, 0.13f, 0.2f);
+    lunge.lean = 0.42f, lunge.twist = 0.15f, lunge.look = 0, lunge.root = {0, 0, 0.1f};
+    lunge.grip = {-0.08f, 0.47f, 0.28f};
+    Pose p = sample({{0, 0, guard}, {10, 0, draw}, {14, 0.8f, lunge}, {20, 0, lunge}, {30, 0, guard}}, u);
+    p.shaft = glm::normalize(p.shaft);
+    p.hand[R] = p.grip;
+    p.hand[L] = p.grip + p.shaft * 0.24f;
+    return p;
+}
+
+// 18 ticks: cock the arm, whip through, let go on tick 9, follow through.
+Pose throwSpear(float u) {
+    Pose stand;
+    squat(stand, 0.38f, 0.1f, 0.1f);
+    stand.grip = {-0.2f, 0.5f, 0.05f};
+    stand.shaft = {0, 0.8f, 0.6f};
+    stand.hand[L] = {0.18f, 0.44f, 0.1f};
+    Pose cock = stand;
+    squat(cock, 0.35f, 0.1f, 0.18f);
+    cock.lean = -0.2f, cock.twist = -0.95f, cock.look = 0.75f, cock.root = {0, 0, -0.06f};
+    cock.grip = {-0.21f, 0.8f, -0.24f};
+    cock.shaft = {0.05f, 0.18f, 1};
+    cock.hand[L] = {0.1f, 0.66f, 0.38f};
+    Pose loose = cock;
+    loose.lean = 0.24f, loose.twist = 0.2f, loose.look = 0, loose.root = {0, 0, 0.07f};
+    loose.grip = {-0.13f, 0.88f, 0.26f};
+    loose.hand[L] = {0.25f, 0.45f, -0.08f};
+    Pose through = loose;
+    through.lean = 0.55f, through.twist = 0.55f, through.hips.y = 0.33f;
+    through.grip = {0.1f, 0.34f, 0.3f};
+    Pose p = sample({{0, 0, stand}, {6, -0.3f, cock}, {9, 0.6f, loose}, {12, -1, through}, {18, 0, stand}}, u);
+    p.shaft = glm::normalize(p.shaft);
+    p.hand[R] = p.grip;
+    return p;
+}
+
+// --- the specialist --------------------------------------------------------------------------
+
+enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down };
+enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
+
+struct Memory {
+    Pose from, shown;
+    Act act = Act::Stand;
+    float blend = 1;
+    float odometer = 0, yaw = 0, stroke = 0, breath = 0, seenAt = 0;
+    vec2 last{0};
+    bool fresh = true;
+};
+
+vec2 flat2(Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
+
+mat4 frameAt(vec3 origin, vec3 y, vec3 zHint) {
+    y = glm::normalize(y);
+    vec3 z = zHint - y * glm::dot(zHint, y);
+    if (glm::length(z) < 1e-3f) z = vec3(1, 0, 0) - y * y.x;
+    z = glm::normalize(z);
+    return mat4(vec4(glm::cross(y, z), 0), vec4(y, 0), vec4(z, 0), vec4(origin, 1));
+}
+
+mat4 euler(float yaw, float pitch, float roll) {
+    mat4 m = glm::rotate(mat4(1), yaw, vec3(0, 1, 0));
+    m = glm::rotate(m, pitch, vec3(1, 0, 0));
+    return glm::rotate(m, roll, vec3(0, 0, 1));
+}
+
+float noise1(float t, uint32_t seed) {  // smooth wandering in -1..1
+    const float i = std::floor(t), f = t - i;
+    const auto at = [&](float k) { return engine::hash01(seed * 31u + static_cast<uint32_t>(static_cast<int>(k))) * 2 - 1; };
+    return glm::mix(at(i), at(i + 1), smooth01(f * 2.5f - 0.75f));
+}
+
 class People : public Part {
+    std::unordered_map<uint32_t, Memory> mem_;
+    std::vector<Event> pending_;
+    std::vector<Vec2> fires_;
+    int torchLights_ = 0;
+    float swept_ = 0;
+
     bool owns(Type t) const override { return isHuman(t) || t == Type::Grave; }
+
+    void onEvent(const World&, const Event& e) override {
+        if (e.kind == Event::Strike || e.kind == Event::FishCaught || e.kind == Event::FishMissed) pending_.push_back(e);
+    }
+
+    void begin(Ctx& c) override {
+        torchLights_ = 0;
+        for (const Event& e : pending_) effects(c, e);
+        pending_.clear();
+        spearsInFlight(c);
+        fires_.clear();
+        for (const Entity& b : c.w.entities())
+            if ((b.type == Type::Hearth || b.type == Type::Campfire) && b.lit()) fires_.push_back(b.pos);
+        if (c.time - swept_ > 2) {
+            std::erase_if(mem_, [&](const auto& m) { return c.time - m.second.seenAt > 2; });
+            swept_ = c.time;
+        }
+    }
+
+
+    static void burst(Ctx& c, vec3 at, int n, Shape shape, vec4 color, float size, float speed, float up, float life, float gravity,
+                      bool settle) {
+        for (int i = 0; i < n; ++i) {
+            const float a = Effects::random() * kTau, v = speed * Effects::random(0.4f, 1.0f);
+            Effects::Spec s;
+            s.look = {at, size * Effects::random(0.6f, 1.3f), color, static_cast<float>(shape), a, Effects::random(), 0};
+            s.velocity = {std::cos(a) * v, up * Effects::random(0.5f, 1.2f), std::sin(a) * v};
+            s.gravity = gravity, s.drag = 1.2f, s.life = life * Effects::random(0.7f, 1.3f);
+            s.spin = Effects::random(-9, 9), s.settle = settle, s.floorY = c.ground({at.x, at.z}) + 0.02f;
+            c.fx.spawn(s);
+        }
+    }
+
+    static void ripple(Ctx& c, vec3 at, float size, float grow, float life) {
+        Effects::Spec s;
+        s.look = {{at.x, 0.03f, at.z}, size, {0.86f, 0.9f, 0.84f, 0.85f}, Ripple, 0, Effects::random(), 1};
+        s.grow = grow, s.life = life;
+        c.fx.spawn(s);
+    }
+
+    void effects(Ctx& c, const Event& e) {
+        const Entity* who = c.w.find(e.who);
+        if (!who || !isHuman(who->type)) return;
+        const vec2 from = flat2(who->pos), to = flat2(e.at);
+        if (!c.seen(from)) return;
+        const vec2 dir = glm::length(to - from) > 0.05f ? glm::normalize(to - from) : glm::normalize(flat2(who->facing));
+        auto spot = [&](float dist, float h) {
+            const vec2 p = from + dir * dist;
+            return vec3(p.x, std::max(c.ground(p), 0.0f) + h, p.y);
+        };
+        const float reach = glm::distance(from, to);
+        if (e.kind == Event::FishCaught || e.kind == Event::FishMissed) {
+            vec3 at = spot(std::min(reach, 1.0f), 0);
+            at.y = 0.05f;
+            burst(c, at, e.kind == Event::FishCaught ? 18 : 10, Drop, {0.82f, 0.9f, 0.9f, 0.95f}, 0.035f, 0.9f, 1.8f, 0.55f, 6, false);
+            ripple(c, at, 0.08f, 0.75f, 0.9f);
+            ripple(c, at, 0.03f, 0.45f, 1.3f);
+        } else if (e.type == Type::Tree) {
+            const Entity* t = c.w.find(e.target);
+            const bool down = t && t->felled();
+            burst(c, spot(std::max(reach - 0.13f, 0.3f), down ? 0.22f : 0.36f), 8, Chip, {0.86f, 0.68f, 0.42f, 1}, 0.035f, 1.3f, 1.6f, 0.9f, 7, true);
+        } else if (e.type == Type::Flint) {
+            burst(c, spot(0.32f, 0.24f), 7, Spark, {1.0f, 0.72f, 0.25f, 1}, 0.018f, 1.4f, 1.2f, 0.3f, 5, false);
+            burst(c, spot(0.32f, 0.2f), 3, Chip, {0.42f, 0.41f, 0.43f, 1}, 0.025f, 0.6f, 1.0f, 0.6f, 7, true);
+        } else if (e.type == Type::BerryBush) {
+            burst(c, spot(0.45f, 0.5f), 3, Leaf, {0.32f, 0.38f, 0.18f, 0.95f}, 0.03f, 0.5f, 0.5f, 0.8f, 2, true);
+        } else if (e.type == Type::Carcass) {
+            burst(c, spot(0.34f, 0.17f), 2, Drop, {0.42f, 0.08f, 0.05f, 0.85f}, 0.022f, 0.35f, 0.6f, 0.4f, 5, true);
+        } else {
+            burst(c, spot(0.42f, 0.42f), 4, Chip, {0.62f, 0.52f, 0.36f, 1}, 0.025f, 0.8f, 1.0f, 0.6f, 7, true);
+        }
+    }
+
+    void spearsInFlight(Ctx& c) {
+        for (const Projectile& s : c.w.projectiles()) {
+            const Entity* from = c.w.find(s.from);
+            if (!from || !isHuman(from->type) || s.lands <= s.launched) continue;
+            const float t = glm::clamp((static_cast<float>(c.w.now()) + c.alpha - static_cast<float>(s.launched)) /
+                                           static_cast<float>(s.lands - s.launched), 0.0f, 1.0f);
+            const vec2 a = flat2(s.start), b = flat2(s.end), p = glm::mix(a, b, t);
+            if (!c.seen(p)) continue;
+            const float ya = c.ground(a) + 0.85f, yb = c.ground(b) + 0.3f, arc = 0.13f * glm::distance(a, b) + 0.1f;
+            const vec3 at(p.x, glm::mix(ya, yb, t) + arc * 4 * t * (1 - t), p.y);
+            const vec3 vel(b.x - a.x, yb - ya + arc * 4 * (1 - 2 * t), b.y - a.y);
+            c.out.add(M::Spear, instance(frameAt(at, vel, {0, 1, 0})));
+        }
+    }
+
+    // Walking and running: the feet are planted for as long as the body passes over them.
+    static void gait(Pose& p, float odometer, bool run, bool limp, bool skip) {
+        const float duty = run ? 0.4f : 0.56f, stride = run ? 0.44f : 0.4f;
+        const float cycle = stride / duty, phase = glm::fract(odometer / cycle);
+        for (int h = 0; h < 2; ++h) {
+            const float q = glm::fract(phase + (h == R ? 0.0f : 0.5f));
+            float z, y = 0.05f;
+            if (q < duty) {
+                z = stride * (0.5f - q / duty);
+            } else {
+                const float w = (q - duty) / (1 - duty);
+                z = stride * (smooth01(w) - 0.5f);
+                y += std::sin(w * kPi) * (run ? 0.17f : 0.09f) * (limp && h == L ? 0.3f : 1.0f);
+            }
+            p.foot[h] = {h == R ? -0.08f : 0.08f, y, z};
+        }
+        const float swing = std::sin(phase * kTau), beat = std::cos(phase * 2 * kTau);
+        p.hips.y = run ? 0.355f - beat * 0.035f : 0.368f + std::abs(std::sin(phase * kTau)) * 0.022f;
+        p.lean = run ? 0.34f : 0.14f;
+        p.twist = swing * (run ? 0.24f : 0.13f);
+        p.look = -p.twist * 0.7f;
+        p.nod = run ? -0.14f : 0.02f * beat;
+        const float amp = run ? 0.2f : 0.13f;
+        for (int h = 0; h < 2; ++h) {
+            const float k = h == R ? swing : -swing, x = h == R ? -1.0f : 1.0f;
+            p.hand[h] = {x * 0.18f, (run ? 0.5f : 0.37f) + std::max(0.0f, k) * 0.07f, 0.03f + k * amp};
+        }
+        if (skip) p.hips.y += std::abs(std::sin(phase * kTau)) * 0.08f, p.tilt = swing * 0.14f;
+        if (limp) {
+            const float hurtStep = std::max(0.0f, std::sin((phase + 0.5f) * kTau));
+            p.hips.y -= hurtStep * 0.055f;
+            p.roll = hurtStep * 0.2f, p.lean += 0.12f, p.nod += 0.15f;
+            p.hand[L] = {0.1f, 0.3f, 0.08f};
+        }
+    }
+
+    static Pose lying(float breathe) {
+        Pose p;
+        p.lean = 0.3f + breathe * 0.04f, p.nod = 0.25f;
+        p.hips = {0, 0.37f, -0.02f};
+        p.foot[R] = {-0.05f, 0.16f, 0.17f};
+        p.foot[L] = {0.08f, 0.12f, 0.09f};
+        p.hand[R] = {-0.1f, 0.5f, 0.24f};
+        p.hand[L] = {0.08f, 0.56f, 0.2f};
+        return p;
+    }
+
     void draw(Ctx& c, const Entity& e, vec3 at, float yaw) override {
-        c.out.add(static_cast<M>((e.type == Type::Grave ? M::Cairn : M::Torso)), instance(place(at, yaw), vec4(tribeColor(e.owner), 1)));
+        const vec4 pigment(tribeColor(e.owner), 1);
+        if (e.type == Type::Grave) {
+            c.out.add(M::Cairn, instance(place(at, 0), pigment));
+            return;
+        }
+        Memory& m = mem_[e.id.v];
+        const vec2 here(at.x, at.z);
+        if (m.fresh || c.time - m.seenAt > 0.5f) {
+            m = {};
+            m.yaw = yaw, m.last = here, m.odometer = engine::hash01(e.seed) * 3;
+        }
+        const float moved = glm::distance(here, m.last);
+        if (moved < 1) m.odometer += moved;
+        m.last = here;
+        m.seenAt = c.time;
+
+        const bool child = c.w.child(e), hunter = e.type == Type::Hunter;
+        const Def& d = def(e.type);
+        const float scale = child ? 0.62f : 0.96f + 0.08f * engine::hash01(e.seed + 3);
+        const float speed = glm::distance(flat2(e.pos), flat2(e.prev)) * kTicksPerSecond;
+        const bool moving = speed > 0.1f, wading = at.y < -0.06f;
+        const bool limp = e.hp * 5 < d.hp * 2 && e.task != Task::Down;
+        const bool cold = e.warmth < 300, sick = e.sick > 0;
+        const bool grieving = c.w.player(e.owner).grief > 0;
+        const float breathe = std::sin(c.time * (cold ? 3.4f : 2.1f) + static_cast<float>(e.seed % 100));
+        const float tick = static_cast<float>(c.w.now()) + c.alpha;
+
+        const Entity* target = e.target ? c.w.find(e.target) : nullptr;
+        const bool working = e.work == Work::Swing && !moving;
+
+        // --- choose the action and strike its pose
+        Act act = moving ? (wading ? Act::Wade : Act::Walk) : Act::Stand;
+        if (e.task == Task::Down) act = Act::Down;
+        else if (!moving && e.task == Task::Rest) act = Act::Rest;
+        else if (!moving && e.task == Task::Warm) act = Act::Warm;
+        else if (e.work == Work::Throw) act = Act::Throw;
+        else if (target && !moving && target->type == Type::Tree && target->felled() && tick < static_cast<float>(target->fellAt + kFallTicks)) act = Act::Watch;
+        else if (working && e.task == Task::Build) act = Act::Build;
+        else if (working && e.task == Task::Tend) act = Act::Tend;
+        else if (working && e.task == Task::Learn) act = Act::Practise;
+        else if (working && target) {
+            switch (target->type) {
+                case Type::Tree: act = target->felled() ? Act::Split : Act::Chop; break;
+                case Type::BerryBush: act = Act::Pick; break;
+                case Type::Flint: act = Act::Knap; break;
+                case Type::Shoal: act = Act::Fish; break;
+                case Type::Carcass: act = Act::Butcher; break;
+                default: break;
+            }
+        }
+
+        // Face the work squarely, turning quickly rather than jumping.
+        const bool facesTarget = target && (act >= Act::Throw && act <= Act::Watch) && act != Act::Practise;
+        float want = yaw, reach = 0.8f;
+        if (facesTarget) {
+            const vec2 to = flat2(target->workPos()) - here;
+            reach = glm::length(to) / scale;
+            if (reach > 0.05f) want = std::atan2(to.x, to.y);
+        }
+        m.yaw += std::remainder(want - m.yaw, kTau) * std::min(1.0f, c.dt * 14);
+
+        // Position within the stroke; never step backwards when the sim slows a tired arm.
+        float u = static_cast<float>(e.workTick) + c.alpha;
+        if (u < m.stroke && m.stroke - u < 1.5f && act == m.act) u = m.stroke;
+        m.stroke = u;
+
+        Pose p;
+        Held held = Held::None;
+        float step = 0;  // how far the body closes in on its work
+        const Stroke stroke = target ? strokeFor(target->type) : Stroke{20, 10, 0};
+        const float s = static_cast<float>(stroke.strike), cyc = static_cast<float>(stroke.cycle);
+        u = act == Act::Practise ? std::fmod(u, 30.0f) : u;
+        switch (act) {
+            case Act::Chop: {
+                step = glm::clamp(reach - 0.82f, -0.15f, 0.45f);
+                p = chopTree(std::min(u, cyc), s, cyc, {0, 0.36f, reach - step - 0.1f});
+                held = Held::Axe;
+                break;
+            }
+            case Act::Split:
+                step = glm::clamp(reach - 0.66f, -0.15f, 0.5f);
+                p = chopLog(std::min(u, cyc), s, cyc, reach - step - 0.04f);
+                held = Held::Axe;
+                break;
+            case Act::Pick:
+                step = glm::clamp(reach - 0.74f, -0.1f, 0.35f);
+                p = pickBerries(u, s, cyc);
+                held = Held::Basket;
+                break;
+            case Act::Knap:
+                step = glm::clamp(reach - 0.7f, -0.1f, 0.35f);
+                p = knap(u, s, cyc);
+                break;
+            case Act::Butcher:
+                step = glm::clamp(reach - 0.52f, -0.1f, 0.3f);
+                p = butcher(u, s, cyc);
+                break;
+            case Act::Fish: {
+                const vec3 water(0, (0.02f - at.y) / scale, glm::clamp(reach, 0.75f, 1.05f));
+                p = fish(std::min(u, cyc), s, cyc, water, e.lastStrikeHit, c.time);
+                held = Held::Spear;
+                break;
+            }
+            case Act::Build: p = hammer(std::min(u, 24.0f), 13, 24); held = Held::Hammerstone; break;
+            case Act::Practise: p = practise(u); held = Held::Spear; break;
+            case Act::Tend: {
+                step = glm::clamp(reach - 0.45f, -0.1f, 0.3f);
+                kneel(p);
+                const float press = std::sin(u / 30 * kTau * 2);
+                p.lean = 0.55f + press * 0.07f, p.nod = 0.2f;
+                p.hand[R] = {-0.04f, 0.2f - press * 0.035f, 0.36f};
+                p.hand[L] = {0.07f, 0.23f - press * 0.035f, 0.33f};
+                break;
+            }
+            case Act::Throw: p = throwSpear(std::min(u, 18.0f)); held = u < 9 || u > 15 ? Held::Spear : Held::None; break;
+            case Act::Watch:
+                squat(p, 0.39f, 0.13f, 0.1f);
+                p.lean = -0.22f, p.nod = -0.45f, p.root = {0, 0, -0.22f};
+                p.hand[R] = {-0.3f, 0.8f + breathe * 0.02f, 0.16f};
+                p.hand[L] = {0.3f, 0.86f - breathe * 0.02f, 0.12f};
+                break;
+            case Act::Warm: {
+                squat(p, 0.24f, 0.11f, 0.05f);
+                p.lean = 0.28f, p.nod = 0.05f;
+                const float rub = std::sin(c.time * 5) * 0.02f * (cold ? 1.0f : 0.3f);
+                p.hand[R] = {-0.09f + rub, 0.38f, 0.33f};
+                p.hand[L] = {0.09f - rub, 0.38f, 0.33f};
+                if (cold) p.hand[R] = {0.02f + rub, 0.42f, 0.16f}, p.hand[L] = {-0.02f - rub, 0.4f, 0.17f}, p.nod = 0.3f;
+                break;
+            }
+            case Act::Rest:
+            case Act::Down: p = lying(act == Act::Rest ? breathe : breathe * 0.3f); break;
+            case Act::Walk:
+                gait(p, m.odometer / scale, (speed > 1.85f && !limp && !sick) || e.task == Task::Flee, limp, child);
+                break;
+            case Act::Wade:
+                gait(p, m.odometer / scale * 1.3f, false, limp, false);
+                p.hips.y = 0.33f, p.lean = 0.22f;
+                p.hand[R] = {-0.29f, 0.45f, 0.05f}, p.hand[L] = {0.29f, 0.45f, 0.08f};
+                break;
+            case Act::Stand: {
+                const float t = c.time * 0.28f + static_cast<float>(e.seed % 1000) * 0.13f;
+                const float shift = noise1(t * 0.8f, e.seed + 1);
+                p.hips = {shift * 0.035f, 0.385f + breathe * 0.004f, 0};
+                p.roll = -shift * 0.07f;
+                p.lean = 0.07f + breathe * 0.018f;
+                p.look = noise1(t, e.seed) * 0.85f, p.tilt = noise1(t * 0.7f, e.seed + 2) * 0.16f;
+                p.nod = noise1(t * 0.6f, e.seed + 3) * 0.14f;
+                for (int h = 0; h < 2; ++h) p.hand[h].y += breathe * 0.008f, p.hand[h].x += p.hips.x * 0.6f;
+                if (grieving) p.nod = 0.6f, p.look *= 0.15f, p.lean = 0.2f;
+                if (cold) p.hand[R] = {0.07f, 0.52f, 0.14f}, p.hand[L] = {-0.07f, 0.49f, 0.15f}, p.lean = 0.22f;
+                break;
+            }
+        }
+        p.root.z += step;
+
+        const bool afoot = act == Act::Stand || act == Act::Walk || act == Act::Wade;
+        if (sick && act != Act::Rest && act != Act::Down) p.lean += 0.2f, p.nod += 0.22f;
+
+        // --- what they carry while going about
+        const int load = e.cargo > 0 && (afoot) ? e.cargo : 0;
+        const bool logs = load && e.cargoFrom == Type::Tree, haunch = load && e.cargoFrom == Type::Carcass;
+        const bool torch = afoot && !child && !wading && c.night > 0.6f && !load && farFromFire(e);
+        if (afoot) {
+            if (logs) {
+                p.lean += 0.12f, p.roll += 0.07f, p.nod += 0.12f;
+                p.hand[R] = {-0.17f, 0.74f, 0.19f};
+            }
+            if (haunch) p.lean += 0.14f, p.hand[R] = {-0.11f, 0.68f, 0.17f};
+            if (load && e.cargoFrom == Type::BerryBush) p.hand[L] = {0.25f, 0.41f, 0.1f}, held = Held::Basket;
+            if (load && e.cargoFrom == Type::Shoal) p.hand[R] = {-0.23f, 0.43f, 0.09f};
+            if (load && e.cargoFrom == Type::Flint)
+                p.hand[R] = {-0.07f, 0.44f, 0.22f}, p.hand[L] = {0.07f, 0.44f, 0.22f}, p.lean += 0.06f;
+            if (hunter) {  // the spear never leaves a hunter's hand
+                const int h = load ? L : R;
+                if (!load) p.hand[R] = glm::mix(p.hand[R], vec3(-0.22f, 0.47f, 0.09f), 0.65f);
+                p.grip = p.hand[h];
+                p.shaft = glm::normalize(vec3(h == R ? -0.06f : 0.06f, 1, speed > 1.85f && moving ? 0.55f : 0.08f));
+                held = Held::Spear;
+            }
+            if (torch) {
+                p.hand[L] = {0.25f, 0.68f, 0.17f};
+                if (!hunter) p.grip = p.hand[L];
+            }
+        }
+        if (cold && act != Act::Warm && act != Act::Down) p.hips.x += std::sin(c.time * 41) * 0.007f, p.tilt += std::sin(c.time * 37) * 0.04f;
+
+        // --- ease from one action into the next
+        if (act != m.act) {
+            m.from = m.fresh ? p : m.shown;
+            m.blend = m.fresh ? 1.0f : 0.0f;
+            m.act = act;
+        }
+        m.blend = std::min(1.0f, m.blend + c.dt / (act == Act::Rest || act == Act::Down ? 0.45f : 0.17f));
+        m.shown = m.blend < 1 ? blendPose(m.from, p, smooth01(m.blend)) : p;
+        m.fresh = false;
+        const Pose& q = m.shown;
+
+        // --- hang the meshes on the joints
+        const bool lies = act == Act::Rest || act == Act::Down;
+        mat4 body = place(at, m.yaw, scale);
+        if (lies) {
+            const float k = smooth01(m.blend), side = e.seed & 1 ? 1.0f : -1.0f;
+            body = body * glm::translate(mat4(1), vec3(0.45f * side * k, 0.13f * k, 0)) * glm::rotate(mat4(1), side * 1.52f * k, vec3(0, 0, 1));
+        }
+        body = glm::translate(body, q.root);
+
+        const float shade = 0.9f + 0.18f * engine::hash01(e.seed + 9);
+        const vec4 params(static_cast<float>(e.seed % 64), 0, 1e6f, sick ? 1.25f : act == Act::Down ? 0.85f : shade);
+        auto add = [&](M id, const mat4& local, float bright = 0) {
+            vec4 pm = params;
+            if (bright > 0) pm.w = bright;
+            c.out.add(id, instance(body * local, pigment, pm));
+        };
+
+        const mat4 trunk = glm::translate(mat4(1), q.hips) * euler(q.twist, q.lean, q.roll);
+        add(M::Torso, trunk);
+        const float headScale = child ? 1.26f : 1.0f;
+        const vec3 neck = apply(trunk, {0, 0.33f, 0.012f});
+        const mat4 head = glm::scale(glm::translate(mat4(1), neck) *
+                                         euler(q.twist * 0.35f + q.look, q.lean * 0.3f + q.nod, q.roll * 0.3f + q.tilt),
+                                     vec3(headScale));
+        add(M::Head, head);
+        const uint32_t style = engine::hash01(e.seed + 17) * 4;
+        const M hairs[] = {M::HairWild, M::HairBun, M::HairBeard, M::HairLong};
+        const M hair = child && style == 2 ? M::HairWild : hairs[style];
+        add(hair, head, 0.85f + 0.55f * engine::hash01(e.seed + 23));
+        if (hunter) {
+            // Soot bars under the eyes, and a ruff of dark fur over the shoulders.
+            for (float x : {-1.0f, 1.0f})
+                for (int i = 0; i < 2; ++i)
+                    add(M::Hand, head * glm::translate(mat4(1), vec3(x * (0.095f + 0.008f * static_cast<float>(i)), 0.128f - 0.035f * static_cast<float>(i), 0.122f)) *
+                                     euler(x * 0.6f, 0, x * 0.3f) * glm::scale(mat4(1), vec3(0.95f, 0.16f, 0.35f)), 0.16f);
+            add(M::HairWild, trunk * glm::translate(mat4(1), vec3(0, 0.45f, -0.035f)) * glm::rotate(mat4(1), kPi, vec3(1, 0, 0)) *
+                                 glm::scale(mat4(1), vec3(0.83f, 0.6f, 0.78f)), 0.95f);
+        }
+
+        for (int h = 0; h < 2; ++h) {
+            const float x = h == R ? -1.0f : 1.0f;
+            const vec3 shoulder = apply(trunk, {0.11f * x, 0.29f, 0});
+            const vec3 elbow = bend(shoulder, q.hand[h], 0.175f, 0.175f, {x, -0.5f, -0.6f});
+            add(M::UpperArm, segment(shoulder, elbow));
+            add(M::LowerArm, segment(elbow, q.hand[h]));
+            add(M::Hand, glm::translate(mat4(1), q.hand[h]));
+            const vec3 hip = q.hips + vec3(glm::rotate(mat4(1), q.twist * 0.4f, vec3(0, 1, 0)) * vec4(0.065f * x, 0.01f, 0, 0));
+            const vec3 knee = bend(hip, q.foot[h], 0.19f, 0.19f, {x * 0.35f, 0, 1});
+            add(M::UpperLeg, segment(hip, knee));
+            add(M::LowerLeg, segment(knee, q.foot[h]));
+            add(M::Foot, glm::translate(mat4(1), q.foot[h]) * euler(x * 0.22f, 0, 0));
+        }
+
+        // --- things in the hands
+        switch (held) {
+            case Held::Axe: add(M::Axe, frameAt(q.grip, q.shaft, q.edge), 1); break;
+            case Held::Spear: add(M::Spear, frameAt(q.grip, q.shaft, {0, 0, 1}), 1); break;
+            case Held::Hammerstone: add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, 0, 0.035f)), 1); break;
+            case Held::Basket: add(M::Basket, glm::translate(mat4(1), afoot ? q.hand[L] : q.grip), 1); break;
+            default: break;
+        }
+        if (act == Act::Knap) {
+            add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, -0.01f, 0.03f)), 1);
+            add(M::FlintLump, glm::translate(mat4(1), q.hand[L] + vec3(-0.02f, 0.01f, 0.05f)), 1);
+        }
+        if (act == Act::Butcher) add(M::FlintLump, glm::scale(glm::translate(mat4(1), q.hand[R] + vec3(0, -0.03f, 0.04f)), vec3(0.4f, 0.5f, 1.1f)), 1);
+        // The catch thrashes on the point all the way up.
+        if (act == Act::Fish && e.lastStrikeHit && u > s + 3 && u < cyc - 4) {
+            const float flap = std::sin(c.time * 21) * 0.8f;
+            const vec3 tip = q.grip + q.shaft * 0.68f;
+            add(M::FishInHand, glm::scale(frameAt(tip - vec3(std::sin(flap) * 0.14f, -0.02f, 0), {std::sin(flap), 0.12f * std::sin(c.time * 33), std::cos(flap) * 0.4f}, {0, 1, 0}), vec3(1.25f)), 1);
+            if (c.dt > 0 && Effects::random() < c.dt * 14)
+                burst(c, apply(body, tip), 1, Drop, {0.82f, 0.9f, 0.9f, 0.9f}, 0.022f, 0.25f, 0.2f, 0.45f, 5, false);
+        }
+        if (logs) add(M::LogBundle, glm::translate(mat4(1), apply(trunk, {-0.17f, 0.4f, -0.02f})) * euler(0.06f, -0.12f, 0), 1);
+        if (haunch) add(M::MeatHaunch, frameAt(apply(trunk, {-0.13f, 0.33f, 0.08f}), {-0.1f, 0.45f, -1}, {0, 1, 0}) * glm::scale(mat4(1), vec3(1.3f)), 1);
+        if (load && e.cargoFrom == Type::Shoal)
+            for (int i = 0; i < (load > 5 ? 2 : 1); ++i)
+                add(M::FishInHand, frameAt(q.hand[R] + vec3(-0.035f * static_cast<float>(i), -0.02f, 0.02f * static_cast<float>(i)),
+                                           {std::sin(c.time * 3 + static_cast<float>(i)) * 0.12f - 0.15f * static_cast<float>(i), -1, 0}, {0, 0, 1}), 1);
+        if (load && e.cargoFrom == Type::Flint)
+            add(M::FlintLump, glm::scale(glm::translate(mat4(1), (q.hand[R] + q.hand[L]) * 0.5f + vec3(0, 0.03f, 0.02f)), vec3(1.3f)), 1);
+        if (torch) flame(c, e, apply(body, q.hand[L] + vec3(0, 0.34f, 0)), body, q.hand[L]);
+
+        atmosphere(c, e, m, at, body, head, act, moving, speed, wading, breathe);
+    }
+
+    bool farFromFire(const Entity& e) const {
+        return std::none_of(fires_.begin(), fires_.end(), [&](Vec2 f) { return distance(f, e.pos) < 6; });
+    }
+
+    void flame(Ctx& c, const Entity& e, vec3 tip, const mat4& body, vec3 hand) {
+        c.out.add(M::Torch, instance(body * glm::translate(mat4(1), hand)));
+        const float flick = 0.85f + 0.15f * std::sin(c.time * 13 + static_cast<float>(e.seed % 50)) * std::sin(c.time * 7.3f);
+        const float seed = engine::hash01(e.seed);
+        c.out.particles.push_back({tip + vec3(0, 0.03f, 0), 0.085f * flick, {0.85f, 0.3f, 0.06f, 0.95f}, Flame, 0, seed, 0});
+        c.out.particles.push_back({tip + vec3(std::sin(c.time * 9) * 0.015f, 0.085f, 0), 0.05f * flick, {0.95f, 0.48f, 0.08f, 0.9f}, Flame, 0, seed, 0});
+        c.out.particles.push_back({tip + vec3(0, 0.025f, 0), 0.04f, {1.0f, 0.78f, 0.3f, 1}, Flame, 0, seed, 0});
+        if (c.dt > 0 && Effects::random() < c.dt * 3)
+            burst(c, tip + vec3(0, 0.1f, 0), 1, Spark, {1.0f, 0.6f, 0.15f, 1}, 0.012f, 0.2f, 0.7f, 0.7f, 0, false);
+        if (static_cast<int>(e.owner) == c.view.player && torchLights_ < 5) {
+            ++torchLights_;
+            c.light(tip + vec3(0, 0.25f, 0), 4.0f, vec3(1.0f, 0.55f, 0.22f) * flick);
+        }
+    }
+
+    // Dust, breath, ripples, and the marks of the fallen.
+    static void atmosphere(Ctx& c, const Entity& e, Memory& m, vec3 at, const mat4& body, const mat4& head, Act act,
+                           bool moving, float speed, bool wading, float breathe) {
+        if (e.task == Task::Down) {
+            const float left = glm::clamp(1 - (static_cast<float>(c.w.now() - e.downedAt) + c.alpha) / kDownedTicks, 0.0f, 1.0f);
+            const float seed = engine::hash01(e.seed + 1);
+            c.out.decals.push_back({{at.x, at.y + 0.03f, at.z}, 0.42f, {0.2f, 0.03f, 0.02f, 0.6f}, Puff, 1, seed, 1});
+            c.out.decals.push_back({{at.x + 0.2f, at.y + 0.035f, at.z - 0.12f}, 0.2f, {0.2f, 0.03f, 0.02f, 0.55f}, Puff, 2, seed, 1});
+            const float throb = 1 + 0.18f * std::pow(std::max(0.0f, std::sin(c.time * (3 + 5 * (1 - left)))), 4.0f);
+            c.out.particles.push_back({at + vec3(0, 0.95f + breathe * 0.02f, 0), 0.11f * throb, {0.68f, 0.1f, 0.07f, 0.25f + 0.75f * left}, Heart, 0, 0.3f, 0});
+        }
+        if (c.dt <= 0) return;
+        if (wading && act != Act::Fish && Effects::random() < c.dt * (moving ? 5 : 0.7f)) ripple(c, at, 0.12f, 0.35f, 1.0f);
+        if (act == Act::Walk && speed > 1.85f && !wading) {
+            const float steps = m.odometer / 0.55f, frac = steps - std::floor(steps);
+            if (frac < speed * c.dt / 0.55f)
+                burst(c, at + vec3(0, 0.05f, 0), 3, Puff, {0.62f, 0.52f, 0.38f, 0.5f}, 0.06f, 0.35f, 0.25f, 0.55f, 0, false);
+        }
+        if ((c.snow > 0.4f || c.w.temperature() < 6 || e.warmth < 300) && act != Act::Down) {
+            m.breath -= c.dt;
+            if (m.breath <= 0) {
+                m.breath = act == Act::Walk ? 1.1f : 2.2f;
+                const mat4 mouth = body * head;
+                Effects::Spec s;
+                s.look = {apply(mouth, {0, 0.07f, 0.21f}), 0.024f, {0.86f, 0.88f, 0.9f, 0.34f}, Puff, 0, Effects::random(), 0};
+                s.velocity = glm::vec3(mouth * vec4(0, 0, 0.28f, 0)) + vec3(0, 0.09f, 0);
+                s.drag = 1.4f, s.grow = 0.09f, s.life = 1.1f;
+                c.fx.spawn(s);
+            }
+        }
     }
 };
 }  // namespace
+
+void sculptPeople(Models& m) {
+    const std::function<void(M)> done = [&m](M id) { m.range[static_cast<size_t>(id)] = m.builder.finish(); };
+    sculptBody(m.builder, done);
+    sculptGear(m.builder, done);
+}
+
 std::unique_ptr<Part> makePeople() { return std::make_unique<People>(); }
 }  // namespace game
