@@ -137,7 +137,8 @@ void World::wildlife() {
             const Vec2 home = center(map_.start[p]);
             if (std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Deer && distance(ents_[s].pos, home) < 26; })) continue;
             for (int tries = 0; tries < 80; ++tries) {
-                const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * rng_.between(18, 24);
+                const Fixed far = rng_.between(18, 24);                 // one draw after the other, see Map
+                const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * far;
                 const Tile t = tileOf(at);
                 if (!Map::inside(t) || !walkable(t) || map_.water(t) || region_[static_cast<size_t>(Map::idx(t))] != region_[static_cast<size_t>(Map::idx(tileOf(home + Vec2{0, 3})))]) continue;
                 for (int i = 0; i < 4; ++i) get(spawn(Type::Deer, 0, at + Vec2{Fixed::ratio(i, 3), 0}))->home = at;

@@ -101,8 +101,11 @@ void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
     done(M::FishInHand);
     b.ink(0.45f);
 
-    b.color(0x80332a).blob({0, 0.14f, 0}, {0.09f, 0.14f, 0.085f}, 0.12f, 6, 9, 5);
-    b.color(0xc9a58a).blob({0.0f, 0.15f, 0.068f}, {0.045f, 0.08f, 0.025f}, 0.2f, 4, 7, 2);
+    // A leg of venison: long and dark, with a seam of fat and the hide left on at the shank.
+    b.color(0x54231d).tube({{0, 0.0f, 0}, {0.004f, 0.07f, 0.004f}, {0.012f, 0.15f, 0.008f}, {0.008f, 0.23f, 0}, {0, 0.275f, -0.01f}},
+                           {0.028f, 0.045f, 0.07f, 0.06f, 0.018f}, 8);
+    b.color(0x9c7a62).tube({{0.02f, 0.06f, 0.036f}, {0.034f, 0.15f, 0.058f}, {0.026f, 0.235f, 0.034f}}, {0.007f, 0.014f, 0.006f}, 5);
+    b.color(0x6b4a30).tube({{0, -0.03f, 0}, {0, 0.03f, 0}, {0.003f, 0.06f, 0.003f}}, {0.03f, 0.036f, 0.042f}, 7);
     b.color(kBone).tube({{0, -0.09f, 0}, {0, 0.05f, 0}}, {0.022f, 0.028f}, 6);
     for (float s : {-1.0f, 1.0f}) b.blob({0.022f * s, -0.095f, 0}, {0.028f, 0.028f, 0.028f}, 0, 4, 6);
     done(M::MeatHaunch);
@@ -817,7 +820,7 @@ private:
         // --- what they carry while going about
         const int load = e.cargo > 0 && (afoot) ? e.cargo : 0;
         const Type goods = !e.hasLoot() ? e.cargoFrom : e.cargoRes == Res::Food ? Type::Carcass : e.cargoRes == Res::Wood ? Type::Tree : Type::Flint;
-        const bool logs = load && goods == Type::Tree, haunch = load && goods == Type::Carcass;
+        const bool logs = load && goods == Type::Tree, haunch = e.cargo > 0 && goods == Type::Carcass && (afoot || act == Act::Throw);  // stays slung while they throw
         const bool torch = afoot && !child && !wading && c.night > 0.6f && !load && farFromFire(e);
         if (afoot) {
             if (logs) {
@@ -894,7 +897,7 @@ private:
                 burst(c, apply(body, tip), 1, Drop, {0.82f, 0.9f, 0.9f, 0.9f}, 0.022f, 0.25f, 0.2f, 0.45f, 5, false);
         }
         if (logs) add(M::LogBundle, glm::translate(mat4(1), apply(trunk, {-0.17f, 0.4f, -0.02f})) * euler(0.06f, -0.12f, 0), plain);
-        if (haunch) add(M::MeatHaunch, frameAt(apply(trunk, {-0.13f, 0.33f, 0.08f}), {-0.1f, 0.45f, -1}, {0, 1, 0}) * glm::scale(mat4(1), vec3(1.3f)), plain);
+        if (haunch) add(M::MeatHaunch, frameAt(apply(trunk, {0.10f, 0.06f, -0.17f}), {-0.62f, 1, -0.05f}, {0, 0, -1}) * glm::scale(mat4(1), vec3(1.2f)), plain);
         if (load && e.cargoFrom == Type::Shoal)
             for (int i = 0; i < (load > 5 ? 2 : 1); ++i)
                 add(M::FishInHand, frameAt(q.hand[R] + vec3(-0.035f * static_cast<float>(i), -0.02f, 0.02f * static_cast<float>(i)),

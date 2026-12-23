@@ -180,7 +180,9 @@ void World::fleeFire() {
         } else if (e.task != Task::Flee) {                          // herds run before it, and the hunters know that
             idle(e);
             e.task = Task::Flee;
-            walkTo(e, e.pos + dir * rng_.between(6, 10) + Vec2{rng_.between(-2, 2), rng_.between(-2, 2)});
+            const Vec2 stray{rng_.between(-2, 2), rng_.between(-2, 2)};    // one draw after the other, see Map
+            const Fixed far = rng_.between(6, 10);
+            walkTo(e, e.pos + dir * far + stray);
         }
     }
 }

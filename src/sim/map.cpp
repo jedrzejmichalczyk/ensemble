@@ -74,7 +74,8 @@ bool Map::attempt(uint64_t seed64) {
     constexpr Vec2 kFront{0.7071_fx, 0.7071_fx}, kAlong{0.7071_fx, -0.7071_fx};
     struct Massif { Vec2 at; Fixed half, tall; };
     std::vector<Massif> massifs;
-    const Vec2 behind = kFront * -rng.range(20, 22) + kAlong * rng.range(-5, 5);
+    const int aside = rng.range(-5, 5), beyond = rng.range(20, 22);  // one draw at a time: compilers disagree about the order within a sum
+    const Vec2 behind = kFront * -beyond + kAlong * aside;
     const Fixed wide = rng.range(9, 12), tall = Fixed(rng.range(56, 72)) / 10;
     for (int s = 1; s < 3; ++s) massifs.push_back({center(start[s]) + behind, wide, tall});  // one looms over each camp
     for (int tries = 0; tries < 300 && massifs.size() < 10; ++tries) {
