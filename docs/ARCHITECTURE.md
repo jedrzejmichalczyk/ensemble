@@ -1,0 +1,64 @@
+# How Ensemble is built
+
+```
+ input ──► Hud ──► sim::Command ──► sim::World ──► events + state ──► Scene ──► DrawList ──► Renderer ──► screen
+                       ▲            (20 ticks/s)                    (any fps)               (SDL_GPU)
+                 Bot ──┘
+```
+
+## The simulation (`src/sim`)
+
+All rules live here. No graphics, no libraries, no floating point.
+
+- **Two ways in.** `World::apply(Command)` and `World::tick()`. The player and the computer opponent
+  use the same commands, so neither can do anything the other cannot.
+- **Deterministic.** Fixed-point numbers (`fixed.h`) and a seeded generator. The same seed and commands
+  give the same world on every machine; CI compares GCC, MSVC and Clang down to the last bit. Replays and
+  lockstep multiplayer need exactly this and nothing more.
+- **Rules are data.** Costs, speeds and timings are one table in `defs.h`.
+- **Strokes, not rates.** Gathering is a sequence of strokes. Each has a length and a tick on which it
+  lands, so the axe on screen bites at the moment the simulation counts the blow, and a fisher who
+  misses has really missed.
+- **People are kept, not counted.** A body has health, warmth and illness. At zero health a person
+  collapses and can be saved for 45 seconds. Death leaves a cairn and a grieving tribe.
+- **Path-finding** is A* on tiles with the path pulled taut afterwards. Connected regions are labelled once
+  a second, so asking "can I get there?" costs nothing and nobody searches for the unreachable.
+
+## The engine (`src/engine`)
+
+- `gpu` wraps SDL3's GPU API, which speaks Vulkan and Metal.
+- `mesh` is a small modelling kit. There are no model files: people, mammoths and huts are sculpted in code.
+- `ui` and `glyphs` draw panels, text and pictographs. The same pictographs serve as icons and as paintings
+  on the cave wall.
+
+## The picture (`src/game`, `shaders`)
+
+`Scene` reads the world and fills a `DrawList`. Four specialists do the work: `people`, `beasts`, `nature`
+and `camp`. Each owns the models, animation and effects of its subject. They may use floats and randomness
+freely, because nothing they do flows back into the simulation.
+
+One frame, in `renderer.cpp`:
+
+1. shadow map
+2. cave wall, ground, decals, meshes, ink outlines (inverted hulls), water, particles; HDR with 4x MSAA
+3. glow
+4. grading, paper grain, interface
+
+Things to know when changing shaders:
+
+- The camera is orthographic and never turns, so a point's position on the *picture plane* is stable while
+  panning. Hatching and the cave wall are anchored to it.
+- Unexplored land is painted with the cave wall by every world shader. The function is shared, so the seams
+  do not show.
+- `Frame` in `shaders/common.glsl` mirrors `FrameUniforms` in `src/game/frame.h`. Change both.
+
+## Studio mode
+
+`ensemble --shot picture.png` renders without a window or a graphics card, with both tribes played by the
+computer. `--focus Mammoth`, `--work --focus Tree --frames 24` and friends point the camera. It is how
+animation is reviewed and how CI checks the renderer. See `--help`.
+
+## Tests
+
+`ctest --test-dir build -j` plays whole matches: determinism, felling, fishing, hunting, cooking, fire and
+frost, rescue and mourning, forged commands, raids, and eight maps on which two tribes must reach the Tool Age.
