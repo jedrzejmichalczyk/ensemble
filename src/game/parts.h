@@ -19,11 +19,10 @@ public:
         float life = 1;         // seconds
         float grow = 0;         // change of size per second
         float spin = 0;         // radians per second
-        bool settle = false;    // stop at ground level instead of falling through
-        float floorY = 0;
+        bool settle = false;    // bounces and comes to rest on the land instead of falling through
     };
     void spawn(const Spec& s);
-    void update(float dt);
+    void update(float dt, const std::function<float(glm::vec2)>& ground);
     void draw(std::vector<Particle>& out) const;
     static float random();      // 0..1
     static float random(float lo, float hi) { return lo + (hi - lo) * random(); }
@@ -68,9 +67,10 @@ public:
     virtual void draw(Ctx&, const sim::Entity&, glm::vec3 at, float yaw) = 0;
 };
 
-std::unique_ptr<Part> makePeople(const Models& m);     // people.cpp: gatherers, hunters, children, cairns, spears in flight
+std::unique_ptr<Part> makePeople(const Models& m);     // people.cpp: gatherers, hunters, children, cairns
 std::unique_ptr<Part> makeBeasts();     // beasts.cpp: animals and carcasses
 std::unique_ptr<Part> makeNature();     // nature.cpp: trees, bushes, flint, fish, ground cover
+std::unique_ptr<Part> makeLoose();      // loose.cpp: spears thrown, boulders
 std::unique_ptr<Part> makeCamp();       // camp.cpp: buildings, fire, smoke, building sites, snowfall
 
 // --- transforms
@@ -79,9 +79,8 @@ glm::mat4 segment(glm::vec3 from, glm::vec3 to, float thickness = 1, glm::vec3 f
 glm::vec3 bend(glm::vec3 root, glm::vec3 tip, float upper, float lower, glm::vec3 pole);            // elbow or knee of a two-bone limb
 inline glm::vec3 apply(const glm::mat4& m, glm::vec3 p) { return glm::vec3(m * glm::vec4(p, 1)); }
 // How big a tree has grown, from its seed. Nature draws it; people aim their axes by it.
-inline bool ancient(uint32_t seed) { return engine::hash01(seed + 57) < 0.05f; }      // one in twenty was old when the ice came
-inline float treeSize(uint32_t seed) { return ancient(seed) ? 1.65f : 0.92f + 0.34f * engine::hash01(seed + 1); }   // girth
-inline float treeTall(uint32_t seed) { return ancient(seed) ? 1.45f + 0.25f * engine::hash01(seed + 2) : 0.85f + 0.65f * engine::hash01(seed + 58); }
+inline float treeSize(uint32_t seed) { return sim::treeGirth(seed).toFloat(); }          // as the rules have it
+inline float treeTall(uint32_t seed) { return sim::treeTall(seed).toFloat(); }
 inline float smooth01(float t) { t = glm::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
 
 }  // namespace game

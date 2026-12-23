@@ -199,6 +199,8 @@ void sculptResources(Models& m) {
     boulder({0, 0.2f, 0}, {0.52f, 0.40f, 0.46f}, 0x6f6b64, 12);
     boulder({0.42f, 0.08f, 0.26f}, {0.22f, 0.17f, 0.2f}, 0x7d786f, 13);
     done(M::BoulderA);
+    b.color(0x5a5650).flat(true).ink(0.7f).blob({0, 0, 0}, {0.55f, 0.47f, 0.51f}, 0.30f, 7, 10, 12);
+    done(M::RoundStone);
     b.flat(false);
 
     b.color(0x0d1418).ink(0.45f);
@@ -428,22 +430,22 @@ class Nature : public Part {
         return t > 1.5f ? 0 : strength * std::exp(-3.8f * t) * std::sin(t * 27);
     }
 
-    static void flutter(Ctx& c, vec3 from, float spread, int n, vec4 color, float size, float floorY) {
+    static void flutter(Ctx& c, vec3 from, float spread, int n, vec4 color, float size) {
         for (int i = 0; i < n; ++i) {
             const float a = Effects::random() * kTau, r = Effects::random() * spread;
             c.fx.spawn({.look = {from + polar(a, r, Effects::random(-0.3f, 0.3f)), size * Effects::random(0.7f, 1.3f), color, Leaf, a, Effects::random(), 0},
                         .velocity = polar(a, 0.25f, Effects::random(-0.1f, 0.35f)),
                         .gravity = 0.9f, .drag = 1.6f, .life = Effects::random(2.2f, 3.6f), .spin = Effects::random(-4, 4),
-                        .settle = true, .floorY = floorY});
+                        .settle = true});
         }
     }
 
-    static void chips(Ctx& c, vec3 from, vec2 toward, int n, vec4 color, float size, float floorY) {
+    static void chips(Ctx& c, vec3 from, vec2 toward, int n, vec4 color, float size) {
         for (int i = 0; i < n; ++i)
             c.fx.spawn({.look = {from, size * Effects::random(0.6f, 1.3f), color, Chip, Effects::random() * kTau, Effects::random(), 0},
                         .velocity = flat3(toward * Effects::random(0.4f, 1.4f), Effects::random(0.6f, 2.0f)) +
                                     vec3(Effects::random(-0.6f, 0.6f), 0, Effects::random(-0.6f, 0.6f)),
-                        .gravity = 6, .life = Effects::random(0.8f, 1.6f), .spin = Effects::random(-9, 9), .settle = true, .floorY = floorY});
+                        .gravity = 6, .life = Effects::random(0.8f, 1.6f), .spin = Effects::random(-9, 9), .settle = true});
     }
 
     static vec4 foliage(Species s) {
@@ -471,25 +473,26 @@ class Nature : public Part {
             tilt -= from * shudder(since, 0.085f);
         } else {
             const vec2 dir = toVec(e.fallDir), here = toVec(e.pos);
-            const float t = glm::clamp((now(c) - static_cast<float>(e.fellAt)) / kFallTicks, 0.0f, 1.0f);
             const vec2 footAt = here + dir * 0.24f, tipAt = here + dir * (0.24f + kLie * l.tall);
             const vec3 foot = flat3(footAt, std::max(c.ground(footAt), 0.0f) + 0.14f * s);
             const vec3 rest = glm::normalize(flat3(tipAt, std::max(c.ground(tipAt), 0.0f) + 0.2f * s) - foot);
-            float angle = std::acos(glm::clamp(rest.y, -1.0f, 1.0f));
-            const float after = (now(c) - static_cast<float>(e.fellAt + kFallTicks)) / kTicksPerSecond;
-            if (after > 0) angle -= 0.13f * std::exp(-5.0f * after) * std::abs(std::sin(after * 11));
-            // A long creak, then gravity wins.
-            const float drop = 0.09f * t + 0.91f * t * t * t * t;
-            tilt = glm::mix(tilt, dir * angle, drop) + vec2(-dir.y, dir.x) * (0.025f * std::sin(t * 31) * (1 - t));
+            // The rules swing it down; here it only shivers in its fibres, and rebounds once from the ground.
+            const float flat = std::acos(glm::clamp(rest.y, -1.0f, 1.0f));
+            const float after = e.landedAt ? (now(c) - static_cast<float>(e.landedAt)) / kTicksPerSecond : -1.0f;
+            float angle = flat;
+            if (after < 0) angle = std::min(flat, e.hinge.lean.toFloat() - e.hinge.swing.toFloat() * (1 - c.alpha) / kTicksPerSecond);
+            else angle -= std::min(0.16f, 0.05f * e.hinge.swing.toFloat()) * std::exp(-5.0f * after) * std::abs(std::sin(after * 11));
+            const float t = glm::clamp(angle / flat, 0.0f, 1.0f);
+            tilt = glm::mix(tilt, vec2(0), smooth01(t * 6)) + dir * angle + vec2(-dir.y, dir.x) * (0.02f * std::sin(now(c) * 0.9f) * (1 - t));
             pivot = glm::mix(top, foot, smooth01((t - 0.45f) / 0.55f));
             const float left = glm::clamp(static_cast<float>(e.amount) / def(Type::Tree).amount, 0.0f, 1.0f);
             length = l.tall * (0.3f + 0.7f * left);
             crown = s * smooth01((left - 0.15f) / 0.75f);
-            squash = smooth01((t - 0.86f) / 0.14f);
+            squash = after < 0 ? smooth01((t - 0.86f) / 0.14f) : 1.0f;
             const vec3 d = flat3(dir);
             press = mat4(glm::mat3(1) - 0.5f * squash * glm::outerProduct(d, d));
-            if (m && t >= 1 && !m->landed) {
-                m->landed = true;
+            if (Memory& mem = remember(e); after >= 0 && !mem.landed) {
+                mem.landed = true;
                 if (after < 1) crash(c, l, pivot, rest, dir, length);
             }
             billets(c, e, dir, left, s);
@@ -529,15 +532,15 @@ class Nature : public Part {
             if (since < 8) {
                 const vec3 bite = top + flat3(from * 0.18f, 0.14f);
                 if (e.felled()) {
-                    chips(c, flat3(toVec(e.log), c.ground(toVec(e.log)) + 0.3f), from, 4, {0.86f, 0.70f, 0.44f, 1}, 0.045f, c.ground(toVec(e.log)) + 0.03f);
+                    chips(c, flat3(toVec(e.log), c.ground(toVec(e.log)) + 0.3f), from, 4, {0.86f, 0.70f, 0.44f, 1}, 0.045f);
                 } else {
-                    chips(c, bite, from, 4, {0.90f, 0.75f, 0.48f, 1}, 0.045f, at.y + 0.03f);
-                    flutter(c, at + vec3(0, 1.9f * l.tall, 0), 0.55f * s, l.species == Species::Dead ? 2 : 3 + e.fell / 3, foliage(l.species), 0.055f, at.y + 0.04f);
+                    chips(c, bite, from, 4, {0.90f, 0.75f, 0.48f, 1}, 0.045f);
+                    flutter(c, at + vec3(0, 1.9f * l.tall, 0), 0.55f * s, l.species == Species::Dead ? 2 : 3 + e.fell / 3, foliage(l.species), 0.055f);
                 }
             }
         }
         if (l.species == Species::Birch && !e.felled() && c.night < 0.5f && c.dt > 0 && Effects::random() < c.dt * 0.12f)
-            flutter(c, at + vec3(0, 2.0f * l.tall, 0), 0.5f * s, 1, foliage(l.species), 0.05f, at.y + 0.04f);
+            flutter(c, at + vec3(0, 2.0f * l.tall, 0), 0.5f * s, 1, foliage(l.species), 0.05f);
     }
 
     static void crash(Ctx& c, const Look& l, vec3 foot, vec3 along, vec2 dir, float s) {
@@ -549,8 +552,8 @@ class Nature : public Part {
             c.fx.spawn({.look = {p, Effects::random(0.07f, 0.16f), {0.68f, 0.57f, 0.40f, 0.42f}, Puff, Effects::random() * kTau, Effects::random(), 0},
                         .velocity = flat3(side * (q * Effects::random(0.4f, 1.3f)), Effects::random(0.2f, 0.7f)),
                         .drag = 2.2f, .life = Effects::random(0.6f, 1.2f), .grow = 0.2f});
-            flutter(c, p + vec3(0, 0.3f, 0), 0.3f, 1, foliage(l.species), 0.06f, p.y - 0.06f);
-            if (i % 2 == 0) chips(c, p + vec3(0, 0.2f, 0), side * q, 1, {0.28f, 0.2f, 0.13f, 1}, 0.07f, p.y - 0.06f);
+            flutter(c, p + vec3(0, 0.3f, 0), 0.3f, 1, foliage(l.species), 0.06f);
+            if (i % 2 == 0) chips(c, p + vec3(0, 0.2f, 0), side * q, 1, {0.28f, 0.2f, 0.13f, 1}, 0.07f);
         }
     }
 
@@ -583,7 +586,7 @@ class Nature : public Part {
         }
         if (m && m->fresh) {
             m->fresh = false;
-            if (since < 8) flutter(c, at + vec3(0, 0.45f, 0), 0.35f, 3, {0.36f, 0.42f, 0.18f, 1}, 0.045f, at.y + 0.03f);
+            if (since < 8) flutter(c, at + vec3(0, 0.45f, 0), 0.35f, 3, {0.36f, 0.42f, 0.18f, 1}, 0.045f);
         }
     }
 
@@ -623,7 +626,7 @@ class Nature : public Part {
         if (m && m->fresh) {
             m->fresh = false;
             if (since < 8) {
-                chips(c, at + flat3(m->from * 0.3f, 0.35f), m->from, 5, {0.62f, 0.63f, 0.62f, 1}, 0.045f, at.y + 0.02f);
+                chips(c, at + flat3(m->from * 0.3f, 0.35f), m->from, 5, {0.62f, 0.63f, 0.62f, 1}, 0.045f);
                 c.fx.spawn({.look = {at + flat3(m->from * 0.3f, 0.35f), 0.05f, {1.0f, 0.78f, 0.4f, 1}, Spark, 0, 0.5f, 0}, .life = 0.18f, .grow = 0.2f});
             }
         }

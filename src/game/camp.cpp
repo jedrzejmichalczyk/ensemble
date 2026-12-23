@@ -800,7 +800,7 @@ void splinters(Effects& fx, vec3 at, float radius, int n) {
         const vec3 rgb = i % 3 ? vec3(0.34f, 0.23f, 0.14f) : vec3(0.78f, 0.70f, 0.52f);
         fx.spawn({.look = {at + d * radius + vec3(0, Effects::random(0.2f, 1.0f), 0), Effects::random(0.03f, 0.075f), vec4(rgb, 1), Chip, 0, Effects::random(), 0},
                   .velocity = d * 1.6f + vec3(0, Effects::random(1.0f, 3.2f), 0), .gravity = 7, .life = Effects::random(1.0f, 2.2f),
-                  .settle = true, .floorY = at.y + 0.04f});
+                  .settle = true});
     }
 }
 

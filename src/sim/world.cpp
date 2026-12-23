@@ -151,6 +151,7 @@ void World::tick() {
     actors_.clear();
     for (size_t i = 1; i < ents_.size(); ++i)
         if (const Kind k = def(ents_[i].type).kind; k == Kind::Human || k == Kind::Animal || k == Kind::Building) actors_.push_back(static_cast<uint16_t>(i));
+    fillGrid();
     // Indexing (not iterators): spawning during the loop may grow the vector.
     for (size_t i = 1; i < ents_.size(); ++i) {
         ents_[i].prev = ents_[i].pos;
@@ -163,17 +164,12 @@ void World::tick() {
                     if (Player& pl = players_[ents_[i].owner]; pl.raw > 0) { --pl.raw; ++pl.food; }
                 tickBuilding(ents_[i]);
                 break;
-            case Kind::Marker: break;
+            case Kind::Marker: case Kind::Loose: break;
             case Kind::Resource: tickResource(ents_[i]); break;
             case Kind::None: break;
         }
     }
-    for (size_t i = 0; i < shots_.size();) {
-        if (shots_[i].lands > now_) { ++i; continue; }
-        const Projectile s = shots_[i];
-        shots_.erase(shots_.begin() + static_cast<std::ptrdiff_t>(i));
-        if (Entity* v = get(s.target); v && v->type != Type::Carcass) hurt(*v, s.damage, Cause::Spear, s.from);
-    }
+    moveBodies();
     mourn();
     if (now_ % 100 == 0) rot();
     separate();

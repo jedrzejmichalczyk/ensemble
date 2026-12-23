@@ -28,6 +28,7 @@ enum class M : int {
     BushLeaves, BushBerries,    // origin on the ground, ~0.9 wide
     FlintA, FlintB, FlintC,     // field stone, quarried block, broken slab, all with dark flint in them; origin on the ground
     BlockA, BlockB, BoulderA,   // what cliffs shed, ~1 unit across
+    RoundStone,     // a boulder that has rolled before, 1 across, origin in its middle
     Fish,           // ~0.4 long along +Z, for shoals
     Cairn,          // pile of stones with a painted hand on a slab, ~0.6 tall
     // --- buildings, centred on their footprint, ground at y=0 with skirts down to y=-0.5

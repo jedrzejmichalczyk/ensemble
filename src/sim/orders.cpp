@@ -184,6 +184,19 @@ void World::assign(Entity& e, const Entity& t) {
     idle(e);
     e.target = t.id;
     if (t.type == Type::Cave && !t.owner) { e.task = Task::Build; return; }  // to move in
+    if (t.type == Type::Boulder) {
+        if (child(e)) return;
+        Entity& b = *get(t.id);
+        const bool begun = std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].task == Task::Push && ents_[s].target == b.id && ents_[s].id != e.id; });
+        if (!begun) {
+            const std::optional<Vec2> way = pushWay(b, e);
+            if (!way) { emit({.kind = Event::Denied, .player = e.owner, .at = b.pos, .value = static_cast<int>(Deny::Stuck)}); return; }
+            b.fallDir = *way;
+            b.progress = 0;
+        }
+        e.task = Task::Push;
+        return;
+    }
     if (isBuilding(t.type) && t.owner == e.owner) {
         if (gatherer && (!t.built() || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
         if (gatherer && e.cargo && accepts(t.type, e.cargoRes)) { e.task = Task::Return; return; }

@@ -75,6 +75,10 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
   racks also have a winter store that fills up again day by day, so a tribe you leave standing can be robbed again. People
   who do not fight are left alone, and a raider who is badly hurt runs home. Right-click a building to tear it down instead: that takes long, but
   nothing stays hidden in the ruins.
+- **Use the mountain.** Boulders lie on the brinks. Right click one with grown people and they heave it over; many hands are
+  quicker. It crushes beasts, raiders, huts and trees, and yours as well. In the thaw some come down by themselves.
+- **Mind the trees.** A falling trunk kills. People at work know where to stand; the wounded and the sick cannot jump aside.
+- **Fight from above.** Spears fly further and strike harder downhill, and trunks and rocks stop them.
 - **Stop the thieves.** They do the same to you. A loaded raider is slow; bring them down and you get everything back.
 - **The neighbours** leave you in peace for the first year. After that, watch for smoke: they camp near you before they
   attack. Hunters who stand together near the hearth are your best defence.
@@ -104,7 +108,7 @@ at whatever lies under it. Press `/` in the game to see this list.
 | Q, W, E | choose all gatherers, all hunters, everyone |
 | Tab, V | next person, next building |
 | Space, twice, with Shift | choose what the ring is on, all of that kind in view, add or remove |
-| N, Shift + N | point to berries, wood, stone, fish, carcasses, deer, caves, mammoths in turn; the next one of that kind |
+| N, Shift + N | point to berries, wood, stone, fish, carcasses, deer, caves, mammoths, boulders in turn; the next one of that kind |
 | Return | send the chosen people there: go, gather, hunt, help, attack |
 | B, a letter, Return | build: the plan slides to the nearest ground that will take it |
 | Shift + a command's letter | read what it does and costs |

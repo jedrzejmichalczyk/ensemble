@@ -131,6 +131,7 @@ void World::rot() {
 }
 
 void World::wildlife() {
+    if (day() % 6 == 0 && (dayTick() == kDayTicks * 35 / 100 || dayTick() == kDayTicks * 45 / 100 || dayTick() == kDayTicks * 60 / 100)) rockfall();  // the thaw
     if (dayTick() == kDayTicks * 40 / 100 && !winter()) {  // where the deer are gone, new ones wander in after a while
         for (uint8_t p = 1; p < kPlayers; ++p) {
             const Vec2 home = center(map_.start[p]);

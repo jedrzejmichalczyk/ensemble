@@ -81,7 +81,7 @@ int glyphOf(const World& w, const Entity& e) {
         case Type::Grave: return engine::GlGrief;
         case Type::Tree: return engine::GlWood;
         case Type::BerryBush: return engine::GlFood;
-        case Type::Flint: return engine::GlStone;
+        case Type::Flint: case Type::Boulder: return engine::GlStone;
         case Type::Shoal: return engine::GlFish;
         case Type::Hearth: return engine::GlFire;
         case Type::Hut: case Type::Cave: return engine::GlHut;
@@ -136,6 +136,7 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Rest: return e.sick ? "Ill, resting" : e.hp * 10 < def(e.type).hp * 9 ? "Wounded, resting" : "Resting";
         case Task::Tend: return (t && !t->downed() ? "Watching over " : "Saving ") + (t ? std::string(kNames[t->name]) : "a friend");
         case Task::Learn: return "Learning the spear";
+        case Task::Push: return walking ? "Off to the boulder" : "Heaving at the boulder";
         case Task::Down: return "Bleeding. Send someone to help";
     }
     return "";
@@ -165,6 +166,7 @@ std::string reason(Deny why, const Player& p, Cost c) {
             need(p.parts.ivory, c.parts.ivory, "ivory");
             return s.empty() ? "Not enough to pay for it" : s;
         }
+        case Deny::Stuck: return "They cannot get behind that boulder.";
         case Deny::Pop: return "No room to sleep. Raise a hide hut first.";
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
@@ -275,7 +277,7 @@ void Hud::onTick(const World& w) {
             case Event::Born: say(w, nameOf(w, e.target) + " is born", kMoss, &e.at); break;
             case Event::Grown: say(w, name + " is grown", kMoss, &e.at); break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
-            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : " has fallen! Hurry."), kRed, &e.at); break;
+            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
             case Event::Saved: say(w, name + " is saved", kMoss, &e.at); break;
             case Event::Death:
                 if (isHuman(e.type)) {
@@ -322,6 +324,8 @@ void Hud::onTick(const World& w) {
             case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + ".", kRed); break;
             case Event::Spoiled: say(w, std::to_string(e.value) + " food has gone bad. More drying racks would keep more.", kOchre); break;
             case Event::Joined: say(w, name + ", a wanderer, has seen our fire and asks to stay.", kMoss, &e.at); break;
+            case Event::Heaved: if (fresh(e.kind, e.target.v, 5)) say(w, "The boulder is loose!", kOchre, &e.at); break;
+            case Event::Rockfall: say(w, "The thaw has loosened the crags. Rocks are coming down to the " + std::string(bearing(home, e.at)) + ".", kRed, &e.at); break;
             case Event::Rumour:
                 say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze to the " : e.type == Type::Hearth ? "other people keep a fire to the " : "there is a cave with a bear in it to the ") + bearing(home, e.at), kOchre, &e.at);
                 break;
@@ -390,6 +394,7 @@ Outline outline(const World& w, const Scene& scene, const Camera& cam, const Ent
         case Type::Mammoth: tall = 1.6f; wide = 0.9f; break;
         case Type::Bear: case Type::Lion: tall = 0.8f; wide = 0.6f; break;
         case Type::Shoal: tall = 0.1f; wide = 0.7f; break;
+        case Type::Boulder: tall = 0.9f; wide = 0.6f; break;
         case Type::BerryBush: case Type::Flint: tall = 0.5f; wide = 0.6f; break;
         case Type::Carcass: case Type::Grave: tall = 0.4f; break;
         default:
@@ -738,7 +743,7 @@ vec2 Hud::aim(const World& w, const Scene& scene, const Camera& cam) const {
 // N goes from one kind of useful thing to the next, nearest first; with shift, to the next one of the same kind.
 void Hud::leapTo(const World& w, Camera& cam, bool same) {
     State& st = *state_;
-    constexpr Type kinds[] = {Type::BerryBush, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Cave, Type::Mammoth};
+    constexpr Type kinds[] = {Type::BerryBush, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Cave, Type::Mammoth, Type::Boulder};
     constexpr size_t n = std::size(kinds);
     size_t at = n - 1;
     for (size_t i = 0; i < n; ++i) if (kinds[i] == st.leapt) at = i;
@@ -1298,6 +1303,11 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         return;
     }
     title(d.name);
+    if (e->type == Type::Boulder) {
+        line("Right click it with grown people: they heave it over the edge.", kOchre);
+        line("Many hands are quicker. It asks nobody whose side they are on.", kDim);
+        return;
+    }
     if (e->type == Type::Cave && !e->owner) {
         line(d.blurb, kDim);
         line("Send somebody in to make it yours, once nothing else lives there.", kOchre);

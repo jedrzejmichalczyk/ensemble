@@ -42,7 +42,7 @@ void World::gather(Entity& e) {
         e.workTick = 0;
         return;
     }
-    if (r->felled() && now_ < r->fellAt + kFallTicks) {  // stand back and watch it come down
+    if (r->falling()) {  // stand back and watch it come down
         e.work = Work::None;
         e.workTick = 0;
         return;
@@ -69,7 +69,7 @@ void World::gather(Entity& e) {
         if (r->type == Type::Tree && !r->felled()) {
             e.lastStrikeHit = true;
             if (++r->fell >= kFellStrokes) {
-                fell(*r, e);
+                fell(*r, normalize(r->pos - e.pos), e.pos, e.owner);
                 emit({.kind = Event::TreeCracks, .at = r->pos, .target = r->id});
             }
         } else {
@@ -100,20 +100,31 @@ void World::gather(Entity& e) {
     }
 }
 
-// Trees come down away from the axe, but a good cutter steers them towards open ground.
-void World::fell(Entity& tree, const Entity& cutter) {
+// Trees come down away from the axe, but a good cutter steers them clear of huts, people and other trees.
+void World::fell(Entity& tree, Vec2 away, Vec2 from, uint8_t owner) {
     tree.fellAt = now_;
-    const Vec2 away = normalize(tree.pos - cutter.pos), side{away.y, -away.x};
+    tree.hinge = {0.05_fx, 0.10_fx};
+    const Vec2 side{away.y, -away.x};
     const Vec2 tries[] = {away * 2 + side, away * 2 - side, away + side * 2, away - side * 2, side * 2 - away, side * -2 - away};
     tree.fallDir = normalize(tries[0]);
     tree.log = tree.pos;
+    const Fixed length = trunkLength(tree.seed);
+    int least = 1000;
     for (const Vec2 t : tries) {
         const Vec2 dir = normalize(t), at = tree.pos + dir * 1.15_fx;
         if (!walkable(tileOf(at)) || !clearLine(at, at + dir * 0.4_fx)) continue;
-        if (!connected(cutter.pos, center(tileOf(at)), 0, 0)) continue;  // not into a thicket where nobody can get at it
+        if (!connected(from, center(tileOf(at)), 0, 0)) continue;  // not into a thicket where nobody can get at it
+        int harm = 0;
+        for (Fixed s = 1.5_fx; s < length; s += 0.6_fx)
+            if (const Entity* o = occupantOf(tileOf(tree.pos + dir * s))) harm += isBuilding(o->type) ? (o->owner == owner ? 12 : 0) : 1;
+        nearby(tree.pos + dir * (length / 2), length / 2, [&](const Entity& e) {
+            const Vec2 d = e.pos - tree.pos;
+            if (e.owner == owner && dot(d, dir) > 0 && abs(d.x * dir.y - d.y * dir.x) < 0.8_fx) harm += 4;
+        });
+        if (harm >= least) continue;
+        least = harm;
         tree.fallDir = dir;
         tree.log = at;
-        break;
     }
 }
 
@@ -295,8 +306,7 @@ void World::tickBuilding(Entity& b) {
 }
 
 void World::tickResource(Entity& e) {
-    if (e.felled() && now_ == e.fellAt + kFallTicks)
-        emit({.kind = Event::TreeLands, .at = e.workPos(), .target = e.id});
+    if (e.falling()) swingDown(e);
     if (e.amount <= 0 && e.type != Type::BerryBush) { remove(e); return; }
     const uint32_t beat = now_ + (e.id.v & 0xFFFF);
     if (e.type == Type::BerryBush && beat % 200 == 0 && !winter()) e.amount = std::min(e.amount + 1, def(e.type).amount);

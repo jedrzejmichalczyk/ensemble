@@ -25,6 +25,23 @@ All rules live here. No graphics, no libraries, no floating point.
   a second, so asking "can I get there?" costs nothing. Whoever is sent somewhere out of reach heads for the nearest
   spot that is not, instead of searching the whole valley first.
 
+### Things that move by themselves
+
+`physics.cpp` knows bodies, gravity, slopes and knocks, in fixed point like everything else, and nothing of tribes.
+It steps 80 times a second and asks a `Scenery` for the height of the land and what stands about. `loose.cpp` is the other
+side: it describes the valley to the physics and decides what a knock means.
+
+- **Spears** fly in a true arc from hand to mark, aimed at where the prey will be. They can miss, stick in a trunk or in the
+  ground, and strike harder from above. Before throwing, people play the throw through with the same physics; if a trunk
+  or a rock is in the way they go closer. They throw past their own.
+- **Trees** swing down as a rod on a hinge, so a giant takes longer to fall and lands harder. A trunk hurts whoever it
+  meets on its way, breaks huts, and an old giant takes lesser trees with it. The healthy step aside; the sick, the fallen and those
+  in a fight do not. `defs.h` works out a tree's girth and height from its seed, for the rules and the picture alike.
+- **Boulders** roll, bounce, lose their way in water and pass on their momentum. Harm goes by mass times speed squared.
+  Each is an entity (so it can be chosen) that follows a body with the same `tag`.
+
+Whatever has come to rest costs next to nothing until something wakes it.
+
 ## The engine (`src/engine`)
 
 - `gpu` wraps SDL3's GPU API, which speaks Vulkan and Metal.
@@ -46,8 +63,8 @@ a field raises `kVersion` in `save.cpp`: old saves are then refused instead of m
 
 ## The picture (`src/game`, `shaders`)
 
-`Scene` reads the world and fills a `DrawList`. Four specialists do the work: `people`, `beasts`, `nature`
-and `camp`. Each owns the models, animation and effects of its subject. They may use floats and randomness
+`Scene` reads the world and fills a `DrawList`. Five specialists do the work: `people`, `beasts`, `nature`,
+`loose` (spears and boulders) and `camp`. Each owns the models, animation and effects of its subject. They may use floats and randomness
 freely, because nothing they do flows back into the simulation.
 
 ### People
@@ -91,4 +108,5 @@ ensemble --shot face.png --focus Hearth --ticks 4300 --reveal --no-hud --lineup 
 
 `ctest --test-dir build -j` plays whole matches: determinism, felling, fishing, hunting, cooking, fire and
 frost, rescue and mourning, forged commands, raids and loot, saves, and eight maps on which two tribes must live
-through their first year. `playtest` lets people and agents play in text; see [PLAYTESTING.md](PLAYTESTING.md).
+through their first year. `physics_tests` checks the laws of motion: throws land where they are aimed, nothing gains
+energy or sinks into the ground, two thousand stones thrown about a valley all come to rest. `playtest` lets people and agents play in text; see [PLAYTESTING.md](PLAYTESTING.md).

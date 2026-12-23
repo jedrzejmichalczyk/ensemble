@@ -28,11 +28,12 @@ enum class Type : uint8_t {
     Tree, BerryBush, Flint, Shoal,
     Hearth, Hut, DryingRack, Stockpile, Lodge, Campfire, Cave,
     HideFrame, Workshop, Smokehouse, BoneHouse, SpiritPole,
+    Boulder,
     Count
 };
 enum class Res : uint8_t { Food, Wood, Stone, Count };
 enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Count };
-enum class Kind : uint8_t { None, Human, Animal, Resource, Building, Marker };
+enum class Kind : uint8_t { None, Human, Animal, Resource, Building, Marker, Loose };
 
 // What an animal leaves besides meat. Whoever butchers it skins it first and takes the bones after.
 struct Parts {
@@ -118,6 +119,7 @@ inline constexpr auto kDefs = [] {
         .needs = Tech::ToolAge, .blurb = "Skulls, jaws and tusks under heavy hides. Sleeps ten, and holds the warmth as a cave does."};
     at(Type::SpiritPole) = {.name = "Spirit pole", .kind = Kind::Building, .hp = 120, .footprint = 1, .sight = 6,
         .cost = {0, 40, 0, {.fur = 3, .bone = 6}}, .makeTicks = 300, .blurb = "The dead are remembered here. The tribe mourns half as long."};
+    at(Type::Boulder) = {.name = "Boulder", .kind = Kind::Loose, .radius = 0.5_fx};
     // Nobody builds a cave. It is found, and somebody usually lives in it already.
     at(Type::Cave) = {.name = "Cave", .kind = Kind::Building, .hp = 500, .footprint = 3, .sight = 5, .pop = 6,
         .blurb = "Dry and out of the wind. Sleeps six, keeps 400 food cool, and with a fire at its mouth it is the warmest place in the valley."};
@@ -184,6 +186,13 @@ constexpr Stroke strokeFor(Type t) {
     }
 }
 constexpr int kFellStrokes = 9;    // blows before a tree comes down
-constexpr int kFallTicks = 34;     // how long it takes to hit the ground
+
+// How big a tree has grown, from its seed. The rules fell it by this, and it is drawn by this.
+constexpr bool ancient(uint32_t seed) { return chance(seed + 57) < 0.05_fx; }      // one in twenty was old when the ice came
+constexpr Fixed treeGirth(uint32_t seed) { return ancient(seed) ? 1.65_fx : 0.92_fx + 0.34_fx * chance(seed + 1); }
+constexpr Fixed treeTall(uint32_t seed) { return ancient(seed) ? 1.45_fx + 0.25_fx * chance(seed + 2) : 0.85_fx + 0.65_fx * chance(seed + 58); }
+constexpr Fixed trunkLength(uint32_t seed) { return 2.9_fx * treeGirth(seed) * treeTall(seed); }
+constexpr Fixed boulderRadius(uint32_t seed) { return 0.38_fx + 0.24_fx * chance(seed + 3); }
+constexpr int kHeave = 55;         // ticks one person needs to set a boulder rolling
 
 }  // namespace sim

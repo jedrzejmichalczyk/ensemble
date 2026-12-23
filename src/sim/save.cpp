@@ -5,13 +5,17 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 12;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 13;  // "ENSL"
 
 }  // namespace
 
 template <class A> void io(A& a, Parts& v) { all(a, v.hide, v.fur, v.bone, v.ivory); }
 template <class A> void io(A& a, Job& v) { all(a, v.unit, v.tech, v.ticks); }
-template <class A> void io(A& a, Projectile& v) { all(a, v.from, v.target, v.start, v.end, v.launched, v.lands, v.damage); }
+template <class A> void io(A& a, Vec3& v) { all(a, v.x, v.y, v.z); }
+template <class A> void io(A& a, Hinge& v) { all(a, v.lean, v.swing); }
+template <class A> void io(A& a, Body& v) {
+    all(a, v.kind, v.serial, v.tag, v.at, v.was, v.speed, v.radius, v.mass, v.from, v.target, v.damage, v.struck, v.again, v.still, v.asleep, v.wet);
+}
 template <class A> void io(A& a, Entity& e) {
     io(a, e.type);
     if (e.type == Type::None) return;  // a free slot is all defaults
@@ -20,7 +24,7 @@ template <class A> void io(A& a, Entity& e) {
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
     all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts);
     all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
-    all(a, e.amount, e.fell, e.fellAt, e.fallDir, e.log);
+    all(a, e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.fallDir, e.log);
     all(a, e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);
     e.step = step;
 }
@@ -29,7 +33,7 @@ template <class A> void io(A& a, Player& p) {
 }
 
 template <class Archive> void World::archive(Archive& a) {
-    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, shots_, players_, sight_, region_);
+    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, physics_.bodies, physics_.serials, players_, sight_, region_);
 }
 
 uint64_t World::checksum() const {

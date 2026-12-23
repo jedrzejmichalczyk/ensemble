@@ -228,6 +228,11 @@ std::array<int, static_cast<size_t>(S::Count)> buildSounds(engine::Mixer& mixer)
     put(S::Splash, splash(0.7f, 0.8f, 61), 0.55f);
     put(S::SplashBig, splash(1.1f, 2.2f, 62), 0.75f);
     put(S::Thud, together({drum(105, 24, 5), strike(63, 0.2f, {{190, 40, 0.5f}}, 1.4f, 700)}), 0.75f);
+    {
+        Noise n(67);
+        Low l, slow;
+        put(S::Rumble, make(0.75f, [&](float t) { return l(n(), 150) * (0.6f + 1.5f * std::abs(slow(n(), 14)) * 6) * bump(t, 0.12f, 0.35f, 0.75f) * 5; }), 0.8f);
+    }
     put(S::Clunk, strike(64, 0.4f, {{212, 22, 0.8f}, {388, 28, 0.6f}, {655, 42, 0.4f}}, 1.0f, 1100), 0.6f);
     put(S::Drop, strike(65, 0.22f, {{130, 38, 1}}, 1.4f, 480), 0.5f);
     put(S::Tap, strike(66, 0.12f, {{880, 70, 0.7f}, {1430, 90, 0.4f}}, 0.6f, 1800), 0.28f);

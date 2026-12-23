@@ -61,6 +61,9 @@ void Soundscape::beats(const char* pattern, float beat, float gain, float delay)
 }
 
 void Soundscape::onEvents(const World& w, const Camera& cam) {
+    for (const Body& b : w.bodies())
+        if (b.kind == Body::Ball && !b.asleep && w.now() % 7 == b.serial % 7)
+            if (const float v = length(b.speed).toFloat(); v > 0.9f) at(w, cam, b.at.flat(), S::Rumble, std::min(0.25f + v * 0.13f, 1.0f), 16, 0.1f, 0.15f);
     auto pick = [&](S first, int n) { return static_cast<S>(static_cast<int>(first) + std::min(n - 1, static_cast<int>(random(0, static_cast<float>(n))))); };
     for (const Event& e : w.events()) {
         const bool mine = e.player == me_;
@@ -85,6 +88,15 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                 at(w, cam, e.at, S::Whoosh, 0.5f, 7, 0.05f);
                 if (random(0, 1) < 0.4f) at(w, cam, e.at, pick(S::Grunt0, 2), 0.45f, 7, 0.08f, 0.1f);
                 break;
+            case Event::Missed: at(w, cam, e.at, e.type == Type::Tree ? S::Tap : e.type == Type::None ? S::Drop : S::Knock0, 0.35f, 7, 0.05f, 0.1f); break;
+            case Event::Heaved: at(w, cam, e.at, S::Grunt0, 0.8f, 10, 0.1f, 0.1f); break;
+            case Event::Rockfall: at(w, cam, e.at, S::Crash, 0.7f, 30, 0.5f); break;
+            case Event::Bump: {
+                const float hard = std::min(static_cast<float>(e.value) / 60, 1.0f);
+                at(w, cam, e.at, w.map().water(tileOf(e.at)) ? S::SplashBig : e.type == Type::Tree || isBuilding(e.type) ? S::Clunk : S::Thud, 0.35f + 0.65f * hard, 14, 0.15f, 0.12f);
+                if (e.type == Type::None && hard > 0.4f) at(w, cam, e.at, pick(S::Knock0, 2), 0.4f * hard, 12, 0.2f, 0.12f);
+                break;
+            }
             case Event::Hit:
                 at(w, cam, e.at, S::Thud, 0.6f, 8, 0.08f);
                 switch (e.type) {

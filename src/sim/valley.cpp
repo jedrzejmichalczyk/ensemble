@@ -176,6 +176,27 @@ void World::populate() {
                 }
         e.prev = e.home = e.pos;
     }
+    // Boulders on the brink: high ground one can walk up to, with a drop before it.
+    updateRegions();
+    std::vector<Vec2> cliffs, brinks;    // those that drop towards the eye come first: there one sees what happens
+    for (int y = 5; y < Map::N - 5; ++y)
+        for (int x = 5; x < Map::N - 5; ++x) {
+            const Vec2 p = center({x, y});
+            if (!walkable({x, y}) || map_.height(p) < 2.2_fx || !connected(camp, p, 0, 0)) continue;
+            Fixed front = 0, back = 0;
+            for (const Vec2 d : kCompass) (d.x + d.y > 0.5_fx ? front : back) = max(d.x + d.y > 0.5_fx ? front : back, dropFrom(p, d));
+            if (front > 1.8_fx && front > back) cliffs.push_back(p);
+            else if (max(front, back) > 1.5_fx) brinks.push_back(p);
+        }
+    std::vector<Vec2> laid;
+    for (int tries = 0; tries < 400 && laid.size() < 14; ++tries) {
+        const std::vector<Vec2>& from = tries < 200 ? cliffs : brinks;
+        if (from.empty()) continue;
+        const Vec2 p = from[static_cast<size_t>(rng_.range(0, static_cast<int>(from.size()) - 1))];
+        if (std::any_of(laid.begin(), laid.end(), [&](Vec2 o) { return distance(o, p) < 5; })) continue;
+        laid.push_back(p);
+        spawnBoulder(p, rng_.next());
+    }
 }
 
 }  // namespace sim

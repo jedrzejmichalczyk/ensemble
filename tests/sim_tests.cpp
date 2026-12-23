@@ -167,6 +167,11 @@ static void theFallenCanBeSavedOrMourned() {
         if (!alone) c.units = all;
         c.at = bear->pos;
         w.apply(c);
+        if (alone) {  // the others are too far off to come running
+            const Vec2 camp = center(w.map().start[1]);
+            Command off{.kind = Command::Move, .player = 1, .units = {all.begin() + 1, all.end()}, .at = camp + normalize(camp - bear->pos) * 14};
+            w.apply(off);
+        }
         bool downed = false, saved = false, died = false;
         int stopped = 0;
         for (int i = 0; i < 9000 && !died && !saved; ++i) {
@@ -338,8 +343,9 @@ static void tribesThriveOnEveryMap() {
 // A raider finds the camp empty, fills their arms and gets home with it; caught on the way, everything goes back.
 static void raidersCarryOffLoot() {
     // Unhindered, a thief brings home a full load. With the band after them they lose it, or get away with less.
-    int catches = 0;
-    for (const uint64_t seed : {6, 7, 8, 9, 12}) for (const bool caught : {false, true}) {
+    // On some maps a beast gets the thief before anyone does; those say nothing about raids.
+    int catches = 0, arrivals = 0;
+    for (uint64_t seed = 1; seed <= 12; ++seed) for (const bool caught : {false, true}) {
         World w(seed);
         const Id thief = first(w, Type::Hunter, 2)->id;
         const Vec2 camp = first(w, Type::Hearth, 1)->pos, theirs = first(w, Type::Hearth, 2)->pos;
@@ -366,12 +372,14 @@ static void raidersCarryOffLoot() {
             }
         }
         std::printf("  robbed %d  brought home %d  recovered %d\n", robbed, looted, recovered);
+        if (!robbed) continue;
+        ++arrivals;
         CHECK(robbed == 1);
         if (!caught) CHECK(looted == kLoot && !recovered);
         else CHECK(recovered > 0 ? !looted : looted > 0 && looted < kLoot);
         catches += recovered > 0;
     }
-    CHECK(catches > 0);
+    CHECK(arrivals >= 8 && catches > 0);
 }
 
 // A cave with a bear in front of it is the bear's. An empty one belongs to whoever moves in.

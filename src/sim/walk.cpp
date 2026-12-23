@@ -254,18 +254,25 @@ bool World::approach(Entity& e, const Entity& target, Fixed reach) {
     return false;
 }
 
+namespace {
+Tile cellOf(Vec2 p) { return {std::clamp(p.x.floor() / 2, 0, Map::N / 2 - 1), std::clamp(p.y.floor() / 2, 0, Map::N / 2 - 1)}; }
+}  // namespace
+
+void World::fillGrid() {
+    head_.assign(static_cast<size_t>(kCells) * kCells, 0);
+    next_.assign(ents_.size(), 0);
+    for (uint16_t i : actors_) {
+        if (!isMobile(ents_[i].type)) continue;
+        const Tile c = cellOf(ents_[i].pos);
+        uint16_t& h = head_[static_cast<size_t>(c.y * kCells + c.x)];
+        next_[i] = h;
+        h = i;
+    }
+}
+
 void World::separate() {
-    constexpr int cells = Map::N / 2;
-    static constexpr uint16_t none = 0;
-    std::vector<uint16_t> head(static_cast<size_t>(cells) * cells, none), next(ents_.size(), none);
-    auto cellOf = [](Vec2 p) { return Tile{std::clamp(p.x.floor() / 2, 0, cells - 1), std::clamp(p.y.floor() / 2, 0, cells - 1)}; };
-    for (uint16_t i : actors_)
-        if (isMobile(ents_[i].type)) {
-            const Tile c = cellOf(ents_[i].pos);
-            uint16_t& h = head[static_cast<size_t>(c.y * cells + c.x)];
-            next[i] = h;
-            h = i;
-        }
+    fillGrid();
+    constexpr int cells = kCells;
     auto nudge = [&](Entity& e, Vec2 by) {
         const Vec2 p = e.pos + by;
         const Tile a = tileOf(e.pos), b = tileOf(p);
@@ -280,7 +287,7 @@ void World::separate() {
         const Tile c = cellOf(a.pos);
         for (int y = std::max(0, c.y - 1); y <= std::min(cells - 1, c.y + 1); ++y)
             for (int x = std::max(0, c.x - 1); x <= std::min(cells - 1, c.x + 1); ++x)
-                for (uint16_t j = head[static_cast<size_t>(y * cells + x)]; j; j = next[j]) {
+                for (uint16_t j = head_[static_cast<size_t>(y * cells + x)]; j; j = next_[j]) {
                     if (j <= i) continue;
                     Entity& b = ents_[j];
                     const Fixed want = def(a.type).radius + def(b.type).radius;

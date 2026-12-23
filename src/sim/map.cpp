@@ -30,7 +30,6 @@ Fixed fbm(Vec2 p, uint32_t seed, int octaves) {  // roughly [0, 1)
     return sum / total;
 }
 
-Fixed dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
 
 // 1 at the centre, 0 at `radius` and beyond.
 Fixed falloff(Vec2 p, Vec2 c, Fixed radius) {

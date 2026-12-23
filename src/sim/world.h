@@ -2,6 +2,7 @@
 // Same seed + same commands on the same ticks = same world, which is what makes replays,
 // lockstep multiplayer and the regression tests possible.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <span>
@@ -9,6 +10,7 @@
 #include <vector>
 #include "sim/defs.h"
 #include "sim/map.h"
+#include "sim/physics.h"
 
 namespace sim {
 
@@ -20,7 +22,7 @@ struct Id {
     friend bool operator==(Id, Id) = default;
 };
 
-enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down };
+enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push };
 enum class Work : uint8_t { None, Swing, Throw, Eat };  // what the body is doing right now
 
 struct Job {  // one entry of a building's production queue
@@ -76,7 +78,9 @@ struct Entity {
     int amount = 0;
     int fell = 0;              // trees: blows taken so far
     uint32_t fellAt = 0;       // trees: tick the trunk gave way, 0 while standing
-    Vec2 fallDir;
+    uint32_t landedAt = 0;     // ... and hit the ground
+    Hinge hinge;               // ... and how far down it is
+    Vec2 fallDir;              // for a boulder: the way it is being pushed
     Vec2 log;                  // where the felled trunk is cut up
 
     // buildings
@@ -94,14 +98,8 @@ struct Entity {
     uint32_t diesAt() const { return downedAt + static_cast<uint32_t>(kDownedTicks >> (falls > 1 ? (falls < 4 ? falls - 1 : 3) : 0)); }
     bool lit() const { return fuel > 0 && built(); }
     bool felled() const { return fellAt != 0; }
+    bool falling() const { return fellAt && !landedAt; }
     Vec2 workPos() const { return felled() ? log : pos; }
-};
-
-struct Projectile {
-    Id from, target;
-    Vec2 start, end;
-    uint32_t launched = 0, lands = 0;
-    int damage = 0;
 };
 
 struct Player {
@@ -151,7 +149,11 @@ struct Event {
         Stolen,                // `value` is gone for good: the thief got home (type as above)
         Spoiled,               // `value` food went bad for want of racks
         Joined,                // `target`, a wanderer from far away, asks to stay
-        Rumour                 // the elders know where a `type` lives
+        Rumour,                // the elders know where a `type` lives
+        Missed,                // a spear struck earth, wood or stone
+        Heaved,                // `target`, a boulder, is on its way
+        Bump,                  // a boulder struck the ground or something on it, `value` tenths of a tile per second fast
+        Rockfall               // the thaw has loosened a boulder from the crags
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -163,7 +165,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -192,7 +194,7 @@ public:
     uint32_t now() const { return now_; }
     const std::vector<Entity>& entities() const { return ents_; }  // slots; type None = free
     const Entity* find(Id id) const;
-    const std::vector<Projectile>& projectiles() const { return shots_; }
+    const std::vector<Body>& bodies() const { return physics_.bodies; }   // spears and boulders
     const Player& player(int p) const { return players_[static_cast<size_t>(p)]; }
     const std::vector<Event>& events() const { return events_; }
     void clearEvents() { events_.clear(); }
@@ -224,6 +226,7 @@ public:
 
 private:
     friend struct Setup;
+    friend struct Surroundings;
     template <class Archive> void archive(Archive& a);              // save.cpp
     Entity* get(Id id) { return const_cast<Entity*>(find(id)); }
     Id spawn(Type t, uint8_t owner, Vec2 pos);
@@ -270,7 +273,30 @@ private:
     void burn(Entity& fire);
     Entity* nearestShelter(const Entity& e, bool fireOnly);
     Entity* apprenticeFor(const Entity& lodge);
-    void fell(Entity& tree, const Entity& cutter);
+    void fell(Entity& tree, Vec2 away, Vec2 from, uint8_t owner);
+
+    // loose.cpp: spears, boulders and falling trunks
+    void moveBodies();
+    void bump(const Knock& k);
+    void throwSpear(Entity& e, const Entity& target, int damage, Fixed pace);
+    Body spear(const Entity& e, const Entity& target, Fixed pace, Vec2 error) const;
+    bool clearThrow(const Entity& e, const Entity& target, Fixed pace) const;
+    void swingDown(Entity& tree);
+    void heave(Entity& e);
+    std::optional<Vec2> pushWay(const Entity& boulder, const Entity& pusher) const;
+    Fixed dropFrom(Vec2 p, Vec2 way) const;
+    Id spawnBoulder(Vec2 at, uint32_t seed);
+    void rockfall();
+    void sidestep(Entity& e, Vec2 way);
+    Fixed tallness(const Entity& e) const;
+    void fillGrid();
+    template <class F> void nearby(Vec2 p, Fixed radius, F&& f) {   // people and animals whose middle may be this near
+        const int r = (radius + 0.5_fx).floor() / 2 + 1, cx = p.x.floor() / 2, cy = p.y.floor() / 2;
+        for (int y = std::max(0, cy - r); y <= std::min(kCells - 1, cy + r); ++y)
+            for (int x = std::max(0, cx - r); x <= std::min(kCells - 1, cx + r); ++x)
+                for (uint16_t s = head_[static_cast<size_t>(y * kCells + x)]; s; s = next_[s])
+                    if (isMobile(ents_[s].type)) f(ents_[s]);
+    }
     bool findPath(Vec2 from, Vec2 to, Fixed reach, int half, std::vector<Vec2>& out);
     bool clearLine(Vec2 a, Vec2 b) const;
     std::array<uint16_t, 9> footing(Vec2 p) const;
@@ -297,7 +323,10 @@ private:
     std::vector<uint32_t> generation_;
     std::vector<uint16_t> occupant_;                                // tile -> slot
     std::vector<uint16_t> actors_;                                  // slots of people, animals and buildings
-    std::vector<Projectile> shots_;
+    Physics physics_;
+    std::vector<Knock> knocks_;
+    static constexpr int kCells = Map::N / 2;                       // squares of two by two tiles ...
+    std::vector<uint16_t> head_, next_;                             // ... and chains of the slots that stand in them
     std::array<Player, kPlayers> players_{};
     std::array<std::vector<uint8_t>, kPlayers> sight_;              // bit 0 visible, bit 1 explored
     std::vector<Event> events_;

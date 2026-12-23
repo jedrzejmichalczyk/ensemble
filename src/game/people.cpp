@@ -403,6 +403,19 @@ Pose hammer(float u, float s, float c) {
     return sample({{0, 0, rest}, {s - 4, -0.4f, up}, {s - 2.5f, 0, up}, {s, 0.7f, hit}, {s + 3, -1, back}, {c, 0, rest}}, u);
 }
 
+// Shoulder to a boulder: both palms on the stone, the legs driving in slow surges.
+Pose heave(float u, float r) {
+    const float push = 0.5f - 0.5f * std::cos(u / 22 * kTau);
+    Pose p;
+    p.hips = {0, 0.33f - 0.03f * push, -0.10f + 0.07f * push};
+    p.lean = 0.62f + 0.14f * push, p.nod = 0.1f + 0.25f * push, p.roll = 0.03f * std::sin(u * 0.9f) * push;
+    p.hand[R] = {-0.13f, r * 1.25f, 0.33f + 0.03f * push};
+    p.hand[L] = {0.13f, r * 1.32f, 0.33f + 0.03f * push};
+    p.foot[R] = {-0.11f, 0.05f, -0.36f};
+    p.foot[L] = {0.10f, 0.05f, 0.02f};
+    return p;
+}
+
 // Spear drill before the lodge: draw back, lunge, recover.
 Pose practise(float u) {
     Pose guard;
@@ -451,7 +464,7 @@ Pose throwSpear(float u) {
 
 // --- the specialist --------------------------------------------------------------------------
 
-enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down };
+enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave };
 enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
 
 struct Memory {
@@ -510,7 +523,6 @@ private:
         torchLights_ = 0;
         for (const Event& e : pending_) effects(c, e);
         pending_.clear();
-        spearsInFlight(c);
         fires_.clear();
         for (const Entity& b : c.w.entities())
             if ((b.type == Type::Hearth || b.type == Type::Campfire) && b.lit()) fires_.push_back(b.pos);
@@ -530,7 +542,7 @@ private:
             s.look = {at, size * Effects::random(0.6f, 1.3f), color, static_cast<float>(shape), a, Effects::random(), 0};
             s.velocity = {std::cos(a) * v, up * Effects::random(0.5f, 1.2f), std::sin(a) * v};
             s.gravity = gravity, s.drag = 1.2f, s.life = life * Effects::random(0.7f, 1.3f);
-            s.spin = Effects::random(-9, 9), s.settle = settle, s.floorY = c.ground({at.x, at.z}) + 0.02f;
+            s.spin = Effects::random(-9, 9), s.settle = settle;
             c.fx.spawn(s);
         }
     }
@@ -572,21 +584,6 @@ private:
             burst(c, spot(0.34f, 0.17f), 2, Drop, {0.42f, 0.08f, 0.05f, 0.85f}, 0.022f, 0.35f, 0.6f, 0.4f, 5, true);
         } else {
             burst(c, spot(0.42f, 0.42f), 4, Chip, {0.62f, 0.52f, 0.36f, 1}, 0.025f, 0.8f, 1.0f, 0.6f, 7, true);
-        }
-    }
-
-    void spearsInFlight(Ctx& c) {
-        for (const Projectile& s : c.w.projectiles()) {
-            const Entity* from = c.w.find(s.from);
-            if (!from || !isHuman(from->type) || s.lands <= s.launched) continue;
-            const float t = glm::clamp((static_cast<float>(c.w.now()) + c.alpha - static_cast<float>(s.launched)) /
-                                           static_cast<float>(s.lands - s.launched), 0.0f, 1.0f);
-            const vec2 a = flat2(s.start), b = flat2(s.end), p = glm::mix(a, b, t);
-            if (!c.seen(p)) continue;
-            const float ya = c.ground(a) + 0.85f * kBigness, yb = c.ground(b) + 0.3f, arc = 0.13f * glm::distance(a, b) + 0.1f;
-            const vec3 at(p.x, glm::mix(ya, yb, t) + arc * 4 * t * (1 - t), p.y);
-            const vec3 vel(b.x - a.x, yb - ya + arc * 4 * (1 - 2 * t), b.y - a.y);
-            c.out.add(M::Spear, instance(glm::scale(frameAt(at, vel, {0, 1, 0}), vec3(kBigness))));
         }
     }
 
@@ -663,7 +660,6 @@ private:
         const bool cold = e.warmth < 300, sick = e.sick > 0;
         const bool grieving = c.w.player(e.owner).grief > 0;
         const float breathe = std::sin(c.time * (cold ? 3.4f : 2.1f) + static_cast<float>(e.seed % 100));
-        const float tick = static_cast<float>(c.w.now()) + c.alpha;
 
         const Entity* target = e.target ? c.w.find(e.target) : nullptr;
         const bool working = e.work == Work::Swing && !moving;
@@ -674,10 +670,11 @@ private:
         else if (!moving && e.task == Task::Rest) act = Act::Rest;
         else if (!moving && e.task == Task::Warm) act = Act::Warm;
         else if (e.work == Work::Throw) act = Act::Throw;
-        else if (target && !moving && target->type == Type::Tree && target->felled() && tick < static_cast<float>(target->fellAt + kFallTicks)) act = Act::Watch;
+        else if (target && !moving && target->type == Type::Tree && target->falling()) act = Act::Watch;
         else if (working && e.task == Task::Build) act = Act::Build;
         else if (working && e.task == Task::Tend) act = Act::Tend;
         else if (working && e.task == Task::Learn) act = Act::Practise;
+        else if (working && e.task == Task::Push) act = Act::Heave;
         else if (working && target) {
             switch (target->type) {
                 case Type::Tree: act = target->felled() ? Act::Split : Act::Chop; break;
@@ -692,7 +689,7 @@ private:
         if (posing_ >= 0) act = static_cast<Act>(posing_), target = &e;
 
         // Face the work squarely, turning quickly rather than jumping.
-        const bool facesTarget = posing_ < 0 && target && (act >= Act::Throw && act <= Act::Watch) && act != Act::Practise;
+        const bool facesTarget = posing_ < 0 && target && ((act >= Act::Throw && act <= Act::Watch) || act == Act::Heave) && act != Act::Practise;
         float want = yaw, reach = 0.8f;
         if (facesTarget) {
             vec2 aim = flat2(target->workPos());
@@ -757,6 +754,10 @@ private:
                 step = glm::clamp(reach - 0.42f, -0.2f, 0.3f);
                 p = hammer(std::min(u, 24.0f), 13, 24);
                 held = Held::Hammerstone;
+                break;
+            case Act::Heave:
+                step = glm::clamp(reach - boulderRadius(target->seed).toFloat() / scale - 0.30f, -0.3f, 0.4f);
+                p = heave(static_cast<float>(e.workTick) + c.alpha, boulderRadius(target->seed).toFloat() / scale);
                 break;
             case Act::Practise: p = practise(u); held = Held::Spear; break;
             case Act::Tend: {

@@ -70,6 +70,48 @@ constexpr Vec2 normalize(Vec2 v) {
     return l.raw == 0 ? Vec2{1, 0} : Vec2{v.x / l, v.y / l};
 }
 
+constexpr Fixed dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
+
+struct Vec3 {             // z points up
+    Fixed x, y, z;
+    constexpr Vec3() = default;
+    constexpr Vec3(Fixed a, Fixed b, Fixed c) : x(a), y(b), z(c) {}
+    constexpr Vec3(Vec2 flat, Fixed up) : x(flat.x), y(flat.y), z(up) {}
+    constexpr Vec2 flat() const { return {x, y}; }
+    friend constexpr Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+    friend constexpr Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+    friend constexpr Vec3 operator*(Vec3 a, Fixed s) { return {a.x * s, a.y * s, a.z * s}; }
+    constexpr Vec3& operator+=(Vec3 o) { x += o.x; y += o.y; z += o.z; return *this; }
+    constexpr Vec3& operator-=(Vec3 o) { x -= o.x; y -= o.y; z -= o.z; return *this; }
+    friend constexpr bool operator==(Vec3, Vec3) = default;
+};
+constexpr Fixed dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+constexpr Fixed length(Vec3 v) { return sqrt(dot(v, v)); }
+constexpr Vec3 normalize(Vec3 v) {
+    const Fixed l = length(v);
+    return l.raw == 0 ? Vec3{0, 0, 1} : Vec3{v.x / l, v.y / l, v.z / l};
+}
+
+constexpr Fixed kPi = Fixed::fromRaw(205887), kHalfPi = Fixed::fromRaw(102944);
+// Good to about one part in ten thousand between -pi and pi.
+constexpr Fixed sin(Fixed a) {
+    if (a > kHalfPi) a = kPi - a;
+    else if (a < -kHalfPi) a = -kPi - a;
+    const Fixed q = a * a;
+    return a * (Fixed(1) - q * (Fixed::ratio(1, 6) - q * (Fixed::ratio(1, 120) - q * Fixed::ratio(1, 5040))));
+}
+constexpr Fixed cos(Fixed a) { return sin(kHalfPi - (a.raw < 0 ? -a : a)); }
+
+// A number from 0 to 1 that always goes with the same seed. The picture uses the same one, so both agree on sizes.
+constexpr Fixed chance(uint32_t n) {
+    n = (n ^ 61u) ^ (n >> 16);
+    n *= 9u;
+    n ^= n >> 4;
+    n *= 0x27d4eb2du;
+    n ^= n >> 15;
+    return Fixed::fromRaw((n & 0xFFFFFF) >> 8);
+}
+
 struct Rng {  // PCG32
     uint64_t state = 0x853c49e6748fea9bULL;
     explicit Rng(uint64_t seed = 1) { state += seed * 0x9E3779B97F4A7C15ULL; next(); next(); }

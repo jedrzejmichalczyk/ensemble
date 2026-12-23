@@ -27,7 +27,7 @@ endif()
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
 add_library(sim STATIC
   src/sim/map.cpp src/sim/valley.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
-  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
+  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
 
@@ -42,6 +42,11 @@ target_link_libraries(sim_tests PRIVATE sim warnings)
 # Every case is its own process, so `ctest -j` spreads the long matches over all cores.
 foreach(case fixed determinism trees fishing hunting building fallen fire cooking children crowds orders walls caves hides fever loot raids saving replay)
   add_test(NAME sim.${case} COMMAND sim_tests ${case})
+endforeach()
+add_executable(physics_tests tests/physics_tests.cpp)
+target_link_libraries(physics_tests PRIVATE sim warnings)
+foreach(case trigonometry throws slopes knocks rest trunks boulders)
+  add_test(NAME physics.${case} COMMAND physics_tests ${case})
 endforeach()
 foreach(seed RANGE 1 8)
   add_test(NAME sim.thrive.${seed} COMMAND sim_tests thrive ${seed})
@@ -60,7 +65,7 @@ if(ENSEMBLE_GAME)
 
   add_executable(ensemble
     src/game/main.cpp src/game/scene.cpp src/game/renderer.cpp src/game/hud.cpp
-    src/game/people.cpp src/game/figure.cpp src/game/beasts.cpp src/game/nature.cpp src/game/camp.cpp
+    src/game/people.cpp src/game/figure.cpp src/game/beasts.cpp src/game/nature.cpp src/game/loose.cpp src/game/camp.cpp
     src/game/sounds.cpp src/game/soundscape.cpp)
   target_link_libraries(ensemble PRIVATE engine sim warnings Threads::Threads)
 

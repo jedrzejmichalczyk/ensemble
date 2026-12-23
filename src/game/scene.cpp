@@ -60,7 +60,7 @@ void Effects::spawn(const Spec& s) {
     if (live_.size() < 4000) live_.push_back({s, 0});
 }
 
-void Effects::update(float dt) {
+void Effects::update(float dt, const std::function<float(vec2)>& ground) {
     for (Live& p : live_) {
         p.age += dt;
         Spec& s = p.s;
@@ -69,11 +69,16 @@ void Effects::update(float dt) {
         s.look.pos += s.velocity * dt;
         s.look.size = std::max(0.0f, s.look.size + s.grow * dt);
         s.look.rotation += s.spin * dt;
-        if (s.settle && s.look.pos.y < s.floorY) {
-            s.look.pos.y = s.floorY;
-            s.velocity = vec3(0);
-            s.gravity = s.spin = 0;
-        }
+        if (!s.settle || s.gravity == 0) continue;
+        const vec2 q(s.look.pos.x, s.look.pos.z);
+        const float land = ground(q), floor = std::max(land, 0.0f) + 0.025f;
+        if (s.look.pos.y >= floor) continue;
+        s.look.pos.y = floor;
+        const vec3 n = glm::normalize(vec3(land - ground(q + vec2(0.1f, 0)), 0.1f, land - ground(q + vec2(0, 0.1f))));
+        const float into = -glm::dot(s.velocity, n);
+        if (into > 0) s.velocity = (s.velocity + n * into) * 0.55f + n * (into * (land < 0 ? 0.0f : 0.3f));
+        s.spin *= 0.6f;
+        if (glm::dot(s.velocity, s.velocity) < 0.03f) s.velocity = vec3(0), s.gravity = s.spin = 0;
     }
     std::erase_if(live_, [](const Live& p) { return p.age >= p.s.life; });
 }
@@ -108,6 +113,7 @@ Scene::Scene(const World&, const Models& m) : impl_(std::make_unique<Impl>()) {
     impl_->parts.push_back(makePeople(m));
     impl_->parts.push_back(makeBeasts());
     impl_->parts.push_back(makeNature());
+    impl_->parts.push_back(makeLoose());
     impl_->parts.push_back(makeCamp());
     impl_->wear.assign(static_cast<size_t>(Map::N) * Map::N, 0);
     impl_->wearExact.assign(impl_->wear.size(), 0);
@@ -241,7 +247,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
         const vec4 color = view.orderHostile ? vec4(0.75f, 0.12f, 0.06f, 1 - t) : vec4(0.97f, 0.88f, 0.66f, 1 - t);
         out.decals.push_back({view.orderAt + vec3(0, 0.06f, 0), 0.75f - 0.5f * t, color, Ring, t * 2, 0.3f, 1});
     }
-    s.fx.update(dt);
+    s.fx.update(dt, ctx.ground);
     s.fx.draw(out.particles);
 }
 

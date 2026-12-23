@@ -4,6 +4,8 @@
 
 namespace sim {
 
+constexpr Vec2 kCompass[] = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {0.7071_fx, 0.7071_fx}, {-0.7071_fx, -0.7071_fx}, {0.7071_fx, -0.7071_fx}, {-0.7071_fx, 0.7071_fx}};
+
 constexpr Fixed kBuildReach = 0.4_fx;
 
 inline int& stockOf(Player& p, Res r) { return r == Res::Food ? p.food : r == Res::Wood ? p.wood : p.stone; }

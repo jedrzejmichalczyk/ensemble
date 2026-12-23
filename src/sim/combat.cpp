@@ -97,8 +97,21 @@ void World::fight(Entity& e) {
     const Def& d = def(e.type);
     const Player& pl = player(e.owner);
     const bool atlatl = e.type == Type::Hunter && pl.has(Tech::Atlatl);
+    const Fixed pace = atlatl ? 10 : 8;
     if (e.work != Work::Throw) {
-        if (!approach(e, *t, d.range + (atlatl ? 2 : 0)) || e.cooldown > 0) return;
+        // From above a spear carries further.
+        const Fixed rise = clamp((map_.height(e.pos) - map_.height(t->pos)) * 0.5_fx, -0.8_fx, 1.6_fx);
+        Fixed far = d.range + (atlatl ? 2 : 0) + rise;
+        if (const Fixed g = gap(e.pos, *t); !e.cooldown && g <= far + 0.5_fx && g > 0.7_fx && !clearThrow(e, *t, pace)) {
+            far = g * 0.6_fx;                                       // something in the way: closer
+            if (e.stuck > 100) {                                    // no way closer either: let it go
+                const Type habit = e.lastWork;
+                idle(e);
+                if (habit != Type::None) e.task = Task::Gather;
+                return;
+            }
+        }
+        if (!approach(e, *t, far) || e.cooldown > 0) return;
         e.work = Work::Throw;
         e.workTick = 0;
     }
@@ -108,9 +121,7 @@ void World::fight(Entity& e) {
         int dmg = d.damage + (atlatl ? 3 : 0);
         if (isBuilding(t->type)) dmg = std::max(1, dmg / 3);
         if (pl.owed) dmg = std::max(1, dmg * 3 / 4);
-        const uint32_t flight = 3 + static_cast<uint32_t>((distance(e.pos, t->pos) * 2).floor());
-        shots_.push_back({e.id, t->id, e.pos, t->pos, now_, now_ + flight, dmg});
-        emit({.kind = Event::Launch, .player = e.owner, .at = e.pos, .who = e.id, .target = t->id});
+        throwSpear(e, *t, dmg, pace);
         e.cooldown = d.reload;
     }
     if (e.workTick >= 18) { e.work = Work::None; e.workTick = 0; }
@@ -177,6 +188,8 @@ void World::perish(Entity& v, Cause cause, Id by) {
         }
     if (v.type == Type::Cave) { v.owner = 0; v.hp = def(v.type).hp; return; }  // rock does not fall; its people are driven out
     if (!isAnimal(v.type)) { remove(v); return; }
+    if (a && a->owner && !connected(a->pos, v.pos, 0, 0.6_fx))      // it staggers its last few steps, not into a thicket
+        if (const auto open = nearestConnected(a->pos, v.pos); open && distance(center(*open), v.pos) < 4) v.pos = center(*open);
     v.was = v.type;
     v.amount = def(v.type).amount * (winter() && v.type != Type::Bear ? 2 : 3) / 3;  // winter game is lean; a sleeping bear is not
     v.parts = def(v.type).parts;
