@@ -23,7 +23,7 @@ const char* kHelp = R"(Ensemble playtest
   playtest balance [seeds] [days]   computer against computer, many matches, statistics
 
 Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunters, kids, grown.
-  (hunters can also: gather WHO meat, and they carry home what they hunt)
+  (hunters can also: gather WHO meat, gather WHO wood at half speed, and they carry home what they hunt)
   gather WHO KIND        berries, wood, flint, fish, meat (nearest you know of), or #id
   build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth, frame, workshop, smokehouse,
                          bonehouse, pole; without x,y: a free spot near the hearth
@@ -139,7 +139,7 @@ struct Game {
                 case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
                 case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
                 case Event::FireLit: s = "fire lit at " + at(e.at); break;
-                case Event::LowFire: s = "! no wood left, the fire at " + at(e.at) + " is burning down"; bad = true; break;
+                case Event::LowFire: s = "! no wood left, the fire at " + at(e.at) + " is burning down" + (w.player(kMe).parts.bone ? ", soon it will burn your bones" : ""); bad = true; break;
                 case Event::NoWork: s = nameOf(e.target) + " finds no more " + lower(def(e.type).name) + " nearby"; break;
                 case Event::Hungry: s = "! evening meal: NOT ENOUGH FOOD, " + std::to_string(w.player(kMe).owed) + " short" + (e.value > 1 ? ", people are wasting away" : ", people are weak"); bad = true; break;
                 case Event::Meal: s = "evening meal: ate " + std::to_string(e.value); break;
@@ -149,11 +149,11 @@ struct Game {
                 case Event::Strangers: s = "! smoke to the " + std::string(bearing(home(), e.at)) + ": " + std::to_string(e.value) + " strangers have camped at " + at(e.at); bad = true; break;
                 case Event::Robbed: s = "! " + nameOf(e.who) + " of the rival tribe is plundering your " + lower(nameOf(e.target)) + " at " + at(e.at) + ": bring the thief down before they are home, and you get it back"; bad = true; break;
                 case Event::Recovered: s = "a thief is down, " + std::to_string(e.value) + goods(e.type) + " recovered"; break;
-                case Event::Looted: s = "LOOT: " + std::to_string(e.value) + goods(e.type) + " brought home"; break;
-                case Event::Stolen: s = "the raiders got away with " + std::to_string(e.value) + goods(e.type); break;
+                case Event::Looted: s = "LOOT: " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + " brought home"; break;
+                case Event::Stolen: s = "the raiders got away with " + std::to_string(e.value) + goods(e.type) + listed(e.parts); break;
                 case Event::Spoiled: s = std::to_string(e.value) + " food went bad: hearth and racks keep only " + std::to_string(w.foodRoom(kMe)) + " (200 each)"; break;
                 case Event::Joined: s = nameOf(e.target) + ", a wanderer, joins the tribe at " + at(e.at); break;
-                case Event::Rumour: s = "the elders say: " + std::string(e.type == Type::Bear ? "a cave with a bear in it" : "mammoths") + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
+                case Event::Rumour: s = "the elders say: " + std::string(e.type == Type::Bear ? "a cave with a bear in it" : e.type == Type::Hearth ? "the rival camp" : "mammoths") + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Denied: {
                     constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)"};

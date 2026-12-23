@@ -166,6 +166,16 @@ bool World::reachable(Vec2 from, const Entity& target) const {
     return false;
 }
 
+std::string listed(const Parts& p) {
+    std::string s;
+    const auto add = [&](int n, const char* what) { if (n) s += ", " + std::to_string(n) + what; };
+    add(p.hide, " hides");
+    add(p.fur, " furs");
+    add(p.bone, " bones");
+    add(p.ivory, " ivory");
+    return s;
+}
+
 const char* bearing(Vec2 from, Vec2 to) {
     static constexpr const char* names[] = {"east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"};
     const Vec2 d = to - from;
@@ -375,6 +385,19 @@ void World::tick() {
     if (dayTick() == kDayTicks * 74 / 100) eveningMeal();
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();
+    if (dayTick() == kDayTicks * 40 / 100 && !winter()) {  // where the deer are gone, new ones wander in after a while
+        for (uint8_t p = 1; p < kPlayers; ++p) {
+            const Vec2 home = center(map_.start[p]);
+            if (std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Deer && distance(ents_[s].pos, home) < 26; })) continue;
+            for (int tries = 0; tries < 80; ++tries) {
+                const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * rng_.between(18, 24);
+                const Tile t = tileOf(at);
+                if (!Map::inside(t) || !walkable(t) || map_.water(t) || region_[static_cast<size_t>(Map::idx(t))] != region_[static_cast<size_t>(Map::idx(tileOf(home + Vec2{0, 3})))]) continue;
+                for (int i = 0; i < 4; ++i) get(spawn(Type::Deer, 0, at + Vec2{Fixed::ratio(i, 3), 0}))->home = at;
+                break;
+            }
+        }
+    }
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) {  // a herd that is not hunted out grows back
         const std::vector<uint16_t> before = actors_;
         for (uint16_t s : before) {
@@ -389,13 +412,13 @@ void World::tick() {
     recountPop();
     if (now_ % 4 == 0) updateSight();
     if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); }
-    for (const auto& [day, beast] : {std::pair{1, Type::Mammoth}, std::pair{2, Type::Bear}}) {
+    for (const auto& [day, beast] : {std::pair{1, Type::Mammoth}, std::pair{2, Type::Bear}, std::pair{3, Type::Hearth}}) {
         if (now_ != static_cast<uint32_t>(kDayTicks * day)) continue;
         for (uint8_t p = 1; p < kPlayers; ++p) {
             const Vec2 home = center(map_.start[p]);
             const Entity* best = nullptr;
             for (const Entity& e : ents_)
-                if (e.type == beast && (!best || distance(e.pos, home) < distance(best->pos, home))) best = &e;
+                if (e.type == beast && e.owner != p && (!best || distance(e.pos, home) < distance(best->pos, home))) best = &e;
             if (best) emit({.kind = Event::Rumour, .player = p, .at = best->pos, .target = best->id, .type = beast});
         }
     }

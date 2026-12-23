@@ -272,7 +272,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     if (isResource(t.type)) {
-        if (gatherer || t.type == Type::Carcass) {
+        if (gatherer || t.type == Type::Carcass || t.type == Type::Tree) {
             e.task = Task::Gather;
             e.lastWork = t.type;
             e.home = t.pos;
@@ -372,7 +372,7 @@ void World::tickHuman(Entity& e) {
         if (const Entity* fire = nullptr; std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) {
                 const Entity& b = ents_[s];
                 if (b.owner != e.owner || b.type != Type::Hearth) return false;
-                if (reachable(e.pos, b)) { fire = nullptr; return true; }
+                if (reachable(e.pos, b) && walkable(tileOf(e.pos))) { fire = nullptr; return true; }
                 fire = &b;
                 return false;
             }) == false && fire) {
@@ -714,7 +714,7 @@ void World::gather(Entity& e) {
     if (pl.has(Tech::ToolAge) && now_ % 5 == 0) ++speed;
     if (pl.owed && now_ % 3 == 0) --speed;
     if (pl.grief && now_ % 4 == 0) --speed;                // hard to swing an axe with a heavy heart
-    if ((e.sick || child(e)) && now_ % 2 == 0) --speed;
+    if ((e.sick || child(e) || (e.type == Type::Hunter && r->type == Type::Tree)) && now_ % 2 == 0) --speed;  // a spear is no axe
     speed = std::max(speed, 0);
     e.work = Work::Swing;
     const int before = e.workTick;
@@ -783,10 +783,10 @@ void World::bringHome(Entity& e) {
     if (!approach(e, *d, kBuildReach)) return;
     if (e.hasLoot()) {
         players_[e.owner].parts.add(e.parts);
-        e.parts = {};
         put(e.owner, e.cargoRes, e.cargo);
-        emit({.kind = Event::Looted, .player = e.owner, .at = d->pos, .who = e.id, .target = d->id, .type = signOf(e.cargoRes), .value = e.cargo});
-        emit({.kind = Event::Stolen, .player = static_cast<uint8_t>(3 - e.owner), .at = d->pos, .who = e.id, .type = signOf(e.cargoRes), .value = e.cargo});
+        emit({.kind = Event::Looted, .player = e.owner, .at = d->pos, .who = e.id, .target = d->id, .type = signOf(e.cargoRes), .value = e.cargo, .parts = e.parts});
+        emit({.kind = Event::Stolen, .player = static_cast<uint8_t>(3 - e.owner), .at = d->pos, .who = e.id, .type = signOf(e.cargoRes), .value = e.cargo, .parts = e.parts});
+        e.parts = {};
         e.cargo = 0;
         idle(e);
         return;
@@ -1085,7 +1085,7 @@ void World::hurt(Entity& v, Id by, int damage) {
             else v.target = by;
             return;
         }
-        const bool free = v.task == Task::Idle || (v.type == Type::Gatherer && v.task != Task::Move && v.task != Task::Attack);
+        const bool free = v.task == Task::Idle || ((v.type == Type::Gatherer || v.lastWork == Type::Tree) && v.task != Task::Move && v.task != Task::Attack);
         if (free) {
             if (v.lastWork == Type::None) v.home = v.pos;
             v.work = Work::None;

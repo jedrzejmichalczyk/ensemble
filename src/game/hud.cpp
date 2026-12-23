@@ -277,7 +277,7 @@ void Hud::onTick(const World& w) {
             case Event::Hungry:
                 say(w, e.value > 1 ? "Hungry again. People are wasting away: bring food!" : "Not enough food. The tribe goes hungry.", kRed);
                 break;
-            case Event::LowFire: alarm(e); say(w, "No wood left. The fire is burning down.", kRed, &e.at); break;
+            case Event::LowFire: alarm(e); say(w, w.player(me_).parts.bone ? "No wood left. Soon the fire will burn our bones." : "No wood left. The fire is burning down.", kRed, &e.at); break;
             case Event::NoWork:
                 if (fresh(e.kind, static_cast<uint32_t>(e.type), 30))
                     say(w, name + " finds no more " + (e.type == Type::BerryBush ? "berries" : e.type == Type::Tree ? "trees" : e.type == Type::Flint ? "flint" : e.type == Type::Shoal ? "fish" : "meat") + " nearby", kDim, &e.at);
@@ -300,12 +300,12 @@ void Hud::onTick(const World& w) {
                 if (fresh(e.kind, 0, 10)) say(w, "They are plundering our " + lower(def(w.find(e.target) ? w.find(e.target)->type : Type::Hearth).name) + "! Stop the thieves.", kRed, &e.at);
                 break;
             case Event::Recovered: say(w, "A thief is down. " + std::to_string(e.value) + goods(e.type) + " recovered.", kMoss, &e.at); break;
-            case Event::Looted: say(w, "Loot: " + std::to_string(e.value) + goods(e.type) + " brought home", kOchre, &e.at); break;
-            case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + ".", kRed); break;
+            case Event::Looted: say(w, "Loot: " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + " brought home", kOchre, &e.at); break;
+            case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + ".", kRed); break;
             case Event::Spoiled: say(w, std::to_string(e.value) + " food has gone bad. More drying racks would keep more.", kOchre); break;
             case Event::Joined: say(w, name + ", a wanderer, has seen our fire and asks to stay.", kMoss, &e.at); break;
             case Event::Rumour:
-                say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze to the " : "there is a cave with a bear in it to the ") + bearing(home, e.at), kOchre, &e.at);
+                say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze to the " : e.type == Type::Hearth ? "other people keep a fire to the " : "there is a cave with a bear in it to the ") + bearing(home, e.at), kOchre, &e.at);
                 break;
             case Event::UnderAttack:
                 if (const Entity* t = w.find(e.target); t && fresh(e.kind, 0, 6) && fresh(e.kind, e.target.v, 20)) {

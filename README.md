@@ -64,7 +64,7 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 - **Children catch fevers.** One in three does. By the fire with a grown-up at their side they get well; alone they go
   down. Right click the child with an adult.
 - **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
-  A hunter is a grown gatherer whom you teach.
+  A hunter is a grown gatherer whom you teach. Hunters can cut wood too, at half the speed.
 - **Raiding pays.** From the first day you may attack the other tribe. March hunters into their camp (A, then click a
   store): they fight whoever resists, fill their arms, up to 120 each, and run home. It is yours once it is home. Racks
   hold food, stockpiles hold wood and flint, the hearth holds everything. Hearths and

@@ -155,12 +155,14 @@ struct Event {
     Type type = Type::None;
     Tech tech = Tech::Count;
     int value = 0;
+    Parts parts{};
 };
 
 enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
+std::string listed(const Parts& p);   // ", 5 hides, 4 bones"
 
 class World {
 public:
