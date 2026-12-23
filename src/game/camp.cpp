@@ -1076,22 +1076,26 @@ private:
             }
     }
 
+    static sim::Vec2 exactly(glm::vec2 v) { return {sim::Fixed::fromRaw(static_cast<int64_t>(v.x * 65536)), sim::Fixed::fromRaw(static_cast<int64_t>(v.y * 65536))}; }
+
     // Every flake is a pure function of time, so the fall is steady from the first frame and when paused.
     void snowfall(Ctx& c) {
-        if (c.snow <= 0.2f) return;
+        const float storm = c.w.storm(exactly(c.cam.target)).toFloat(), snow = std::max(c.snow, storm * 1.1f);
+        if (snow <= 0.2f) return;
         const float span = c.cam.height * 2.4f;
-        const int flakes = static_cast<int>(420 * smooth01((c.snow - 0.2f) * 1.6f));
+        const int flakes = static_cast<int>(420 * smooth01((snow - 0.2f) * 1.6f) * (1 + storm * 3.0f));
+        const float gale = c.time * 3.5f * storm;         // up there it comes sideways
         auto wrap = [&](float v, float centre) { return centre - span / 2 + glm::mod(v - centre + span / 2, span); };
         for (int i = 0; i < flakes; ++i) {
             const uint32_t h = static_cast<uint32_t>(i) * 2654435761u;
             const float speed = 0.7f + hash01(h + 2) * 0.7f, sway = std::sin(c.time * 1.3f + hash01(h + 4) * 6.3f) * 0.25f;
             const float y = glm::mod(hash01(h + 3) * 6 - c.time * speed, 6.0f);
-            const float x = wrap(hash01(h) * span + c.fx.blown.x * 1.6f + sway, c.cam.target.x);
+            const float x = wrap(hash01(h) * span + c.fx.blown.x * 1.6f + sway + gale, c.cam.target.x);
             const float z = wrap(hash01(h + 1) * span + c.fx.blown.z * 1.6f - sway, c.cam.target.y);
-            const vec3 p(x, y, z);
+            const vec3 p(x, y + c.cam.lift, z);
             if (!c.onScreen(p, 0.2f)) continue;
             const float a = 0.85f * smooth01(y * 3) * smooth01((6 - y) * 0.8f);
-            c.out.particles.push_back({p, 0.02f + hash01(h + 5) * 0.028f, {1.25f, 1.3f, 1.4f, a}, Snow, 0, hash01(h + 6), 0});
+            c.out.particles.push_back({p, (0.02f + hash01(h + 5) * 0.028f) * (1 + storm * 0.5f), {1.25f, 1.3f, 1.4f, a}, Snow, 0, hash01(h + 6), 0});
         }
     }
 };

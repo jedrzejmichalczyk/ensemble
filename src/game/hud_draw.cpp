@@ -41,6 +41,7 @@ std::string clock(int ticks) {
 }
 
 std::string doing(const World& w, const Entity& e) {
+    if (e.airborne) return "Falling!";
     const Entity* t = w.find(e.target);
     const bool walking = e.work == Work::None;
     switch (e.task) {
@@ -144,7 +145,7 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     stock(engine::GlRaw, std::to_string(pl.raw), "raw meat", pl.raw ? kBone : kDim);
     stock(engine::GlWood, std::to_string(pl.wood), "wood", kBone);
     stock(engine::GlStone, std::to_string(pl.stone), "stone", kBone);
-    stock(engine::GlPeople, std::to_string(pl.pop) + "/" + std::to_string(pl.popCap), "people", pl.pop >= pl.popCap ? kOchre : kBone);
+    stock(engine::GlPeople, std::to_string(pl.pop) + (pl.marching ? "" : "/" + std::to_string(pl.popCap)), "people", !pl.marching && pl.pop >= pl.popCap ? kOchre : kBone);
 
     // What the hunt leaves, on a strip of its own.
     ui.slab({0, 64 * s}, {500 * s, 40 * s});
@@ -163,6 +164,28 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     part(engine::GlBone, pl.parts.bone, "bones");
     part(engine::GlTusk, pl.parts.ivory, "ivory");
 
+    // On the march: how heavy, how tired, how long the embers live, how far.
+    if (pl.marching) {
+        int tired = 0;
+        for (const Entity& e : w.entities()) if (e.type != Type::None && e.owner == me_ && isHuman(e.type)) tired = std::max(tired, e.tired);
+        const vec2 at(width - 640 * s, 64 * s);
+        ui.slab(at, {640 * s, 40 * s});
+        st.regions.push_back({at, {640 * s, 40 * s}});
+        float mx = at.x + 14 * s;
+        auto word = [&](const std::string& value, const char* label, vec4 color) {
+            write(ui, label, {mx, 91 * s}, 18 * s, kDim);
+            mx += ui.textWidth(label, 18 * s) + 8 * s;
+            write(ui, value, {mx, 91 * s}, 24 * s, color);
+            mx += ui.textWidth(value, 24 * s) + 24 * s;
+        };
+        const int load = (w.laden(me_) * 100).floor();
+        word(std::to_string(load) + "%", "load", load > 100 ? kRed : load > 75 ? kOchre : kBone);
+        word(tired < 250 ? "fresh" : tired < 550 ? "tired" : tired < 850 ? "weary" : "spent", "legs", tired < 550 ? kBone : tired < 850 ? kOchre : kRed);
+        word(pl.embers ? clock(pl.embers) : "cold", "embers", pl.embers > kEmberTicks / 4 ? kBone : kRed);
+        if (pl.there) word(std::to_string(pl.there) + " of " + std::to_string(pl.pop), "arrived", kMoss);
+        else word(std::to_string(pl.farthest) + "%", "way", kBone);
+    }
+
     // The sky: sun by day, moon by night, each crossing its arc.
     const float hour = static_cast<float>(w.dayTick()) / kDayTicks;
     const bool night = w.night();
@@ -175,9 +198,9 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     const float a = std::clamp(along, 0.0f, 1.0f) * 3.14159f;
     ui.glyph(night ? engine::GlMoon : engine::GlSun, horizon + vec2(-std::cos(a) * 68 - 13, -std::sin(a) * 26 - 13) * s, 28 * s,
              night ? kBlue : kOchre);
-    centred(ui, "Day " + std::to_string(w.day()), {width / 2, 49 * s}, 22 * s, kBone, Font::Title);
+    centred(ui, "Day " + std::to_string(w.day() - (w.map().kind == Land::Crossing ? 1 : 0)), {width / 2, 49 * s}, 22 * s, kBone, Font::Title);
 
-    const int t = w.temperature();
+    const int t = w.temperature(middleOf(w, me_));
     float rx = width / 2 + 90 * s;
     if (t < 0) {
         ui.glyph(engine::GlSnow, {rx, 13 * s}, 32 * s, kBlue);
@@ -291,6 +314,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         meter("Health", hpPart, kRed, health);
         if (!mine) return;
         meter("Warmth", static_cast<float>(e->warmth) / kWarm, e->warmth < 350 ? kBlue : kOchre, e->warmth < 220 ? "freezing" : e->warmth < 500 ? "cold" : "warm");
+        if (w.player(me_).marching) meter("Legs", 1 - static_cast<float>(e->tired) / kSpent, e->tired > 700 ? kRed : kMoss, e->tired < 250 ? "fresh" : e->tired < 550 ? "tired" : e->tired < 850 ? "weary" : "spent");
         std::string rest;
         if (e->sick) rest = w.child(*e) ? "A fever. Needs the fire and a grown-up at their side." : "Ill. Rest by a fire, in a hut or a cave.";
         if (e->cargo) rest += (rest.empty() ? "Carries " : " Carries ") + std::to_string(e->cargo) +
@@ -533,13 +557,13 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         st.choices.push_back({p, b, act});
         return st.keys ? st.choices.size() - 1 == st.focus : st.mouseInside && Region{p, b}.has(mouse_);
     };
-    auto choice = [&](const std::string& label, vec2 centre, float wide, Act act) {
+    auto choice = [&](const std::string& label, vec2 centre, float wide, Act act, uint32_t arg = 0) {
         const vec2 b = vec2(wide, 56) * s, p = centre - b / 2.0f;
         const bool over = chosen(p, b, act);
         ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
         ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
         centred(ui, label, {centre.x, p.y + 38 * s}, 28 * s, kBone, Font::Title);
-        st.regions.push_back({p, b, act});
+        st.regions.push_back({p, b, act, arg});
     };
     if (st.title) {
         st.regions.push_back({{0, 0}, st.screen});
@@ -551,15 +575,16 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         centred(ui, "Six people, one fire, and winter on its way", {x, y * 0.30f + 56 * s}, 30 * s, kBone);
         float at = y * 0.55f;
         if (st.canContinue) { choice("Continue", {x, at}, 300, Act::Newest); at += 72 * s; }
-        choice("New valley", {x, at}, 300, Act::NewValley);
-        choice("Quit", {x, at + 72 * s}, 300, Act::Quit);
+        choice("The crossing", {x, at}, 300, Act::Crossing);
+        choice("New valley", {x, at + 72 * s}, 300, Act::NewValley);
+        choice("Quit", {x, at + 144 * s}, 300, Act::Quit);
         return;
     }
     ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
     st.regions.push_back({{0, 0}, st.screen});
     if (st.help) { drawKeys(ui); return; }
     const bool ended = st.ending != Ending::None && !st.endingDismissed;
-    const vec2 size = vec2(ended ? 820 : 520, ended ? 700 : st.toolAge ? 340 : 470) * s, at = (st.screen - size) * 0.5f;
+    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 470) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
     ui.slab(at, size);
     auto button = [&](const char* label, float cx, Act act) {
@@ -571,28 +596,46 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         st.regions.push_back({p, b, act});
     };
     if (ended) {
-        const bool won = st.ending == Ending::Victory;
+        const bool won = st.ending != Ending::Defeat, crossing = w.map().kind == Land::Crossing;
+        const int days = w.day() - (crossing ? 1 : 0);
         ui.glyph(won ? engine::GlDance : engine::GlSkull, {mid - 70 * s, at.y + 20 * s}, 140 * s, won ? kOchre : kDim);
-        centred(ui, won ? "The valley is yours" : "The fire has gone cold", {mid, at.y + 215 * s}, 58 * s, won ? kOchre : kRed, Font::Title);
-        centred(ui, std::to_string(w.day()) + (w.day() == 1 ? " day lived, " : " days lived, ") + std::to_string(pl.births) + (pl.births == 1 ? " child born" : " children born"),
+        centred(ui, st.ending == Ending::Arrived ? "The good land" : won ? "The valley is yours" : "The fire has gone cold", {mid, at.y + 215 * s}, 58 * s, won ? kOchre : kRed, Font::Title);
+        centred(ui, crossing ? (won ? std::to_string(pl.pop) + (pl.pop == 1 ? " has" : " have") + " come through, on day " + std::to_string(days)
+                                    : "They came " + std::to_string(pl.farthest) + "% of the way, and it ended on day " + std::to_string(days))
+                             : std::to_string(days) + (days == 1 ? " day lived, " : " days lived, ") + std::to_string(pl.births) + (pl.births == 1 ? " child born" : " children born"),
                 {mid, at.y + 262 * s}, 28 * s, kBone);
         float y = at.y + 318 * s;
         if (pl.fallen.empty()) centred(ui, "Nobody was lost.", {mid, y}, 28 * s, kMoss);
         else {
             centred(ui, "We remember", {mid, y}, 30 * s, kDim, Font::Title);
-            const size_t cols = 5;
-            for (size_t i = 0; i < pl.fallen.size() && i < 40; ++i) {
-                const float cx = mid + (static_cast<float>(i % cols) - 2) * 150 * s;
-                centred(ui, kNames[pl.fallen[i]], {cx, y + (40 + static_cast<float>(i / cols) * 30) * s}, 24 * s, kBone);
+            const size_t cols = 4;
+            for (size_t i = 0; i < pl.fallen.size() && i < 20; ++i) {
+                const float cx = mid + (static_cast<float>(i % cols) - 1.5f) * 200 * s, cy = y + (38 + static_cast<float>(i / cols) * 50) * s;
+                centred(ui, kNames[pl.fallen[i]], {cx, cy}, 25 * s, kBone);
+                if (i < pl.ends.size()) centred(ui, fate(pl.ends[i]), {cx, cy + 20 * s}, 18 * s, kDim);
             }
         }
         if (won) {
             button("Stay a while", mid - 130 * s, Act::Continue);
             button("Quit", mid + 130 * s, Act::Quit);
         } else {
-            button("New valley", mid - 130 * s, Act::NewValley);
+            const float low = at.y + size.y - 142 * s;
+            const size_t n = std::min<size_t>(mornings.size(), 3);
+            for (size_t i = 0; i < n; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(n - 1) / 2) * 262 * s, low}, 250, Act::Morning, static_cast<uint32_t>(i));
+            button("Begin again", mid - 130 * s, Act::Again);
             button("Quit", mid + 130 * s, Act::Quit);
         }
+    } else if (st.elders) {
+        ui.glyph(engine::GlFire, {mid - 50 * s, at.y + 18 * s}, 100 * s, kOchre);
+        centred(ui, "This land is dying", {mid, at.y + 168 * s}, 52 * s, kOchre, Font::Title);
+        float y = at.y + 218 * s;
+        const std::string to = bearing(sim::center(w.map().start[1]), sim::center(w.map().start[2]));
+        for (const std::string& line : {"The deer are gone and the bushes are nearly bare. Winter is two days off. The elders speak of a good land to the " + to + ", beyond the mountains.",
+                                        std::string("One way goes over the high pass. It is short, but nothing burns up there and nothing grows, and in the afternoon the storms come. Sleep below it. Leave at first light."),
+                                        std::string("The other goes through the gorge by the water. It is warmer and longer, and others live there: wolves, bears, lions."),
+                                        std::string("Click the hearth to pack up when you are ready. Take what you can carry. Everybody must arrive.")})
+            y = paragraph(ui, line, {at.x + 50 * s, y}, size.x - 100 * s, 25 * s, kBone) + 14 * s;
+        button("We go", mid, Act::Continue);
     } else if (st.toolAge) {
         ui.glyph(engine::GlToolAge, {mid - 55 * s, at.y + 18 * s}, 110 * s, kOchre);
         centred(ui, "The Tool Age", {mid, at.y + 178 * s}, 52 * s, kOchre, Font::Title);
@@ -604,7 +647,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         choice(kSaveLabel, {mid - 113 * s, at.y + 212 * s}, 214, Act::Save);
         choice(kLoadLabel, {mid + 113 * s, at.y + 212 * s}, 214, Act::Load);
         choice(sound ? "Sound is on  (M)" : "Sound is off  (M)", {mid, at.y + 284 * s}, 440, Act::Sound);
-        choice("New valley", {mid - 113 * s, at.y + 356 * s}, 214, Act::NewValley);
+        choice("Begin again", {mid - 113 * s, at.y + 356 * s}, 214, Act::Again);
         choice("Quit", {mid + 113 * s, at.y + 356 * s}, 214, Act::Quit);
         centred(ui, "Saved every morning and when you quit.  / shows the keys", {mid, at.y + 428 * s}, 21 * s, kDim);
     }

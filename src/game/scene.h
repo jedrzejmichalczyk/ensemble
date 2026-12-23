@@ -50,6 +50,7 @@ public:
     void build(const sim::World& w, const Camera& cam, const ViewState& view, float alpha, float dt, DrawList& out);
 
     float height(const sim::World& w, glm::vec2 p) const;   // ground height, or the water surface above it
+    float level(const sim::World& w, glm::vec2 p) const;    // how high the land is around here, without its bumps: for the camera
 
 private:
     struct Impl;

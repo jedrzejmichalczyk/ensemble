@@ -10,6 +10,9 @@ playtest game.sav "gather Ash,Isha berries; build Vek hut; wait 30"
 playtest game.sav "help Tamsin Ash; wait 10; look"
 ensemble --load game.sav --shot now.png        what that moment looks like
 playtest balance 8 7                           8 valleys, 7 days, computer against computer
+playtest new trek.sav 3 crossing               a journey over the mountains; then "pack wood; move all 45,80; wait 20"
+playtest cross 12                              twelve groups under each of twelve leaders: who arrives, who dies, of what
+atlas crossing 3 land.png                      a whole land in one picture, with both ways and the caves
 ```
 
 `playtest --help` lists every order. `wait` stops early when something bad happens, so a player can react.
@@ -25,6 +28,20 @@ Play as a newcomer who has read only the README, never the source. Then report:
 4. **Rules nobody told you.** What had to be guessed?
 5. **Bugs.** With the save, the order and the expected result.
 6. **The three changes** that would improve the game most.
+
+## What the crossing should be like
+
+The leaders are in `tools/leader.h`. They give the orders a player could give, but know the way perfectly, so people will do worse.
+With 12 worlds each (December 2026):
+
+| Leader | Arrive |
+|---|---|
+| careless: marches at once or in winter, never stops | 4 of 36, usually with one or two left alive |
+| careful over the pass, but at the wrong hour | 5 of 24 |
+| sleeps below the pass, crosses at first light | 27 of 36, mostly with everybody alive |
+| careful through the gorge | 18 of 24 |
+
+The aim was that careful groups arrive one time in three. How far a person falls short of the script has to be seen.
 
 ## What we are aiming for
 

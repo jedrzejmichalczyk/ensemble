@@ -123,13 +123,13 @@ bool World::falls(Entity& e) {
         e.high = ground;
         touch = true;
         if (into <= 0) continue;
-        if (into > 3) {                                             // two body heights are bad, four are the end for most
-            const Fixed hard = into - 3;
+        if (into > 2.6_fx) {                                             // two body heights are bad, four are the end for most
+            const Fixed hard = into - 2.6_fx;
             const Fixed heavy = e.type == Type::Mammoth ? 7 : e.type == Type::Bear ? 3 : e.type == Type::Lion ? 2 : 1;
             harm += (hard * hard * 1.9_fx * heavy).floor();
         }
         e.rush += n * (into * 1.15_fx);
-        e.rush = e.rush * 0.93_fx;
+        e.rush = e.rush * (ground_.snow[static_cast<size_t>(Map::idx(tileOf(e.pos)))] > 150 ? 0.988_fx : 0.95_fx);      // snow does not hold
     }
     if (harm > 0) {
         emit({.kind = Event::Tumbled, .player = e.owner, .at = e.pos, .target = e.id, .type = e.type, .value = harm});
@@ -140,6 +140,12 @@ bool World::falls(Entity& e) {
     e.airborne = false;
     e.stuck = 0;
     e.rush = {};
+    // A long slide over stones and ice breaks bones without any hard landing.
+    if (const Fixed deep = map_.height(e.brink) - e.high; deep > 1) {
+        const int scraped = ((deep - 1) * 11).floor();
+        emit({.kind = Event::Tumbled, .player = e.owner, .at = e.pos, .target = e.id, .type = e.type, .value = scraped});
+        hurt(e, scraped, Cause::Fall);
+    }
     // Down there may be a place that nobody can walk to: they crawl to the nearest one that can be left again.
     if (!walkable(tileOf(e.pos)) || !connected(e.brink, e.pos, 0, 0.6_fx))
         if (const auto t = nearestConnected(e.brink, e.pos)) e.pos = center(*t);

@@ -98,7 +98,7 @@ struct Scene::Impl {
     std::vector<std::unique_ptr<Part>> parts;
     Effects fx;
     float time = 0;
-    float snow = 0;
+    float snow = 0, gloom = 0;
 
     Part* owner(Type t) {
         for (auto& p : parts)
@@ -130,6 +130,13 @@ float Scene::height(const World& w, vec2 p) const {
     return glm::mix(glm::mix(v(0, 0), v(1, 0), fx), glm::mix(v(0, 1), v(1, 1), fx), fy);
 }
 
+float Scene::level(const World& w, vec2 p) const {
+    float sum = 0;
+    for (int y = -2; y <= 2; ++y)
+        for (int x = -2; x <= 2; ++x) sum += std::max(height(w, p + vec2(x, y) * 1.5f), 0.0f);
+    return std::max(sum / 25 - 1.5f, 0.0f);
+}
+
 void Scene::build(const World& w, const Camera& cam, const ViewState& view, float alpha, float dt, DrawList& out) {
     Impl& s = *impl_;
     s.time += dt;
@@ -156,6 +163,9 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     const vec3 cold = glm::mix(vec3(1), vec3(0.90f, 0.97f, 1.08f), s.snow);
     f.sunColor = vec4(glm::mix(moon, glm::mix(noon, dusk, gold), day) * cold, 1 - day);
     f.ambient = vec4(glm::mix(vec3(0.10f, 0.13f, 0.21f), glm::mix(vec3(0.27f, 0.30f, 0.36f), vec3(0.27f, 0.26f, 0.35f), gold), day), s.snow);
+    const float storm = w.storm({Fixed(static_cast<int>(cam.target.x)), Fixed(static_cast<int>(cam.target.y))}).toFloat();
+    s.gloom += (storm - s.gloom) * (s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.8f));
+    f.sunColor = vec4(glm::mix(vec3(f.sunColor), vec3(0.26f, 0.31f, 0.40f) * day + vec3(0.05f), s.gloom * 0.8f), f.sunColor.w);        // no sun behind that
     f.right = vec4(Camera::right(), cam.pixelsPerUnit());
     f.up = vec4(Camera::up(), std::floor(s.time * 5));
     f.screen = vec4(cam.screen, Map::N, 0);
@@ -202,7 +212,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     for (const Entity& e : w.entities()) {
         if (e.type == Type::None || view.lineUp) continue;
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
-        const vec3 at(p.x, height(w, p), p.y);
+        const vec3 at(p.x, e.airborne ? std::max(height(w, p), e.high.toFloat()) : height(w, p), p.y);
         if (!ctx.onScreen(at, isBuilding(e.type) ? 5.0f : e.type == Type::Tree ? 3.0f + 3.6f * treeSize(e.seed) * treeTall(e.seed) : 3.0f)) continue;
         if (!view.revealAll) {
             const Tile t = tileOf(e.pos);

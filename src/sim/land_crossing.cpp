@@ -54,6 +54,12 @@ bool Map::crossing(uint32_t seed, Rng& rng) {
             const Fixed gap = abs(q.down - passLine(q.across));                         // the pass: a ramp up, a saddle, a ramp down
             const Fixed ramp = 1.2_fx + (kPass - 1.2_fx) * smooth(clamp((Fixed(1) - off) * 1.12_fx, 0, 1));
             h = lerp(h, ramp + (valueNoise(p * 0.3_fx, seed + 45) - 0.5_fx) * 0.7_fx, smooth(clamp((10.5_fx - gap) / 4, 0, 1)) * clamp((1.1_fx - off) * 8, 0, 1));
+            // Towards the eye the ground falls away beside the pass: nothing may hide the people on it, and there is an edge to mind.
+            if (q.down > passLine(q.across)) {
+                const Fixed drop = min(2.6_fx, (ramp - 1.2_fx) * 0.45_fx) * clamp((gap - 8.5_fx) / 2.5_fx, 0, 1);
+                const Fixed most = ramp + 0.35_fx - drop + max(gap - 14, 0) * 0.17_fx;
+                h = lerp(h, min(h, most), clamp((1.1_fx - off) * 8, 0, 1));
+            }
             const Fixed cut = abs(q.down - gorgeLine(q.across));                        // the gorge: a river has sawn it to the root
             const Fixed bed = 0.55_fx + valueNoise(p * 0.3_fx, seed + 46) * 0.4_fx;
             h = lerp(h, bed, smooth(clamp((9.2_fx - cut) / 2.7_fx, 0, 1)) * clamp((1.1_fx - off) * 8, 0, 1));
@@ -74,20 +80,26 @@ bool Map::crossing(uint32_t seed, Rng& rng) {
     constexpr Vec2 kFront{0.7071_fx, 0.7071_fx};
     struct Mouth { Vec2 at; Fixed floor; };
     std::vector<Mouth> mouths;
-    auto carve = [&](Place from) {
+    auto dig = [&](Place from, Fixed nearest) {
         const Vec2 line = at(from);
         const Fixed floor = land(line);
         for (Fixed v = 0; v < 11; v += 0.25_fx) {
             if (land(line - kFront * (v + 1.5_fx)) < floor + 1.3_fx) continue;
+            if (v < nearest) return false;                                              // it would stand in the way
             const Vec2 mouth = center(tileOf(line - kFront * v));
             mouths.push_back({mouth, max(land(mouth + kFront), 0.6_fx)});
             caves.push_back(tileOf(mouth));
-            return;
+            return true;
         }
+        return false;
+    };
+    auto carve = [&](Fixed across, auto&& way) {
+        for (const int aside : {0, 2, -2, 4, -4, 6, -6})
+            if (dig({across + aside, way(across + aside)}, 3.6_fx)) return;
     };
     const int side = rng.range(0, 1) ? 1 : -1;
-    for (const int across : {-22, 24}) carve({across, passLine(across)});
-    for (const int across : {-26 * side, 0, 25 * side}) carve({across, gorgeLine(across)});
+    for (const int across : {-31, 31}) carve(across, passLine);
+    for (const int across : {-26 * side, 0, 25 * side}) carve(across, gorgeLine);
 
     struct Lake { Vec2 at; Fixed radius; };
     const int away = rng.range(16, 22), aside = rng.range(-10, 10), pond = rng.range(17, 22);
@@ -122,8 +134,30 @@ bool Map::crossing(uint32_t seed, Rng& rng) {
             if (abs(Fixed(x + y - N) - gorgeLine(x - y)) < 11) f = min(f, 0.18_fx);      // room to walk in the gorge
             forest[static_cast<size_t>(idx(t))] = static_cast<uint8_t>((clamp(f, 0, 1) * 255).floor());
         }
-    auto open = [&](const std::vector<Tile>& way) { return std::all_of(way.begin(), way.end(), [&](Tile t) { return passableGround(t); }); };
-    return caves.size() >= 4 && passableGround(start[2]) && open(ways[0]) && open(ways[1]);
+    // Both ways must be there, each by itself: walk from the old land to the new one with the middle of the other way shut.
+    auto open = [&](size_t which) {
+        std::vector<bool> shut(static_cast<size_t>(N * N));
+        auto bar = [&](Tile c, int r) {
+            for (int y = -r; y <= r; ++y)
+                for (int x = -r; x <= r; ++x)
+                    if (const Tile t{c.x + x, c.y + y}; inside(t)) shut[static_cast<size_t>(idx(t))] = true;
+        };
+        for (size_t i = 4; i < 9; ++i) bar(ways[1 - which][i], 6);
+        for (const Tile c : caves) bar(c, 2);
+        std::vector<Tile> next{start[1]};
+        while (!next.empty()) {
+            const Tile t = next.back();
+            next.pop_back();
+            if (t == start[2]) return true;
+            for (const Tile n : {Tile{t.x + 1, t.y}, Tile{t.x - 1, t.y}, Tile{t.x, t.y + 1}, Tile{t.x, t.y - 1}})
+                if (inside(n) && passableGround(n) && !shut[static_cast<size_t>(idx(n))]) {
+                    shut[static_cast<size_t>(idx(n))] = true;
+                    next.push_back(n);
+                }
+        }
+        return false;
+    };
+    return caves.size() >= 4 && passableGround(start[2]) && open(0) && open(1);
 }
 
 }  // namespace sim

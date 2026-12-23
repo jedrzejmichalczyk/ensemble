@@ -31,6 +31,16 @@ All rules live here. No graphics, no libraries, no floating point.
   a second, so asking "can I get there?" costs nothing. Whoever is sent somewhere out of reach heads for the nearest
   spot that is not, instead of searching the whole valley first.
 
+### Lands and journeys
+
+- **Every kind of land is a file.** `map.cpp` has what they share, `land_valley.cpp` and `land_crossing.cpp` shape the ground,
+  `valley.cpp` and `crossing.cpp` fill it, `setup.h` helps both. A crossing is only accepted once both of its ways have been walked
+  with the other one shut.
+- **The march** (`march.cpp`). Stores stay one number for the whole tribe, but without a hearth they are limited by what people can
+  carry and slow everybody. Weariness, slipping, falling, embers and arriving are here too, and count only while a tribe is
+  marching, so life in a valley is unchanged.
+- **High places** are colder, keep their snow all year, and have storms that follow the hour (`seasons.cpp`).
+
 ### Things that move by themselves
 
 `physics.cpp` knows bodies, gravity, slopes and knocks, in fixed point like everything else, and nothing of tribes.
@@ -62,6 +72,8 @@ Whatever has come to rest costs next to nothing until something wakes it.
   every axe blow, howl and flute note at start-up, and `soundscape` decides when to play them.
 
 ## Saved games
+
+The game keeps the save you asked for, one from when you left, and the last three mornings.
 
 A save is the whole state of the world, not a list of commands, plus what the rival chieftain has in mind. A loaded
 world carries on tick for tick like the one that was saved; a test makes sure of it. Whoever changes a rule or adds

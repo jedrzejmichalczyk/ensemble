@@ -24,6 +24,7 @@ namespace {
 const char* kHelp = R"(Ensemble
 
   --seed N         valley to play in
+  --crossing       ... and not a valley but the way across the mountains
   --size WxH       window or picture size
   --no-vsync
   --no-sound
@@ -53,6 +54,8 @@ Studio mode renders pictures without opening a window:
   --frame H,L      with --portrait: H tiles high, looking L tiles above the ground
   --no-hud
   --select         select what the picture is centred on
+  --title          the opening screen
+  --elders         with --crossing: what is said before it begins
 )";
 
 struct Args {
@@ -79,6 +82,8 @@ glm::vec2 campOf(const sim::World& w, int p) {
     return {static_cast<float>(t.x) + 0.5f, static_cast<float>(t.y) + 1.5f};
 }
 
+sim::Land landOf(const Args& args) { return args.has("--crossing") ? sim::Land::Crossing : sim::Land::Valley; }
+
 int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     engine::Gpu gpu(nullptr, false);
     std::optional<sim::Saved> saved;
@@ -86,7 +91,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         saved = sim::readSave(args.text("--load"));
         if (!saved) { SDL_Log("cannot read %s", args.text("--load").c_str()); return 2; }
     }
-    sim::World world = saved ? std::move(saved->world) : sim::World(seed);
+    sim::World world = saved ? std::move(saved->world) : sim::World(seed, landOf(args));
     const Models models = buildModels();
     Scene scene(world, models);
     Renderer renderer(gpu, world, models);
@@ -134,6 +139,8 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     }
     if (!args.has("--follow")) cam.target = args.pair("--look", ',', cam.target);
 
+    if (args.has("--elders")) hud.showElders();
+    if (args.has("--title")) hud.showTitle(true);
     ViewState view = hud.view();
     view.revealAll = args.has("--reveal");
     view.lineUp = static_cast<int>(args.number("--lineup", 0));
@@ -150,6 +157,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     for (int i = 0; i < (saved ? 2 : 40); ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }  // let smoke and fire settle
     const bool film = args.has("--film");
     std::vector<float> track;
+    cam.lift = scene.level(world, cam.target);
     double filmTime = 0;
     const float zoomFrom = cam.height, zoomTo = static_cast<float>(args.number("--glide", cam.height));
     const glm::vec2 from = cam.target, to = args.pair("--pan", ',', cam.target);
@@ -183,6 +191,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
             track.resize(track.size() + static_cast<size_t>(n) * 2);
             mixer.mix(track.data() + track.size() - static_cast<size_t>(n) * 2, n);
         }
+        cam.lift += (scene.level(world, cam.target) - cam.lift) * 0.12f;
         renderer.updateMaps(world, 1, view.revealAll);
         if (!film) scene.build(world, cam, view, 1, 0, list);
         ui.begin(cam.screen, cam.screen.y / 1080);
@@ -200,24 +209,51 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     return 0;
 }
 
-// Two saves: the one the player asks for, and the one the game keeps every morning and on leaving.
+// The saves: the one the player asks for, the one kept on leaving, and the last three mornings: the newest
+// may already be the morning of the day on which all went wrong.
 struct Shelf {
-    std::filesystem::path asked, kept, record;
+    static constexpr int kMornings = 3;
+    std::filesystem::path base, asked, left, record;
+    std::vector<std::string> labels;            // of the mornings, newest first
     Shelf() {
         char* dir = SDL_GetPrefPath("", "ensemble");
-        const std::filesystem::path base = dir ? std::filesystem::path(reinterpret_cast<const char8_t*>(dir)) : std::filesystem::path(".");
+        base = dir ? std::filesystem::path(reinterpret_cast<const char8_t*>(dir)) : std::filesystem::path(".");
         SDL_free(dir);
         asked = base / "valley.save";
-        kept = base / "morning.save";
+        left = base / "left.save";
         record = base / "last.match";
+        for (int i = 0; i < kMornings; ++i)
+            if (const auto s = sim::readSave(morning(i))) labels.push_back(label(s->world));
+            else break;
+    }
+    std::filesystem::path morning(int i) const { return base / ("morning-" + std::to_string(i + 1) + ".save"); }
+    static std::string label(const sim::World& w) {
+        const bool crossing = w.map().kind == sim::Land::Crossing;
+        return "Morning " + std::to_string(w.day() - (crossing ? 1 : 0)) + ", " + std::to_string(w.player(1).pop) + " alive";
+    }
+    // A new game does not push out the old one's mornings until it has some of its own.
+    template <class Keep> void dawn(const sim::World& w, Keep&& keep) {
+        std::error_code e;
+        const std::filesystem::path fresh = base / "morning-new.save";
+        if (!keep(fresh)) return;
+        for (int i = kMornings - 1; i > 0; --i) std::filesystem::rename(morning(i - 1), morning(i), e);
+        std::filesystem::rename(fresh, morning(0), e);
+        labels.insert(labels.begin(), label(w));
+        if (labels.size() > kMornings) labels.pop_back();
     }
     // The newest first, or the player's own first.
     std::vector<std::filesystem::path> order(bool newest) const {
-        std::error_code e1, e2;
-        const auto a = std::filesystem::last_write_time(asked, e1), k = std::filesystem::last_write_time(kept, e2);
+        std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> all;
+        for (const auto& file : {asked, left, morning(0), morning(1), morning(2)}) {
+            std::error_code e;
+            if (const auto when = std::filesystem::last_write_time(file, e); !e) all.emplace_back(when, file);
+        }
+        std::stable_sort(all.begin(), all.end(), [&](const auto& a, const auto& b) {
+            if (!newest && (a.second == asked) != (b.second == asked)) return a.second == asked;
+            return a.first > b.first;
+        });
         std::vector<std::filesystem::path> out;
-        if (!e1) out.push_back(asked);
-        if (!e2) out.insert(newest && (e1 || k > a) ? out.begin() : out.end(), kept);
+        for (auto& [when, file] : all) out.push_back(file);
         return out;
     }
 };
@@ -249,7 +285,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         Soundscape sounds(mixer, 1);
         std::optional<engine::Speakers> speakers;
         if (!args.has("--no-sound")) speakers.emplace(mixer);
-        const Shelf shelf;
+        Shelf shelf;
         const double tick = 1.0 / sim::kTicksPerSecond;
         const uint32_t stopAfter = static_cast<uint32_t>(args.number("--quit-after", 0));  // for automated runs
         const bool keeps = !stopAfter;
@@ -260,10 +296,12 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             if (!next) SDL_Log("cannot read %s", args.text("--load").c_str());
         }
         bool title = !next && !args.has("--seed") && !stopAfter, sound = true, leave = false;
+        sim::Land land = landOf(args);
 
         while (!leave) {  // one turn of this loop is one valley
             const bool resumed = next.has_value();
-            sim::World world = next ? std::move(next->world) : sim::World(seed);
+            sim::World world = next ? std::move(next->world) : sim::World(seed, land);
+            land = world.map().kind;
             sim::Journal journal(world);  // everything that happens, to be played back when something looks wrong
             world.record(&journal);
             Scene scene(world, models);
@@ -279,7 +317,9 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 next.reset();
                 hud.note(world, "The valley is as you left it");
             }
+            hud.mornings = shelf.labels;
             if (title) hud.showTitle(!shelf.order(true).empty());
+            else if (!resumed && land == sim::Land::Crossing && !stopAfter) hud.showElders();
             bool begun = !title, over = false;
             DrawList list;
             double owed = 0, mapsAge = 1;
@@ -296,6 +336,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
 
                 for (SDL_Event e; SDL_PollEvent(&e);) hud.onEvent(e, world, scene, cam);
                 hud.update(world, scene, cam, static_cast<float>(dt));
+                cam.lift += (scene.level(world, cam.target) - cam.lift) * std::min(1.0f, static_cast<float>(dt) * 5);
                 begun |= !hud.onTitle();
                 mixer.setVolume(hud.sound ? 0.8f : 0.0f);
 
@@ -312,7 +353,10 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                     sounds.onEvents(world, cam);
                     world.clearEvents();
                     if (keeps && begun && world.now() % 1200 == 0) journal.write(shelf.record);
-                    if (keeps && world.dayTick() == sim::kDayTicks * 24 / 100 && world.player(1).alive) keep(shelf.kept);
+                    if (keeps && world.dayTick() == sim::kDayTicks * 24 / 100 && world.player(1).alive) {
+                        shelf.dawn(world, keep);
+                        hud.mornings = shelf.labels;
+                    }
                 }
                 sounds.update(world, cam, static_cast<float>(dt), hud.paused);
                 if ((mapsAge += dt) > 0.05) {
@@ -334,7 +378,14 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                         if (next) over = true;
                         else hud.note(world, "There is no saved valley");
                         break;
-                    case Hud::Wish::NewValley:
+                    case Hud::Wish::Morning:
+                        next = sim::readSave(shelf.morning(static_cast<int>(hud.morning)));
+                        if (next) over = true;
+                        else hud.note(world, "That morning cannot be read");
+                        break;
+                    case Hud::Wish::NewValley: case Hud::Wish::Crossing: case Hud::Wish::Again:
+                        if (wish == Hud::Wish::NewValley) land = sim::Land::Valley;
+                        if (wish == Hud::Wish::Crossing) land = sim::Land::Crossing;
                         seed = SDL_GetPerformanceCounter();
                         over = true;
                         break;
@@ -343,7 +394,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             }
             if (keeps && begun) journal.write(shelf.record);
             // A valley only looked at behind the title is not worth keeping.
-            if (keeps && begun && !next && (world.now() > 200 || resumed) && world.player(1).alive) keep(shelf.kept);
+            if (keeps && begun && !next && (world.now() > 200 || resumed) && world.player(1).alive) keep(shelf.left);
             sound = hud.sound;
             title = false;
         }

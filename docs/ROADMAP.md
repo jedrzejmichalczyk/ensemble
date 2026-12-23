@@ -60,9 +60,15 @@ about one time in three. A death must be fair: afterwards one should know which 
 
 ## Today
 
-One valley of 128 x 128 tiles with a rival tribe: forage, hunt, fish, build, move into caves, keep the fire, survive the winter,
-reach the Tool Age. Spears, trunks, boulders, snow, fire and wind follow real physics. People and animals cannot climb steep rock
-and do not fall; there are lakes, but no rivers and no sea. The rival does not use boulders or fire yet.
+**The valley:** 128 x 128 tiles with a rival tribe. Forage, hunt, fish, build, move into caves, keep the fire, survive the winter,
+reach the Tool Age. Spears, trunks, boulders, snow, fire and wind follow real physics.
+
+**The small crossing** (step 1) can be played: pack up, march, choose between a high pass and a gorge, and arrive or die. People tire,
+slip and fall; beasts in panic run over cliffs. A straight march takes about four minutes, one with nights seven to thirteen. Scripted
+leaders show that the plan decides ([numbers](PLAYTESTING.md)). Whether it is tense has to be found out by people.
+
+Missing: people cannot climb steep rock; there are no rivers and no sea; nobody lives beyond the mountains yet, so arriving is the
+end; the rival uses neither boulders nor fire.
 
 ## Still open
 

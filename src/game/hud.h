@@ -30,8 +30,11 @@ public:
     int speed = 1;          // 1, 2 or 4
     bool quit = false;
     bool sound = true;
-    enum class Wish { None, Save, Load, Continue, NewValley };
+    enum class Wish { None, Save, Load, Continue, NewValley, Crossing, Again, Morning };
     Wish takeWish() { return std::exchange(wish_, Wish::None); }            // what the menus asked main for
+    size_t morning = 0;                                                     // which one, for Wish::Morning
+    std::vector<std::string> mornings;                                      // the saves that can be gone back to, newest first
+    void showElders();                                                      // what the elders know, before a crossing
     void showTitle(bool canContinue);                                       // the opening screen, over a sleeping valley
     bool onTitle() const;
     void note(const sim::World& w, const char* text);

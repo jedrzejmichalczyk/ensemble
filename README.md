@@ -41,6 +41,24 @@ ctest --test-dir build -C Release -j 4
 The first build downloads SDL3, glm, stb and glslang. On Linux, see the package list in
 [build.yml](.github/workflows/build.yml).
 
+## The crossing
+
+Choose *The crossing* on the title screen. Your land is dying, and there is a better one beyond the mountains. All who still
+live must reach it. Most groups do not.
+
+![Under the high pass](docs/crossing.png)
+
+- **Pack up.** Choose the hearth and say what matters: food, firewood, or to travel light. What does not fit stays behind. From
+  then on everything you own is on people's backs. Loads slow everybody and tire them, and whoever dies takes a share along.
+- **Two ways.** The high pass is short, but nothing burns or grows there. The gorge by the water is warmer and longer, and wolves,
+  bears and lions live in it.
+- **Mind the hour.** Storms sit on the heights from about noon until late evening, and in winter nearly always. Sleep below the
+  pass and leave at first light.
+- **Camp in time.** Anyone can light a campfire on the march for 20 wood. Embers live for most of a day; once they are cold, a new
+  fire takes five times as long. Rest until the legs are fresh.
+- **Watch your feet.** Tired people slip, above all on snow, in the dark, in a storm and under heavy loads. A long slide breaks bones.
+- **You can go back** to any of the last three mornings. The newest may already have been too late.
+
 ## How to survive
 
 - **Fire first.** The hearth burns wood, twice as fast at night and faster still in winter. Without wood it dies, and
@@ -99,7 +117,7 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 | Ctrl or Cmd + 1..9, then 1..9 | groups |
 | H, full stop, comma, backspace | hearth, idle person, idle hunter, last alarm |
 | P, +, −, M, Esc | pause, speed, sound, menu |
-| F5, F9, F11 (Cmd + S, O, F) | save, load, full screen (the valley is also saved every morning and when you quit) |
+| F5, F9, F11 (Cmd + S, O, F) | save, load, full screen (the game is also saved every morning, the last three are kept, and when you quit) |
 
 ### Without a mouse
 

@@ -145,6 +145,12 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::Robbed: if (mine && rest(RHorn, 14)) { play(S::Horn, 0.8f, 0, 1.1f, 0.5f); beats("XXX.XXX", 0.16f, 0.5f, 0.7f); } break;
             case Event::Looted: case Event::Recovered: if (mine) { beats("X.xX", 0.18f, 0.55f); play(S::Cheer, 0.5f, 0, 1, 0.2f, 0.6f); } break;
             case Event::Stolen: if (mine) phrase({2, 1, -1}, 0.4f, 0.45f); break;
+            case Event::Packed: if (mine) { beats("X.xX.xX.xX.x", 0.22f, 0.6f); phrase({0, 2, 4, 2, 5}, 0.3f, 0.45f, 0.6f); } break;
+            case Event::Slipped: at(w, cam, e.at, S::Cry, 0.9f, 18, 0.1f, 0.1f); break;
+            case Event::Tumbled: at(w, cam, e.at, S::Thud, 0.9f, 16, 0.1f, 0.12f); break;
+            case Event::StormComing: if (mine) beats("X..X....X", 0.5f, 0.5f); break;
+            case Event::ColdEmbers: if (mine) { play(S::Hiss, 0.6f); phrase({2, 1, -1}, 0.4f, 0.4f, 0.5f); } break;
+            case Event::Arrived: if (mine) { phrase({0, 2, 3, 4, 99, 3, 5}, 0.3f, 0.6f); beats("X.xxX.xxX.xxX.xxX", 0.2f, 0.7f, 0.3f); play(S::Cheer, 0.9f, 0, 1, 0.3f, 2.5f); } break;
             case Event::Spoiled: case Event::NoWork: case Event::Sick: break;
         }
     }
@@ -185,7 +191,7 @@ void Soundscape::update(const World& w, const Camera& cam, float dt, bool paused
     auto loop = [&](S s, float gain, float pan = 0) { mixer_.loop(id_[static_cast<size_t>(s)], gain * hush, pan); };
     loop(S::FireLoop, fire, firePan * 0.6f);
     loop(S::WaterLoop, std::min(0.20f, water / 64 * 0.7f), water > 0 ? waterPan / water * 0.6f : 0);
-    loop(S::WindLoop, (winter ? 0.22f : night ? 0.06f : 0.08f) + 0.14f * length(w.wind()).toFloat());
+    loop(S::WindLoop, (winter ? 0.22f : night ? 0.06f : 0.08f) + 0.14f * length(w.wind()).toFloat() + 0.35f * w.storm({sim::Fixed(static_cast<int>(cam.target.x)), sim::Fixed(static_cast<int>(cam.target.y))}).toFloat());
     loop(S::CricketLoop, night && !winter ? 0.16f : 0, 0.3f);
     if (paused) return;
 

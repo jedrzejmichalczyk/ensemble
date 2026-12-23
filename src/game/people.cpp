@@ -669,7 +669,7 @@ private:
 
         // --- choose the action and strike its pose
         Act act = moving ? (wading ? Act::Wade : Act::Walk) : Act::Stand;
-        if (e.task == Task::Down) act = Act::Down;
+        if (e.task == Task::Down || e.airborne) act = Act::Down;
         else if (!moving && e.task == Task::Rest) act = Act::Rest;
         else if (!moving && e.task == Task::Warm) act = Act::Warm;
         else if (e.work == Work::Throw) act = Act::Throw;
@@ -860,6 +860,10 @@ private:
         // --- hang the meshes on the joints
         const bool lies = act == Act::Rest || act == Act::Down;
         mat4 body = place(at, m.yaw, scale);
+        if (e.airborne) {                                   // head over heels
+            const float turn = (static_cast<float>(e.stuck) + c.alpha) * 0.42f;
+            body = body * glm::translate(mat4(1), vec3(0, 0.35f, 0)) * glm::rotate(mat4(1), turn, vec3(1, 0, 0.3f)) * glm::translate(mat4(1), vec3(0, -0.35f, 0));
+        }
         if (lies) {
             const float k = smooth01(m.blend), side = e.seed & 1 ? 1.0f : -1.0f;
             body = body * glm::translate(mat4(1), vec3(0.45f * side * k, 0.13f * k, 0)) * glm::rotate(mat4(1), side * 1.52f * k, vec3(0, 0, 1));

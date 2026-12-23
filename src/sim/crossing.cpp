@@ -48,9 +48,23 @@ void World::settleCrossing() {
             if (map_.passableGround({x + 1, y}) || map_.passableGround({x - 1, y}) || map_.passableGround({x, y + 1}) || map_.passableGround({x, y - 1}))
                 if (x > y || !rng_.range(0, 2)) spawn(Type::Shoal, 0, center(t));       // the old pond is nearly fished out
         }
+    // No wood grows shut over either way: whoever has chosen one can count on it.
+    std::vector<bool> lane(static_cast<size_t>(Map::N * Map::N));
+    for (const auto& way : map_.ways) {
+        std::vector<Vec2> bends{home};
+        for (const Tile t : way) bends.push_back(center(t));
+        bends.push_back(good);
+        for (size_t i = 0; i + 1 < bends.size(); ++i)
+            for (int k = 0; k < 24; ++k) {
+                const Tile c = tileOf(bends[i] + (bends[i + 1] - bends[i]) * Fixed::ratio(k, 24));
+                for (int y = -2; y <= 2; ++y)
+                    for (int x = -2; x <= 2; ++x)
+                        if (const Tile t{c.x + x, c.y + y}; std::abs(x * y) < 4 && Map::inside(t)) lane[static_cast<size_t>(Map::idx(t))] = true;
+            }
+    }
     for (int y = 5; y < Map::N - 5; ++y)
         for (int x = 5; x < Map::N - 5; ++x)
-            if (const Tile t{x, y}; s.free(t) && std::none_of(map_.caves.begin(), map_.caves.end(), [&](Tile c) { return distance(center(c), center(t)) < 4; }) && rng_.range(0, 330) < map_.forest[static_cast<size_t>(Map::idx(t))])
+            if (const Tile t{x, y}; s.free(t) && std::none_of(map_.caves.begin(), map_.caves.end(), [&](Tile c) { return distance(center(c), center(t)) < 4; }) && rng_.range(0, 330) < map_.forest[static_cast<size_t>(Map::idx(t))] && !lane[static_cast<size_t>(Map::idx(t))])
                 spawn(Type::Tree, 0, center(t));
 
     // The first two caves lie below the pass, one on each side, and stand empty: a night there may save everybody.
@@ -62,7 +76,7 @@ void World::settleCrossing() {
     }
     s.herd(Type::Wolf, center(map_.ways[0][3]), 2);
     s.herd(Type::Wolf, center(map_.ways[1][4]), 4);
-    s.herd(Type::Wolf, center(map_.ways[1][9]), 4);
+    s.herd(Type::Wolf, center(map_.ways[1][9]), 5);
 
     std::vector<Tile> ends{{map_.start[2].x, map_.start[2].y + 3}};
     for (const auto& way : map_.ways) ends.insert(ends.end(), way.begin(), way.end());

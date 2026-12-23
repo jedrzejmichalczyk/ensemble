@@ -15,7 +15,7 @@ int World::temperature() const {
     return a + (b - a) * (t % slot) / slot + byDay[day() % 6];
 }
 
-int World::temperature(Vec2 at) const { return temperature() - (max(map_.height(at) - 4, 0) * 2).floor(); }
+int World::temperature(Vec2 at) const { return temperature() - (max(map_.height(at) - 4, 0) * 2.8_fx).floor(); }
 
 // The morning is clear. Towards noon clouds gather over the mountains and until late evening it storms up there; in winter
 // it hardly ever stops. Whoever has watched it for a day knows when to be across.

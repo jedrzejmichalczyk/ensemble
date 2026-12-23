@@ -14,14 +14,14 @@ using glm::vec2, glm::vec3, glm::vec4;
 inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, NewValley, Newest };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, NewValley, Newest, Crossing, Again, Morning };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;
     uint32_t arg = 0;
     bool has(vec2 p) const { return p.x >= pos.x && p.y >= pos.y && p.x < pos.x + size.x && p.y < pos.y + size.y; }
 };
-enum class Ending : uint8_t { None, Victory, Defeat };
+enum class Ending : uint8_t { None, Victory, Defeat, Arrived };
 
 inline vec2 flat(sim::Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
 inline sim::Vec2 exact(vec2 v) { return {Fixed::fromRaw(static_cast<int64_t>(v.x * 65536)), Fixed::fromRaw(static_cast<int64_t>(v.y * 65536))}; }
@@ -98,12 +98,34 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
     return "";
 }
 
+inline const char* fate(Cause c) {
+    switch (c) {
+        case Cause::Spear: return "a spear";
+        case Cause::Claws: return "beasts";
+        case Cause::Cold: return "the cold";
+        case Cause::Hunger: return "hunger";
+        case Cause::Illness: return "a fever";
+        case Cause::Trunk: return "a tree";
+        case Cause::Rock: return "falling rocks";
+        case Cause::Fire: return "fire";
+        case Cause::Fall: return "a fall";
+        default: return "";
+    }
+}
+// Where the tribe is: in the mountains the weather at home says little.
+inline sim::Vec2 middleOf(const World& w, int player) {
+    sim::Vec2 sum;
+    int n = 0;
+    for (const Entity& e : w.entities()) if (e.type != Type::None && e.owner == player && isHuman(e.type)) { sum += e.pos; ++n; }
+    return n ? sum * (Fixed(1) / n) : sim::center(w.map().start[player]);
+}
+
 struct Hud::State {
     std::vector<Region> regions;    // what was drawn last, topmost last
     vec2 screen{1600, 900};
     float s = 1;                    // UI scale
     float time = 0;
-    bool buildMenu = false, pauseMenu = false, toolAge = false, title = false, canContinue = false;
+    bool buildMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, canContinue = false;
     Type placing = Type::None;
     Ending ending = Ending::None;
     bool endingDismissed = false;
@@ -137,7 +159,7 @@ struct Hud::State {
             if (it->has(p)) return &*it;
         return nullptr;
     }
-    bool modal() const { return title || pauseMenu || help || toolAge || (ending != Ending::None && !endingDismissed); }
+    bool modal() const { return title || elders || pauseMenu || help || toolAge || (ending != Ending::None && !endingDismissed); }
 };
 
 }  // namespace game

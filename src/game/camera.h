@@ -10,13 +10,14 @@ struct Camera {
     glm::vec2 target{64, 64};   // map point in the centre of the screen
     float height = 17;          // world units from the top to the bottom of the screen
     glm::vec2 screen{1600, 900};
+    float lift = 0;             // how high the land is there: on a mountain the picture rises with it
 
     // 30 degrees of elevation makes a square tile exactly twice as wide as tall.
     static glm::vec3 forward() { return glm::normalize(glm::vec3(-0.6123724f, -0.5f, -0.6123724f)); }
     static glm::vec3 right() { return glm::normalize(glm::cross(forward(), glm::vec3(0, 1, 0))); }
     static glm::vec3 up() { return glm::cross(right(), forward()); }
     float pixelsPerUnit() const { return screen.y / height; }
-    glm::vec3 focus() const { return {target.x, 0.8f, target.y}; }
+    glm::vec3 focus() const { return {target.x, 0.8f + lift, target.y}; }
     glm::mat4 viewProj() const {
         const float h = height / 2, w = h * screen.x / screen.y;
         return glm::ortho(-w, w, -h, h, 1.0f, 200.0f) * glm::lookAt(focus() - forward() * 100.0f, focus(), glm::vec3(0, 1, 0));

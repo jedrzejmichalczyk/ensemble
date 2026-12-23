@@ -20,6 +20,7 @@ void Hud::showTitle(bool canContinue) {
     state_->title = paused = true;
     state_->canContinue = canContinue;
 }
+void Hud::showElders() { state_->elders = paused = true; }
 bool Hud::onTitle() const { return state_->title; }
 void Hud::note(const World& w, const char* text) { say(w, text, kDim); }
 
@@ -61,7 +62,7 @@ void Hud::onTick(const World& w) {
             case Event::Born: say(w, nameOf(w, e.target) + " is born", kMoss, &e.at); break;
             case Event::Grown: say(w, name + " is grown", kMoss, &e.at); break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
-            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
+            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : e.cause == Cause::Fall ? " lies broken after a fall! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
             case Event::Saved: say(w, name + " is saved", kMoss, &e.at); break;
             case Event::Death:
                 if (isHuman(e.type)) {
@@ -112,7 +113,13 @@ void Hud::onTick(const World& w) {
             case Event::Lightning: say(w, "Lightning! The dry grass burns to the " + std::string(bearing(home, e.at)) + ".", kRed, &e.at); break;
             case Event::Wildfire: alarm(e); if (fresh(e.kind, 0, 30)) say(w, "The fire is coming close to our camp!", kRed, &e.at); break;
             case Event::Heaved: if (fresh(e.kind, e.target.v, 5)) say(w, "The boulder is loose!", kOchre, &e.at); break;
-            case Event::Rockfall: say(w, "The thaw has loosened the crags. Rocks are coming down to the " + std::string(bearing(home, e.at)) + ".", kRed, &e.at); break;
+            case Event::Packed: say(w, "The camp is packed. " + (e.value ? std::to_string(e.value) + " of what we had stays behind." : std::string("Nothing is left behind.")), kOchre); break;
+            case Event::Slipped: alarm(e); say(w, name + " slips!", kRed, &e.at); break;
+            case Event::Tumbled: if (isHuman(e.type) && fresh(e.kind, e.target.v, 4)) alarm(e); break;
+            case Event::StormComing: say(w, "Clouds gather over the heights. Nobody should be up there now.", kBlue); break;
+            case Event::ColdEmbers: say(w, "The embers have died. A new fire will take long to drill.", kRed); break;
+            case Event::Arrived: if (st.ending == Ending::None) { st.ending = Ending::Arrived; paused = true; } break;
+            case Event::Rockfall: if (w.map().kind == Land::Crossing) { if (fresh(e.kind, 0, 20)) { alarm(e); say(w, "Rocks are coming down!", kRed, &e.at); } } else say(w, "The thaw has loosened the crags. Rocks are coming down to the " + std::string(bearing(home, e.at)) + ".", kRed, &e.at); break;
             case Event::Rumour:
                 say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze to the " : e.type == Type::Hearth ? "other people keep a fire to the " : "there is a cave with a bear in it to the ") + bearing(home, e.at), kOchre, &e.at);
                 break;
@@ -340,6 +347,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Quit: quit = true; break;
             case Act::Continue:
                 if (st.toolAge) st.toolAge = false;
+                else if (st.elders) st.elders = false;
                 else st.endingDismissed = true;
                 paused = false;
                 break;
@@ -351,6 +359,9 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                 if (st.title) st.title = paused = false;     // it is already waiting behind the title
                 else wish_ = Wish::NewValley;
                 break;
+            case Act::Crossing: wish_ = Wish::Crossing; break;
+            case Act::Again: wish_ = Wish::Again; break;
+            case Act::Morning: wish_ = Wish::Morning; morning = r->arg; break;
             case Act::Panel: break;
         }
         return;
@@ -359,9 +370,9 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
     if (st.placing != Type::None) {
         std::vector<Id> builders;
         for (Id id : myPeople(w))
-            if (w.find(id)->type == Type::Gatherer) builders.push_back(id);
+            if (w.find(id)->type == Type::Gatherer || w.player(me_).marching) builders.push_back(id);
         const vec2 at = site(w, groundAt(w, scene, cam, mouse_));
-        const Cost cost = def(st.placing).cost;
+        const Cost cost = w.costOf(me_, st.placing);
         if (!w.player(me_).canPay(cost)) say(w, reason(Deny::Cost, w.player(me_), cost), kRed);
         else if (!w.canPlace(me_, st.placing, World::cornerFor(st.placing, exact(at)))) say(w, reason(Deny::Place, w.player(me_), cost), kRed);
         else if (!builders.empty()) {
@@ -450,7 +461,7 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     }
     if (c == SDLK_M) { sound = !sound; return; }
     if (c == SDLK_F9 && !st.title) { wish_ = Wish::Load; return; }
-    if (st.title || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
+    if (st.title || st.elders || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
     if (c == SDLK_ESCAPE) {
         if (st.pauseMenu) st.pauseMenu = paused = false;
         else if (st.placing != Type::None || attackMove_) { st.placing = Type::None; attackMove_ = false; }
@@ -770,7 +781,7 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
     view_.ghost = {};
     if (st.placing != Type::None && !st.at(mouse_)) {
         const Tile corner = World::cornerFor(st.placing, exact(site(w, groundAt(w, scene, cam, mouse_))));
-        view_.ghost = {st.placing, corner, w.canPlace(me_, st.placing, corner) && w.player(me_).canPay(def(st.placing).cost)};
+        view_.ghost = {st.placing, corner, w.canPlace(me_, st.placing, corner) && w.player(me_).canPay(w.costOf(me_, st.placing))};
     }
 }
 
@@ -801,7 +812,7 @@ void Hud::layoutButtons(const World& w) {
         std::vector<Id> gatherers;
         bool grown = false;
         for (Id id : people)
-            if (const Entity* e = w.find(id); e->type == Type::Gatherer) {
+            if (const Entity* e = w.find(id); e->type == Type::Gatherer || pl.marching) {
                 gatherers.push_back(id);
                 grown |= !w.child(*e);
             }
@@ -813,17 +824,18 @@ void Hud::layoutButtons(const World& w) {
                                       {Type::BoneHouse, SDLK_B}, {Type::SpiritPole, SDLK_P}};
             int slot = 0;
             for (const Plan& plan : plans) {
+                if (pl.marching && plan.type != Type::Campfire && plan.type != Type::Hearth) continue;
                 const Def& d = def(plan.type);
                 Button& b = add(slot++, glyphOf(w, Entity{.type = plan.type}), d.name, d.blurb, plan.key);
-                b.cost = d.cost;
+                b.cost = w.costOf(me_, plan.type);
                 b.place = plan.type;
-                b.state = !grown ? Deny::People : d.needs != Tech::Count && !pl.has(d.needs) ? Deny::Know : pl.canPay(d.cost) ? Deny::None : Deny::Cost;
+                b.state = !grown ? Deny::People : d.needs != Tech::Count && !pl.has(d.needs) ? Deny::Know : pl.canPay(b.cost) ? Deny::None : Deny::Cost;
             }
             add(11, engine::GlCancel, "Back", "Put the plans away.", SDLK_ESCAPE);
             return;
         }
         int slot = 0;
-        if (!gatherers.empty()) add(slot++, engine::GlHut, "Build", "Raise a shelter, a store or a fire.", SDLK_B);
+        if (!gatherers.empty()) add(slot++, engine::GlHut, "Build", pl.marching ? "Light a campfire for the night, or settle down here with a new hearth." : "Raise a shelter, a store or a fire.", SDLK_B);
         Button& a = add(slot++, engine::GlAttack, "Attack-move", "March and fight whatever threatens. At the other tribe's camp, hunters fill their arms from the stores and run home.", SDLK_A);
         a.command.kind = Command::AttackMove;
         Button& f = add(slot++, engine::GlFire, "Set fire", "Light the dry grass. The wind carries it, beasts run before it, and it spares nobody. Snow, water and worn earth stop it.", SDLK_F);
@@ -851,6 +863,17 @@ void Hud::layoutButtons(const World& w) {
     };
     if (e->type == Type::Hearth)
         train(Type::Gatherer, engine::GlChild, "Raise a child", "A new life for the tribe. Children pick berries until they are grown.", SDLK_C);
+    if (e->type == Type::Hearth && w.map().kind == Land::Crossing) {
+        auto pack = [&](int glyph, const char* title, const char* body, SDL_Keycode hotkey, Type most) {
+            Button& b = add(slot++, glyph, title, body, hotkey);
+            b.command.kind = Command::Pack;
+            b.command.units = {e->id};
+            b.command.type = most;
+        };
+        pack(engine::GlFood, "Pack up, food first", "Break camp and march. Full packs, mostly food: enough for the evenings, little to burn. Heavy loads tire people.", SDLK_Q, Type::BerryBush);
+        pack(engine::GlWood, "Pack up, wood first", "Break camp and march. Full packs, mostly firewood: warm nights, hungry evenings. Heavy loads tire people.", SDLK_W, Type::Tree);
+        pack(engine::GlBoot, "Pack up, travel light", "Break camp and march with half-empty packs. Quick and less tiring, but nothing may go wrong.", SDLK_E, Type::None);
+    }
     if (e->type == Type::Lodge)
         train(Type::Hunter, engine::GlHunter, "Teach a hunter", "A grown gatherer takes up the spear. Nobody new is born of it.", SDLK_T);
     constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T, SDLK_G, SDLK_B, SDLK_S, SDLK_P, SDLK_H, SDLK_U, SDLK_I};

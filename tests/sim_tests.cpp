@@ -3,6 +3,9 @@
 #include <cstdlib>
 #include <filesystem>
 #include <functional>
+#include <map>
+#include <optional>
+#include "../tools/leader.h"
 #include "sim/journal.h"
 #include "sim/world.h"
 
@@ -609,6 +612,117 @@ static void savedWorldsCarryOn() {
     CHECK(!World::load({}));
 }
 
+// Two ways over the mountains. With the middle of one shut, people can still walk the other, past caves, trees and
+// boulders: whoever has chosen a way can count on it, in every world.
+static void everyRangeCanBeCrossed() {
+    for (uint64_t seed = 1; seed <= 24; ++seed) {
+        const World w(seed, Land::Crossing);
+        const Map& map = w.map();
+        CHECK(map.ways.size() == 2 && !w.player(2).alive);
+        Fixed high[2];
+        for (size_t k = 0; k < 2; ++k) {
+            for (const Tile t : map.ways[k]) high[k] = max(high[k], map.height(t));
+            std::vector<bool> been(static_cast<size_t>(Map::N * Map::N));
+            auto shut = [&](Tile t) { return std::any_of(map.ways[1 - k].begin() + 4, map.ways[1 - k].begin() + 9, [&](Tile o) { return distance(center(o), center(t)) < 9; }); };
+            std::vector<Tile> next{tileOf(first(w, Type::Gatherer, 1)->pos)};
+            bool there = false;
+            while (!next.empty() && !there) {
+                const Tile t = next.back();
+                next.pop_back();
+                there = distance(center(t), center(map.start[2])) < 4;
+                for (const Tile n : {Tile{t.x + 1, t.y}, Tile{t.x - 1, t.y}, Tile{t.x, t.y + 1}, Tile{t.x, t.y - 1}})
+                    if (Map::inside(n) && !been[static_cast<size_t>(Map::idx(n))] && w.walkable(n) && !shut(n)) {
+                        been[static_cast<size_t>(Map::idx(n))] = true;
+                        next.push_back(n);
+                    }
+            }
+            if (!there) std::printf("  world %d: way %d is shut\n", static_cast<int>(seed), static_cast<int>(k));
+            CHECK(there);
+        }
+        CHECK(high[0] > kSnowLine && high[1] < 4);          // one through snow, one below the trees
+    }
+}
+
+// Packing up: nothing is made from nothing, the load is what they can carry, and a new hearth ends the march.
+static void aCampIsPackedUp() {
+    for (const Type most : {Type::BerryBush, Type::Tree, Type::None}) {
+        World w(2, Land::Crossing);
+        const Player& p = w.player(1);
+        const int food = p.food + p.raw, wood = p.wood + first(w, Type::Hearth, 1)->fuel;
+        Command c = order(1, Command::Pack, first(w, Type::Hearth, 1)->id);
+        c.type = most;
+        w.apply(c);
+        CHECK(p.marching && !first(w, Type::Hearth, 1));
+        CHECK(p.food + p.raw <= food && p.wood <= wood && p.food >= 0 && p.wood >= 0);
+        CHECK(w.laden(1) <= 1 && w.laden(1) > (most == Type::None ? 0.3_fx : 0.6_fx));
+        CHECK(p.embers > 0);
+        for (int i = 0; i < 200; ++i) { w.tick(); w.clearEvents(); }
+        CHECK(p.alive);                                      // no hearth is no defeat on the march
+    }
+    World w(2, Land::Crossing);
+    Command c = order(1, Command::Pack, first(w, Type::Hearth, 1)->id);
+    c.type = Type::Tree;
+    w.apply(c);
+    c = order(1, Command::Build, first(w, Type::Gatherer, 1)->id);
+    c.type = Type::Hearth;
+    c.at = center(w.map().start[1]);
+    w.apply(c);
+    for (int i = 0; i < 6000 && w.player(1).marching; ++i) { w.tick(); w.clearEvents(); }
+    CHECK(!w.player(1).marching && first(w, Type::Hearth, 1));
+}
+
+// Tired people in the snow slip; whoever falls lands on ground they can leave again; and careless marches cost lives.
+static void peopleFallAndFindTheirFeet() {
+    int slips = 0, hurt = 0, stranded = 0;
+    for (const uint64_t seed : {1, 2, 3}) {
+        World w(seed, Land::Crossing);
+        Leader leader = kLeaders[0];
+        std::map<uint32_t, bool> falling;
+        for (int i = 0; i < 9000 && w.player(1).alive && !w.player(1).arrived; ++i) {
+            leader.think(w);
+            w.tick();
+            for (const Event& e : w.events()) { slips += e.kind == Event::Slipped; hurt += e.kind == Event::Tumbled && e.value > 0; }
+            w.clearEvents();
+            for (const Entity& e : w.entities()) {
+                if (e.type == Type::None || !isMobile(e.type)) continue;
+                if (falling[e.id.v] && !e.airborne) stranded += !w.walkable(tileOf(e.pos));
+                falling[e.id.v] = e.airborne;
+            }
+        }
+    }
+    std::printf("  %d slips, %d of them hurt, %d stranded\n", slips, hurt, stranded);
+    CHECK(slips > 5 && hurt > 0 && !stranded);
+}
+
+// A well-led group arrives; saved and loaded on the way, the journey goes on in exactly the same way.
+static void aJourneyEndsWell() {
+    int arrived = 0;
+    for (const uint64_t seed : {1, 2, 3, 4}) {
+        World w(seed, Land::Crossing);
+        Leader leader = kLeaders[9];
+        std::optional<World> copy;
+        std::optional<Leader> second;
+        while (w.player(1).alive && !w.player(1).arrived && w.now() < 5 * kDayTicks) {
+            leader.think(w);
+            w.tick();
+            w.clearEvents();
+            if (!copy && w.player(1).marching && w.player(1).farthest > 30) { copy = World::load(w.save()); second = leader; CHECK(copy.has_value()); }
+            else if (copy && w.now() % 4 == 0) {
+                while (copy->now() < w.now()) { second->think(*copy); copy->tick(); copy->clearEvents(); }
+            }
+        }
+        if (copy) {
+            while (copy->now() < w.now()) { second->think(*copy); copy->tick(); copy->clearEvents(); }
+            CHECK(copy->checksum() == w.checksum());
+        }
+        const Player& p = w.player(1);
+        CHECK(p.ends.size() == p.fallen.size());
+        if (p.arrived) { ++arrived; CHECK(p.there == p.pop && p.farthest == 100); }
+    }
+    std::printf("  %d of 4 arrived\n", arrived);
+    CHECK(arrived > 0);
+}
+
 // Record a match, write it down, read it back, play it again: nothing may differ. And a tampered record must be noticed.
 static void recordedMatchesReplay() {
     World w(6);
@@ -666,6 +780,7 @@ int main(int argc, char** argv) {
         {"children", childrenGrowUpAndGrownUpsLearn},
         {"crowds", idlePeopleMakeWay},
         {"orders", [] { ordersFromTheWrongPlayerAreIgnored(); absurdOrdersAreHarmless(); }},
+        {"ranges", everyRangeCanBeCrossed}, {"packing", aCampIsPackedUp}, {"falling", peopleFallAndFindTheirFeet}, {"journey", aJourneyEndsWell},
         {"replay", recordedMatchesReplay},
         {"walls", peopleNeverStandInWalls},
         {"thrive", tribesThriveOnEveryMap},
