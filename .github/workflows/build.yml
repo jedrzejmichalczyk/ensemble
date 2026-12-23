@@ -1,0 +1,89 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04 }
+          - { name: windows, os: windows-2022 }
+          - { name: macos, os: macos-14 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build mesa-vulkan-drivers libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+            libegl-dev libgl-dev libdecor-0-dev libasound2-dev libpulse-dev
+
+      - uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: deps-${{ matrix.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test the rules
+        run: ctest --test-dir build -C Release --output-on-failure -j 4
+
+      - name: Record the determinism checksum
+        shell: bash
+        run: |
+          exe=$(find build -name 'sim_tests' -o -name 'sim_tests.exe' | grep -v CMakeFiles | head -1)
+          "$exe" determinism | grep checksum | tr -d '\r' | tee checksum.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: checksum-${{ matrix.name }}, path: checksum.txt }
+
+      - name: Package
+        shell: bash
+        run: |
+          exe=$(find build -name 'ensemble' -type f -o -name 'ensemble.exe' -type f | grep -v CMakeFiles | head -1)
+          mkdir -p ensemble-${{ matrix.name }}
+          cp "$exe" ensemble-${{ matrix.name }}/
+          cp -r "$(dirname "$exe")/data" README.md ensemble-${{ matrix.name }}/
+          tar -czf ensemble-${{ matrix.name }}.tar.gz ensemble-${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ensemble-${{ matrix.name }}
+          path: ensemble-${{ matrix.name }}.tar.gz
+
+      # Real frames from the real renderer: software Vulkan on Linux, Metal on macOS.
+      - name: Render a picture
+        if: runner.os != 'Windows'
+        continue-on-error: ${{ runner.os == 'macOS' }}
+        shell: bash
+        run: ./ensemble-${{ matrix.name }}/ensemble --shot "$PWD/shot-${{ matrix.name }}.png" --size 1600x900 --ticks 1200
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'Windows'
+        with: { name: picture-${{ matrix.name }}, path: shot-*.png, if-no-files-found: ignore }
+
+  same-world-everywhere:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: checksum-*, path: sums }
+      - name: GCC, MSVC and Clang must agree to the last bit
+        run: |
+          head sums/*/checksum.txt
+          test "$(cat sums/*/checksum.txt | sort -u | wc -l)" = 1
