@@ -44,6 +44,7 @@ struct Ctx {                    // everything a specialist may need while drawin
     float time;                 // seconds, for idle motion
     float night;                // 0..1
     float snow;                 // 0..1
+    const std::vector<uint8_t>& wear;                       // trails: how trodden each tile is
     std::function<float(glm::vec2)> ground;                 // terrain height (below 0 under water)
     std::function<bool(glm::vec3, float)> onScreen;         // sphere test: position, radius
     std::function<bool(glm::vec2)> seen;                    // is this spot currently visible to the player?

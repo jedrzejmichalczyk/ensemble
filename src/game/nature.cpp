@@ -294,8 +294,7 @@ class Nature : public Part {
     std::deque<Stump> stumps_;
     std::vector<Tuft> cover_;           // sorted by tile
     std::vector<uint32_t> first_;       // tile -> first tuft, N*N+1 entries
-    std::vector<uint8_t> shore_, trodden_;
-    uint32_t tick_ = 0;
+    std::vector<uint8_t> shore_;
 
     bool owns(Type t) const override { return t == Type::Tree || t == Type::BerryBush || t == Type::Flint || t == Type::Shoal; }
 
@@ -324,17 +323,6 @@ class Nature : public Part {
 
     void begin(Ctx& c) override {
         if (first_.empty()) scatter(c);
-        if (c.w.now() != tick_) {
-            // Grass comes back a few minutes after people stop walking over it.
-            if (c.w.now() / 200 != tick_ / 200)
-                for (uint8_t& v : trodden_) v = static_cast<uint8_t>(v ? v - 1 : 0);
-            tick_ = c.w.now();
-            for (const Entity& e : c.w.entities())
-                if (isHuman(e.type) && !(e.pos == e.prev)) {
-                    uint8_t& v = trodden_[static_cast<size_t>(Map::idx(tileOf(e.pos)))];
-                    v = static_cast<uint8_t>(std::min(v + 1, 48));
-                }
-        }
         std::erase_if(memory_, [&](const auto& entry) {
             if (c.w.find(Id{entry.first})) return false;
             const Memory& m = entry.second;
@@ -641,7 +629,6 @@ class Nature : public Part {
         const Map& map = c.w.map();
         first_.assign(static_cast<size_t>(N) * N + 1, 0);
         shore_.assign(static_cast<size_t>(N) * N, 0);
-        trodden_.assign(shore_.size(), 0);
         std::vector<std::pair<int, Tuft>> all;
         uint32_t seed = 9001;
         auto r = [&] { return hash01(seed++); };
@@ -729,7 +716,7 @@ class Nature : public Part {
                 const vec2 mid(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
                 if (!c.onScreen(flat3(mid, c.ground(mid)), 1.0f) || !(c.view.revealAll || c.w.explored(c.view.player, t))) continue;
                 if (glow) firefly(c, mid, static_cast<uint32_t>(tile));
-                if (trodden_[tile] > 24 || c.w.occupantOf(t)) continue;
+                if (c.wear[tile] > 40 || c.w.occupantOf(t)) continue;
                 for (uint32_t i = first_[tile]; i < first_[tile + 1]; ++i) {
                     const Tuft& f = cover_[i];
                     if (f.rank > keep) continue;

@@ -180,7 +180,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     c.y = std::floor(c.y / texel) * texel;
     f.shadowProj = glm::ortho(c.x - r, c.x + r, c.y - r, c.y + r, -c.z - r * 1.6f, -c.z + r * 1.6f) * lv;
 
-    Ctx ctx{w, cam, view, out, s.fx, alpha, dt, s.time, 1 - day, s.snow, {}, {}, {}};
+    Ctx ctx{w, cam, view, out, s.fx, alpha, dt, s.time, 1 - day, s.snow, s.wear, {}, {}, {}};
     ctx.ground = [&](vec2 p) { return height(w, p); };
     const vec2 half(cam.height / 2 * cam.screen.x / cam.screen.y, cam.height / 2);
     ctx.onScreen = [&, half](vec3 p, float rad) {
