@@ -831,8 +831,8 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     State& st = *state_;
     const float s = st.s, width = st.screen.x;
     const Player& pl = w.player(me_);
-    ui.slab({0, 0}, {width, 58 * s});
-    st.regions.push_back({{0, 0}, {width, 58 * s}});
+    ui.slab({0, 0}, {width, 64 * s});
+    st.regions.push_back({{0, 0}, {width, 64 * s}});
 
     float x = 16 * s;
     auto stock = [&](int glyph, const std::string& value, const char* label, vec4 color) {
