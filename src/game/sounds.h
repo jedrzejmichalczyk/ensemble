@@ -1,0 +1,19 @@
+// Every sound in the game is synthesised here at start-up. There are no recordings.
+#pragma once
+#include <array>
+#include "engine/audio.h"
+
+namespace game {
+
+enum class S {
+    Chop0, Chop1, Chop2, Creak, Crash, Rustle0, Rustle1, Knock0, Knock1, Cut, Mallet0, Mallet1, Splash, SplashBig, Whoosh, Thud, Clunk, Drop,
+    Howl, Growl, Roar, Trumpet, Bleat, Yelp, Grunt0, Grunt1, Cry, Baby, Cheer, Lament,
+    Flute, Drum, DrumLow, Horn, Hiss, Ignite, Tap, Bird0, Bird1, Owl,
+    WindLoop, FireLoop, WaterLoop, CricketLoop,
+    Count
+};
+
+std::array<int, static_cast<size_t>(S::Count)> buildSounds(engine::Mixer& mixer);  // S -> the mixer's number
+constexpr float kFluteHz = 440;     // the note of S::Flute at pitch 1
+
+}  // namespace game

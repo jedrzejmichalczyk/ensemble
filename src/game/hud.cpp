@@ -16,7 +16,7 @@ namespace {
 const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, NewValley, Newest };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;
@@ -168,7 +168,7 @@ struct Hud::State {
     vec2 screen{1600, 900};
     float s = 1;                    // UI scale
     float time = 0;
-    bool buildMenu = false, pauseMenu = false, toolAge = false;
+    bool buildMenu = false, pauseMenu = false, toolAge = false, title = false, canContinue = false;
     Type placing = Type::None;
     Ending ending = Ending::None;
     bool endingDismissed = false;
@@ -190,10 +190,17 @@ struct Hud::State {
             if (it->has(p)) return &*it;
         return nullptr;
     }
-    bool modal() const { return pauseMenu || toolAge || (ending != Ending::None && !endingDismissed); }
+    bool modal() const { return title || pauseMenu || toolAge || (ending != Ending::None && !endingDismissed); }
 };
 
 Hud::Hud(int player) : me_(player), state_(std::make_shared<State>()) { view_.player = player; }
+
+void Hud::showTitle(bool canContinue) {
+    state_->title = paused = true;
+    state_->canContinue = canContinue;
+}
+bool Hud::onTitle() const { return state_->title; }
+void Hud::note(const World& w, const char* text) { say(w, text, kDim); }
 
 // --- news -------------------------------------------------------------------------------------
 
@@ -476,6 +483,14 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                 else st.endingDismissed = true;
                 paused = false;
                 break;
+            case Act::Save: wish_ = Wish::Save; st.pauseMenu = paused = false; break;
+            case Act::Load: wish_ = Wish::Load; break;
+            case Act::Newest: wish_ = Wish::Continue; break;
+            case Act::Sound: sound = !sound; break;
+            case Act::NewValley:
+                if (st.title) st.title = paused = false;     // it is already waiting behind the title
+                else wish_ = Wish::NewValley;
+                break;
             case Act::Panel: break;
         }
         return;
@@ -551,7 +566,9 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene&, Camera& 
         if (SDL_Window* win = SDL_GetWindowFromEvent(&e)) SDL_SetWindowFullscreen(win, !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
         return;
     }
-    if (st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
+    if (c == SDLK_M) { sound = !sound; return; }
+    if (c == SDLK_F9 && !st.title) { wish_ = Wish::Load; return; }
+    if (st.title || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
     if (c == SDLK_ESCAPE) {
         if (st.pauseMenu) st.pauseMenu = paused = false;
         else if (st.placing != Type::None || attackMove_) { st.placing = Type::None; attackMove_ = false; }
@@ -560,6 +577,7 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene&, Camera& 
         else st.pauseMenu = paused = true;
         return;
     }
+    if (c == SDLK_F5) { wish_ = Wish::Save; return; }
     if (c == SDLK_P || c == SDLK_PAUSE) {
         paused = !paused;
         st.pauseMenu &= paused;
@@ -818,6 +836,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         ui.rect(lo, size, {kBone.r, kBone.g, kBone.b, 0.08f});
         ui.frame(lo, size, kBone, std::max(1.5f, 2 * st.s));
     }
+    if (st.title) { drawOverlay(ui, w); return; }
     drawTopBar(ui, w);
     drawTribe(ui, w);
     drawSelection(ui, w);
@@ -1152,10 +1171,32 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
     if (!st.modal()) return;
     const float s = st.s;
     const Player& pl = w.player(me_);
+    auto choice = [&](const std::string& label, vec2 centre, float wide, Act act) {
+        const vec2 b = vec2(wide, 56) * s, p = centre - b / 2.0f;
+        const bool over = st.mouseInside && Region{p, b}.has(mouse_);
+        ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
+        ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
+        centred(ui, label, {centre.x, p.y + 38 * s}, 28 * s, kBone, Font::Title);
+        st.regions.push_back({p, b, act});
+    };
+    if (st.title) {
+        st.regions.push_back({{0, 0}, st.screen});
+        const float x = st.screen.x / 2, y = st.screen.y;
+        ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.42f});
+        ui.glyph(engine::GlMammoth, {x - 330 * s, y * 0.17f}, 130 * s, kOchre);
+        ui.glyph(engine::GlHunter, {x + 200 * s, y * 0.17f}, 130 * s, kOchre);
+        centred(ui, "Ensemble", {x, y * 0.30f}, 120 * s, kBone, Font::Title);
+        centred(ui, "Six people, one fire, and winter on its way", {x, y * 0.30f + 56 * s}, 30 * s, kBone);
+        float at = y * 0.55f;
+        if (st.canContinue) { choice("Continue", {x, at}, 300, Act::Newest); at += 72 * s; }
+        choice("New valley", {x, at}, 300, Act::NewValley);
+        choice("Quit", {x, at + 72 * s}, 300, Act::Quit);
+        return;
+    }
     ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
     st.regions.push_back({{0, 0}, st.screen});
     const bool ended = st.ending != Ending::None && !st.endingDismissed;
-    const vec2 size = vec2(ended ? 820 : 520, ended ? 700 : st.toolAge ? 340 : 300) * s, at = (st.screen - size) * 0.5f;
+    const vec2 size = vec2(ended ? 820 : 520, ended ? 700 : st.toolAge ? 340 : 470) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
     ui.slab(at, size);
     auto button = [&](const char* label, float cx, Act act) {
@@ -1185,7 +1226,10 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         if (won) {
             button("Stay a while", mid - 130 * s, Act::Continue);
             button("Quit", mid + 130 * s, Act::Quit);
-        } else button("Quit", mid, Act::Quit);
+        } else {
+            button("New valley", mid - 130 * s, Act::NewValley);
+            button("Quit", mid + 130 * s, Act::Quit);
+        }
     } else if (st.toolAge) {
         ui.glyph(engine::GlToolAge, {mid - 55 * s, at.y + 18 * s}, 110 * s, kOchre);
         centred(ui, "The Tool Age", {mid, at.y + 178 * s}, 52 * s, kOchre, Font::Title);
@@ -1193,13 +1237,13 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         button("Continue", mid, Act::Continue);
     } else {
         centred(ui, "Paused", {mid, at.y + 80 * s}, 52 * s, kBone, Font::Title);
-        const vec2 b = vec2(220, 60) * s, p(mid - b.x / 2, at.y + 112 * s);
-        const bool over = st.mouseInside && Region{p, b}.has(mouse_);
-        ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
-        ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
-        centred(ui, "Resume", {mid, p.y + 41 * s}, 30 * s, kBone, Font::Title);
-        st.regions.push_back({p, b, Act::Resume});
-        button("Quit", mid, Act::Quit);
+        choice("Resume", {mid, at.y + 140 * s}, 440, Act::Resume);
+        choice("Save  (F5)", {mid - 113 * s, at.y + 212 * s}, 214, Act::Save);
+        choice("Load  (F9)", {mid + 113 * s, at.y + 212 * s}, 214, Act::Load);
+        choice(sound ? "Sound is on  (M)" : "Sound is off  (M)", {mid, at.y + 284 * s}, 440, Act::Sound);
+        choice("New valley", {mid - 113 * s, at.y + 356 * s}, 214, Act::NewValley);
+        choice("Quit", {mid + 113 * s, at.y + 356 * s}, 214, Act::Quit);
+        centred(ui, "The valley is saved every morning and when you quit", {mid, at.y + 428 * s}, 21 * s, kDim);
     }
 }
 

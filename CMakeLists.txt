@@ -58,7 +58,8 @@ if(ENSEMBLE_GAME)
 
   add_executable(ensemble
     src/game/main.cpp src/game/scene.cpp src/game/renderer.cpp src/game/hud.cpp
-    src/game/people.cpp src/game/beasts.cpp src/game/nature.cpp src/game/camp.cpp)
+    src/game/people.cpp src/game/beasts.cpp src/game/nature.cpp src/game/camp.cpp
+    src/game/sounds.cpp src/game/soundscape.cpp)
   target_link_libraries(ensemble PRIVATE engine sim warnings)
 
   set(ENSEMBLE_DATA $<TARGET_FILE_DIR:ensemble>/data)

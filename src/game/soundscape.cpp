@@ -1,0 +1,218 @@
+#include "game/soundscape.h"
+#include <algorithm>
+#include <cmath>
+
+using namespace sim;
+
+namespace game {
+
+namespace {
+glm::vec2 flat(sim::Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
+enum Rest { RHorn = 40, RCrowd, RFreeze, RDenied, RHungry };
+}  // namespace
+
+Soundscape::Soundscape(engine::Mixer& mixer, int player) : mixer_(mixer), id_(buildSounds(mixer)), me_(player) { last_.fill(-1000); }
+
+float Soundscape::random(float lo, float hi) {
+    rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;
+    return lo + (hi - lo) * static_cast<float>(rng_ & 0xFFFF) / 65535.0f;
+}
+
+bool Soundscape::rest(int what, double seconds) {
+    double& l = last_[static_cast<size_t>(what)];
+    if (time_ - l < seconds) return false;
+    l = time_;
+    return true;
+}
+
+void Soundscape::play(S s, float gain, float pan, float pitch, float echo, float delay) {
+    mixer_.play(id_[static_cast<size_t>(s)], {gain, pan, pitch, echo, delay});
+}
+
+Soundscape::Heard Soundscape::hear(const Camera& cam, glm::vec2 p, float reach) const {
+    const glm::vec2 s = (cam.toScreen({p.x, 0, p.y}) - cam.screen * 0.5f) / (cam.screen.y * 0.5f);  // 1 = half the picture's height
+    const float past = std::max(0.0f, glm::length(s * glm::vec2(cam.screen.y / cam.screen.x, 1)) - 0.6f) * cam.height * 0.5f;
+    const float near = std::clamp(17.0f / cam.height, 0.55f, 1.5f);                                 // closer camera, louder world
+    return {near * std::max(0.0f, 1 - past / reach), std::clamp(s.x * 0.45f, -0.9f, 0.9f)};
+}
+
+void Soundscape::at(const World& w, const Camera& cam, sim::Vec2 where, S s, float gain, float reach, float echo, float spread) {
+    if (!Map::inside(tileOf(where)) || !w.visible(me_, tileOf(where))) return;                      // the fog is silent as well
+    const Heard h = hear(cam, flat(where), reach);
+    if (h.gain <= 0) return;
+    play(s, gain * h.gain, h.pan, random(1 - spread, 1 + spread), echo + (1 - std::min(h.gain, 1.0f)) * 0.3f);
+}
+
+void Soundscape::phrase(std::initializer_list<int> steps, float beat, float gain, float delay) {
+    static constexpr int scale[] = {0, 3, 5, 7, 10};    // A minor pentatonic
+    for (int step : steps) {
+        if (step != 99) {                               // 99: take a breath
+            const int octave = (step + 50) / 5 - 10, degree = (step + 50) % 5;
+            const float semis = static_cast<float>(octave * 12 + scale[degree]);
+            play(S::Flute, gain * random(0.85f, 1.0f), -0.15f, std::pow(2.0f, semis / 12), 0.45f, delay);
+        }
+        delay += beat * random(0.95f, 1.06f);
+    }
+}
+
+void Soundscape::beats(const char* pattern, float beat, float gain, float delay) {
+    for (const char* c = pattern; *c; ++c, delay += beat)
+        if (*c != '.') play(*c == 'X' ? S::DrumLow : S::Drum, gain * random(0.8f, 1.0f), 0.15f, random(0.98f, 1.02f), 0.30f, delay);
+}
+
+void Soundscape::onEvents(const World& w, const Camera& cam) {
+    auto pick = [&](S first, int n) { return static_cast<S>(static_cast<int>(first) + std::min(n - 1, static_cast<int>(random(0, static_cast<float>(n))))); };
+    for (const Event& e : w.events()) {
+        const bool mine = e.player == me_;
+        switch (e.kind) {
+            case Event::Strike: {
+                const Entity* t = w.find(e.target);
+                switch (e.type) {
+                    case Type::Tree: at(w, cam, e.at, pick(S::Chop0, 3), t && t->felled() ? 0.45f : 0.6f, 9, 0.12f, 0.1f); break;
+                    case Type::BerryBush: at(w, cam, e.at, pick(S::Rustle0, 2), 0.35f, 4, 0); break;
+                    case Type::Flint: at(w, cam, e.at, pick(S::Knock0, 2), 0.4f, 8, 0.1f, 0.12f); break;
+                    case Type::Carcass: at(w, cam, e.at, S::Cut, 0.35f, 4, 0); break;
+                    default: if (isBuilding(e.type)) at(w, cam, e.at, pick(S::Mallet0, 2), 0.5f, 8, 0.1f, 0.12f); break;
+                }
+                break;
+            }
+            case Event::TreeCracks: at(w, cam, e.at, S::Creak, 0.8f, 14, 0.2f); break;
+            case Event::TreeLands: at(w, cam, e.at, S::Crash, 1.0f, 18, 0.3f); break;
+            case Event::FishCaught: at(w, cam, e.at, S::SplashBig, 0.6f, 7, 0.05f); break;
+            case Event::FishMissed: at(w, cam, e.at, S::Splash, 0.5f, 7, 0.05f); break;
+            case Event::Deposit: at(w, cam, e.at, e.type == Type::Tree ? S::Clunk : e.type == Type::Flint ? S::Knock0 : S::Drop, 0.4f, 5, 0.02f); break;
+            case Event::Launch:
+                at(w, cam, e.at, S::Whoosh, 0.5f, 7, 0.05f);
+                if (random(0, 1) < 0.4f) at(w, cam, e.at, pick(S::Grunt0, 2), 0.45f, 7, 0.08f, 0.1f);
+                break;
+            case Event::Hit:
+                at(w, cam, e.at, S::Thud, 0.6f, 8, 0.08f);
+                switch (e.type) {
+                    case Type::Gatherer: case Type::Hunter: at(w, cam, e.at, pick(S::Grunt0, 2), 0.7f, 10, 0.1f, 0.12f); break;
+                    case Type::Deer: at(w, cam, e.at, S::Bleat, 0.5f, 10, 0.15f); break;
+                    case Type::Wolf: at(w, cam, e.at, S::Yelp, 0.5f, 10, 0.15f); break;
+                    case Type::Lion: case Type::Bear: if (rest(e.type == Type::Lion ? 1 : 2, 1.5)) at(w, cam, e.at, S::Growl, 0.7f, 12, 0.15f); break;
+                    case Type::Mammoth: if (rest(3, 2.5)) at(w, cam, e.at, S::Trumpet, 0.8f, 20, 0.4f); break;
+                    default: break;
+                }
+                break;
+            case Event::Death:
+                if (mine && isHuman(e.type)) {
+                    play(S::Lament, 0.9f, 0, 1, 0.5f, 0.3f);
+                    beats("X...X.....X", 0.42f, 0.55f, 0.2f);
+                } else if (isAnimal(e.type)) at(w, cam, e.at, e.type == Type::Mammoth ? S::Trumpet : e.type == Type::Deer ? S::Bleat : e.type == Type::Wolf ? S::Yelp : S::Growl, 0.8f, 16, 0.35f, 0.02f);
+                else if (isBuilding(e.type)) at(w, cam, e.at, S::Crash, 0.9f, 16, 0.2f);
+                break;
+            case Event::PlayerFallen: mine ? play(S::Lament, 1, 0, 0.84f, 0.7f, 2) : beats("X.xxX.xxX.xxX", 0.17f, 0.6f, 0.5f); break;
+            case Event::Downed: if (mine) { play(S::Cry, 0.8f, hear(cam, flat(e.at), 40).pan, random(0.9f, 1.15f), 0.4f); beats("XX..XX..XX", 0.21f, 0.75f, 0.3f); } break;
+            case Event::Saved: if (mine) phrase({0, 2, 4}, 0.22f, 0.5f); break;
+            case Event::Born: if (mine) { play(S::Baby, 0.7f, hear(cam, flat(e.at), 40).pan, 1, 0.15f); phrase({0, 1, 2, 4, 5}, 0.26f, 0.4f, 2.2f); } break;
+            case Event::Grown: if (mine) phrase({2, 4, 5}, 0.24f, 0.45f); break;
+            case Event::Trained: if (mine) { beats("X.xX", 0.2f, 0.6f); play(S::Cheer, 0.4f, 0, 1, 0.2f, 0.7f); } break;
+            case Event::Researched: if (mine) {
+                phrase({0, 2, 3, 4, 99, 3, 5}, 0.27f, 0.55f);
+                if (e.tech == Tech::ToolAge) { beats("X.xxX.xxX.xxX.xxX", 0.2f, 0.7f, 0.2f); play(S::Cheer, 0.8f, 0, 1, 0.3f, 3.4f); }
+                break;
+            } break;
+            case Event::Placed: if (mine) at(w, cam, e.at, S::Drop, 0.7f, 12, 0.02f); break;
+            case Event::Built: if (mine) { at(w, cam, e.at, S::Clunk, 0.7f, 20, 0.1f); beats("xX", 0.16f, 0.5f, 0.15f); } break;
+            case Event::Meal: if (mine) { beats("x..x.xX", 0.2f, 0.4f); phrase({4, 3, 2, 0}, 0.34f, 0.35f, 0.4f); } break;
+            case Event::Hungry: if (mine && rest(RHungry, 5)) phrase({1, 0, -2}, 0.5f, 0.45f); break;
+            case Event::UnderAttack: if (mine && rest(RHorn, 14)) { play(S::Horn, 0.8f, 0, 1, 0.5f); beats("X.X.XxX.X.XxX", 0.19f, 0.5f, 0.7f); } break;
+            case Event::FireOut: if (mine) { at(w, cam, e.at, S::Hiss, 0.8f, 30, 0.1f); phrase({2, 1, -1}, 0.4f, 0.4f, 0.8f); } break;
+            case Event::FireLit: if (mine) at(w, cam, e.at, S::Ignite, 0.8f, 16, 0.05f); break;
+            case Event::Freezing: if (mine && rest(RFreeze, 12)) phrase({-1, -3}, 0.6f, 0.4f); break;
+            case Event::Denied: if (mine && rest(RDenied, 0.3)) play(S::Mallet0, 0.35f, 0, 0.6f); break;
+            case Event::Sick: break;
+        }
+    }
+}
+
+void Soundscape::update(const World& w, const Camera& cam, float dt, bool paused) {
+    if (paused) dt = 0;
+    time_ += dt;
+    const float hush = paused ? 0.35f : 1.0f;
+    const bool night = w.night(), winter = w.winter();
+
+    // --- places: how much fire and water is close to the middle of the picture
+    float fire = 0, firePan = 0, water = 0, waterPan = 0;
+    for (const Entity& e : w.entities()) {
+        if (!(e.type == Type::Hearth || e.type == Type::Campfire)) continue;
+        if (!e.lit() || !w.visible(me_, tileOf(e.pos))) continue;
+        const Heard h = hear(cam, flat(e.pos), 5);
+        const float g = h.gain * (e.type == Type::Hearth ? 0.32f : 0.22f);
+        if (g > fire) { fire = g; firePan = h.pan; }
+    }
+    for (int i = 0; i < 64; ++i) {
+        const glm::vec2 px((static_cast<float>(i % 8) + 0.5f) / 8 * cam.screen.x, (static_cast<float>(i / 8) + 0.5f) / 8 * cam.screen.y);
+        const glm::vec3 g = cam.atHeight(px, 0);
+        const Tile t{static_cast<int>(std::floor(g.x)), static_cast<int>(std::floor(g.z))};
+        if (!Map::inside(t) || !w.explored(me_, t) || !w.map().water(t)) continue;
+        water += 1;
+        waterPan += px.x / cam.screen.x * 2 - 1;
+    }
+    auto loop = [&](S s, float gain, float pan = 0) { mixer_.loop(id_[static_cast<size_t>(s)], gain * hush, pan); };
+    loop(S::FireLoop, fire, firePan * 0.6f);
+    loop(S::WaterLoop, std::min(0.20f, water / 64 * 0.7f), water > 0 ? waterPan / water * 0.6f : 0);
+    loop(S::WindLoop, winter ? 0.30f : night ? 0.10f : 0.13f);
+    loop(S::CricketLoop, night && !winter ? 0.16f : 0, 0.3f);
+    if (paused) return;
+
+    // --- voices of the valley
+    if ((untilBird_ -= dt) < 0) {
+        untilBird_ = night ? random(12, 30) : random(2.5f, 9);
+        if (!winter) {
+            const float pan = random(-0.8f, 0.8f);
+            if (night) play(S::Owl, 0.35f, pan, random(0.9f, 1.05f), 0.7f);
+            else play(random(0, 1) < 0.5f ? S::Bird0 : S::Bird1, random(0.12f, 0.35f), pan, random(0.85f, 1.2f), 0.35f);
+        }
+    }
+    if (night && (untilHowl_ -= dt) < 0) {
+        untilHowl_ = random(22, 55);
+        const Entity* wolf = nullptr;           // the nearest pack answers from where it really is
+        float best = 1e9f;
+        for (const Entity& e : w.entities())
+            if (e.type == Type::Wolf)
+                if (const float d = glm::distance(flat(e.pos), cam.target); d < best) { best = d; wolf = &e; }
+        if (wolf) {
+            const float gain = std::clamp(1 - best / 80, 0.12f, 0.8f), pan = hear(cam, flat(wolf->pos), 40).pan;
+            play(S::Howl, gain, pan, random(0.92f, 1.05f), 0.9f);
+            if (random(0, 1) < 0.7f) play(S::Howl, gain * 0.6f, pan * 0.7f, random(1.08f, 1.2f), 0.9f, random(1.2f, 2.2f));
+        }
+    }
+    std::vector<uint32_t> now;
+    for (const Entity& e : w.entities()) {      // a beast that turns on somebody says so first
+        if (!isAnimal(e.type) || e.task != Task::Attack) continue;
+        now.push_back(e.id.v);
+        if (std::find(fighting_.begin(), fighting_.end(), e.id.v) != fighting_.end()) continue;
+        const S s = e.type == Type::Lion ? S::Roar : e.type == Type::Mammoth ? S::Trumpet : S::Growl;
+        if (rest(10 + index(e.type), 1.2)) at(w, cam, e.pos, s, e.type == Type::Wolf ? 0.5f : 0.95f, 18, 0.3f);
+    }
+    fighting_ = std::move(now);
+
+    // --- music: seldom, so that it stays special
+    if (known_ && night != night_) {
+        if (night) { phrase({4, 3, 99, 2, 0, 99, -1, 0}, 0.55f, 0.42f, 0.5f); beats("X.......X.......X", 0.55f, 0.35f, 0.5f); }
+        else phrase({0, 2, 4, 99, 5, 4, 5, 99, 7}, 0.42f, 0.42f, 0.5f);
+        untilMusic_ = 45;
+    }
+    night_ = night;
+    known_ = true;
+    if ((untilMusic_ -= dt) < 0) {
+        untilMusic_ = random(45, 95);
+        const int tune = static_cast<int>(random(0, 3.99f));
+        const float g = 0.32f, beat = night || winter ? 0.62f : 0.46f;
+        if (w.player(me_).grief > 0) phrase({2, 1, 0, 99, 99, 1, 0, -2}, 0.75f, g);
+        else if (tune == 0) phrase({0, 2, 3, 2, 99, 4, 3, 2, 0}, beat, g);
+        else if (tune == 1) phrase({4, 5, 4, 3, 99, 2, 3, 99, 0}, beat, g);
+        else if (tune == 2) phrase({0, 0, 1, 2, 99, 99, 2, 1, 0, -1, 0}, beat, g);
+        else phrase({7, 5, 4, 99, 5, 4, 2, 99, 3, 2, 0}, beat, g);
+        if (!night && random(0, 1) < 0.5f) beats("X..x..X.x...X..x..X.x", beat / 2, 0.22f, beat);
+    }
+}
+
+void Soundscape::silence() {
+    for (S s : {S::FireLoop, S::WaterLoop, S::WindLoop, S::CricketLoop}) mixer_.loop(id_[static_cast<size_t>(s)], 0);
+}
+
+}  // namespace game

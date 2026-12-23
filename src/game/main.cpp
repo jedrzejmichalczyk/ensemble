@@ -2,13 +2,18 @@
 #include <SDL3/SDL_main.h>
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
+#include <glm/glm.hpp>
+#include "engine/audio.h"
 #include "engine/gpu.h"
 #include "engine/ui.h"
 #include "game/hud.h"
 #include "game/renderer.h"
 #include "game/scene.h"
+#include "game/soundscape.h"
 #include "sim/savefile.h"
 
 using namespace game;
@@ -20,6 +25,8 @@ const char* kHelp = R"(Ensemble
   --seed N         valley to play in
   --size WxH       window or picture size
   --no-vsync
+  --no-sound
+  --load GAME      start from this saved game
 
 Studio mode renders pictures without opening a window:
   --shot FILE.png  save a picture and quit
@@ -30,6 +37,9 @@ Studio mode renders pictures without opening a window:
   --work           ... or on somebody hard at work, combined with --focus: at work on such a thing
   --zoom H         world units from top to bottom, default 17
   --frames N       save N pictures FILE-000.png, FILE-001.png ... 2 ticks apart
+  --film           ... instead 30 pictures a second, smoothly, for making a video
+  --wav FILE.wav   the sound that belongs to those pictures
+  --glide H        zoom to this height during the film
   --reveal         no fog of war
   --no-hud
   --select         select what the picture is centred on
@@ -73,6 +83,10 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     engine::Ui ui(gpu);
     Hud hud(1);
     sim::Bot one(1), two(2);
+    engine::Mixer mixer;
+    std::optional<Soundscape> sounds;
+    Camera cam;
+    cam.screen = size;
     if (saved) two.remember(saved->rival);
     auto step = [&] {
         if (!saved) one.think(world);
@@ -80,12 +94,12 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         world.tick();
         scene.onEvents(world);
         hud.onTick(world);
+        if (sounds) sounds->onEvents(world, cam);
         world.clearEvents();
     };
     for (int i = 0; i < static_cast<int>(args.number("--ticks", 0)); ++i) step();
 
-    Camera cam;
-    cam.screen = size;
+    if (args.has("--wav")) sounds.emplace(mixer, 1);
     cam.height = static_cast<float>(args.number("--zoom", 17));
     cam.target = campOf(world, 1);
     const std::string kind = args.text("--focus");
@@ -115,10 +129,29 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     DrawList list;
     for (int i = 0; i < 30; ++i) renderer.updateMaps(world, 1, scene.wear(), view.revealAll);
     for (int i = 0; i < (saved ? 2 : 40); ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }  // let smoke and fire settle
+    const bool film = args.has("--film");
+    std::vector<float> track;
+    double filmTime = 0;
+    const float zoomFrom = cam.height, zoomTo = static_cast<float>(args.number("--glide", cam.height));
     for (int i = 0; i < frames; ++i) {
-        if (i) for (int k = 0; k < 2; ++k) { step(); scene.build(world, cam, view, 1, 0.05f, list); }
+        float alpha = 1;
+        if (film) {
+            const float t = glm::smoothstep(0.0f, 1.0f, static_cast<float>(i) / static_cast<float>(std::max(1, frames - 1)));
+            cam.height = zoomFrom * std::pow(zoomTo / zoomFrom, t);
+            filmTime += 1.0 / 30;
+            for (; filmTime >= 0.05; filmTime -= 0.05) step();
+            alpha = static_cast<float>(filmTime / 0.05);
+            scene.build(world, cam, view, alpha, 1 / 30.0f, list);
+        } else if (i) for (int k = 0; k < 2; ++k) { step(); scene.build(world, cam, view, 1, 0.05f, list); }
+        if (sounds) {
+            const float dt = film ? 1 / 30.0f : 0.1f;
+            sounds->update(world, cam, dt, false);
+            const int n = static_cast<int>(dt * engine::kSampleRate + 0.5f);
+            track.resize(track.size() + static_cast<size_t>(n) * 2);
+            mixer.mix(track.data() + track.size() - static_cast<size_t>(n) * 2, n);
+        }
         renderer.updateMaps(world, 1, scene.wear(), view.revealAll);
-        scene.build(world, cam, view, 1, 0, list);
+        if (!film) scene.build(world, cam, view, 1, 0, list);
         ui.begin(cam.screen, cam.screen.y / 1080);
         if (!args.has("--no-hud")) hud.draw(ui, world, cam);
         std::string name = file;
@@ -129,8 +162,47 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         }
         renderer.draw(list, ui, size, name);
     }
+    if (sounds && !engine::saveWav(args.text("--wav"), track)) SDL_Log("cannot write %s", args.text("--wav").c_str());
     SDL_Log("%s: day %d, tick %u, %d degrees", file.c_str(), world.day(), world.now(), world.temperature());
     return 0;
+}
+
+// Two saves: the one the player asks for, and the one the game keeps every morning and on leaving.
+struct Shelf {
+    std::filesystem::path asked, kept;
+    Shelf() {
+        char* dir = SDL_GetPrefPath("", "ensemble");
+        const std::filesystem::path base = dir ? std::filesystem::path(reinterpret_cast<const char8_t*>(dir)) : std::filesystem::path(".");
+        SDL_free(dir);
+        asked = base / "valley.save";
+        kept = base / "morning.save";
+    }
+    // The newest first, or the player's own first.
+    std::vector<std::filesystem::path> order(bool newest) const {
+        std::error_code e1, e2;
+        const auto a = std::filesystem::last_write_time(asked, e1), k = std::filesystem::last_write_time(kept, e2);
+        std::vector<std::filesystem::path> out;
+        if (!e1) out.push_back(asked);
+        if (!e2) out.insert(newest && (e1 || k > a) ? out.begin() : out.end(), kept);
+        return out;
+    }
+};
+
+std::vector<uint8_t> packView(const Camera& cam, const Scene& scene) {
+    std::vector<uint8_t> out;
+    for (float f : {cam.target.x, cam.target.y, cam.height}) {
+        const auto v = static_cast<uint32_t>(f * 1000);
+        for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
+    }
+    out.insert(out.end(), scene.wear().begin(), scene.wear().end());
+    return out;
+}
+void unpackView(const std::vector<uint8_t>& in, Camera& cam, Scene& scene) {
+    if (in.size() < 12) return;
+    auto number = [&](size_t at) { return static_cast<float>(uint32_t{in[at]} | uint32_t{in[at + 1]} << 8 | uint32_t{in[at + 2]} << 16 | uint32_t{in[at + 3]} << 24) / 1000; };
+    cam.target = glm::clamp(glm::vec2(number(0), number(4)), 0.0f, 128.0f);
+    cam.height = glm::clamp(number(8), 9.0f, 34.0f);
+    scene.restoreWear({in.begin() + 12, in.end()});
 }
 
 int play(const Args& args, uint64_t seed, glm::uvec2 size) {
@@ -139,51 +211,105 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
     if (!window) engine::fail("Could not open a window.");
     {
         engine::Gpu gpu(window, !args.has("--no-vsync"));
-        sim::World world(seed);
         const Models models = buildModels();
-        Scene scene(world);
-        Renderer renderer(gpu, world, models);
         engine::Ui ui(gpu);
-        Hud hud(1);
-        sim::Bot rival(2);
-        Camera cam;
-        cam.target = campOf(world, 1);
-        DrawList list;
+        engine::Mixer mixer;
+        Soundscape sounds(mixer, 1);
+        std::optional<engine::Speakers> speakers;
+        if (!args.has("--no-sound")) speakers.emplace(mixer);
+        const Shelf shelf;
         const double tick = 1.0 / sim::kTicksPerSecond;
-        double owed = 0, mapsAge = 1;
-        Uint64 last = SDL_GetPerformanceCounter();
         const uint32_t stopAfter = static_cast<uint32_t>(args.number("--quit-after", 0));  // for automated runs
+        const bool keeps = !stopAfter;
 
-        while (!hud.quit) {
-            const Uint64 now = SDL_GetPerformanceCounter();
-            const double dt = std::min(static_cast<double>(now - last) / static_cast<double>(SDL_GetPerformanceFrequency()), 0.1);
-            last = now;
-            int w = 0, h = 0;
-            SDL_GetWindowSizeInPixels(window, &w, &h);
-            cam.screen = {std::max(w, 1), std::max(h, 1)};
+        std::optional<sim::Saved> next;
+        if (args.has("--load")) {
+            next = sim::readSave(args.text("--load"));
+            if (!next) SDL_Log("cannot read %s", args.text("--load").c_str());
+        }
+        bool title = !next && !args.has("--seed") && !stopAfter, sound = true, leave = false;
 
-            for (SDL_Event e; SDL_PollEvent(&e);) hud.onEvent(e, world, scene, cam);
-            hud.update(world, scene, cam, static_cast<float>(dt));
-
-            owed += hud.paused ? 0 : dt * hud.speed;
-            for (const sim::Command& c : hud.takeCommands()) world.apply(c);
-            for (int n = 0; owed >= tick; owed -= tick) {
-                if (++n > 8) { owed = 0; break; }  // slow machine: slow the game down rather than spiral
-                rival.think(world);
-                world.tick();
-                scene.onEvents(world);
-                hud.onTick(world);
-                world.clearEvents();
+        while (!leave) {  // one turn of this loop is one valley
+            const bool resumed = next.has_value();
+            sim::World world = next ? std::move(next->world) : sim::World(seed);
+            Scene scene(world);
+            Renderer renderer(gpu, world, models);
+            Hud hud(1);
+            hud.sound = sound;
+            sim::Bot rival(2);
+            Camera cam;
+            cam.target = campOf(world, 1);
+            if (next) {
+                rival.remember(next->rival);
+                unpackView(next->extra, cam, scene);
+                next.reset();
+                hud.note(world, "The valley is as you left it");
             }
-            if ((mapsAge += dt) > 0.05) {
-                renderer.updateMaps(world, 1, scene.wear(), hud.view().revealAll);
-                mapsAge = 0;
+            if (title) hud.showTitle(!shelf.order(true).empty());
+            bool begun = !title, over = false;
+            DrawList list;
+            double owed = 0, mapsAge = 1;
+            Uint64 last = SDL_GetPerformanceCounter();
+            auto keep = [&](const std::filesystem::path& where) { return sim::writeSave(where, world, rival.memory(), packView(cam, scene)); };
+
+            while (!over) {
+                const Uint64 now = SDL_GetPerformanceCounter();
+                const double dt = std::min(static_cast<double>(now - last) / static_cast<double>(SDL_GetPerformanceFrequency()), 0.1);
+                last = now;
+                int w = 0, h = 0;
+                SDL_GetWindowSizeInPixels(window, &w, &h);
+                cam.screen = {std::max(w, 1), std::max(h, 1)};
+
+                for (SDL_Event e; SDL_PollEvent(&e);) hud.onEvent(e, world, scene, cam);
+                hud.update(world, scene, cam, static_cast<float>(dt));
+                begun |= !hud.onTitle();
+                mixer.setVolume(hud.sound ? 0.8f : 0.0f);
+
+                owed += hud.paused ? 0 : dt * hud.speed;
+                const std::vector<sim::Command> orders = hud.takeCommands();
+                if (!orders.empty()) sounds.tap();
+                for (const sim::Command& c : orders) world.apply(c);
+                for (int n = 0; owed >= tick; owed -= tick) {
+                    if (++n > 8) { owed = 0; break; }  // slow machine: slow the game down rather than spiral
+                    rival.think(world);
+                    world.tick();
+                    scene.onEvents(world);
+                    hud.onTick(world);
+                    sounds.onEvents(world, cam);
+                    world.clearEvents();
+                    if (keeps && world.dayTick() == sim::kDayTicks * 24 / 100 && world.player(1).alive) keep(shelf.kept);
+                }
+                sounds.update(world, cam, static_cast<float>(dt), hud.paused);
+                if ((mapsAge += dt) > 0.05) {
+                    renderer.updateMaps(world, 1, scene.wear(), hud.view().revealAll);
+                    mapsAge = 0;
+                }
+                scene.build(world, cam, hud.view(), static_cast<float>(owed / tick), hud.paused ? 0 : static_cast<float>(dt) * static_cast<float>(hud.speed), list);
+                ui.begin(cam.screen, std::max(cam.screen.y / 1080, 0.6f));
+                hud.draw(ui, world, cam);
+                renderer.draw(list, ui, {}, {});
+
+                switch (const Hud::Wish wish = hud.takeWish(); wish) {
+                    case Hud::Wish::None: break;
+                    case Hud::Wish::Save: hud.note(world, world.player(1).alive && keep(shelf.asked) ? "Saved" : "It could not be saved"); break;
+                    case Hud::Wish::Load:
+                    case Hud::Wish::Continue:
+                        for (const auto& file : shelf.order(wish == Hud::Wish::Continue))
+                            if (!next) next = sim::readSave(file);
+                        if (next) over = true;
+                        else hud.note(world, "There is no saved valley");
+                        break;
+                    case Hud::Wish::NewValley:
+                        seed = SDL_GetPerformanceCounter();
+                        over = true;
+                        break;
+                }
+                if (hud.quit || (stopAfter && world.now() >= stopAfter)) over = leave = true;
             }
-            scene.build(world, cam, hud.view(), static_cast<float>(owed / tick), hud.paused ? 0 : static_cast<float>(dt) * static_cast<float>(hud.speed), list);
-            ui.begin(cam.screen, std::max(cam.screen.y / 1080, 0.6f));
-            hud.draw(ui, world, cam);
-            renderer.draw(list, ui, {}, {});
-            if (stopAfter && world.now() >= stopAfter) break;
+            // A valley only looked at behind the title is not worth keeping.
+            if (keeps && begun && !next && (world.now() > 200 || resumed) && world.player(1).alive) keep(shelf.kept);
+            sound = hud.sound;
+            title = false;
         }
     }
     SDL_DestroyWindow(window);

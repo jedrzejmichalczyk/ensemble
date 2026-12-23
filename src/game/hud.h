@@ -29,6 +29,12 @@ public:
     bool paused = false;
     int speed = 1;          // 1, 2 or 4
     bool quit = false;
+    bool sound = true;
+    enum class Wish { None, Save, Load, Continue, NewValley };
+    Wish takeWish() { return std::exchange(wish_, Wish::None); }            // what the menus asked main for
+    void showTitle(bool canContinue);                                       // the opening screen, over a sleeping valley
+    bool onTitle() const;
+    void note(const sim::World& w, const char* text);
 
 private:
     struct Button {
@@ -67,6 +73,7 @@ private:
     int me_;
     ViewState view_;
     std::vector<sim::Command> commands_;
+    Wish wish_ = Wish::None;
     std::vector<Button> buttons_;
     std::deque<Message> messages_;
     std::vector<sim::Id> groups_[10];

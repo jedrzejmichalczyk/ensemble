@@ -116,6 +116,12 @@ Scene::~Scene() = default;
 
 const std::vector<uint8_t>& Scene::wear() const { return impl_->wear; }
 
+void Scene::restoreWear(const std::vector<uint8_t>& wear) {
+    if (wear.size() != impl_->wear.size()) return;
+    impl_->wear = wear;
+    impl_->wearExact.assign(wear.begin(), wear.end());
+}
+
 void Scene::onEvents(const World& w) {
     for (const Event& e : w.events())
         for (auto& p : impl_->parts) p->onEvent(w, e);
