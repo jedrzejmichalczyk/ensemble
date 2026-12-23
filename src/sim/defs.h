@@ -9,13 +9,12 @@ namespace sim {
 constexpr int kTicksPerSecond = 20;
 constexpr int kDayTicks = 300 * kTicksPerSecond;  // one full day and night
 constexpr int kMaxPop = 30;      // a tribe, not an army: everyone has a name
-constexpr int kChildTicks = kDayTicks;             // a childhood lasts a whole day
+constexpr int kChildTicks = kDayTicks * 3 / 2;     // a childhood lasts a day and a half
 constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved; halved with every further fall
 constexpr int kTendTicks = 5 * kTicksPerSecond;
 constexpr int kGriefTicks = 120 * kTicksPerSecond;
 constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
-constexpr int kFuel = 30;                            // armfuls of wood a fire holds
 constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
 constexpr int kPlayers = 3;  // 0 is nature
 
@@ -64,7 +63,7 @@ inline constexpr auto kDefs = [] {
         .blurb = "Forages, fishes, fells trees, knaps flint and builds."};
     at(Type::Hunter) = {.name = "Hunter", .kind = Kind::Human, .hp = 65, .speed = 2.0_fx, .radius = 0.33_fx,
         .sight = 9, .damage = 9, .range = 4.2_fx, .reload = 32, .cost = {0, 20, 10}, .makeTicks = 200,
-        .blurb = "Throws spears. Guards the tribe and brings down big game."};
+        .blurb = "Throws spears and carries the kill home. Guards the tribe and brings down big game."};
     at(Type::Deer) = {.name = "Deer", .kind = Kind::Animal, .hp = 16, .speed = 2.5_fx, .radius = 0.35_fx,
         .sight = 4, .amount = 120};
     at(Type::Wolf) = {.name = "Wolf", .kind = Kind::Animal, .hp = 32, .speed = 2.3_fx, .radius = 0.35_fx,
@@ -114,6 +113,8 @@ inline constexpr std::array<TechDef, static_cast<size_t>(Tech::Count)> kTechs{{
     {"Tool Age", "Carry the tribe's knowledge into a new age.", Type::Hearth, {300, 120, 80}, 1600},
 }};
 constexpr const TechDef& def(Tech t) { return kTechs[static_cast<size_t>(t)]; }
+
+constexpr int fuelRoom(Type t) { return t == Type::Hearth ? 60 : 20; }   // armfuls of wood a fire holds
 
 constexpr bool isHuman(Type t) { return def(t).kind == Kind::Human; }
 constexpr bool isAnimal(Type t) { return def(t).kind == Kind::Animal; }

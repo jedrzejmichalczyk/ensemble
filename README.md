@@ -41,16 +41,18 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 
 - **Fire first.** The hearth burns wood, twice as fast at night and faster still in winter. Without wood it dies, and
   the cold comes in. People carry wood to it by themselves as long as the tribe has some.
-- **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter shows how many evenings your food lasts.
-  If there is not enough, people are weak until the debt is paid.
+- **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter at the top shows how many evenings your food lasts.
+  If there is not enough, people are weak; from the second hungry evening on they waste away.
 - **Winter comes on day four and lasts two days.** The bushes are bare then. Hunt, fish and live from what you stored.
+- **Hunt.** Hunters carry home what they kill, thirty pieces at a time, and meat keeps in the frost. The elders tell you
+  where mammoths and bears live.
 - **Cook.** Meat and fish arrive raw. Every fire cooks a little at a time; a campfire by the water cooks too.
 - **Cold kills.** A person far from any fire in deep winter has about a minute and a half. A hut is only warm with a
   fire burning not far off. Campfires are cheap: put one where you work.
 - **Stay in the light.** Wolves, cave lions and bears avoid fires. One hunter is no match for a lion; go in threes.
 - **Go to the fallen.** Someone at zero health has collapsed, not died. Reach them within 45 seconds. A person who
   falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
-- **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a whole day.
+- **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
   A hunter is a grown gatherer whom you teach.
 - **The neighbours** leave you in peace for the first year. After that, watch for smoke: they camp near you before they
   attack. Hunters who stand together near the hearth are your best defence.

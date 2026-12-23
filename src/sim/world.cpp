@@ -188,7 +188,7 @@ int World::temperature() const {
 
 int World::carryLimit(const Entity& e) const {
     if (child(e)) return 5;
-    return (e.cargoFrom == Type::Carcass ? 20 : 10) + (player(e.owner).has(Tech::Baskets) ? 5 : 0);
+    return (e.cargoFrom == Type::Carcass ? 30 : 10) + (player(e.owner).has(Tech::Baskets) ? 5 : 0);
 }
 
 Deny World::canQueue(int p, const Entity& at, Type unit, Tech tech) const {
@@ -359,6 +359,17 @@ void World::tick() {
     }
     separate();
     if (dayTick() == kDayTicks * 74 / 100) eveningMeal();
+    if (dayTick() == kDayTicks * 25 / 100 && !winter()) {  // a herd that is not hunted out grows back
+        const std::vector<uint16_t> before = actors_;
+        for (uint16_t s : before) {
+            if (ents_[s].type != Type::Deer) continue;
+            int herd = 0;
+            for (uint16_t o : before) herd += ents_[o].type == Type::Deer && distance(ents_[o].pos, ents_[s].pos) < 9;
+            if (herd < 2 || herd > 7 || rng_.range(0, 99) >= 40) continue;
+            const Vec2 at = ents_[s].pos, home = ents_[s].home;
+            get(spawn(Type::Deer, 0, at + Vec2{0.3_fx, 0}))->home = home;
+        }
+    }
     recountPop();
     if (now_ % 4 == 0) updateSight();
     if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); }
@@ -384,9 +395,11 @@ void World::watchForStrangers() {
             int count = 0;
             Vec2 at;
             for (uint16_t s : actors_)
-                if (const Entity& e = ents_[s]; isHuman(e.type) && e.owner && e.owner != p && !e.downed() && distance(e.pos, ents_[h].pos) < 27) { ++count; at = e.pos; }
+                if (const Entity& e = ents_[s]; e.type == Type::Hunter && e.owner != p && e.task == Task::Idle && distance(e.pos, ents_[h].pos) < 27)
+                    if (!count || distance(e.pos, at) < 6) { ++count; at = e.pos; }      // sitting together, waiting
             if (count < 2) continue;
             pl.warned = now_;
+            pl.warnedAt = at;
             emit({.kind = Event::Strangers, .player = p, .at = at, .value = count});
             break;
         }
@@ -401,11 +414,12 @@ void World::eveningMeal() {
         pl.food -= cooked;
         pl.raw -= raw;
         const int eaten = cooked + raw;
-        pl.owed = need - eaten;
+        pl.owed = std::min(pl.owed + need - eaten, need * 2);  // debts to the belly add up
+        pl.hungry = pl.owed ? pl.hungry + 1 : 0;
         // Raw meat fills the belly, but not everybody keeps it down.
         for (uint16_t s : actors_)
             if (Entity& e = ents_[s]; raw > 0 && e.owner == p && isHuman(e.type) && rng_.range(0, need * 2) < raw) sicken(e);
-        emit({.kind = pl.owed ? Event::Hungry : Event::Meal, .player = static_cast<uint8_t>(p), .value = eaten});
+        emit({.kind = pl.owed ? Event::Hungry : Event::Meal, .player = static_cast<uint8_t>(p), .value = pl.owed ? pl.hungry : eaten});
     }
 }
 
@@ -447,6 +461,14 @@ void World::updateSight() {
             for (int x = -r; x <= r; ++x)
                 if (const Tile t{c.x + x, c.y + y}; x * x + y * y <= r * r + r && Map::inside(t))
                     s[static_cast<size_t>(Map::idx(t))] = 3;
+    }
+    for (size_t p = 1; p < kPlayers; ++p) {
+        const Player& pl = players_[p];
+        if (!pl.warned || now_ - pl.warned > 110 * kTicksPerSecond) continue;
+        const Tile c = tileOf(pl.warnedAt);
+        for (int y = -4; y <= 4; ++y)
+            for (int x = -4; x <= 4; ++x)
+                if (const Tile t{c.x + x, c.y + y}; x * x + y * y <= 18 && Map::inside(t)) sight_[p][static_cast<size_t>(Map::idx(t))] = 3;
     }
 }
 
@@ -514,7 +536,7 @@ void World::populate() {
         const Vec2 c = center(map_.start[p]);
         const Id fire = spawn(Type::Hearth, p, c);
         get(fire)->progress = def(Type::Hearth).makeTicks;
-        get(fire)->fuel = kFuel;
+        get(fire)->fuel = fuelRoom(Type::Hearth);
         for (int i = 0; i < 5; ++i) {
             const Vec2 off[5] = {{-2, 2}, {-1, 3}, {0, 3}, {1, 3}, {2, 2}};
             spawn(Type::Gatherer, p, c + off[i]);

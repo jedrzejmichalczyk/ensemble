@@ -23,6 +23,7 @@ const char* kHelp = R"(Ensemble playtest
   playtest balance [seeds] [days]   computer against computer, many matches, statistics
 
 Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunters, kids, grown.
+  (hunters can also: gather WHO meat, and they carry home what they hunt)
   gather WHO KIND        berries, wood, flint, fish, meat (nearest you know of), or #id
   build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth; without x,y: a free spot near the hearth
   help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
@@ -122,13 +123,15 @@ struct Game {
                 case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
                 case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
                 case Event::FireLit: s = "fire lit at " + at(e.at); break;
-                case Event::Hungry: s = "! evening meal: NOT ENOUGH FOOD, " + std::to_string(w.player(kMe).owed) + " short"; bad = true; break;
+                case Event::LowFire: s = "! no wood left, the fire at " + at(e.at) + " is burning down"; bad = true; break;
+                case Event::NoWork: s = nameOf(e.target) + " finds no more " + lower(def(e.type).name) + " nearby"; break;
+                case Event::Hungry: s = "! evening meal: NOT ENOUGH FOOD, " + std::to_string(w.player(kMe).owed) + " short" + (e.value > 1 ? ", people are wasting away" : ", people are weak"); bad = true; break;
                 case Event::Meal: s = "evening meal: ate " + std::to_string(e.value); break;
                 case Event::Built: s = std::string(def(e.type).name) + " finished at " + at(e.at); break;
                 case Event::Researched: s = "learned: " + std::string(def(e.tech).name); break;
-                case Event::UnderAttack: if (quiet(e, 200)) s = "! " + nameOf(e.target) + " is under attack at " + at(e.at) + " by " + attacker(e.target), bad = true; break;
+                case Event::UnderAttack: if (quietAll(e, 400)) s = "! " + nameOf(e.target) + " is under attack at " + at(e.at) + " by " + attacker(e.target), bad = true; break;
                 case Event::Strangers: s = "! smoke to the " + std::string(bearing(home(), e.at)) + ": " + std::to_string(e.value) + " strangers have camped at " + at(e.at); bad = true; break;
-                case Event::Rumour: s = "the elders say: " + lower(def(e.type).name) + " to the " + bearing(home(), e.at); break;
+                case Event::Rumour: s = "the elders say: " + lower(def(e.type).name) + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Denied: {
                     constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter"};
@@ -155,9 +158,18 @@ struct Game {
         return true;
     }
 
+    bool quietAll(const Event& e, uint32_t ticks) {     // one alarm per fight: every further blow keeps it quiet
+        uint32_t& last = said[uint64_t{e.kind} << 32];
+        const bool fresh = !last || w.now() - last > ticks;
+        last = w.now();
+        return fresh;
+    }
+
     void wait(int s, bool stubborn) {
         alarm = false;
         for (int i = 0; i < s * kTicksPerSecond; ++i) {
+            if (w.day() % 6 == 3 && w.dayTick() == kDayTicks / 2)
+                news += "  [" + hour(w) + "] winter comes tomorrow: no berries for two days, the tribe will need " + std::to_string(w.player(kMe).pop * kWinterMeal * 2) + " food\n";
             rival.think(w);
             w.tick();
             hear();
@@ -272,6 +284,16 @@ struct Game {
                     }
                 if (best == Fixed(1000)) return fail("no free spot near the hearth");
             } else if (!point(where)) return fail("where? x,y");
+            if (!w.canPlace(kMe, c.type, World::cornerFor(c.type, c.at))) {
+                Fixed best = 6;
+                Vec2 spot;
+                for (int y = -5; y <= 5; ++y)
+                    for (int x = -5; x <= 5; ++x)
+                        if (const Vec2 p = c.at + Vec2{x, y}; length({x, y}) < best && w.canPlace(kMe, c.type, World::cornerFor(c.type, p))) { best = length({x, y}); spot = p; }
+                if (best == Fixed(6)) return fail("too steep, wet, occupied or unexplored, and nowhere better close by");
+                c.at = spot;
+            }
+            if (!w.player(kMe).canPay(def(c.type).cost)) return fail("cannot pay for it");
             news += "  building a " + what + " at " + at(c.at) + "\n";
         } else if (verb == "move" || verb == "march") {
             if (!point(what)) return fail("where? x,y");
@@ -323,7 +345,7 @@ struct Game {
             o << "  #" << e.id.v << ' ' << def(e.type).name << " at " << at(e.pos);
             if (!e.built()) o << ", " << e.progress * 100 / def(e.type).makeTicks << "% built";
             if (e.hp < def(e.type).hp) o << ", hp " << e.hp << "/" << def(e.type).hp;
-            if (e.type == Type::Hearth || e.type == Type::Campfire) o << (e.lit() ? ", fire has " + std::to_string(e.fuel) + "/30 wood" : ", FIRE IS OUT");
+            if (e.type == Type::Hearth || e.type == Type::Campfire) o << (e.lit() ? ", fire has " + std::to_string(e.fuel) + "/" + std::to_string(fuelRoom(e.type)) + " wood" : ", FIRE IS OUT");
             for (const Job& j : e.queue) o << ", making " << (j.unit != Type::None ? (j.unit == Type::Hunter ? "hunter" : "child") : def(j.tech).name);
             if (!e.queue.empty()) o << " (first: " << e.queue[0].ticks / kTicksPerSecond << " s done)";
             o << '\n';
@@ -461,6 +483,13 @@ int main(int argc, char** argv) {
         std::optional<Saved> s = readSave(file);
         if (!s) { std::printf("cannot read %s\n", file.c_str()); return 1; }
         g.emplace(Game{std::move(s->world)});
+        for (size_t i = 0; i + 12 <= s->extra.size(); i += 12) {
+            uint64_t key = 0;
+            uint32_t when = 0;
+            for (size_t k = 0; k < 8; ++k) key |= uint64_t{s->extra[i + k]} << (8 * k);
+            for (size_t k = 0; k < 4; ++k) when |= uint32_t{s->extra[i + 8 + k]} << (8 * k);
+            g->said[key] = when;
+        }
         g->rival.remember(s->rival);
     }
     std::string orders = fresh ? "" : argv[2];
@@ -477,6 +506,12 @@ int main(int argc, char** argv) {
     }
     std::ofstream log(file + ".log", std::ios::app);
     log << hour(g->w) << " | " << orders << '\n';
-    if (!writeSave(file, g->w, g->rival.memory())) { std::printf("cannot write %s\n", file.c_str()); return 1; }
+    std::vector<uint8_t> heard;     // so that one long fight is one alarm, however many calls it takes
+    for (const auto& [key, when] : g->said) {
+        if (g->w.now() - when > 1200) continue;
+        for (int k = 0; k < 8; ++k) heard.push_back(static_cast<uint8_t>(key >> (8 * k)));
+        for (int k = 0; k < 4; ++k) heard.push_back(static_cast<uint8_t>(when >> (8 * k)));
+    }
+    if (!writeSave(file, g->w, g->rival.memory(), heard)) { std::printf("cannot write %s\n", file.c_str()); return 1; }
     return 0;
 }

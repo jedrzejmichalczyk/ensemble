@@ -657,7 +657,7 @@ private:
             const float radius = e.type == Type::Hearth ? 9.0f : 6.0f;
             const vec3 at(p.x, c.ground(p), p.y);
             if (!c.onScreen(at, radius) || !(c.view.revealAll || c.w.explored(c.view.player, tileOf(e.pos)))) continue;
-            const float fuel = static_cast<float>(e.fuel) / kFuel, s = static_cast<float>(e.seed % 64);
+            const float fuel = static_cast<float>(e.fuel) / static_cast<float>(fuelRoom(e.type)), s = static_cast<float>(e.seed % 64);
             const float flicker = 1 + 0.09f * std::sin(c.time * 11 + s) + 0.06f * std::sin(c.time * 23.7f + s * 2) + 0.04f * std::sin(c.time * 5.3f);
             const float power = (0.2f + 1.9f * c.night) * (0.45f + 0.55f * fuel) * flicker;
             const vec3 color = glm::mix(vec3(0.9f, 0.3f, 0.1f), vec3(1.0f, 0.56f, 0.22f), fuel);
@@ -683,7 +683,7 @@ private:
 
     void fire(Ctx& c, const Entity& e, vec3 at, const mat4& base) {
         const bool great = e.type == Type::Hearth;
-        const float fuel = static_cast<float>(e.fuel) / kFuel, scale = great ? 1.0f : 0.68f;
+        const float fuel = static_cast<float>(e.fuel) / static_cast<float>(fuelRoom(e.type)), scale = great ? 1.0f : 0.68f;
         const Player& owner = c.w.player(e.owner);
         const uint32_t seed = e.seed | 1;
         if (great)

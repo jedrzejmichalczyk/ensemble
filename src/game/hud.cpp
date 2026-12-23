@@ -258,7 +258,14 @@ void Hud::onTick(const World& w) {
                 break;
             case Event::FireOut: if (fresh(e.kind, e.who.v, 20)) { alarm(e); say(w, "A fire has gone out. It needs wood.", kRed, &e.at); } break;
             case Event::FireLit: if (fresh(e.kind, e.who.v, 40)) say(w, "The fire burns again", kOchre, &e.at); break;
-            case Event::Hungry: say(w, "Not enough food. The tribe goes hungry.", kRed); break;
+            case Event::Hungry:
+                say(w, e.value > 1 ? "Hungry again. People are wasting away: bring food!" : "Not enough food. The tribe goes hungry.", kRed);
+                break;
+            case Event::LowFire: alarm(e); say(w, "No wood left. The fire is burning down.", kRed, &e.at); break;
+            case Event::NoWork:
+                if (fresh(e.kind, static_cast<uint32_t>(e.type), 30))
+                    say(w, name + " finds no more " + (e.type == Type::BerryBush ? "berries" : e.type == Type::Tree ? "trees" : e.type == Type::Flint ? "flint" : e.type == Type::Shoal ? "fish" : "meat") + " nearby", kDim, &e.at);
+                break;
             case Event::Meal: say(w, "The tribe shares its evening meal", kDim); break;
             case Event::Built: say(w, "The " + lower(def(e.type).name) + " is finished", kOchre, &e.at); break;
             case Event::Researched:
@@ -273,7 +280,7 @@ void Hud::onTick(const World& w) {
                 say(w, "Smoke to the " + std::string(bearing(home, e.at)) + "! " + std::to_string(e.value) + " strangers have made camp.", kRed, &e.at);
                 break;
             case Event::Rumour:
-                say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze" : "a cave bear lives") + " to the " + bearing(home, e.at), kOchre);
+                say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze" : "a cave bear lives") + " to the " + bearing(home, e.at), kOchre, &e.at);
                 break;
             case Event::UnderAttack:
                 if (const Entity* t = w.find(e.target); t && fresh(e.kind, 0, 6) && fresh(e.kind, e.target.v, 20)) {
@@ -286,6 +293,10 @@ void Hud::onTick(const World& w) {
         }
     }
     if (st.clockKnown && w.night() && !st.night) say(w, "Night falls. Stay near the fire.", kBlue);
+    if (w.day() % 6 == 3 && w.dayTick() == kDayTicks / 2) {
+        const int meal = w.player(me_).pop * kWinterMeal;
+        say(w, "Winter comes tomorrow. The bushes will be bare for two days; the tribe will need " + std::to_string(meal * 2) + " food.", kBlue);
+    }
     if (st.clockKnown && w.winter() && !st.winter) say(w, "Winter has come. Keep the fires fed.", kBlue);
     st.night = w.night();
     st.winter = w.winter();
@@ -1026,7 +1037,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             return;
         }
         if (e->type == Type::Hearth || e->type == Type::Campfire) {
-            meter("Fire", static_cast<float>(e->fuel) / kFuel, kOchre, e->fuel ? std::to_string(e->fuel) + " wood" : "out!");
+            meter("Fire", static_cast<float>(e->fuel) / static_cast<float>(fuelRoom(e->type)), kOchre, e->fuel ? std::to_string(e->fuel) + " wood" : "out!");
             if (!e->fuel) line("Gather wood, the fire is cold.", kRed);
         }
         if (d.pop) line("Shelters " + std::to_string(d.pop) + " people", kDim);
@@ -1035,6 +1046,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             return;
         }
         // What is in the making; the last one in line can be called off.
+        if (e->queue[0].unit == Type::Gatherer && (!e->lit() || w.player(me_).owed)) line("No child is born to a cold fire or a hungry tribe.", kRed);
         float qx = x;
         for (size_t i = 0; i < e->queue.size(); ++i) {
             const Job& j = e->queue[i];

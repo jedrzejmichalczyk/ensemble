@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 2;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 3;  // "ENSL"
 
 uint64_t hash(std::span<const uint8_t> bytes) {
     uint64_t h = 1469598103934665603ULL;
@@ -80,7 +80,7 @@ template <class A> void io(A& a, Entity& e) {
     e.step = step;
 }
 template <class A> void io(A& a, Player& p) {
-    all(a, p.food, p.wood, p.stone, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned);
+    all(a, p.food, p.wood, p.stone, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
 }
 
 }  // namespace

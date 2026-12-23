@@ -125,7 +125,8 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::Denied: if (mine && rest(RDenied, 0.3)) play(S::Mallet0, 0.35f, 0, 0.6f); break;
             case Event::Strangers: if (mine) { play(S::Horn, 0.6f, 0, 0.8f, 0.8f); beats("X...X...X", 0.4f, 0.5f, 1.2f); } break;
             case Event::Rumour: if (mine) phrase({0, 2, 1, 0}, 0.4f, 0.35f); break;
-            case Event::Sick: break;
+            case Event::LowFire: if (mine) phrase({2, 0, -1}, 0.4f, 0.45f); break;
+            case Event::NoWork: case Event::Sick: break;
         }
     }
 }

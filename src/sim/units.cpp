@@ -226,6 +226,11 @@ void World::separate() {
 // --- Orders ---------------------------------------------------------------------------------
 
 void World::idle(Entity& e) {
+    if (e.task == Task::Learn) {  // called away before the lesson was over: the spear goes back on the rack
+        const Cost c = def(Type::Hunter).cost;
+        players_[e.owner].wood += c.wood;
+        players_[e.owner].stone += c.stone;
+    }
     e.task = Task::Idle;
     e.target = {};
     e.path.clear();
@@ -258,7 +263,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     if (isResource(t.type)) {
-        if (gatherer) {
+        if (gatherer || t.type == Type::Carcass) {
             e.task = Task::Gather;
             e.lastWork = t.type;
             e.home = t.pos;
@@ -278,7 +283,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     e.task = Task::Attack;
-    e.lastWork = gatherer && isAnimal(t.type) ? Type::Carcass : Type::None;
+    e.lastWork = isAnimal(t.type) ? Type::Carcass : Type::None;
     e.home = t.pos;
 }
 
@@ -356,12 +361,18 @@ void World::tickHuman(Entity& e) {
         case Task::Idle:
             if (e.type == Type::Hunter && (now_ + e.id.v) % 10 == 0)
                 if (const Entity* foe = nearestFoe(e, 8)) { e.task = Task::Attack; e.target = foe->id; e.home = e.pos; }
+            if (e.cargo && (now_ + e.id.v) % 50 == 0 && nearestDropoff(e, e.cargoRes)) e.task = Task::Return;  // nobody stands about with full arms
             break;
         case Task::Flee:
         case Task::Move:
             if (e.aggressive && (now_ + e.id.v) % 8 == 0)
                 if (const Entity* foe = nearestFoe(e, 7)) { e.task = Task::Attack; e.target = foe->id; break; }
-            if (follow(e)) { idle(e); break; }
+            if (follow(e)) {
+                const bool march = e.aggressive && e.type == Type::Hunter;
+                idle(e);
+                e.aggressive = march;  // having marched there, they keep at it
+                break;
+            }
             if (e.stuck > 24) {
                 if (distance(e.pos, e.goal) < 2.5_fx) idle(e);
                 else { const int s = e.stuck; walkTo(e, e.goal); e.stuck = s + 20; e.best = 1000; }
@@ -387,7 +398,7 @@ Entity* World::nearestShelter(const Entity& e, bool fireOnly) {
     for (uint16_t slot : actors_) {
         Entity& b = ents_[slot];
         const bool fire = (b.type == Type::Hearth || b.type == Type::Campfire) && b.lit();
-        const bool hut = b.type == Type::Hut && b.built() && !fireOnly && (warmRoof(b) || e.task == Task::Rest);
+        const bool hut = b.type == Type::Hut && b.built() && !fireOnly && (warmRoof(b) || (e.task == Task::Rest && e.warmth > 500));
         if (b.owner != e.owner || (!fire && !hut)) continue;
         if (const Fixed d = gap(e.pos, b); d < bestD && reachable(e.pos, b)) { best = &b; bestD = d; }
     }
@@ -435,6 +446,10 @@ void World::feel(Entity& e) {
         hurt(e, {}, 1);
         if (e.downed()) return;
     }
+    if (pl.hungry >= 2 && beat % 14 == 0) {  // the second evening without food, and every one after it
+        hurt(e, {}, 1);
+        if (e.downed()) return;
+    }
     const bool resting = e.task == Task::Rest && (fire || roof) && e.path.empty();
     if (e.sick) {
         e.sick = std::max(0, e.sick - (resting ? 25 : 10));
@@ -448,7 +463,8 @@ void World::feel(Entity& e) {
     }
 
     // People look after themselves unless told to carry on.
-    const bool working = e.task == Task::Idle || e.task == Task::Gather || e.task == Task::Return || e.task == Task::Build;
+    const bool working = e.task == Task::Idle || e.task == Task::Gather || e.task == Task::Return || e.task == Task::Build ||
+                         (e.task == Task::Attack && !e.aggressive && !e.pushed);
     if (!working) return;
     const bool weak = e.sick || e.hp * 5 < d.hp * 2;
     if (weak && !e.pushed && nearestShelter(e, false)) {
@@ -471,7 +487,7 @@ void World::recover(Entity& e) {
         const Type habit = e.lastWork;
         idle(e);
         e.pushed = false;
-        if (habit != Type::None && e.type == Type::Gatherer) e.task = e.cargo ? Task::Return : Task::Gather;
+        if (habit != Type::None) e.task = e.cargo ? Task::Return : Task::Gather;
         return;
     }
     const Entity* s = nearestShelter(e, false);
@@ -491,8 +507,7 @@ void World::lieDown(Entity& e) {
         emit({.kind = Event::Saved, .player = e.owner, .at = e.pos, .target = e.id});
         idle(e);
         sicken(e);  // the wound will fester; only rest helps now
-        const Entity* near = nearestShelter(e, false);
-        e.warmth = std::max(e.warmth, near && gap(e.pos, *near) < 4 ? 400 : 150);  // hands alone do not thaw anybody
+        e.warmth = std::max(e.warmth, 700);  // wrapped in somebody else's hides: enough to reach a fire, if there is one
         e.task = Task::Rest;
         return;
     }
@@ -565,6 +580,7 @@ void World::learn(Entity& e) {
     e.hp += def(Type::Hunter).hp - def(Type::Gatherer).hp;
     e.cargo = 0;
     e.lastWork = Type::None;
+    e.task = Task::Idle;
     idle(e);
     emit({.kind = Event::Trained, .player = e.owner, .at = e.pos, .who = e.id, .type = Type::Hunter});
 }
@@ -574,15 +590,18 @@ void World::burn(Entity& f) {
     if (!f.built()) return;
     Player& pl = players_[f.owner];
     const bool wasLit = f.fuel > 0;
-    const int appetite = (f.type == Type::Hearth ? 110 : 180) / (night() ? 2 : 1) * 10 / (winter() ? 18 : 10);
+    const int before = f.fuel;
+    const int appetite = (f.type == Type::Hearth ? 75 : 160) / (night() ? 2 : 1) * 10 / (winter() ? 18 : 10);
     if ((now_ + f.id.v) % static_cast<uint32_t>(appetite) == 0 && f.fuel > 0) --f.fuel;
-    if (f.fuel < kFuel && pl.wood > 0 && now_ % 20 == 0) { --pl.wood; ++f.fuel; }
+    if (f.fuel < fuelRoom(f.type) && pl.wood > 0 && now_ % 10 == 0) { --pl.wood; ++f.fuel; }
+    if (!pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
     if (wasLit != (f.fuel > 0)) emit({.kind = f.fuel ? Event::FireLit : Event::FireOut, .player = f.owner, .at = f.pos, .who = f.id});
     if (f.fuel && pl.raw > 0 && (now_ + f.id.v) % 20 == 0) {
         --pl.raw;
         const int meal = now_ % 80 < 20 ? 2 : 1;  // cooking draws more out of the same meat
         const int paid = std::min(meal, pl.owed);
         pl.owed -= paid;
+        if (!pl.owed) pl.hungry = 0;
         pl.food += meal - paid;
     }
 }
@@ -595,7 +614,11 @@ void World::gather(Entity& e) {
         r = e.cargo >= carryLimit(e) ? nullptr : nearestResource(e, e.lastWork, e.home, 13);
         if (!r) {
             if (e.cargo) { e.task = Task::Return; e.target = {}; e.path.clear(); e.step = 0; }
-            else { idle(e); e.lastWork = Type::None; }
+            else {
+                emit({.kind = Event::NoWork, .player = e.owner, .at = e.pos, .target = e.id, .type = e.lastWork});
+                idle(e);
+                e.lastWork = Type::None;
+            }
             return;
         }
         e.target = r->id;
@@ -690,6 +713,7 @@ void World::bringHome(Entity& e) {
     } else if (e.cargoRes == Res::Food) {
         const int paid = std::min(n, pl.owed);
         pl.owed -= paid;
+        if (!pl.owed) pl.hungry = 0;
         pl.food += n - paid;
     } else {
         (e.cargoRes == Res::Wood ? pl.wood : pl.stone) += n;
@@ -741,7 +765,7 @@ void World::construct(Entity& e) {
 
 void World::fight(Entity& e) {
     const Entity* t = get(e.target);
-    if (t && t->type == Type::Carcass && e.type == Type::Gatherer) {
+    if (t && t->type == Type::Carcass && (e.type == Type::Gatherer || e.lastWork == Type::Carcass)) {
         e.work = Work::None;
         e.lastWork = Type::Carcass;
         e.home = t->pos;
@@ -758,7 +782,7 @@ void World::fight(Entity& e) {
         return;
     }
     // A chase has to end somewhere, unless it was ordered as a march.
-    if (!e.aggressive && isAnimal(t->type) && distance(t->pos, e.home) > 17) {
+    if (!e.aggressive && isMobile(t->type) && distance(t->pos, e.home) > 17) {
         const Type habit = e.lastWork;
         const Vec2 post = e.home;
         idle(e);
@@ -809,6 +833,10 @@ void World::hurt(Entity& v, Id by, int damage) {
     }
     if (v.hp <= 0) {
         emit({.kind = Event::Death, .player = v.owner, .at = v.pos, .who = by, .target = v.id, .type = v.type});
+        if (v.type == Type::Hearth && a && a->owner) {  // whoever puts out a tribe's fire carries off half of what it guarded
+            Player &from = players_[v.owner], &to = players_[a->owner];
+            for (int Player::*r : {&Player::food, &Player::wood, &Player::stone}) { const int half = from.*r / 2; from.*r -= half; to.*r += half; }
+        }
         if (!isAnimal(v.type)) { remove(v); return; }
         v.was = v.type;
         v.amount = def(v.type).amount;
@@ -1006,9 +1034,9 @@ void World::tickResource(Entity& e) {
         emit({.kind = Event::TreeLands, .at = e.workPos(), .target = e.id});
     if (e.amount <= 0 && e.type != Type::BerryBush) { remove(e); return; }
     const uint32_t beat = now_ + (e.id.v & 0xFFFF);
-    if (e.type == Type::BerryBush && beat % 300 == 0 && !winter()) e.amount = std::min(e.amount + 1, def(e.type).amount);
+    if (e.type == Type::BerryBush && beat % 200 == 0 && !winter()) e.amount = std::min(e.amount + 1, def(e.type).amount);
     if (e.type == Type::Shoal && beat % 100 == 0) e.amount = std::min(e.amount + 1, def(e.type).amount);
-    if (e.type == Type::Carcass && beat % 60 == 0) --e.amount;  // meat does not keep
+    if (e.type == Type::Carcass && beat % 120 == 0 && !winter()) --e.amount;  // meat does not keep, except in the frost
 }
 
 }  // namespace sim

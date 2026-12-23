@@ -112,7 +112,7 @@ void Bot::think(World& w) {
         else if (berries && !covered(berries->pos, Res::Food)) build(Type::DryingRack, berries->pos, 0);
         else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) build(Type::DryingRack, home, 5);
         else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) build(Type::Lodge, home, 6);
-        else if (const Entity* fish = nearest(Type::Shoal, home, 45); fish && gatherers.size() >= 9 && !covered(fish->pos, Res::Food))
+        else if (const Entity* fish = nearest(Type::Shoal, home, 36); fish && gatherers.size() >= 9 && !covered(fish->pos, Res::Food))
             build(Type::DryingRack, fish->pos, 0);
     }
 
@@ -153,10 +153,10 @@ void Bot::think(World& w) {
                 if (busy[0] % 3 == 2) t = nearest(Type::Shoal, home, 24);
                 if (!t && busy[0] % 3 == 1) t = nearest(Type::Deer, home, 24);
                 if (!t) t = nearest(Type::BerryBush, home, 30);
-                if (!t) t = nearest(Type::Shoal, home, 45);
-                if (!t) t = nearest(Type::Deer, home, 50);
+                if (!t) t = nearest(Type::Shoal, home, 36);
+                if (!t) t = nearest(Type::Deer, home, 34);
             } else {
-                t = nearest(r == 1 ? Type::Tree : Type::Flint, home, 60);
+                t = nearest(r == 1 ? Type::Tree : Type::Flint, home, 38);
             }
             if (!t) continue;
             send({.kind = Command::Target, .units = {g->id}, .target = t->id});

@@ -110,7 +110,9 @@ struct Player {
     std::array<bool, static_cast<size_t>(Tech::Count)> tech{};
     bool alive = true;
     int gathered[3] = {};
-    uint32_t warned = 0;       // when strangers were last seen near the hearth
+    uint32_t warned = 0;       // when strangers were last seen near the hearth ...
+    Vec2 warnedAt;             // ... and where: their smoke keeps the spot in sight for a while
+    int hungry = 0;            // evenings in a row without enough to eat; from the second on, people waste away
     bool has(Tech t) const { return tech[static_cast<size_t>(t)]; }
     bool canPay(Cost c) const { return food >= c.food && wood >= c.wood && stone >= c.stone; }
 };
@@ -132,6 +134,8 @@ struct Event {
         Placed, Built, Trained, Researched, Meal, Hungry, UnderAttack, Denied, PlayerFallen,
         Downed, Saved, Sick, Born, Grown, FireOut, FireLit, Freezing,
         Strangers,             // `value` people of the other tribe have camped at `at`
+        LowFire,               // no wood left and the fire is half burnt down
+        NoWork,                // somebody cannot find any more of a `type` nearby
         Rumour                 // the elders know where a `type` lives
     } kind;
     uint8_t player = 0;
