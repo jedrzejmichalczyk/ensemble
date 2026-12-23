@@ -24,6 +24,8 @@ public:
     void spawn(const Spec& s);
     void update(float dt, const std::function<float(glm::vec2)>& ground);
     void draw(std::vector<Particle>& out) const;
+    glm::vec3 wind{0};          // tiles per second: what smoke drifts on ...
+    glm::vec3 blown{0};         // ... and how far it has blown so far, for the snow
     static float random();      // 0..1
     static float random(float lo, float hi) { return lo + (hi - lo) * random(); }
 

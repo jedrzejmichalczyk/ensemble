@@ -88,6 +88,11 @@ void main() {
     grassy *= 1.0 - bare;
 
     c = mix(c, c * 0.45, tufts(pl, px) * grassy * 0.5);
+
+    // where the fire has been: black, flecked with pale ash, ragged at the edge; green comes back in patches
+    float burn = smoothstep(0.30, 0.62, texture(sightMap, (xz + warp * 1.1) / F.screen.z).b + (noise(xz * 1.9) - 0.5) * 0.5 + tuft * 0.2) * step(0.0, h) * (1.0 - rock * 0.6);
+    c = mix(c, mix(vec3(0.035, 0.031, 0.029), vec3(0.17, 0.16, 0.15), smoothstep(0.62, 0.86, noise(xz * 6.0) * 0.6 + noise(xz * 14.0) * 0.4)), burn * 0.93);
+    grassy *= 1.0 - burn;
     c = mix(c, c * 0.45, pebbles(pl, px) * (1.0 - grassy) * step(0.02, h) * 0.5);
 
     // contour strokes wrap the slopes

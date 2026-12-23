@@ -24,6 +24,9 @@ All rules live here. No graphics, no libraries, no floating point.
 - **The ground changes** (`ground.cpp`): each tile knows how deep its snow is and how worn its grass. Feet do both. Climbing, snow and
   loads slow people down, trodden ways speed them up, and the path-finder weighs all of it, so trails form by themselves and
   winter paths are dug by walking.
+- **Fire and wind** (`ground.cpp`): a burning tile tries to light its eight neighbours once a second. The wind, the slope, the season
+  and trees change the odds. Snow, water, worn earth, bare rock and old ash do not burn, so every fire dies by itself. All who
+  can step or run away from it do. The wind that drives the fire is the one that bends the smoke in the picture.
 - **Path-finding** is A* on tiles with the path pulled taut afterwards. Connected regions are labelled once
   a second, so asking "can I get there?" costs nothing. Whoever is sent somewhere out of reach heads for the nearest
   spot that is not, instead of searching the whole valley first.

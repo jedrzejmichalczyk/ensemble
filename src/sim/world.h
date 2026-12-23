@@ -23,7 +23,7 @@ struct Id {
     friend bool operator==(Id, Id) = default;
 };
 
-enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push };
+enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle };
 enum class Work : uint8_t { None, Swing, Throw, Eat };  // what the body is doing right now
 
 struct Job {  // one entry of a building's production queue
@@ -95,6 +95,7 @@ struct Entity {
 
     bool built() const { return progress >= def(type).makeTicks; }
     bool downed() const { return downedAt != 0; }
+    bool burnt = false;        // trees: a black snag
     bool hasLoot() const { return cargo > 0 && cargoFrom == Type::Hearth; }  // stolen, not gathered
     uint32_t diesAt() const { return downedAt + static_cast<uint32_t>(kDownedTicks >> (falls > 1 ? (falls < 4 ? falls - 1 : 3) : 0)); }
     bool lit() const { return fuel > 0 && built(); }
@@ -123,7 +124,7 @@ struct Player {
 };
 
 struct Command {
-    enum Kind : uint8_t { Move, AttackMove, Target, Build, Train, Research, CancelJob, Rally, Stop, Rest } kind = Stop;
+    enum Kind : uint8_t { Move, AttackMove, Target, Build, Train, Research, CancelJob, Rally, Stop, Rest, Kindle } kind = Stop;
     uint8_t player = 0;
     std::vector<Id> units;     // who is told
     Id target;
@@ -154,6 +155,9 @@ struct Event {
         Missed,                // a spear struck earth, wood or stone
         Heaved,                // `target`, a boulder, is on its way
         Bump,                  // a boulder struck the ground or something on it, `value` tenths of a tile per second fast
+        Kindled,               // `who` has set the dry grass alight
+        Lightning,             // ... or the sky has
+        Wildfire,              // it is burning close to the camp of `player`
         Rockfall               // the thaw has loosened a boulder from the crags
     } kind;
     uint8_t player = 0;
@@ -166,7 +170,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -196,6 +200,9 @@ public:
     const std::vector<Entity>& entities() const { return ents_; }  // slots; type None = free
     const Entity* find(Id id) const;
     const Ground& ground() const { return ground_; }
+    const std::vector<uint16_t>& burning() const { return burning_; }    // tiles
+    Vec2 wind() const { return wind_; }                                  // the way it blows, at most 1 long
+    bool dry(size_t tile) const;                                         // would it catch fire?
     const std::vector<Body>& bodies() const { return physics_.bodies; }   // spears and boulders
     const Player& player(int p) const { return players_[static_cast<size_t>(p)]; }
     const std::vector<Event>& events() const { return events_; }
@@ -279,6 +286,11 @@ private:
 
     // ground.cpp
     void changeGround();
+    void light(size_t tile);
+    void burnOn();
+    void fleeFire();
+    void kindle(Entity& e);
+    void weather();
     void tread(const Entity& e);
     Fixed going(const Entity& e, Vec2 dir) const;
     uint32_t toll(size_t from, size_t to) const;
@@ -333,6 +345,8 @@ private:
     std::vector<uint16_t> occupant_;                                // tile -> slot
     std::vector<uint16_t> actors_;                                  // slots of people, animals and buildings
     Ground ground_;
+    std::vector<uint16_t> burning_;
+    Vec2 wind_{0.35_fx, 0.2_fx};
     std::vector<int16_t> high_;                                     // the land in tenths, for a quick look
     Physics physics_;
     std::vector<Knock> knocks_;

@@ -708,7 +708,6 @@ namespace {
 
 // --- the camp at play ------------------------------------------------------------------------
 
-constexpr vec3 kWind{0.34f, 0, -0.18f};
 const vec3 kToEye = glm::normalize(vec3(1, 0, 1)), kAcross = glm::normalize(vec3(1, 0, -1));
 
 float height(Type t) {
@@ -807,7 +806,7 @@ void splinters(Effects& fx, vec3 at, float radius, int n) {
 void smoke(Effects& fx, vec3 at, float size, float alpha, float grey, float rise) {
     const float g = grey * Effects::random(0.85f, 1.15f), life = Effects::random(2.8f, 4.2f);
     const vec3 p = at + vec3(Effects::random(-0.08f, 0.08f), 0, Effects::random(-0.08f, 0.08f));
-    const vec3 v = kWind * Effects::random(0.6f, 1.3f) + vec3(Effects::random(-0.1f, 0.1f), rise, Effects::random(-0.1f, 0.1f));
+    const vec3 v = fx.wind * Effects::random(0.6f, 1.3f) + vec3(Effects::random(-0.1f, 0.1f), rise, Effects::random(-0.1f, 0.1f));
     const vec3 rgb(g * 1.08f, g, g * 0.92f);
     fx.spawn({.look = {p, size * 1.6f, vec4(rgb, alpha), Shadow, 0, Effects::random(), 0}, .velocity = v, .drag = 0.12f, .life = life, .grow = size});
     // a small hard-edged curl inside, like a brush dab
@@ -828,6 +827,7 @@ class Camp : public Part {
         pending_.clear();
         std::erase_if(builtAt_, [&](const auto& kv) { return c.time - kv.second > 2; });
         fires(c);
+        wildfire(c);
         ruins(c);
         ghost(c);
         mist(c);
@@ -931,6 +931,43 @@ private:
         }
     }
 
+    // Burning grass is a low restless line of tongues; a burning tree is a torch.
+    void wildfire(Ctx& c) {
+        int lamps = 0;
+        for (const uint16_t i : c.w.burning()) {
+            const Tile t{i % Map::N, i / Map::N};
+            const vec2 mid(static_cast<float>(t.x) + 0.5f, static_cast<float>(t.y) + 0.5f);
+            const vec3 at(mid.x, c.ground(mid), mid.y);
+            if (!c.onScreen(at, 8) || !(c.view.revealAll || c.w.explored(c.view.player, t))) continue;
+            const Entity* tree = c.w.occupantOf(t);
+            if (tree && tree->type != Type::Tree) tree = nullptr;
+            const float size = tree ? treeSize(tree->seed) : 1.0f, tall = tree && !tree->felled() ? 3.0f * size * treeTall(tree->seed) : 0.0f;
+            const float left = std::min(static_cast<float>(c.w.ground().fire[i]) / 2.0f, 1.0f);
+            const uint32_t seed = i * 13u;
+            const bool seen = c.seen(mid);
+            if (seen) {
+                for (uint32_t k = 0; k < 4; ++k) {
+                    const vec2 p = mid + vec2(hash01(seed + k) - 0.5f, hash01(seed + k + 40) - 0.5f) * 0.95f;
+                    tongue(c, {p.x, c.ground(p) - 0.03f, p.y}, 0.62f, (0.42f + 0.5f * hash01(seed + k + 80)) * left, {1.0f, 0.34f + 0.12f * hash01(seed + k + 9), 0.07f}, 0.85f, seed + k);
+                }
+                tongue(c, at, 0.34f, 0.42f * left, {1.0f, 0.74f, 0.28f}, 1, seed + 7);
+                for (uint32_t k = 0; k < 5 && tall > 0; ++k) {
+                    const float h = tall * (0.12f + 0.17f * static_cast<float>(k)), wide = (0.55f - 0.08f * static_cast<float>(k)) * size;
+                    const vec2 p = mid + vec2(hash01(seed + k + 20) - 0.5f, hash01(seed + k + 60) - 0.5f) * wide;
+                    tongue(c, {p.x, at.y + h, p.y}, 1.5f * wide + 0.3f, (0.95f + 0.6f * hash01(seed + k)) * size * left, {1.0f, 0.32f + 0.05f * static_cast<float>(k), 0.06f}, 0.9f, seed + k + 11);
+                }
+                if (i % 5 == 0 && lamps < 5) {
+                    ++lamps;
+                    c.light(at + vec3(0, 1 + tall * 0.4f, 0), 6.5f, vec3(1.0f, 0.38f, 0.10f) * ((0.5f + 1.3f * c.night) * (1 + 0.12f * std::sin(c.time * 13 + static_cast<float>(i)))));
+                }
+            }
+            for (int n = burst(tree ? 3.6f : 1.7f, c.dt); n > 0; --n) smoke(c.fx, at + vec3(0, 0.5f + tall * 0.7f, 0), tree ? 0.46f : 0.32f, 0.55f, 0.11f, tree ? 1.3f : 0.95f);
+            for (int n = seen ? burst(tree ? 5.0f : 2.0f, c.dt) : 0; n > 0; --n)
+                c.fx.spawn({.look = {at + vec3(Effects::random(-0.4f, 0.4f), 0.4f + tall * Effects::random(), Effects::random(-0.4f, 0.4f)), Effects::random(0.012f, 0.028f), {1.0f, 0.6f, 0.2f, 1}, Spark, 0, Effects::random(), 0},
+                            .velocity = c.fx.wind * Effects::random(0.8f, 1.8f) + vec3(Effects::random(-0.3f, 0.3f), Effects::random(0.8f, 2.2f), Effects::random(-0.3f, 0.3f)), .gravity = -0.3f, .drag = 0.3f, .life = Effects::random(0.8f, 2.4f)});
+        }
+    }
+
     // One licking tongue, redrawn ten times a second the way an animator shoots on twos, with a
     // smooth breath underneath so it never stutters.
     void tongue(Ctx& c, vec3 root, float width, float tall, vec3 rgb, float glow, uint32_t seed) {
@@ -938,7 +975,7 @@ private:
         const uint32_t pose = seed * 131 + static_cast<uint32_t>(beat);
         const float breath = std::sin(c.time * 7.3f + static_cast<float>(seed % 17)) * 0.5f + std::sin(c.time * 12.1f + static_cast<float>(seed % 7)) * 0.5f;
         const float h = tall * (1 + jitter(pose, 0.24f) + 0.09f * breath), w = width * (1 + jitter(pose + 1, 0.16f) - 0.05f * breath);
-        const vec3 lean = kWind * 0.35f + vec3(jitter(pose + 2, 0.16f), 0, jitter(pose + 3, 0.16f));
+        const vec3 lean = c.fx.wind * 0.35f + vec3(jitter(pose + 2, 0.16f), 0, jitter(pose + 3, 0.16f));
         const float turn = kPi * 0.25f + jitter(pose + 4, 0.5f) + (hash01(pose + 5) > 0.5f ? kPi : 0.0f);
         mat4 m = place(root, turn);
         m[0] *= w;
@@ -976,7 +1013,7 @@ private:
         for (int i = burst((great ? 7.0f : 3.5f) * (0.35f + fuel), c.dt); i > 0; --i)
             c.fx.spawn({.look = {heart + vec3(Effects::random(-0.25f, 0.25f) * scale, Effects::random(0.3f, 0.9f) * big, Effects::random(-0.25f, 0.25f) * scale),
                                  Effects::random(0.018f, 0.038f), {0.95f, Effects::random(0.25f, 0.6f), 0.06f, 1}, Spark, 0, Effects::random(), 0},
-                        .velocity = vec3(Effects::random(-0.4f, 0.4f), Effects::random(0.6f, 1.7f), Effects::random(-0.4f, 0.4f)) + kWind,
+                        .velocity = vec3(Effects::random(-0.4f, 0.4f), Effects::random(0.6f, 1.7f), Effects::random(-0.4f, 0.4f)) + c.fx.wind,
                         .drag = 0.4f, .life = Effects::random(0.8f, 2.0f), .grow = -0.008f});
         const float smoky = 1 - hot;
         for (int i = burst((great ? 3.4f : 4.0f) + 2.0f * smoky, c.dt); i > 0; --i)
@@ -1049,8 +1086,8 @@ private:
             const uint32_t h = static_cast<uint32_t>(i) * 2654435761u;
             const float speed = 0.7f + hash01(h + 2) * 0.7f, sway = std::sin(c.time * 1.3f + hash01(h + 4) * 6.3f) * 0.25f;
             const float y = glm::mod(hash01(h + 3) * 6 - c.time * speed, 6.0f);
-            const float x = wrap(hash01(h) * span + c.time * kWind.x * 1.6f + sway, c.cam.target.x);
-            const float z = wrap(hash01(h + 1) * span + c.time * kWind.z * 1.6f - sway, c.cam.target.y);
+            const float x = wrap(hash01(h) * span + c.fx.blown.x * 1.6f + sway, c.cam.target.x);
+            const float z = wrap(hash01(h + 1) * span + c.fx.blown.z * 1.6f - sway, c.cam.target.y);
             const vec3 p(x, y, z);
             if (!c.onScreen(p, 0.2f)) continue;
             const float a = 0.85f * smooth01(y * 3) * smooth01((6 - y) * 0.8f);

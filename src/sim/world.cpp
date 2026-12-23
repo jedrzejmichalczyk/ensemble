@@ -176,7 +176,9 @@ void World::tick() {
     if (now_ % 100 == 0) rot();
     separate();
     for (uint16_t i : actors_) if (isMobile(ents_[i].type)) tread(ents_[i]);
-    if (now_ % 20 == 0) changeGround();
+    if (now_ % 20 == 0) { changeGround(); burnOn(); }
+    fleeFire();
+    weather();
     if (dayTick() == kDayTicks * 74 / 100) eveningMeal();
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();

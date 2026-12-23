@@ -42,7 +42,7 @@ struct Renderer::Impl {
         figureIndices = g.vertexBuffer(f.indices.data(), static_cast<uint32_t>(f.indices.size() * sizeof(uint32_t)), true);
         makeGround(w);
         shadowMap = g.texture(kDepth, kShadowSize, kShadowSize, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
-        sight = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8_UNORM, Map::N, Map::N, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+        sight = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, Map::N, Map::N, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         paint = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, Map::N, Map::N, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         minimap = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, Map::N, Map::N, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         sightNow.assign(static_cast<size_t>(Map::N) * Map::N * 2, 0);
@@ -205,7 +205,7 @@ void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
     Impl& r = *impl_;
     const int n = Map::N;
     const size_t count = static_cast<size_t>(n) * n;
-    std::vector<uint8_t> sight(count * 2), paint(count * 4), mini(count * 4);
+    std::vector<uint8_t> sight(count * 4), paint(count * 4), mini(count * 4);
     const Map& map = w.map();
     for (int y = 0; y < n; ++y)
         for (int x = 0; x < n; ++x) {
@@ -215,8 +215,11 @@ void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
             for (size_t k = 0; k < 2; ++k) {  // ease in, so knowledge seeps rather than pops
                 float& v = r.sightNow[i * 2 + k];
                 v += (want[k] - v) * (reveal ? 1.0f : 0.25f);
-                sight[i * 2 + k] = byte(v);
+                sight[i * 4 + k] = byte(v);
             }
+            const auto& land = w.ground();
+            sight[i * 4 + 2] = byte(static_cast<float>(land.ash[i]) / sim::kAshes * 1.3f);
+            sight[i * 4 + 3] = 255;
             const sim::Entity* o = w.occupantOf(t);
             paint[i * 4] = static_cast<uint8_t>(w.ground().worn[i] >> 8);
             paint[i * 4 + 1] = map.forest[i];
@@ -230,6 +233,8 @@ void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
             if (o && o->type == sim::Type::BerryBush) c = {0.55f, 0.18f, 0.16f};
             if (o && o->type == sim::Type::Flint) c = {0.75f, 0.74f, 0.70f};
             if (o && sim::isBuilding(o->type)) c = tribeColor(o->owner) * 1.2f;
+            if (land.ash[i]) c = glm::mix(c, vec3(0.13f, 0.11f, 0.10f), std::min(1.0f, static_cast<float>(land.ash[i]) / sim::kAshes * 1.3f) * 0.8f);
+            if (land.fire[i]) c = {1.3f, 0.45f, 0.10f};
             c = glm::mix(vec3(0.33f, 0.24f, 0.17f), c * glm::mix(0.6f, 1.0f, r.sightNow[i * 2]), r.sightNow[i * 2 + 1]);
             mini[i * 4] = byte(c.r);
             mini[i * 4 + 1] = byte(c.g);
@@ -246,7 +251,7 @@ void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
         mini[i + 1] = byte(c.g);
         mini[i + 2] = byte(c.b);
     }
-    r.gpu.upload(r.sight, sight.data(), 2);
+    r.gpu.upload(r.sight, sight.data(), 4);
     r.gpu.upload(r.paint, paint.data(), 4);
     r.gpu.upload(r.minimap, mini.data(), 4);
 }

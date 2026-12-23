@@ -92,7 +92,7 @@ and is the first half of multiplayer.
 1. **Safety net:** match log and replay, stronger checksum, sanitizer in CI, range checks.
 2. **Paths:** fix the failed searches, per-tick limit.
 3. **Groundwork:** shared grid, causes of harm, `begin()`, split `units.cpp`. The checksums of old matches must not change.
-4. **Physics:** real spears, falling trunks, boulders. Then the `Ground` layer with slopes, snow and loads. Then fire and wind.
+4. **Physics:** real spears, falling trunks, boulders. Then the `Ground` layer with slopes, snow and loads. Then fire and wind. **Done.**
 5. **When needed:** coarser people, sculpture cache, `Session`, `hud.cpp`; more tribes and multiplayer after that.
 
 Step 4 changes the balance: run the playtests again after each part.

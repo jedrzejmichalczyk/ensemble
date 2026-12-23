@@ -8,7 +8,7 @@ namespace game {
 
 namespace {
 glm::vec2 flat(sim::Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
-enum Rest { RHorn = 40, RCrowd, RFreeze, RDenied, RHungry };
+enum Rest { RHorn = 40, RCrowd, RFreeze, RDenied, RHungry, RWildfire };
 }  // namespace
 
 Soundscape::Soundscape(engine::Mixer& mixer, int player) : mixer_(mixer), id_(buildSounds(mixer)), me_(player) { last_.fill(-1000); }
@@ -89,6 +89,9 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                 if (random(0, 1) < 0.4f) at(w, cam, e.at, pick(S::Grunt0, 2), 0.45f, 7, 0.08f, 0.1f);
                 break;
             case Event::Missed: at(w, cam, e.at, e.type == Type::Tree ? S::Tap : e.type == Type::None ? S::Drop : S::Knock0, 0.35f, 7, 0.05f, 0.1f); break;
+            case Event::Kindled: at(w, cam, e.at, S::Ignite, 0.9f, 12, 0.1f); break;
+            case Event::Lightning: if (mine) play(S::Crash, 0.9f, hear(cam, flat(e.at), 60).pan, 0.55f, 0.8f); break;
+            case Event::Wildfire: if (mine && rest(RWildfire, 12)) beats("XX.XX.XX", 0.16f, 0.6f); break;
             case Event::Heaved: at(w, cam, e.at, S::Grunt0, 0.8f, 10, 0.1f, 0.1f); break;
             case Event::Rockfall: at(w, cam, e.at, S::Crash, 0.7f, 30, 0.5f); break;
             case Event::Bump: {
@@ -162,6 +165,15 @@ void Soundscape::update(const World& w, const Camera& cam, float dt, bool paused
         const float g = h.gain * (e.type == Type::Hearth ? 0.32f : 0.22f);
         if (g > fire) { fire = g; firePan = h.pan; }
     }
+    float blaze = 0;
+    for (const uint16_t i : w.burning()) {
+        const Tile t{i % Map::N, i / Map::N};
+        if (!w.visible(me_, t)) continue;
+        const Heard h = hear(cam, flat(center(t)), 9);
+        blaze += h.gain;
+        if (h.gain * 0.5f > fire) { fire = h.gain * 0.5f; firePan = h.pan; }
+    }
+    fire = std::min(fire + blaze * 0.03f, 1.0f);
     for (int i = 0; i < 64; ++i) {
         const glm::vec2 px((static_cast<float>(i % 8) + 0.5f) / 8 * cam.screen.x, (static_cast<float>(i / 8) + 0.5f) / 8 * cam.screen.y);
         const glm::vec3 g = cam.atHeight(px, 0);
@@ -173,7 +185,7 @@ void Soundscape::update(const World& w, const Camera& cam, float dt, bool paused
     auto loop = [&](S s, float gain, float pan = 0) { mixer_.loop(id_[static_cast<size_t>(s)], gain * hush, pan); };
     loop(S::FireLoop, fire, firePan * 0.6f);
     loop(S::WaterLoop, std::min(0.20f, water / 64 * 0.7f), water > 0 ? waterPan / water * 0.6f : 0);
-    loop(S::WindLoop, winter ? 0.30f : night ? 0.10f : 0.13f);
+    loop(S::WindLoop, (winter ? 0.22f : night ? 0.06f : 0.08f) + 0.14f * length(w.wind()).toFloat());
     loop(S::CricketLoop, night && !winter ? 0.16f : 0, 0.3f);
     if (paused) return;
 

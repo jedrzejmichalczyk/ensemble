@@ -183,6 +183,9 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     c.y = std::floor(c.y / texel) * texel;
     f.shadowProj = glm::ortho(c.x - r, c.x + r, c.y - r, c.y + r, -c.z - r * 1.6f, -c.z + r * 1.6f) * lv;
 
+    const vec2 blow(w.wind().x.toFloat(), w.wind().y.toFloat());
+    s.fx.wind += (vec3(blow.x, 0, blow.y) * 0.9f - s.fx.wind) * std::min(1.0f, dt);
+    s.fx.blown += s.fx.wind * dt;
     Ctx ctx{w, cam, view, out, s.fx, alpha, dt, s.time, 1 - day, s.snow, {}, {}, {}};
     ctx.ground = [&](vec2 p) { return height(w, p); };
     const vec2 half(cam.height / 2 * cam.screen.x / cam.screen.y, cam.height / 2);

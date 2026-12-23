@@ -83,7 +83,7 @@ private:
     std::deque<Message> messages_;
     std::vector<sim::Id> groups_[10];
     glm::vec2 mouse_{0}, dragFrom_{0};
-    bool dragging_ = false, attackMove_ = false;
+    bool dragging_ = false, attackMove_ = false, torch_ = false;   // choosing where to march, or where to lay the fire
     struct State;                           // free for hud.cpp to use as it likes
     std::shared_ptr<State> state_;
 };

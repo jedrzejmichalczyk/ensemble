@@ -82,8 +82,9 @@ void World::fight(Entity& e) {
         else if (habit != Type::None) e.task = Task::Gather;
         return;
     }
-    // A chase has to end somewhere, unless it was ordered as a march.
-    if (!e.aggressive && isMobile(t->type) && distance(t->pos, e.home) > 17) {
+    // A chase has to end somewhere, unless it was ordered as a march. Nobody lets go of bleeding prey so soon.
+    const bool bleeding = t->type == Type::Deer && t->hp * 2 < def(t->type).hp;
+    if (!e.aggressive && isMobile(t->type) && distance(t->pos, e.home) > (bleeding ? 26 : 17)) {
         const Type habit = e.lastWork;
         const Vec2 post = e.home;
         idle(e);

@@ -80,6 +80,9 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 - **Use the mountain.** Boulders lie on the brinks. Right click one with grown people and they heave it over; many hands are
   quicker. It crushes beasts, raiders, huts and trees, and yours as well. In the thaw some come down by themselves.
 - **Mind the trees.** A falling trunk kills. People at work know where to stand; the wounded and the sick cannot jump aside.
+- **Fire is a hunter too.** F, then a click, and somebody lays an ember in the dry grass. The wind drives the flames, uphill faster;
+  herds run before them, onto your spears if you planned it well. Trees burn black and give less wood, huts suffer, and nobody
+  can call the fire back. Snow, water, worn earth and old ash stop it. In late summer lightning does the same.
 - **Fight from above.** Spears fly further and strike harder downhill, and trunks and rocks stop them.
 - **Stop the thieves.** They do the same to you. A loaded raider is slow; bring them down and you get everything back.
 - **The neighbours** leave you in peace for the first year. After that, watch for smoke: they camp near you before they
@@ -90,7 +93,7 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 | Left click, drag, double click | choose people |
 | Right click (Ctrl + click on a Mac) | go, gather, hunt, help, build |
 | B | build |
-| A, S, R | attack-move, stop, rest |
+| A, F, S, R | attack-move, set fire, stop, rest |
 | Arrows, screen edge, middle drag, wheel | camera |
 | Two fingers, pinch (Mac trackpad) | slide the land, zoom |
 | Ctrl or Cmd + 1..9, then 1..9 | groups |

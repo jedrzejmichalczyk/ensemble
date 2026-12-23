@@ -1,11 +1,12 @@
 // Saved games: every field of the world, in order, as little-endian bytes.
 // Adding a field to Entity, Player or World? Add it here too and raise kVersion.
+#include <algorithm>
 #include "sim/archive.h"
 
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 14;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 15;  // "ENSL"
 
 }  // namespace
 
@@ -24,7 +25,7 @@ template <class A> void io(A& a, Entity& e) {
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
     all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts);
     all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
-    all(a, e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.fallDir, e.log);
+    all(a, e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.burnt, e.fallDir, e.log);
     all(a, e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);
     e.step = step;
 }
@@ -33,7 +34,7 @@ template <class A> void io(A& a, Player& p) {
 }
 
 template <class Archive> void World::archive(Archive& a) {
-    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, physics_.bodies, physics_.serials, players_, sight_, region_);
+    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
 }
 
 uint64_t World::checksum() const {
@@ -67,7 +68,8 @@ std::optional<World> World::load(std::span<const uint8_t> bytes) {
     const size_t tiles = w->occupant_.size();
     w->archive(r);
     const bool whole = r.ok && r.at == r.bytes.size() && w->generation_.size() == w->ents_.size() &&
-                       w->occupant_.size() == tiles && w->ground_.snow.size() == tiles && w->ground_.worn.size() == tiles && w->region_.size() == tiles && w->sight_[0].size() == tiles &&
+                       w->occupant_.size() == tiles && w->ground_.snow.size() == tiles && w->ground_.worn.size() == tiles && w->ground_.fire.size() == tiles && w->ground_.ash.size() == tiles &&
+                       std::all_of(w->burning_.begin(), w->burning_.end(), [&](uint16_t i) { return i < tiles; }) && w->region_.size() == tiles && w->sight_[0].size() == tiles &&
                        w->sight_[1].size() == tiles && w->sight_[2].size() == tiles;
     if (!whole) return {};
     return w;

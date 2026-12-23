@@ -453,7 +453,11 @@ class Nature : public Part {
     }
 
     void tree(Ctx& c, const Entity& e, vec3 at) {
-        const Look l = lookOf(c.w, toVec(e.pos), e.seed);
+        Look l = lookOf(c.w, toVec(e.pos), e.seed);
+        const auto tile = static_cast<size_t>(Map::idx(tileOf(e.pos)));
+        const int alight = c.w.ground().fire[tile];
+        if (e.burnt || (alight && alight < 6)) l.species = Species::Dead;     // the needles go first
+        const float soot = e.burnt || alight ? 0.30f : 1.0f;
         const auto found = memory_.find(e.id.v);
         Memory* m = found == memory_.end() ? nullptr : &found->second;
         const vec2 from = m ? m->from : vec2(0.707f);
@@ -500,7 +504,7 @@ class Nature : public Part {
 
         const mat4 lean = moved(pivot) * tipped(tilt);
         const mat4 trunk = lean * turned(l.yaw) * scaled({girth, length, girth});
-        const Instance bole = instance(trunk, {1, 1, 1, 1}, {wind, 0, 1e6f, 1});
+        const Instance bole = instance(trunk, {1, 1, 1, 1}, {wind, 0, 1e6f, soot});
         const M bare = l.species == Species::Pine ? M::PineTrunk : l.species == Species::Birch ? M::BirchTrunk : M::DeadTrunk;
         c.out.add(bare, bole);
         if (l.species != Species::Dead && crown > 0.08f) {
@@ -813,7 +817,7 @@ class Nature : public Part {
                 const vec2 mid(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
                 if (!c.onScreen(flat3(mid, c.ground(mid)), 1.6f) || !(c.view.revealAll || c.w.explored(c.view.player, t))) continue;
                 if (glow) firefly(c, mid, static_cast<uint32_t>(tile));
-                if (c.w.ground().worn[tile] > 40 * 256 || c.w.occupantOf(t)) continue;
+                if (c.w.ground().worn[tile] > 40 * 256 || c.w.ground().ash[tile] > kAshes / 3 || c.w.occupantOf(t)) continue;
                 for (uint32_t i = first_[tile]; i < first_[tile + 1]; ++i) {
                     const Tuft& f = cover_[i];
                     if (f.rank > keep) continue;

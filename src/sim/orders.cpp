@@ -97,6 +97,20 @@ void World::apply(const Command& given) {
                 for (Entity* e : people)
                     if (e->id != c.target) assign(*e, *t);
             break;
+        case Command::Kindle: {
+            const Tile t = tileOf(c.at);
+            if (!Map::inside(t) || !dry(static_cast<size_t>(Map::idx(t))) || winter()) { deny(Deny::Damp); break; }
+            Entity* who = nullptr;
+            for (Entity* e : people) if (!child(*e) && (!who || distance(e->pos, c.at) < distance(who->pos, c.at))) who = e;
+            if (!who) { deny(Deny::People); break; }
+            if (!connected(who->pos, center(t), 0, 1.3_fx)) { deny(Deny::Stuck); break; }
+            idle(*who);
+            who->lastWork = Type::None;
+            who->task = Task::Kindle;
+            who->home = center(t);
+            walkTo(*who, center(t));
+            break;
+        }
         case Command::Build: {
             if (c.type == Type::None || c.type >= Type::Count || !isBuilding(c.type) || c.type == Type::Cave) break;
             const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return e->type == Type::Gatherer && !child(*e); });

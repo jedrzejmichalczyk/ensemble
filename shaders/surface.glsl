@@ -1,6 +1,6 @@
 // Lighting, fog of war and the cave wall. Fragment shaders of the world pass only.
 layout(set = 2, binding = 0) uniform sampler2DShadow shadowMap;
-layout(set = 2, binding = 1) uniform sampler2D sightMap;    // r visible, g explored; one texel per tile
+layout(set = 2, binding = 1) uniform sampler2D sightMap;    // r visible, g explored, b ashes; one texel per tile
 layout(set = 2, binding = 2) uniform sampler2D glyphMap;    // 8x8 cave paintings
 
 float shadow(vec3 p) {

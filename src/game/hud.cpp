@@ -137,6 +137,7 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Tend: return (t && !t->downed() ? "Watching over " : "Saving ") + (t ? std::string(kNames[t->name]) : "a friend");
         case Task::Learn: return "Learning the spear";
         case Task::Push: return walking ? "Off to the boulder" : "Heaving at the boulder";
+        case Task::Kindle: return walking ? "Carrying an ember" : "Laying a fire in the grass";
         case Task::Down: return "Bleeding. Send someone to help";
     }
     return "";
@@ -166,7 +167,8 @@ std::string reason(Deny why, const Player& p, Cost c) {
             need(p.parts.ivory, c.parts.ivory, "ivory");
             return s.empty() ? "Not enough to pay for it" : s;
         }
-        case Deny::Stuck: return "They cannot get behind that boulder.";
+        case Deny::Stuck: return "They cannot get to it.";
+        case Deny::Damp: return "Nothing dry enough to burn there.";
         case Deny::Pop: return "No room to sleep. Raise a hide hut first.";
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
@@ -277,7 +279,7 @@ void Hud::onTick(const World& w) {
             case Event::Born: say(w, nameOf(w, e.target) + " is born", kMoss, &e.at); break;
             case Event::Grown: say(w, name + " is grown", kMoss, &e.at); break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
-            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
+            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
             case Event::Saved: say(w, name + " is saved", kMoss, &e.at); break;
             case Event::Death:
                 if (isHuman(e.type)) {
@@ -324,6 +326,9 @@ void Hud::onTick(const World& w) {
             case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + ".", kRed); break;
             case Event::Spoiled: say(w, std::to_string(e.value) + " food has gone bad. More drying racks would keep more.", kOchre); break;
             case Event::Joined: say(w, name + ", a wanderer, has seen our fire and asks to stay.", kMoss, &e.at); break;
+            case Event::Kindled: say(w, "The grass is alight. Mind the wind: it blows to the " + std::string(bearing({}, w.wind())) + ".", kOchre, &e.at); break;
+            case Event::Lightning: say(w, "Lightning! The dry grass burns to the " + std::string(bearing(home, e.at)) + ".", kRed, &e.at); break;
+            case Event::Wildfire: alarm(e); if (fresh(e.kind, 0, 30)) say(w, "The fire is coming close to our camp!", kRed, &e.at); break;
             case Event::Heaved: if (fresh(e.kind, e.target.v, 5)) say(w, "The boulder is loose!", kOchre, &e.at); break;
             case Event::Rockfall: say(w, "The thaw has loosened the crags. Rocks are coming down to the " + std::string(bearing(home, e.at)) + ".", kRed, &e.at); break;
             case Event::Rumour:
@@ -540,7 +545,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                 if (std::abs(q.x) + std::abs(q.y) > 1) break;
                 const vec2 at = vec2(q.y + 1 + q.x, q.y + 1 - q.x) * (Map::N / 2.0f);
                 if (attackMove_) {
-                    if (const auto people = myPeople(w); !people.empty()) order(Command::AttackMove, people, at);
+                    if (const auto people = myPeople(w); !people.empty()) order(torch_ ? Command::Kindle : Command::AttackMove, people, at);
                     attackMove_ = false;
                 } else {
                     cam.target = at;
@@ -588,7 +593,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
     if (attackMove_) {
         if (const auto people = myPeople(w); !people.empty()) {
             const vec2 at = groundAt(w, scene, cam, mouse_);
-            order(Command::AttackMove, people, at);
+            order(torch_ ? Command::Kindle : Command::AttackMove, people, at);
             view_.orderAt = {at.x, std::max(scene.height(w, at), 0.0f), at.y};
             view_.orderAge = 0;
             view_.orderHostile = true;
@@ -623,8 +628,9 @@ void Hud::press(const World& w, const Button& b) {
         st.buildMenu = false;
     } else if (b.hotkey == SDLK_B) st.buildMenu = true;
     else if (b.hotkey == SDLK_ESCAPE) st.buildMenu = false;
-    else if (b.command.kind == Command::AttackMove) {
+    else if (b.command.kind == Command::AttackMove || b.command.kind == Command::Kindle) {
         attackMove_ = true;
+        torch_ = b.command.kind == Command::Kindle;
         st.placing = Type::None;
     } else commands_.push_back(b.command);
 }
@@ -1038,6 +1044,9 @@ void Hud::layoutButtons(const World& w) {
         if (!gatherers.empty()) add(slot++, engine::GlHut, "Build", "Raise a shelter, a store or a fire.", SDLK_B);
         Button& a = add(slot++, engine::GlAttack, "Attack-move", "March and fight whatever threatens. At the other tribe's camp, hunters fill their arms from the stores and run home.", SDLK_A);
         a.command.kind = Command::AttackMove;
+        Button& f = add(slot++, engine::GlFire, "Set fire", "Light the dry grass. The wind carries it, beasts run before it, and it spares nobody. Snow, water and worn earth stop it.", SDLK_F);
+        f.command.kind = Command::Kindle;
+        f.state = w.winter() ? Deny::Damp : Deny::None;
         Button& s = add(slot++, engine::GlStop, "Stop", "Drop what you are doing.", SDLK_S);
         s.command.kind = Command::Stop;
         s.command.units = people;
@@ -1361,7 +1370,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
     const char* what = e->type == Type::Tree ? "wood" : e->type == Type::Flint ? "stone" : e->type == Type::BerryBush ? "berries"
                        : e->type == Type::Shoal ? "fish" : "meat";
     line(std::to_string(e->amount) + " " + what + " left", kOchre);
-    if (e->type == Type::Tree) line(e->felled() ? "Felled. The trunk is being cut up." : "Standing", kDim);
+    if (e->type == Type::Tree) line(e->burnt ? "Burnt. Some of the wood is still good." : e->felled() ? "Felled. The trunk is being cut up." : "Standing", kDim);
     if (e->type == Type::Carcass) line(std::string("What was a ") + lower(def(e->was).name) + ". It does not keep.", kDim);
     if (e->type == Type::Shoal) line("Fish wait for a patient spear.", kDim);
 }
@@ -1477,7 +1486,7 @@ void Hud::drawMessages(Ui& ui, const World& w) {
         hint(st.knowsSelect, st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
         if (!st.knowsOrder) hint(false, "Press / to see all the keys. You can play without a mouse");
     }
-    if (attackMove_ && (st.mouseInside || st.keys)) write(ui, "Attack where?", mouse_ + vec2(18, 8) * s, 22 * s, kRed);
+    if (attackMove_ && (st.mouseInside || st.keys)) write(ui, torch_ ? "Set fire where?" : "Attack where?", mouse_ + vec2(18, 8) * s, 22 * s, kRed);
 }
 
 void Hud::drawKeys(Ui& ui) {
@@ -1495,7 +1504,7 @@ void Hud::drawKeys(Ui& ui) {
         {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}};
     const std::pair<const char*, const char*> right[] = {
         {"N", "point to berries, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
-        {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  S  R", "attack-move, stop, rest"},
+        {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  F  S  R", "attack-move, set fire, stop, rest"},
         {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
         {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
     const vec2 size = vec2(1420, 640) * s, at = (st.screen - size) * 0.5f;

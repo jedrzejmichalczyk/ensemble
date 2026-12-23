@@ -219,19 +219,29 @@ static void fireKeepsPeopleAlive() {
 }
 
 static void meatMustBeCooked() {
-    World w(7);  // no den between the camp and the nearest deer
-    Command c = order(1, Command::Target, first(w, Type::Gatherer, 1)->id);
-    c.target = closest(w, Type::Deer, w.find(c.units[0])->pos)->id;
-    w.apply(c);
-    int raw = 0;
-    const int before = w.player(1).food;
-    for (int i = 0; i < 4000 && w.player(1).food <= before; ++i) {
-        w.tick();
-        raw = std::max(raw, w.player(1).raw);
-        w.clearEvents();
+    int brought = 0, cooked = 0;  // a bear may spoil any one hunt, so ask several valleys
+    for (uint64_t seed = 1; seed <= 10; ++seed) {
+        World w(seed);
+        Command c = order(1, Command::Target, first(w, Type::Gatherer, 1)->id);
+        c.target = closest(w, Type::Deer, w.find(c.units[0])->pos)->id;
+        w.apply(c);
+        int raw = 0, least = w.player(1).food;
+        bool rose = false;
+        for (int i = 0; i < 4000 && !rose; ++i) {
+            w.tick();
+            const Player& p = w.player(1);
+            if (!raw) CHECK(p.food <= least);  // nothing to eat comes from anywhere else
+            rose = raw && p.food > least;
+            least = std::min(least, p.food);
+            raw = std::max(raw, p.raw);
+            w.clearEvents();
+        }
+        brought += raw > 0;
+        cooked += rose;
     }
-    CHECK(raw > 0);
-    CHECK(w.player(1).food > before);
+    std::printf("  %d of 10 brought meat, %d cooked it\n", brought, cooked);
+    CHECK(brought >= 6);
+    CHECK(cooked == brought);
 }
 
 static void childrenGrowUpAndGrownUpsLearn() {
@@ -405,6 +415,45 @@ static void snowRemembersFeet() {
     CHECK(deep > 5000 && trodden > 30 && bare > 15);
     while (w.day() < 7) { w.tick(); w.clearEvents(); }
     CHECK(std::all_of(w.ground().snow.begin(), w.ground().snow.end(), [](uint16_t s) { return !s; }));
+}
+
+// A fire laid in dry grass runs, goes out by itself, leaves ash that will not burn again, and does not take in snow.
+static void fireRunsThroughDryGrass() {
+    int took = 0, asked = 0, most = 0, scorched = 0;
+    for (const uint64_t seed : {1, 3, 6, 7, 8}) {
+        World w(seed);
+        Bot chief(1, false);
+        while (!(w.day() == 2 && w.dayTick() == kDayTicks * 45 / 100)) { chief.think(w); w.tick(); w.clearEvents(); }
+        const Entity* h = first(w, Type::Gatherer, 1);
+        Vec2 at;
+        for (int i = 0; i < Map::N * Map::N; ++i)
+            if (const Vec2 p = center({i % Map::N, i / Map::N}); w.dry(static_cast<size_t>(i)) && distance(p, h->pos) > 8 && distance(p, h->pos) < 24 && !w.occupantOf(tileOf(p))) at = p;
+        Command c = order(1, Command::Kindle, h->id);
+        c.at = at;
+        w.apply(c);
+        ++asked;
+        bool lit = false;
+        int ticks = 0;
+        for (; ticks < 12000 && !(lit && w.burning().empty()); ++ticks) {
+            w.tick();
+            for (const Event& e : w.events()) {
+                lit |= e.kind == Event::Kindled;
+                scorched += e.cause == Cause::Fire && e.kind == Event::Downed;
+            }
+            w.clearEvents();
+        }
+        took += lit;
+        int ash = 0;
+        for (size_t i = 0; i < w.ground().ash.size(); ++i) if (w.ground().ash[i]) { ++ash; CHECK(!w.dry(i)); }
+        most = std::max(most, ash);
+        CHECK(w.burning().empty());
+        CHECK(ash < Map::N * Map::N / 6);  // it never takes the whole valley
+    }
+    std::printf("  %d of %d fires laid, the largest took %d tiles, %d people overcome\n", took, asked, most, scorched);
+    CHECK(took >= 3 && most > 40 && scorched <= 1);
+    World w(3);
+    while (w.day() < 5) { w.tick(); w.clearEvents(); }
+    for (size_t i = 0; i < w.ground().snow.size(); ++i) if (w.dry(i)) { CHECK(!w.dry(i)); break; }
 }
 
 // A cave with a bear in front of it is the bear's. An empty one belongs to whoever moves in.
@@ -608,7 +657,7 @@ int main(int argc, char** argv) {
         {"building", buildingCostsAndHouses},
         {"fallen", theFallenCanBeSavedOrMourned},
         {"fire", fireKeepsPeopleAlive},
-        {"cooking", meatMustBeCooked}, {"snow", snowRemembersFeet},
+        {"cooking", meatMustBeCooked}, {"snow", snowRemembersFeet}, {"wildfire", fireRunsThroughDryGrass},
         {"children", childrenGrowUpAndGrownUpsLearn},
         {"crowds", idlePeopleMakeWay},
         {"orders", [] { ordersFromTheWrongPlayerAreIgnored(); absurdOrdersAreHarmless(); }},

@@ -77,6 +77,7 @@ void World::tickHuman(Entity& e) {
         case Task::Tend: tend(e); break;
         case Task::Learn: learn(e); break;
         case Task::Push: heave(e); break;
+        case Task::Kindle: kindle(e); break;
         case Task::Down: break;
     }
 }
