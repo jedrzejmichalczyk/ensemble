@@ -154,6 +154,7 @@ void World::collapse(Entity& v, Cause cause, Id by) {
     v.task = Task::Down;
     v.downedAt = now_;
     v.tended = 0;
+    v.harm = cause;
     if (v.falls < 100) ++v.falls;
     if (v.hasLoot() && a && a->owner && a->owner != v.owner) {  // the thief is caught: everything goes back
         put(a->owner, v.cargoRes, v.cargo);
@@ -253,6 +254,7 @@ void World::stampede(Entity& v, const Entity& a) {
         h.work = Work::None;
         if (h.type == Type::Deer) {
             h.task = Task::Flee;
+            if (overTheEdge(h, normalize(h.pos - from))) continue;
             const Vec2 run = h.pos + normalize(h.pos - from) * rng_.between(4, 7);
             walkTo(h, run);
         } else if (h.task != Task::Attack) {

@@ -12,6 +12,8 @@ void World::changeGround() {
         if (cold && high_[i] >= 0) {
             const int most = map_.forest[i] > 120 ? kDeepSnow * 55 / 100 : kDeepSnow;       // the boughs hold some of it back
             if (s < most) s = static_cast<uint16_t>(std::min(s + 3, most));
+        } else if (high_[i] > (kSnowLine * 10).floor()) {                                   // never melts up there
+            if (s < kDeepSnow * 70 / 100) ++s;
         } else if (s) s = static_cast<uint16_t>(std::max(s - 12, 0));
         w = static_cast<uint16_t>(w - w * 3 / 4000 - (w > 0));
         ground_.ash[i] = static_cast<uint16_t>(ground_.ash[i] - (ground_.ash[i] > 0));
@@ -177,9 +179,10 @@ void World::fleeFire() {
         if (person) {
             if (least > 1.7_fx) continue;
             if (!e.sick) sidestep(e, dir);
-        } else if (e.task != Task::Flee) {                          // herds run before it, and the hunters know that
+        } else if (e.task != Task::Flee && !e.airborne) {                          // herds run before it, and the hunters know that
             idle(e);
             e.task = Task::Flee;
+            if (overTheEdge(e, dir)) continue;
             const Vec2 stray{rng_.between(-2, 2), rng_.between(-2, 2)};    // one draw after the other, see Map
             const Fixed far = rng_.between(6, 10);
             walkTo(e, e.pos + dir * far + stray);

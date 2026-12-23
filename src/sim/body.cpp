@@ -5,6 +5,7 @@
 namespace sim {
 
 void World::tickHuman(Entity& e) {
+    if (falls(e)) return;
     if (e.cooldown > 0) --e.cooldown;
     feel(e);
     if (e.type == Type::None || e.task == Task::Down) return;
@@ -136,14 +137,17 @@ void World::feel(Entity& e) {
         else if (b.type == Type::Hut || b.type == Type::BoneHouse) { if (b.built() && gap(e.pos, b) < 1.2_fx) { roof = true; cave |= b.type == Type::BoneHouse; cosy |= warmRoof(b); } }
     }
     const bool wet = map_.water(tileOf(e.pos));
-    const int chill = std::max(0, 12 - temperature()) + (wet ? 9 : 0);
+    weary(e, fire, roof || cave);
+    if (fire) players_[e.owner].embers = kEmberTicks;
+    const int cold = temperature(e.pos);
+    const int chill = std::max(0, 12 - cold) + (wet ? 9 : 0) + (roof || cave ? 0 : (storm(e.pos) * 36).floor());
     if (fire) e.warmth += 40;
     else if (cosy && !wet) e.warmth += cave ? 20 : 8;
     else e.warmth += chill ? -(chill * (pl.has(Tech::FurCoats) ? 1 : pl.has(Tech::Furs) ? 2 : 4) / 2 / (cave ? 20 : roof ? 12 : child(e) ? 4 : 5) + 1) : 6;
     e.warmth = std::clamp(e.warmth, 0, kWarm);
 
     const uint32_t beat = now_ / 10 + (e.id.v & 0xFFFF);
-    if (e.warmth == 0 && beat % (temperature() < -5 ? 2 : 5) == 0) {  // deep cold: a strong adult lasts forty seconds
+    if (e.warmth == 0 && beat % (cold < -5 ? 2 : 5) == 0) {  // deep cold: a strong adult lasts forty seconds
         if (e.hp == d.hp || beat % 20 == 0) emit({.kind = Event::Freezing, .player = e.owner, .at = e.pos, .target = e.id});
         if (rng_.range(0, 30) == 0) sicken(e);
         hurt(e, 1, Cause::Cold);
@@ -267,8 +271,13 @@ void World::die(Entity& e) {
     const uint32_t seed = e.seed;
     Player& pl = players_[owner];
     pl.fallen.push_back(name);
+    pl.ends.push_back(e.harm);
+    if (pl.marching && !child(e)) {                                 // and what they carried stays with them
+        const int all = std::max(2, pl.bearers + 1);
+        for (int* have : {&pl.food, &pl.raw, &pl.wood, &pl.stone}) *have -= *have / all;
+    }
     pl.grief = std::min(pl.grief + kGriefTicks, kGriefTicks * 3);
-    emit({.kind = Event::Death, .player = owner, .at = at, .target = e.id, .type = e.type, .value = name});
+    emit({.kind = Event::Death, .player = owner, .at = at, .target = e.id, .type = e.type, .value = name, .cause = e.harm});
     remove(e);
     const Id cairn = spawn(Type::Grave, owner, at);  // takes over the slot just freed, so nothing moves
     Entity& g = *get(cairn);

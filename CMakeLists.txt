@@ -26,8 +26,8 @@ endif()
 
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
 add_library(sim STATIC
-  src/sim/map.cpp src/sim/valley.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
-  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
+  src/sim/map.cpp src/sim/land_valley.cpp src/sim/land_crossing.cpp src/sim/setup.cpp src/sim/valley.cpp src/sim/crossing.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
+  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
 
@@ -35,6 +35,8 @@ target_link_libraries(sim PRIVATE warnings)
 find_package(Threads REQUIRED)
 add_executable(playtest tools/playtest.cpp)
 target_link_libraries(playtest PRIVATE sim warnings Threads::Threads)
+add_executable(atlas tools/atlas.cpp)     # a whole land in one picture
+target_link_libraries(atlas PRIVATE sim warnings)
 
 enable_testing()
 add_executable(sim_tests tests/sim_tests.cpp)
@@ -64,7 +66,7 @@ if(ENSEMBLE_GAME)
   target_compile_definitions(engine PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL)
 
   add_executable(ensemble
-    src/game/main.cpp src/game/scene.cpp src/game/renderer.cpp src/game/hud.cpp
+    src/game/main.cpp src/game/scene.cpp src/game/renderer.cpp src/game/hud.cpp src/game/hud_draw.cpp
     src/game/people.cpp src/game/figure.cpp src/game/beasts.cpp src/game/nature.cpp src/game/loose.cpp src/game/camp.cpp
     src/game/sounds.cpp src/game/soundscape.cpp)
   target_link_libraries(ensemble PRIVATE engine sim warnings Threads::Threads)

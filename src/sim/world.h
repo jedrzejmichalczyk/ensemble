@@ -26,6 +26,8 @@ struct Id {
 enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle };
 enum class Work : uint8_t { None, Swing, Throw, Eat };  // what the body is doing right now
 
+enum class Cause : uint8_t { None, Spear, Claws, Cold, Hunger, Illness, Trunk, Rock, Fire, Fall };   // of harm
+
 struct Job {  // one entry of a building's production queue
     Type unit = Type::None;
     Tech tech = Tech::Count;
@@ -69,6 +71,14 @@ struct Entity {
     uint16_t name = 0;
     int warmth = kWarm;
     int sick = 0;              // ticks of illness left; rest by a fire or hut shortens it
+    int tired = 0;             // 0..kSpent, on the march
+    Cause harm{};              // what brought them down
+    // falling
+    bool airborne = false;
+    Fixed high;                // height of the feet, while falling
+    Vec3 rush;                 // ... and how fast
+    Vec2 brink;                // where it began
+    Vec2 leap;                 // beasts in panic: at the end of this path they go over, that way
     bool pushed = false;       // ordered to carry on in spite of wounds
     uint32_t grownAt = 0;      // children cannot hunt, fell trees or build until then
     uint32_t downedAt = 0;     // collapsed: dies unless somebody tends them in time
@@ -119,12 +129,22 @@ struct Player {
     uint32_t warned = 0;       // when strangers were last seen near the hearth ...
     Vec2 warnedAt;             // ... and where: their smoke keeps the spot in sight for a while
     int hungry = 0;            // evenings in a row without enough to eat; from the second on, people waste away
+    // on the march
+    bool marching = false;     // no hearth: what they own is on their backs
+    int embers = 0;            // ticks until they are cold
+    int bearers = 0;           // grown people on their feet
+    int farthest = 0;          // of the way, in percent, the first of them
+    int there = 0;             // how many stand in the good land
+    uint32_t arrived = 0;      // when all did
+    std::vector<Cause> ends;   // what the dead died of, in the order of `fallen`
     bool has(Tech t) const { return tech[static_cast<size_t>(t)]; }
     bool canPay(Cost c) const { return food >= c.food && wood >= c.wood && stone >= c.stone && parts.covers(c.parts); }
 };
 
 struct Command {
-    enum Kind : uint8_t { Move, AttackMove, Target, Build, Train, Research, CancelJob, Rally, Stop, Rest, Kindle } kind = Stop;
+    enum Kind : uint8_t { Move, AttackMove, Target, Build, Train, Research, CancelJob, Rally, Stop, Rest, Kindle,
+        Pack                   // the hearth in `units`; type: what to take most of, BerryBush, Tree or None for a light load
+    } kind = Stop;
     uint8_t player = 0;
     std::vector<Id> units;     // who is told
     Id target;
@@ -132,8 +152,6 @@ struct Command {
     Type type = Type::None;
     Tech tech = Tech::Count;
 };
-
-enum class Cause : uint8_t { None, Spear, Claws, Cold, Hunger, Illness, Trunk, Rock, Fire, Fall };   // of harm
 
 // Things the presentation layer may want to show or play. They never influence the rules.
 struct Event {
@@ -158,7 +176,13 @@ struct Event {
         Kindled,               // `who` has set the dry grass alight
         Lightning,             // ... or the sky has
         Wildfire,              // it is burning close to the camp of `player`
-        Rockfall               // the thaw has loosened a boulder from the crags
+        Rockfall,              // the thaw has loosened a boulder from the crags
+        Packed,                // the hearth is taken down; `value` of the stores stayed behind
+        Slipped,               // `target` has lost their footing
+        Tumbled,               // ... and hit the ground
+        StormComing,           // clouds gather over the mountains
+        ColdEmbers,            // the embers have died
+        Arrived                // `value` people stand in the good land, all who live
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -180,7 +204,7 @@ struct Journal;                               // journal.h: the record of a matc
 
 class World {
 public:
-    explicit World(uint64_t seed);
+    explicit World(uint64_t seed, Land land = Land::Valley);
     World(World&&) = default;
     World& operator=(World&&) = default;
 
@@ -211,6 +235,13 @@ public:
     int dayTick() const { return static_cast<int>((now_ + kDayTicks * 3 / 10) % kDayTicks); }  // starts in the morning
     int day() const { return static_cast<int>((now_ + kDayTicks * 3 / 10) / kDayTicks) + 1; }
     int temperature() const;                                        // degrees, by hour and season
+    int temperature(Vec2 at) const;                                 // ... and it is colder up there
+    Fixed storm() const;                                            // over the heights, 0..1: it comes with the afternoon
+    Fixed storm(Vec2 at) const;                                     // ... and what of it reaches this place
+    int burden(int p) const;                                        // of all the tribe owns
+    int packRoom(int p) const { return player(p).bearers * kPack; }
+    Fixed laden(int p) const;                                       // on the march: 1 is all they can carry
+    Cost costOf(int p, Type building) const;
     bool winter() const;
     int foodRoom(int p) const;                                      // what the hearth and the racks can keep
     int mealFor(int p) const { return player(p).pop * (winter() ? kWinterMeal : kMeal); }  // what the next evening will cost
@@ -242,6 +273,10 @@ private:
     void remove(Entity& e);
     void occupy(const Entity& e, bool on);
     void populate();
+    void settleValley();                                            // valley.cpp
+    void settleCrossing();                                          // crossing.cpp
+    void freeBeasts();
+    void layBoulders(int count);
     void blazeTrails(const std::vector<Tile>& ends);
     void emit(Event e) { events_.push_back(e); }
 
@@ -284,6 +319,16 @@ private:
     Entity* apprenticeFor(const Entity& lodge);
     void fell(Entity& tree, Vec2 away, Vec2 from, uint8_t owner);
 
+    // march.cpp
+    void packUp(Entity& hearth, Type most);
+    void stow(Entity& e);
+    void weary(Entity& e, bool fire, bool roof);
+    void watchStep(Entity& e);
+    void tumble(Entity& e, Vec2 push);
+    bool falls(Entity& e);
+    bool overTheEdge(Entity& e, Vec2 away);
+    void watchJourney();
+
     // ground.cpp
     void changeGround();
     void light(size_t tile);
@@ -307,7 +352,7 @@ private:
     std::optional<Vec2> pushWay(const Entity& boulder, const Entity& pusher) const;
     Fixed dropFrom(Vec2 p, Vec2 way) const;
     Id spawnBoulder(Vec2 at, uint32_t seed);
-    void rockfall();
+    void rockfall(const Entity* below = nullptr);
     void sidestep(Entity& e, Vec2 way);
     Fixed tallness(const Entity& e) const;
     void fillGrid();

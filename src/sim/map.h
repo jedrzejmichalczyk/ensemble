@@ -14,12 +14,20 @@ constexpr Tile tileOf(Vec2 p) { return {p.x.floor(), p.y.floor()}; }
 
 // Water surface sits at height 0. People can wade a little way below it.
 constexpr Fixed kWadeDepth = -0.34_fx;
+constexpr Fixed kTreeLine = 5.2_fx;               // nothing to burn above it
+constexpr Fixed kSnowLine = 7.4_fx;               // above it the snow never melts
+
+enum class Land : uint8_t {
+    Valley,                                        // two tribes, one valley, lakes and mountains to live between
+    Crossing                                       // a poor land and a good one, and a range of mountains in the middle
+};
 
 class Map {
 public:
     static constexpr int N = 128;
 
-    void generate(uint64_t seed);
+    void generate(uint64_t seed, Land land = Land::Valley);
+    Land kind = Land::Valley;
 
     static bool inside(Tile t) { return t.x >= 0 && t.y >= 0 && t.x < N && t.y < N; }
     static int idx(Tile t) { return t.y * N + t.x; }
@@ -34,10 +42,13 @@ public:
 
     std::vector<uint8_t> forest;                   // 0..255 tree density wish, per tile
     std::vector<Tile> caves;                       // where a cave opens at the foot of a cliff
-    Tile start[3];                                 // per player; [0] is the middle of the valley
+    Tile start[3];                                 // per player; [0] is the middle of the land; in a crossing [2] is the good land
+    std::vector<std::vector<Tile>> ways;           // a crossing: the high pass, then the gorge, each as places to walk to
 
 private:
-    bool attempt(uint64_t seed);
+    bool valley(uint32_t seed, Rng& rng);
+    bool crossing(uint32_t seed, Rng& rng);
+    size_t close();
     std::vector<Fixed> height_;
     std::vector<uint8_t> solid_;
 };

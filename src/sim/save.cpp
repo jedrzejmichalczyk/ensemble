@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 15;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 16;  // "ENSL"
 
 }  // namespace
 
@@ -25,12 +25,14 @@ template <class A> void io(A& a, Entity& e) {
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
     all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts);
     all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
+    all(a, e.tired, e.harm, e.airborne, e.high, e.rush, e.brink, e.leap);
     all(a, e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.burnt, e.fallDir, e.log);
     all(a, e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);
     e.step = step;
 }
 template <class A> void io(A& a, Player& p) {
     all(a, p.food, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
+    all(a, p.marching, p.embers, p.bearers, p.farthest, p.there, p.arrived, p.ends);
 }
 
 template <class Archive> void World::archive(Archive& a) {
@@ -47,7 +49,8 @@ std::vector<uint8_t> World::save() const {
     Writer w;
     uint32_t magic = kMagic, version = kVersion;
     uint64_t seed = seed_, land = map_.fingerprint();
-    all(w, magic, version, seed, land);
+    Land kind = map_.kind;
+    all(w, magic, version, seed, kind, land);
     const_cast<World*>(this)->archive(w);  // a Writer only looks
     uint64_t sum = hash(w.bytes);
     io(w, sum);
@@ -59,11 +62,12 @@ std::optional<World> World::load(std::span<const uint8_t> bytes) {
     Reader r{bytes.first(bytes.size() - 8)}, tail{bytes.last(8)};
     uint64_t sum = 0, seed = 0, land = 0;
     uint32_t magic = 0, version = 0;
+    Land kind{};
     io(tail, sum);
     if (sum != hash(r.bytes)) return {};
-    all(r, magic, version, seed, land);
-    if (magic != kMagic || version != kVersion) return {};
-    std::optional<World> w(std::in_place, seed);  // the land itself grows from the seed again
+    all(r, magic, version, seed, kind, land);
+    if (magic != kMagic || version != kVersion || kind > Land::Crossing) return {};
+    std::optional<World> w(std::in_place, seed, kind);  // the land itself grows from the seed again
     if (w->map_.fingerprint() != land) return {};          // the generator has changed: this would be another valley
     const size_t tiles = w->occupant_.size();
     w->archive(r);

@@ -5,6 +5,8 @@
 namespace sim {
 
 void World::tickAnimal(Entity& e) {
+    if (falls(e)) return;
+    if (e.type == Type::None || !isAnimal(e.type)) return;          // that was the end of it
     if (e.cooldown > 0) --e.cooldown;
     const uint32_t beat = now_ + (e.id.v & 0xFFFF);
     if (e.type == Type::Deer && e.task != Task::Flee && beat % 8 == 0) {
@@ -59,7 +61,12 @@ void World::tickAnimal(Entity& e) {
         }
         case Task::Move:
         case Task::Flee:
-            if (follow(e) || e.stuck > 20) idle(e);
+            if (const bool there = follow(e); there || e.stuck > 20) {
+                const Vec2 leap = e.leap;
+                e.leap = {};
+                idle(e);
+                if (there && (leap.x.raw || leap.y.raw)) tumble(e, leap * def(e.type).speed);
+            }
             break;
         default:
             e.work = Work::Eat;

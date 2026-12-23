@@ -6,11 +6,11 @@
 
 namespace sim {
 
-World::World(uint64_t seed) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL) {
+World::World(uint64_t seed, Land land) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL) {
     ents_.reserve(kMaxEntities);  // never moves in memory, so a reference outlives a birth; unused room costs nothing
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);
-    map_.generate(seed);
+    map_.generate(seed, land);
     const size_t tiles = static_cast<size_t>(Map::N) * Map::N;
     occupant_.assign(tiles, 0);
     high_.resize(tiles);
@@ -171,11 +171,14 @@ void World::tick() {
             case Kind::None: break;
         }
     }
+    for (Player& pl : players_)
+        if (pl.marching && pl.embers && !--pl.embers) emit({.kind = Event::ColdEmbers, .player = static_cast<uint8_t>(&pl - players_.data())});
     moveBodies();
     mourn();
     if (now_ % 100 == 0) rot();
     separate();
     for (uint16_t i : actors_) if (isMobile(ents_[i].type)) tread(ents_[i]);
+    for (uint16_t i : actors_) if (isHuman(ents_[i].type) && !ents_[i].downed() && !ents_[i].airborne) watchStep(ents_[i]);
     if (now_ % 20 == 0) { changeGround(); burnOn(); }
     fleeFire();
     weather();
@@ -185,17 +188,18 @@ void World::tick() {
     wildlife();
     recountPop();
     if (now_ % 4 == 0) updateSight();
-    if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); }
+    if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); watchJourney(); }
+    if (now_ % 20 == 0 && storm() > 0 && storm() < 0.18_fx && dayTick() < kDayTicks * 60 / 100) emit({.kind = Event::StormComing, .player = 1, .at = center(map_.start[0])});
     rumours();
     if (journal_ && now_ % Journal::kEvery == 0) journal_->marks.push_back({now_, checksum()});
 }
 
 void World::recountPop() {
-    std::array<int, kPlayers> hands{}, pop{}, cap{}, seats{};
+    std::array<int, kPlayers> hands{}, bearers{}, pop{}, cap{}, seats{};
     for (uint16_t slot : actors_) {
         const Entity& e = ents_[slot];
         if (!e.owner) continue;
-        if (isHuman(e.type)) { ++pop[e.owner]; hands[e.owner] += e.type == Type::Gatherer; }
+        if (isHuman(e.type)) { ++pop[e.owner]; hands[e.owner] += e.type == Type::Gatherer; bearers[e.owner] += !child(e) && !e.downed(); }
         if (isBuilding(e.type)) {
             if (e.built()) cap[e.owner] += def(e.type).pop;
             seats[e.owner] += e.type == Type::Hearth;
@@ -204,9 +208,10 @@ void World::recountPop() {
     for (size_t p = 1; p < kPlayers; ++p) {
         Player& pl = players_[p];
         pl.pop = pop[p];
+        pl.bearers = bearers[p];
         pl.owed = std::min(pl.owed, pop[p] * kWinterMeal);  // the dead do not eat
         pl.popCap = std::min(cap[p], kMaxPop);
-        if (pl.alive && (!pop[p] || (!seats[p] && !hands[p]))) {
+        if (pl.alive && (!pop[p] || (!seats[p] && !hands[p] && !pl.marching))) {
             pl.alive = false;
             emit({.kind = Event::PlayerFallen, .player = static_cast<uint8_t>(p)});
         }

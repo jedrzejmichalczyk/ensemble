@@ -229,10 +229,12 @@ void World::heave(Entity& e) {
 }
 
 // Frost has worked in the cracks all winter.
-void World::rockfall() {
+void World::rockfall(const Entity* below) {
     if (std::count_if(physics_.bodies.begin(), physics_.bodies.end(), [](const Body& b) { return b.kind == Body::Ball; }) > 40) return;
-    for (int tries = 0; tries < 200; ++tries) {
-        const Tile t{rng_.range(6, Map::N - 7), rng_.range(6, Map::N - 7)};
+    for (int tries = 0; tries < (below ? 3000 : 200); ++tries) {
+        const int x = rng_.range(6, Map::N - 7), y = rng_.range(6, Map::N - 7);
+        const Tile t{x, y};
+        if (below && (distance(center(t), below->pos) > 9 || map_.height(t) < map_.height(below->pos) + 2.5_fx)) continue;
         if (map_.passableGround(t) || map_.height(t) < 2.5_fx) continue;
         const Vec2 p = center(t);
         const Vec3 n = normalAt(Surroundings(*this), p);

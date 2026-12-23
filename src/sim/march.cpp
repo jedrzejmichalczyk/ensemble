@@ -1,0 +1,198 @@
+// A tribe on the move. The hearth is packed up and what was in the stores lies on people's backs: the stores are still
+// one number for all, but they weigh, they are limited, and whoever dies takes a share along.
+#include <algorithm>
+#include "sim/helpers.h"
+#include "sim/scenery.h"
+
+namespace sim {
+
+int World::burden(int p) const {
+    const Player& pl = player(p);
+    return pl.food + pl.raw + pl.wood + pl.stone + pl.parts.hide + pl.parts.fur + pl.parts.bone + pl.parts.ivory * 2;
+}
+
+// 1 is all that they can carry.
+Fixed World::laden(int p) const {
+    const Player& pl = player(p);
+    return pl.marching ? min(Fixed::ratio(burden(p), std::max(1, packRoom(p))), 2) : 0_fx;
+}
+
+// The fire that made the old camp cannot be carried whole: on the march a new hearth is only a ring of stones and its first wood.
+Cost World::costOf(int p, Type building) const {
+    return building == Type::Hearth && player(p).marching ? Cost{0, 60, 0} : def(building).cost;
+}
+
+// `most` says what matters: BerryBush food, Tree firewood, None to go light. What does not fit stays behind.
+void World::packUp(Entity& hearth, Type most) {
+    const uint8_t p = hearth.owner;
+    Player& pl = players_[p];
+    recountPop();
+    const int room = packRoom(p) * (most == Type::None ? 60 : 100) / 100, before = burden(p);
+    pl.embers = hearth.lit() ? kEmberTicks : 0;
+    pl.wood += hearth.fuel / 2;                                     // the half-burnt logs come along
+    pl.parts.hide = std::min(pl.parts.hide, 24);
+    pl.parts.bone = std::min(pl.parts.bone, 12);
+    pl.stone = std::min(pl.stone, 10);
+    const int left = std::max(0, room - (burden(p) - pl.food - pl.raw - pl.wood)), eats = pl.food + pl.raw;
+    const int share = most == Type::BerryBush ? 75 : most == Type::Tree ? 35 : 60;
+    int food = std::min(eats, left * share / 100);
+    const int wood = std::min(pl.wood, left - food);
+    food = std::min(eats, left - wood);                             // no empty hands
+    pl.raw = std::min(pl.raw, food / 4);
+    pl.food = std::min(pl.food, food - pl.raw);
+    pl.wood = wood;
+    pl.marching = true;
+    const Vec2 at = hearth.pos;
+    remove(hearth);
+    for (uint16_t slot : actors_)
+        if (Entity& e = ents_[slot]; e.owner == p && isHuman(e.type) && !e.downed()) { idle(e); e.lastWork = Type::None; e.cargo = 0; }
+    emit({.kind = Event::Packed, .player = p, .at = at, .value = std::max(0, before - burden(p))});
+}
+
+// Into the packs at once: there is no store to walk to.
+void World::stow(Entity& e) {
+    Player& pl = players_[e.owner];
+    const int n = std::clamp(packRoom(e.owner) * 5 / 4 - burden(e.owner), 0, e.cargo);
+    pl.parts.add(e.parts);
+    pl.gathered[static_cast<int>(e.cargoRes)] += n;
+    if (e.cargoFrom == Type::Carcass || e.cargoFrom == Type::Shoal) pl.raw += n;
+    else put(e.owner, e.cargoRes, n);
+    emit({.kind = Event::Deposit, .player = e.owner, .at = e.pos, .who = e.id, .type = e.cargoFrom, .value = n});
+    e.parts = {};
+    e.cargo = 0;
+    e.task = e.lastWork == Type::None || !n ? Task::Idle : Task::Gather;
+}
+
+// Ten ticks' worth of walking or resting.
+void World::weary(Entity& e, bool fire, bool roof) {
+    if (!player(e.owner).marching) { e.tired = std::max(0, e.tired - 10); return; }
+    if (e.step >= e.path.size()) { e.tired = std::max(0, e.tired - (fire ? 14 : roof ? 10 : 3)); return; }
+    const auto i = static_cast<size_t>(Map::idx(tileOf(e.pos)));
+    const Vec2 dir = e.facing;
+    const Fixed up = clamp(map_.height(e.pos + dir * 0.5_fx) - map_.height(e.pos - dir * 0.5_fx), 0, 1.5_fx);
+    const Fixed toil = 2 + laden(e.owner) * 4 + up * 12 + Fixed::ratio(ground_.snow[i], kDeepSnow) * 6 + (night() ? 3 : 0) + storm(e.pos) * 5;
+    e.tired = std::min(kSpent, e.tired + toil.floor());
+}
+
+// Somebody who is worn out, on snow or in the dark, close to a drop: sooner or later a foot slips.
+void World::watchStep(Entity& e) {
+    const Player& pl = player(e.owner);
+    if (!pl.marching || e.pos == e.prev || (now_ + e.id.v) % 10) return;
+    const auto i = static_cast<size_t>(Map::idx(tileOf(e.pos)));
+    int risk = (e.tired > 700 ? 9 : 0) + (e.tired >= kSpent * 95 / 100 ? 12 : 0) + (ground_.snow[i] > 200 ? 5 : 0) + (night() ? 6 : 0) + (storm(e.pos) * 8).floor() + (laden(e.owner) > 1 ? 5 : 0);
+    if (risk < 6) return;
+    if (pl.has(Tech::Boots)) risk /= 2;
+    for (const Vec2 d : kCompass)
+        if (dropFrom(e.pos, d) > 1.6_fx) {
+            if (rng_.range(0, 999) < risk) {
+                emit({.kind = Event::Slipped, .player = e.owner, .at = e.pos, .target = e.id});
+                tumble(e, d * 1.6_fx);
+            }
+            return;
+        }
+}
+
+// --- Falling -----------------------------------------------------------------------------------------
+
+void World::tumble(Entity& e, Vec2 push) {
+    halt(e);
+    e.work = Work::None;
+    e.airborne = true;
+    e.leap = {};
+    e.brink = e.pos;
+    e.high = map_.height(e.pos);
+    e.rush = {push, 0.8_fx};
+    e.stuck = 0;
+}
+
+// True while the ground is not under control. Bodies slide and bounce until the slope lets go of them.
+bool World::falls(Entity& e) {
+    if (!e.airborne) return false;
+    const BareLand land(map_);
+    ++e.stuck;
+    bool touch = false;
+    int harm = 0;
+    for (int k = 0; k < 4; ++k) {
+        e.rush.z -= kGravity / 80;
+        e.pos = {clamp(e.pos.x + e.rush.x / 80, 6, Map::N - 6), clamp(e.pos.y + e.rush.y / 80, 6, Map::N - 6)};
+        e.high += e.rush.z / 80;
+        const Fixed ground = map_.height(e.pos);
+        if (e.high > ground) continue;
+        const Vec3 n = normalAt(land, e.pos);
+        const Fixed into = -dot(e.rush, n);
+        e.high = ground;
+        touch = true;
+        if (into <= 0) continue;
+        if (into > 3) {                                             // two body heights are bad, four are the end for most
+            const Fixed hard = into - 3;
+            const Fixed heavy = e.type == Type::Mammoth ? 7 : e.type == Type::Bear ? 3 : e.type == Type::Lion ? 2 : 1;
+            harm += (hard * hard * 1.9_fx * heavy).floor();
+        }
+        e.rush += n * (into * 1.15_fx);
+        e.rush = e.rush * 0.93_fx;
+    }
+    if (harm > 0) {
+        emit({.kind = Event::Tumbled, .player = e.owner, .at = e.pos, .target = e.id, .type = e.type, .value = harm});
+        hurt(e, harm, Cause::Fall);
+    }
+    const bool steady = touch && length(e.rush) < 1.1_fx && walkable(tileOf(e.pos));
+    if (!steady && e.stuck < 160) return true;
+    e.airborne = false;
+    e.stuck = 0;
+    e.rush = {};
+    // Down there may be a place that nobody can walk to: they crawl to the nearest one that can be left again.
+    if (!walkable(tileOf(e.pos)) || !connected(e.brink, e.pos, 0, 0.6_fx))
+        if (const auto t = nearestConnected(e.brink, e.pos)) e.pos = center(*t);
+    e.prev = e.pos;
+    e.home = e.pos;
+    return false;
+}
+
+// Beasts in panic do not look where they run. True if there is an edge ahead and they are going over it.
+bool World::overTheEdge(Entity& e, Vec2 away) {
+    if (e.airborne || rng_.range(0, 99) >= (e.type == Type::Deer || e.type == Type::Mammoth ? 65 : 20)) return false;
+    for (Fixed s = 0; s < 8; s += 0.5_fx) {
+        const Vec2 p = e.pos + away * s;
+        if (!Map::inside(tileOf(p)) || !walkable(tileOf(p)) || !clearLine(e.pos, p)) return false;
+        if (dropFrom(p, away) < 1.8_fx) continue;
+        e.path.assign(1, p);
+        e.step = 0;
+        e.goal = p;
+        e.stuck = 0;
+        e.best = 1000;
+        e.leap = away;
+        return true;
+    }
+    return false;
+}
+
+// --- Arriving ----------------------------------------------------------------------------------------
+
+// Once a second in a crossing: how far have they come, and is everybody there?
+void World::watchJourney() {
+    if (map_.kind != Land::Crossing) return;
+    Player& pl = players_[1];
+    const Vec2 from = center(map_.start[1]), to = center(map_.start[2]), way = to - from;
+    const Fixed whole = length(way);
+    int living = 0, there = 0;
+    // Under high walls something is always coming loose.
+    if (pl.marching && now_ % 500 == 0) {
+        std::vector<const Entity*> below;
+        for (uint16_t slot : actors_) if (ents_[slot].owner == 1 && isHuman(ents_[slot].type)) below.push_back(&ents_[slot]);
+        if (!below.empty()) rockfall(below[static_cast<size_t>(rng_.range(0, static_cast<int>(below.size()) - 1))]);
+    }
+    for (uint16_t slot : actors_) {
+        const Entity& e = ents_[slot];
+        if (e.owner != 1 || !isHuman(e.type)) continue;
+        ++living;
+        there += distance(e.pos, to) < kGoodLand && !e.downed();
+        pl.farthest = std::max(pl.farthest, std::clamp((dot(e.pos - from, way) / whole / whole * 100).floor(), 0, 100));
+    }
+    pl.there = there;
+    if (!living || pl.arrived || there < living) return;
+    pl.arrived = now_;
+    pl.farthest = 100;
+    emit({.kind = Event::Arrived, .player = 1, .at = to, .value = living});
+}
+
+}  // namespace sim

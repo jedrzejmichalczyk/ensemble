@@ -130,6 +130,7 @@ void World::fell(Entity& tree, Vec2 away, Vec2 from, uint8_t owner) {
 
 void World::bringHome(Entity& e) {
     e.work = Work::None;
+    if (player(e.owner).marching && !e.hasLoot()) { stow(e); return; }
     Entity* d = nearestDropoff(e, e.cargoRes);
     if (!d) { idle(e); return; }
     if (!approach(e, *d, kBuildReach)) return;
@@ -224,8 +225,10 @@ void World::construct(Entity& e) {
     if (!b->built()) {
         const int base = full / 10;
         const int before = (full - base) * b->progress / make;
-        b->progress = std::min(make, b->progress + 1);
+        const bool sparks = b->type != Type::Campfire || !player(e.owner).marching || player(e.owner).embers;
+        if (sparks || now_ % 5 == 0) b->progress = std::min(make, b->progress + 1);     // without embers one drills for fire
         b->hp = std::min(full, b->hp + (full - base) * b->progress / make - before);
+        if (b->built() && b->type == Type::Hearth) players_[e.owner].marching = false;
         if (b->built()) emit({.kind = Event::Built, .player = e.owner, .at = b->pos, .who = b->id, .type = b->type});
     } else if (now_ % 3 == 0) {
         b->hp = std::min(full, b->hp + 1);
@@ -242,9 +245,11 @@ void World::burn(Entity& f) {
     for (uint16_t s : actors_) sheltered |= ents_[s].type == Type::Cave && ents_[s].owner == f.owner && distance(ents_[s].pos, f.pos) < 6;
     const int appetite = (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (night() ? 2 : 1) * 10 / (winter() ? 18 : 10);
     if ((now_ + f.id.v) % static_cast<uint32_t>(appetite) == 0 && f.fuel > 0) --f.fuel;
-    if (f.fuel < fuelRoom(f.type) && pl.wood > 0 && now_ % 10 == 0) { --pl.wood; ++f.fuel; }
-    else if (f.fuel < 5 && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
-    if (!pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
+    // On the march nobody feeds a fire that was left behind.
+    const bool tended = !pl.marching || std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].owner == f.owner && isHuman(ents_[s].type) && distance(ents_[s].pos, f.pos) < 8; });
+    if (f.fuel < fuelRoom(f.type) && tended && pl.wood > 0 && now_ % 10 == 0) { --pl.wood; ++f.fuel; }
+    else if (f.fuel < 5 && tended && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
+    if (tended && !pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
     if (wasLit != (f.fuel > 0)) emit({.kind = f.fuel ? Event::FireLit : Event::FireOut, .player = f.owner, .at = f.pos, .who = f.id});
     if (f.fuel && pl.raw > 0 && (now_ + f.id.v) % 20 == 0) {
         --pl.raw;

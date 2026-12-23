@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include "leader.h"
 #include "sim/journal.h"
 #include "sim/savefile.h"
 
@@ -24,6 +25,7 @@ const char* kHelp = R"(Ensemble playtest
   playtest replay MATCH [tick GAME] play back a recorded match (the game keeps last.match beside its saves) and check
                                     that it goes the same way; or stop at a tick and save that moment as GAME
   playtest balance [seeds] [days]   computer against computer, many matches, statistics
+  playtest cross [seeds] [each]     groups led well and badly over the mountains: who arrives, who dies, of what
 
 Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunters, kids, grown.
   (hunters can also: gather WHO meat, gather WHO wood at half speed, and they carry home what they hunt)
@@ -478,13 +480,79 @@ Match match(uint64_t seed, int days) {
     return m;
 }
 
+// Runs `job(0)` ... `job(n - 1)` on all cores.
+template <class F> void crew(int n, F&& job) {
+    std::atomic<int> next{0};
+    std::vector<std::thread> hands;
+    for (unsigned i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i) hands.emplace_back([&] { for (int k; (k = next++) < n;) job(k); });
+    for (std::thread& t : hands) t.join();
+}
+
+// --- many crossings ---------------------------------------------------------------------------------
+
+const char* causeName(Cause c) {
+    constexpr const char* names[] = {"nothing known", "spears", "beasts", "cold", "hunger", "illness", "trees", "rocks", "fire", "falls"};
+    return names[static_cast<size_t>(c)];
+}
+
+struct Trip { int left = 0, came = 0, born = 0, far = 0, camps = 0, food = 0, wood = 0; double minutes = 0; std::vector<Cause> ends; };
+
+Trip trip(uint64_t seed, Leader leader) {
+    World w(seed, Land::Crossing);
+    Trip t;
+    const uint32_t from = w.now();
+    t.left = w.player(1).pop;
+    while (w.player(1).alive && !w.player(1).arrived && w.now() < from + 6 * kDayTicks) {
+        leader.think(w);
+        w.tick();
+        w.clearEvents();
+    }
+    const Player& p = w.player(1);
+    t.came = p.arrived ? p.pop : 0;
+    t.far = p.farthest;
+    t.minutes = (w.now() - from) / 1200.0;
+    t.ends = p.ends;
+    t.camps = leader.camps;
+    t.food = p.food;
+    t.wood = p.wood;
+    return t;
+}
+
+int cross(int seeds, bool each) {
+    const int kinds = static_cast<int>(std::size(kLeaders));
+    std::vector<Trip> all(static_cast<size_t>(seeds * kinds));
+    crew(seeds * kinds, [&](int k) { all[static_cast<size_t>(k)] = trip(static_cast<uint64_t>(k % seeds) + 1, kLeaders[k / seeds]); });
+    std::printf("%-27s arrived  of them alive  nobody lost  minutes  camps  furthest(lost)  food wood  killed by\n", "leader");
+    for (int l = 0; l < kinds; ++l) {
+        int arrived = 0, alive = 0, left = 0, whole = 0, far = 0, camps = 0, food = 0, wood = 0;
+        double minutes = 0;
+        std::map<std::string, int> ends;
+        for (int s = 0; s < seeds; ++s) {
+            const Trip& t = all[static_cast<size_t>(l * seeds + s)];
+            for (Cause c : t.ends) ++ends[causeName(c)];
+            camps += t.camps;
+            if (each) std::printf("   valley %2d: %d of %d came through, %.1f min, reached %d%%, %d camps\n", s + 1, t.came, t.left, t.minutes, t.far, t.camps);
+            if (!t.came) { far += t.far; continue; }
+            ++arrived;
+            alive += t.came;
+            left += t.left;
+            whole += t.came >= t.left;
+            minutes += t.minutes;
+            food += t.food;
+            wood += t.wood;
+        }
+        const int n = std::max(1, arrived);
+        std::printf("%-27s %3d/%-3d %11d%% %12d %9.1f %6.1f %13d%% %6d %4d ", kLeaders[l].name, arrived, seeds, left ? alive * 100 / left : 0, whole, minutes / n, double(camps) / seeds,
+                    arrived < seeds ? far / (seeds - arrived) : 100, food / n, wood / n);
+        for (const auto& [why, k] : ends) std::printf(" %s %d", why.c_str(), k);
+        std::printf("\n");
+    }
+    return 0;
+}
+
 int balance(int seeds, int days) {
     std::vector<Match> all(static_cast<size_t>(seeds));
-    std::atomic<int> next{0};
-    std::vector<std::thread> crew;
-    for (unsigned i = 0; i < std::max(1u, std::thread::hardware_concurrency()); ++i)
-        crew.emplace_back([&] { for (int s; (s = next++) < seeds;) all[static_cast<size_t>(s)] = match(static_cast<uint64_t>(s) + 1, days); });
-    for (std::thread& t : crew) t.join();
+    crew(seeds, [&](int s) { all[static_cast<size_t>(s)] = match(static_cast<uint64_t>(s) + 1, days); });
 
     std::map<std::string, int> causes;
     int deaths = 0, born = 0, lost = 0, reached = 0;
@@ -529,6 +597,7 @@ int main(int argc, char** argv) {
     if (argc < 2 || std::string(argv[1]) == "--help") { std::fputs(kHelp, stdout); return argc < 2; }
     const std::string first = argv[1];
     if (first == "replay" && argc > 2) return replay(argv[2], argc > 4 ? static_cast<uint32_t>(std::strtoul(argv[3], nullptr, 10)) : UINT32_MAX, argc > 4 ? argv[4] : nullptr);
+    if (first == "cross") return cross(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3);
     if (first == "balance") return balance(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3 ? std::atoi(argv[3]) : 6);
     const bool fresh = first == "new";
     if (argc < 3) { std::fputs(kHelp, stdout); return 1; }

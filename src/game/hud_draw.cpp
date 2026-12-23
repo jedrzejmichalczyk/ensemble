@@ -1,0 +1,613 @@
+// Everything the interface paints, and where it can be clicked.
+#include <cmath>
+#include "game/hud_state.h"
+
+namespace game {
+namespace {
+
+void write(Ui& ui, std::string_view s, vec2 at, float px, vec4 color, Font f = Font::Body) {
+    const float off = std::max(1.0f, px / 18);
+    ui.text(s, at + off, px, {kShade.r, kShade.g, kShade.b, kShade.a * color.a}, f);
+    ui.text(s, at, px, color, f);
+}
+void centred(Ui& ui, std::string_view s, vec2 at, float px, vec4 color, Font f = Font::Body) {
+    write(ui, s, {at.x - ui.textWidth(s, px, f) / 2, at.y}, px, color, f);
+}
+// Word wrap; returns the baseline below the last line.
+float paragraph(Ui& ui, const std::string& s, vec2 at, float width, float px, vec4 color) {
+    std::string line;
+    for (size_t i = 0; i <= s.size();) {
+        size_t end = s.find(' ', i);
+        if (end == std::string::npos) end = s.size();
+        const std::string word = s.substr(i, end - i), longer = line.empty() ? word : line + ' ' + word;
+        if (!line.empty() && ui.textWidth(longer, px) > width) {
+            write(ui, line, at, px, color);
+            at.y += px * 1.1f;
+            line = word;
+        } else line = longer;
+        i = end + 1;
+    }
+    write(ui, line, at, px, color);
+    return at.y + px * 1.1f;
+}
+void bar(Ui& ui, vec2 at, vec2 size, float part, vec4 color) {
+    ui.rect(at, size, {0.05f, 0.03f, 0.02f, 0.8f});
+    const float in = std::min(2.0f, size.y * 0.2f);
+    ui.rect(at + in, {(size.x - 2 * in) * std::clamp(part, 0.0f, 1.0f), size.y - 2 * in}, color);
+}
+std::string clock(int ticks) {
+    const int s = (ticks + kTicksPerSecond - 1) / kTicksPerSecond;
+    return std::to_string(s / 60) + (s % 60 < 10 ? ":0" : ":") + std::to_string(s % 60);
+}
+
+std::string doing(const World& w, const Entity& e) {
+    const Entity* t = w.find(e.target);
+    const bool walking = e.work == Work::None;
+    switch (e.task) {
+        case Task::Idle: return e.type == Type::Hunter ? "Keeping watch" : "Waiting to be told";
+        case Task::Move: return e.aggressive ? "Advancing, spear ready" : "Walking";
+        case Task::Gather:
+            switch (t ? t->type : e.lastWork) {
+                case Type::Tree: return walking ? "Off to fell a tree" : t && t->felled() ? "Cutting up the fallen trunk" : "Felling a tree";
+                case Type::BerryBush: return walking ? "Off to pick berries" : "Picking berries";
+                case Type::Flint: return walking ? "Off to the flint" : "Knapping flint";
+                case Type::Shoal: return walking ? "Wading out to fish" : "Waiting for a fish";
+                case Type::Carcass: return walking ? "Off to the kill" : "Cutting meat";
+                default: return "Looking for work";
+            }
+        case Task::Return: if (e.hasLoot()) return "Running home with the loot"; return e.cargoRes == Res::Wood ? "Hauling wood home" : e.cargoRes == Res::Stone ? "Hauling flint home" : "Carrying food home";
+        case Task::Build:
+            if (!t) return "Building";
+            if (t->type == Type::Cave) return "Moving into the cave";
+            return std::string(t->built() ? "Mending the " : "Building the ") + lower(def(t->type).name);
+        case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
+        case Task::Flee: return "Running for it";
+        case Task::Warm: return "Warming up by the fire";
+        case Task::Rest: return e.sick ? "Ill, resting" : e.hp * 10 < def(e.type).hp * 9 ? "Wounded, resting" : "Resting";
+        case Task::Tend: return (t && !t->downed() ? "Watching over " : "Saving ") + (t ? std::string(kNames[t->name]) : "a friend");
+        case Task::Learn: return "Learning the spear";
+        case Task::Push: return walking ? "Off to the boulder" : "Heaving at the boulder";
+        case Task::Kindle: return walking ? "Carrying an ember" : "Laying a fire in the grass";
+        case Task::Down: return "Bleeding. Send someone to help";
+    }
+    return "";
+}
+
+// How a living person is faring, as one colour.
+vec4 stateTint(const Entity& e, float time) {
+    if (e.downed()) return glm::mix(kRed, vec4(0.45f, 0.05f, 0.02f, 1), 0.5f + 0.5f * std::sin(time * 8));
+    if (e.sick) return kMoss;
+    if (e.warmth < 350) return kBlue;
+    return e.hp * 5 < def(e.type).hp * 2 ? kRed : kOchre;
+}
+
+#ifdef __APPLE__   // F keys are out of reach on a Mac without fn
+constexpr const char *kSaveLabel = "Save  (Cmd S)", *kLoadLabel = "Load  (Cmd O)";
+#else
+constexpr const char *kSaveLabel = "Save  (F5)", *kLoadLabel = "Load  (F9)";
+#endif
+
+}  // namespace
+
+void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
+    State& st = *state_;
+    st.s = ui.scale();
+    st.screen = cam.screen;
+    st.regions.clear();
+    st.choices.clear();
+    layoutButtons(w);
+
+    if (dragging_ && glm::distance(mouse_, dragFrom_) >= 6) {
+        const vec2 lo = glm::min(mouse_, dragFrom_), size = glm::abs(mouse_ - dragFrom_);
+        ui.rect(lo, size, {kBone.r, kBone.g, kBone.b, 0.08f});
+        ui.frame(lo, size, kBone, std::max(1.5f, 2 * st.s));
+    }
+    if (st.title) { drawOverlay(ui, w); return; }
+    drawTopBar(ui, w);
+    drawTribe(ui, w);
+    drawSelection(ui, w);
+    drawMinimap(ui, cam);
+    drawCommands(ui, w);
+    drawMessages(ui, w);
+    if (st.keys && !st.modal()) {  // the ring that points
+        const vec2 mid = cam.screen * 0.5f;
+        const vec4 color = attackMove_ ? kRed : view_.hovered ? kOchre : kBone;
+        const float r = 16 * st.s, line = std::max(2.0f, 4.0f * st.s), arm = 15 * st.s;
+        for (const vec2 d : {vec2(1, 0), vec2(-1, 0), vec2(0, 1), vec2(0, -1)}) {
+            const vec2 a = mid + d * r, z = a + d * arm, lo = glm::min(a, z) - line * 0.5f, size = glm::abs(z - a) + line;
+            ui.rect(lo - 1.0f, size + 2.0f, kShade);
+            ui.rect(lo, size, color);
+        }
+        std::string what;
+        if (const Entity* e = w.find(view_.hovered)) what = isHuman(e->type) && e->owner == me_ ? kNames[e->name] : def(e->type).name;
+        if (!what.empty()) centred(ui, what, mid + vec2(0, 52 * st.s), 22 * st.s, color);
+    }
+    drawOverlay(ui, w);
+}
+
+void Hud::drawTopBar(Ui& ui, const World& w) {
+    State& st = *state_;
+    const float s = st.s, width = st.screen.x;
+    const Player& pl = w.player(me_);
+    ui.slab({0, 0}, {width, 64 * s});
+    st.regions.push_back({{0, 0}, {width, 64 * s}});
+
+    float x = 16 * s;
+    auto stock = [&](int glyph, const std::string& value, const std::string& label, vec4 color) {
+        ui.glyph(glyph, {x, 9 * s}, 40 * s, color);
+        write(ui, value, {x + 44 * s, 32 * s}, 28 * s, color);
+        write(ui, label, {x + 44 * s, 51 * s}, 17 * s, kDim);
+        x += 114 * s;
+    };
+    const int meal = w.mealFor(me_), evenings = meal ? pl.food / meal : 0;
+    stock(engine::GlFood, std::to_string(pl.food), evenings == 1 ? "1 evening" : std::to_string(evenings) + " evenings", pl.owed || evenings < 1 ? kRed : evenings < 2 ? kOchre : kBone);
+    stock(engine::GlRaw, std::to_string(pl.raw), "raw meat", pl.raw ? kBone : kDim);
+    stock(engine::GlWood, std::to_string(pl.wood), "wood", kBone);
+    stock(engine::GlStone, std::to_string(pl.stone), "stone", kBone);
+    stock(engine::GlPeople, std::to_string(pl.pop) + "/" + std::to_string(pl.popCap), "people", pl.pop >= pl.popCap ? kOchre : kBone);
+
+    // What the hunt leaves, on a strip of its own.
+    ui.slab({0, 64 * s}, {500 * s, 40 * s});
+    st.regions.push_back({{0, 64 * s}, {500 * s, 40 * s}});
+    x = 12 * s;
+    auto part = [&](int glyph, int n, const char* label) {
+        const vec4 color = n ? kBone : kDim;
+        ui.glyph(glyph, {x, 68 * s}, 28 * s, color);
+        const std::string count = std::to_string(n);
+        write(ui, count, {x + 32 * s, 91 * s}, 25 * s, color);
+        write(ui, label, {x + 38 * s + ui.textWidth(count, 25 * s), 91 * s}, 18 * s, kDim);
+        x += 122 * s;
+    };
+    part(engine::GlHides, pl.parts.hide, "hides");
+    part(engine::GlFur, pl.parts.fur, "furs");
+    part(engine::GlBone, pl.parts.bone, "bones");
+    part(engine::GlTusk, pl.parts.ivory, "ivory");
+
+    // The sky: sun by day, moon by night, each crossing its arc.
+    const float hour = static_cast<float>(w.dayTick()) / kDayTicks;
+    const bool night = w.night();
+    const float along = night ? std::fmod(hour - 0.78f + 1, 1.0f) / 0.42f : (hour - 0.20f) / 0.58f;
+    const vec2 horizon(width / 2, 38 * s);
+    for (int i = 0; i <= 12; ++i) {
+        const float a = static_cast<float>(i) / 12 * 3.14159f;
+        ui.rect(horizon + vec2(-std::cos(a) * 68, -std::sin(a) * 26) * s, vec2(3 * s), {kDim.r, kDim.g, kDim.b, 0.6f});
+    }
+    const float a = std::clamp(along, 0.0f, 1.0f) * 3.14159f;
+    ui.glyph(night ? engine::GlMoon : engine::GlSun, horizon + vec2(-std::cos(a) * 68 - 13, -std::sin(a) * 26 - 13) * s, 28 * s,
+             night ? kBlue : kOchre);
+    centred(ui, "Day " + std::to_string(w.day()), {width / 2, 49 * s}, 22 * s, kBone, Font::Title);
+
+    const int t = w.temperature();
+    float rx = width / 2 + 90 * s;
+    if (t < 0) {
+        ui.glyph(engine::GlSnow, {rx, 13 * s}, 32 * s, kBlue);
+        rx += 36 * s;
+    }
+    write(ui, std::to_string(t) + "°", {rx, 39 * s}, 30 * s, t < 0 ? kBlue : kBone);
+
+    float right = width - 16 * s;
+    auto badge = [&](int glyph, const std::string& text, vec4 color) {
+        right -= ui.textWidth(text, 24 * s) + 44 * s;
+        ui.glyph(glyph, {right, 11 * s}, 36 * s, color);
+        write(ui, text, {right + 40 * s, 37 * s}, 24 * s, color);
+        right -= 16 * s;
+    };
+    if (speed > 1) badge(engine::GlSpiral, "x" + std::to_string(speed), kBone);
+    if (pl.grief > 0) badge(engine::GlGrief, "Mourning", kDim);
+    if (pl.owed > 0) badge(engine::GlFood, pl.hungry > 1 ? "Starving" : "Hungry", kRed);
+    if (paused && !st.modal()) centred(ui, "Paused", {width / 2, st.screen.y * 0.36f}, 54 * s, kBone, Font::Title);
+}
+
+void Hud::drawTribe(Ui& ui, const World& w) {
+    State& st = *state_;
+    const float s = st.s, cell = 30 * s, top = 106 * s;
+    const int rows = std::max(1, static_cast<int>((st.screen.y - top - 270 * s) / cell));
+    int i = 0;
+    auto spot = [&] {
+        const vec2 p(8 * s + static_cast<float>(i / rows) * cell, top + static_cast<float>(i % rows) * cell);
+        ++i;
+        return p;
+    };
+    for (const Entity& e : w.entities()) {
+        if (e.owner != me_ || !isHuman(e.type)) continue;
+        const vec2 p = spot();
+        const bool picked = std::find(view_.selected.begin(), view_.selected.end(), e.id) != view_.selected.end();
+        if (picked) ui.rect(p, vec2(cell), {kBone.r, kBone.g, kBone.b, 0.25f});
+        const float size = w.child(e) ? cell * 0.75f : cell;
+        ui.glyph(engine::GlHand, p + 1.5f + (cell - size) / 2, size, kShade);
+        ui.glyph(engine::GlHand, p + (cell - size) / 2, size, stateTint(e, st.time));
+        st.regions.push_back({p, vec2(cell), Act::Person, e.id.v});
+        if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, kNames[e.name], p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kBone);
+    }
+    for (uint16_t name : w.player(me_).fallen) {
+        const vec2 p = spot();
+        ui.glyph(engine::GlHandPrint2, p, cell, {0.55f, 0.55f, 0.55f, 0.9f});
+        st.regions.push_back({p, vec2(cell)});
+        if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, std::string(kNames[name]) + ", gone", p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kDim);
+    }
+}
+
+void Hud::drawSelection(Ui& ui, const World& w) {
+    State& st = *state_;
+    const float s = st.s;
+    if (view_.selected.empty()) return;
+    const vec2 size(560 * s, 250 * s), at(0, st.screen.y - size.y);
+    ui.slab(at, size);
+    st.regions.push_back({at, size});
+
+    if (view_.selected.size() > 1) {
+        const int n = static_cast<int>(view_.selected.size()), cols = n > 18 ? 6 : n > 8 ? 5 : 4;
+        const int rows = (n + cols - 1) / cols;
+        const vec2 cell((size.x - 16 * s) / static_cast<float>(cols), std::min(76 * s, (size.y - 16 * s) / static_cast<float>(rows)));
+        for (int i = 0; i < n; ++i) {
+            const Entity* e = w.find(view_.selected[static_cast<size_t>(i)]);
+            if (!e) continue;
+            const vec2 p = at + 8 * s + vec2(static_cast<float>(i % cols), static_cast<float>(i / cols)) * cell;
+            const float icon = std::min(cell.y - 10 * s, 44 * s), px = std::min(20 * s, cell.y * 0.45f);
+            ui.rect(p, cell - 4 * s, {0.02f, 0.01f, 0, 0.35f});
+            ui.glyph(glyphOf(w, *e), p + 2 * s, icon, isHuman(e->type) ? stateTint(*e, st.time) : kBone);
+            write(ui, isHuman(e->type) ? kNames[e->name] : def(e->type).name, p + vec2(icon + 6 * s, icon * 0.6f), px, kBone);
+            if (def(e->type).hp)
+                bar(ui, p + vec2(icon + 6 * s, icon * 0.6f + 4 * s), {cell.x - icon - 16 * s, 13 * s},
+                    static_cast<float>(e->hp) / static_cast<float>(def(e->type).hp), kRed);
+            st.regions.push_back({p, cell - 4 * s, Act::Person, e->id.v});
+        }
+        return;
+    }
+
+    const Entity* e = w.find(view_.selected[0]);
+    if (!e) return;
+    const Def& d = def(e->type);
+    const bool mine = e->owner == me_;
+    ui.rect(at + 14 * s, vec2(120 * s), {0.02f, 0.01f, 0, 0.4f});
+    ui.glyph(glyphOf(w, *e), at + 20 * s, 108 * s, mine && isHuman(e->type) ? stateTint(*e, st.time) : kBone);
+    const float x = at.x + 150 * s, wide = size.x - 166 * s;
+    float y = at.y + 46 * s;
+    auto title = [&](const std::string& t) {
+        write(ui, t, {x, y}, 38 * s, kBone, Font::Title);
+        y += 30 * s;
+    };
+    auto line = [&](const std::string& t, vec4 color) { y = paragraph(ui, t, {x, y}, wide, 22 * s, color) + 2 * s; };
+    auto meter = [&](const std::string& label, float part, vec4 color, const std::string& value) {
+        write(ui, label, {x, y}, 20 * s, kDim);
+        bar(ui, {x + 86 * s, y - 14 * s}, {wide - 170 * s, 16 * s}, part, color);
+        write(ui, value, {x + wide - 76 * s, y}, 20 * s, kBone);
+        y += 26 * s;
+    };
+    const std::string health = std::to_string(e->hp) + "/" + std::to_string(d.hp);
+    const float hpPart = d.hp ? static_cast<float>(e->hp) / static_cast<float>(d.hp) : 0;
+
+    if (isHuman(e->type)) {
+        title(kNames[e->name]);
+        std::string role = w.child(*e) ? "Child, grown in " + clock(static_cast<int>(e->grownAt - w.now())) : d.name;
+        if (!mine) role = std::string(d.name) + " of the other tribe";
+        line(role, kOchre);
+        if (mine) {
+            std::string now = doing(w, *e);
+            if (e->downed()) now += " (" + clock(std::max(0, static_cast<int>(e->diesAt()) - static_cast<int>(w.now()))) + ")";
+            line(now, e->downed() ? kRed : kBone);
+        }
+        y += 4 * s;
+        meter("Health", hpPart, kRed, health);
+        if (!mine) return;
+        meter("Warmth", static_cast<float>(e->warmth) / kWarm, e->warmth < 350 ? kBlue : kOchre, e->warmth < 220 ? "freezing" : e->warmth < 500 ? "cold" : "warm");
+        std::string rest;
+        if (e->sick) rest = w.child(*e) ? "A fever. Needs the fire and a grown-up at their side." : "Ill. Rest by a fire, in a hut or a cave.";
+        if (e->cargo) rest += (rest.empty() ? "Carries " : " Carries ") + std::to_string(e->cargo) +
+                              (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : e->cargoFrom == Type::BerryBush ? " berries" : " meat");
+        if (e->parts.any()) {
+            std::string what;
+            auto item = [&](int n, const char* name) { if (n) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + name; };
+            item(e->parts.hide, "hides");
+            item(e->parts.fur, "furs");
+            item(e->parts.bone, "bones");
+            item(e->parts.ivory, "ivory");
+            rest += (rest.empty() ? "With " : ", with ") + what;
+        }
+        if (!rest.empty()) line(rest, e->sick ? kMoss : kDim);
+        return;
+    }
+    if (e->type == Type::Grave) {
+        title("Here lies " + std::string(kNames[e->name]));
+        line("The tribe remembers.", kDim);
+        return;
+    }
+    title(d.name);
+    if (e->type == Type::Boulder) {
+        line("Right click it with grown people: they heave it over the edge.", kOchre);
+        line("Many hands are quicker. It asks nobody whose side they are on.", kDim);
+        return;
+    }
+    if (e->type == Type::Cave && !e->owner) {
+        line(d.blurb, kDim);
+        line("Send somebody in to make it yours, once nothing else lives there.", kOchre);
+        return;
+    }
+    if (isBuilding(e->type)) {
+        meter("Strength", hpPart, kRed, health);
+        if (!mine) { line("Another tribe's", kDim); return; }
+        if (!e->built()) {
+            meter("Built", static_cast<float>(e->progress) / static_cast<float>(d.makeTicks), kOchre, std::to_string(e->progress * 100 / d.makeTicks) + "%");
+            line("Right click it with gatherers to help.", kDim);
+            return;
+        }
+        if (e->type == Type::Hearth || e->type == Type::Campfire) {
+            meter("Fire", static_cast<float>(e->fuel) / static_cast<float>(fuelRoom(e->type)), kOchre, e->fuel ? std::to_string(e->fuel) + " wood" : "out!");
+            if (!e->fuel) line("Gather wood, the fire is cold.", kRed);
+        }
+        if (e->amount && (e->type == Type::Hearth || e->type == Type::DryingRack)) line("Winter store " + std::to_string(e->amount) + ". You leave it alone, raiders will not.", kDim);
+        if (d.pop) line("Shelters " + std::to_string(d.pop) + " people", kDim);
+        if (e->queue.empty()) {
+            if (!d.pop) line(d.blurb, kDim);
+            return;
+        }
+        // What is in the making; the last one in line can be called off.
+        if (e->queue[0].unit == Type::Gatherer && (!e->lit() || w.player(me_).owed)) line("No child is born to a cold fire or a hungry tribe.", kRed);
+        float qx = x;
+        for (size_t i = 0; i < e->queue.size(); ++i) {
+            const Job& j = e->queue[i];
+            const bool child = j.unit != Type::None;
+            const int need = child ? def(j.unit).makeTicks : def(j.tech).ticks;
+            const vec2 p(qx, y - 8 * s);
+            ui.rect(p, vec2(56 * s), {0.02f, 0.01f, 0, 0.45f});
+            ui.glyph(child ? engine::GlChild : glyphOf(j.tech), p + 6 * s, 44 * s, kBone);
+            if (i == 0) bar(ui, p + vec2(0, 48 * s), {56 * s, 8 * s}, static_cast<float>(j.ticks) / static_cast<float>(need), kMoss);
+            if (i == 0 && child && j.ticks >= need) write(ui, "needs a hut", p + vec2(0, 74 * s), 18 * s, kRed);
+            if (i + 1 == e->queue.size()) {
+                ui.glyph(engine::GlCancel, p + vec2(36 * s, -6 * s), 24 * s, kRed);
+                st.regions.push_back({p, vec2(56 * s), Act::CancelJob, e->id.v});
+            }
+            qx += 62 * s;
+        }
+        return;
+    }
+    if (isAnimal(e->type)) {
+        meter("Health", hpPart, kRed, health);
+        line("Yields " + std::to_string(d.amount) + " meat.", kOchre);
+        line(e->type == Type::Deer ? "Shy. Gatherers can hunt it." : e->type == Type::Mammoth ? "Peaceful until struck. Bring many spears."
+                                                                                              : "A hunter of people. It fears fire.", kDim);
+        return;
+    }
+    const char* what = e->type == Type::Tree ? "wood" : e->type == Type::Flint ? "stone" : e->type == Type::BerryBush ? "berries"
+                       : e->type == Type::Shoal ? "fish" : "meat";
+    line(std::to_string(e->amount) + " " + what + " left", kOchre);
+    if (e->type == Type::Tree) line(e->burnt ? "Burnt. Some of the wood is still good." : e->felled() ? "Felled. The trunk is being cut up." : "Standing", kDim);
+    if (e->type == Type::Carcass) line(std::string("What was a ") + lower(def(e->was).name) + ". It does not keep.", kDim);
+    if (e->type == Type::Shoal) line("Fish wait for a patient spear.", kDim);
+}
+
+void Hud::drawCommands(Ui& ui, const World& w) {
+    State& st = *state_;
+    const float s = st.s;
+    const Player& pl = w.player(me_);
+    if (!buttons_.empty()) {
+        const vec2 at(st.screen.x - (368 + 340) * s, st.screen.y - 250 * s), size(332 * s, 250 * s);
+        ui.slab(at, size);
+        st.regions.push_back({at, size});
+    }
+    const Button* hover = nullptr;
+    for (size_t i = 0; i < buttons_.size(); ++i) {
+        const Button& b = buttons_[i];
+        const bool over = st.mouseInside && mouse_.x >= b.pos.x && mouse_.y >= b.pos.y && mouse_.x < b.pos.x + b.size.x && mouse_.y < b.pos.y + b.size.y;
+        if (over || (st.explainFor > 0 && st.explain == static_cast<int>(i))) hover = &b;
+        const bool ready = b.state == Deny::None || b.progress >= 0;
+        ui.rect(b.pos, b.size, over ? vec4(0.45f, 0.30f, 0.14f, 0.9f) : vec4(0.02f, 0.01f, 0, 0.5f));
+        ui.frame(b.pos, b.size, {kDim.r, kDim.g, kDim.b, 0.5f}, std::max(1.0f, 1.5f * s));
+        ui.glyph(b.glyph, b.pos + 10 * s, b.size.x - 20 * s, ready ? kBone : vec4(0.45f, 0.38f, 0.30f, 0.8f));
+        write(ui, b.key, b.pos + vec2(4, 17) * s, 18 * s, ready ? kOchre : kDim);
+        if (b.progress >= 0) bar(ui, b.pos + vec2(2, b.size.y - 12 * s), {b.size.x - 4, 10 * s}, b.progress, kMoss);
+        st.regions.push_back({b.pos, b.size, Act::Button, static_cast<uint32_t>(i)});
+    }
+    if (!hover) return;
+    const float width = 360 * s, px = 20 * s;
+    const bool costs = hover->cost.food || hover->cost.wood || hover->cost.stone || hover->cost.parts.any();
+    const Tech first = hover->place != Type::None ? def(hover->place).needs : hover->command.kind == Command::Research ? def(hover->command.tech).needs : Tech::Count;
+    const std::string why = hover->state == Deny::Know && first != Tech::Count ? std::string("First learn: ") + def(first).name : hover->progress >= 0 ? "Already being worked out" : hover->state == Deny::Cost ? "" : reason(hover->state, pl, hover->cost);
+    // Wrap once off screen to learn the height, then paint the panel and the text on it.
+    int lines = 1;
+    float used = 0;
+    for (size_t i = 0; i < hover->body.size();) {
+        size_t end = hover->body.find(' ', i);
+        if (end == std::string::npos) end = hover->body.size();
+        const float word = ui.textWidth(hover->body.substr(i, end - i + 1), px);
+        if (used + word > width - 28 * s && used > 0) { ++lines; used = 0; }
+        used += word;
+        i = end + 1;
+    }
+    const float height = (60 + (costs ? 32 : 0) + (why.empty() ? 0 : 26)) * s + static_cast<float>(lines) * px * 1.1f;
+    const vec2 at(std::min(st.screen.x - width - 8 * s, hover->pos.x), st.screen.y - 258 * s - height);
+    ui.slab(at, {width, height});
+    write(ui, hover->title, at + vec2(14, 34) * s, 28 * s, kBone, Font::Title);
+    float y = paragraph(ui, hover->body, at + vec2(14, 60) * s, width - 28 * s, px, kDim);
+    if (costs) {
+        float x = at.x + 14 * s;
+        auto price = [&](int glyph, int want, int have) {
+            if (!want) return;
+            const vec4 color = have < want ? kRed : kBone;
+            ui.glyph(glyph, {x, y - 14 * s}, 28 * s, color);
+            write(ui, std::to_string(want), {x + 32 * s, y + 8 * s}, 24 * s, color);
+            x += 66 * s;
+        };
+        price(engine::GlFood, hover->cost.food, pl.food);
+        price(engine::GlWood, hover->cost.wood, pl.wood);
+        price(engine::GlStone, hover->cost.stone, pl.stone);
+        price(engine::GlHides, hover->cost.parts.hide, pl.parts.hide);
+        price(engine::GlFur, hover->cost.parts.fur, pl.parts.fur);
+        price(engine::GlBone, hover->cost.parts.bone, pl.parts.bone);
+        price(engine::GlTusk, hover->cost.parts.ivory, pl.parts.ivory);
+        y += 34 * s;
+    }
+    if (!why.empty()) write(ui, why, {at.x + 14 * s, y}, px, kRed);
+}
+
+void Hud::drawMinimap(Ui& ui, const Camera& cam) {
+    State& st = *state_;
+    const float s = st.s, half = 165 * s;
+    const vec2 size(368 * s, 250 * s), at = st.screen - size;
+    ui.slab(at, size);
+    st.regions.push_back({at, size});
+    const vec2 c = at + size * 0.5f;
+    ui.minimap(c, half);
+    st.regions.push_back({c - vec2(half, half / 2), {half * 2, half}, Act::Minimap});
+
+    // The camera never turns, so what it sees is an upright rectangle on the diamond.
+    const float n = Map::N, k = std::sqrt(2.0f) * half / n;
+    const vec2 mid = c + vec2((cam.target.x - cam.target.y) / n * half, ((cam.target.x + cam.target.y) / n - 1) * half / 2);
+    const vec2 view = vec2(cam.height * cam.screen.x / cam.screen.y, cam.height) * k;
+    const vec2 lo = glm::max(mid - view / 2.0f, at + 3 * s), hi = glm::min(mid + view / 2.0f, at + size - 3 * s);
+    if (hi.x > lo.x && hi.y > lo.y) ui.frame(lo, hi - lo, kBone, std::max(1.0f, 2 * s));
+}
+
+void Hud::drawMessages(Ui& ui, const World& w) {
+    State& st = *state_;
+    const float s = st.s;
+    float y = 92 * s;
+    for (size_t i = 0; i < messages_.size(); ++i) {
+        const Message& m = messages_[i];
+        const float px = (m.grave ? 36 : 24) * s, life = m.grave ? 14.0f : 7.0f;
+        const float fade = std::clamp((life - m.age) / 1.5f, 0.0f, 1.0f);
+        const Font f = m.grave ? Font::Title : Font::Body;
+        const float width = ui.textWidth(m.text, px, f) + 32 * s;
+        const vec2 at((st.screen.x - width) / 2, y - px);
+        ui.rect(at, {width, px * 1.45f}, {0.07f, 0.05f, 0.03f, (m.grave ? 0.88f : 0.6f) * fade});
+        write(ui, m.text, {at.x + 16 * s, y + px * 0.05f}, px, {m.color.r, m.color.g, m.color.b, fade}, f);
+        if (m.hasPlace) st.regions.push_back({at, {width, px * 1.45f}, Act::Message, static_cast<uint32_t>(i)});
+        y += px * 1.6f;
+    }
+
+    if (w.now() < 60 * kTicksPerSecond) {
+        float hy = st.screen.y - 270 * s;
+        auto hint = [&](bool known, const char* text) {
+            if (known) return;
+            centred(ui, text, {st.screen.x / 2, hy}, 26 * s, {kBone.r, kBone.g, kBone.b, 0.85f});
+            hy -= 32 * s;
+        };
+        hint(st.knowsBuild, "With gatherers chosen, press B to build");
+        hint(st.knowsOrder, st.keys ? "N points to food, wood and stone in turn. Return sends them there" : "Right click berry bushes, trees or fish to gather");
+        hint(st.knowsSelect, st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
+        if (!st.knowsOrder) hint(false, "Press / to see all the keys. You can play without a mouse");
+    }
+    if (attackMove_ && (st.mouseInside || st.keys)) write(ui, torch_ ? "Set fire where?" : "Attack where?", mouse_ + vec2(18, 8) * s, 22 * s, kRed);
+}
+
+void Hud::drawKeys(Ui& ui) {
+    const State& st = *state_;
+    const float s = st.s;
+#ifdef __APPLE__
+    const char *save = "Cmd S, Cmd O", *group = "Cmd 1-9, 1-9", *full = "Cmd F";
+#else
+    const char *save = "F5, F9", *group = "Ctrl 1-9, 1-9", *full = "F11";
+#endif
+    const std::pair<const char*, const char*> left[] = {
+        {"Arrows", "carry the ring over the land"}, {"Shift + arrows", "faster"}, {"[  ]", "further away, closer"},
+        {"Space", "choose what the ring is on"}, {"Space twice", "everyone of that kind in view"}, {"Shift + Space", "add to those chosen, or take out"},
+        {"Return", "go, gather, hunt, help, attack"}, {"Tab", "next person"}, {"Q  W  E", "all gatherers, all hunters, everyone"},
+        {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}};
+    const std::pair<const char*, const char*> right[] = {
+        {"N", "point to berries, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
+        {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  F  S  R", "attack-move, set fire, stop, rest"},
+        {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
+        {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
+    const vec2 size = vec2(1420, 640) * s, at = (st.screen - size) * 0.5f;
+    ui.slab(at, size);
+    centred(ui, "The keys", {st.screen.x / 2, at.y + 66 * s}, 48 * s, kBone, Font::Title);
+    auto column = [&](const auto& rows, float x) {
+        float y = at.y + 124 * s;
+        for (const auto& [key, what] : rows) {
+            write(ui, key, {x, y}, 25 * s, kOchre);
+            write(ui, what, {x + 200 * s, y}, 24 * s, kBone);
+            y += 41 * s;
+        }
+    };
+    column(left, at.x + 44 * s);
+    column(right, at.x + 730 * s);
+    centred(ui, "Any key to go on", {st.screen.x / 2, at.y + size.y - 28 * s}, 23 * s, kDim);
+}
+
+void Hud::drawOverlay(Ui& ui, const World& w) {
+    State& st = *state_;
+    if (!st.modal()) return;
+    const float s = st.s;
+    const Player& pl = w.player(me_);
+    auto chosen = [&](vec2 p, vec2 b, Act act) {   // under the mouse, or reached with the arrows
+        st.choices.push_back({p, b, act});
+        return st.keys ? st.choices.size() - 1 == st.focus : st.mouseInside && Region{p, b}.has(mouse_);
+    };
+    auto choice = [&](const std::string& label, vec2 centre, float wide, Act act) {
+        const vec2 b = vec2(wide, 56) * s, p = centre - b / 2.0f;
+        const bool over = chosen(p, b, act);
+        ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
+        ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
+        centred(ui, label, {centre.x, p.y + 38 * s}, 28 * s, kBone, Font::Title);
+        st.regions.push_back({p, b, act});
+    };
+    if (st.title) {
+        st.regions.push_back({{0, 0}, st.screen});
+        const float x = st.screen.x / 2, y = st.screen.y;
+        ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.42f});
+        ui.glyph(engine::GlMammoth, {x - 330 * s, y * 0.17f}, 130 * s, kOchre);
+        ui.glyph(engine::GlHunter, {x + 200 * s, y * 0.17f}, 130 * s, kOchre);
+        centred(ui, "Ensemble", {x, y * 0.30f}, 120 * s, kBone, Font::Title);
+        centred(ui, "Six people, one fire, and winter on its way", {x, y * 0.30f + 56 * s}, 30 * s, kBone);
+        float at = y * 0.55f;
+        if (st.canContinue) { choice("Continue", {x, at}, 300, Act::Newest); at += 72 * s; }
+        choice("New valley", {x, at}, 300, Act::NewValley);
+        choice("Quit", {x, at + 72 * s}, 300, Act::Quit);
+        return;
+    }
+    ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
+    st.regions.push_back({{0, 0}, st.screen});
+    if (st.help) { drawKeys(ui); return; }
+    const bool ended = st.ending != Ending::None && !st.endingDismissed;
+    const vec2 size = vec2(ended ? 820 : 520, ended ? 700 : st.toolAge ? 340 : 470) * s, at = (st.screen - size) * 0.5f;
+    const float mid = st.screen.x / 2;
+    ui.slab(at, size);
+    auto button = [&](const char* label, float cx, Act act) {
+        const vec2 b = vec2(220, 60) * s, p(cx - b.x / 2, at.y + size.y - 90 * s);
+        const bool over = chosen(p, b, act);
+        ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
+        ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
+        centred(ui, label, {cx, p.y + 41 * s}, 30 * s, kBone, Font::Title);
+        st.regions.push_back({p, b, act});
+    };
+    if (ended) {
+        const bool won = st.ending == Ending::Victory;
+        ui.glyph(won ? engine::GlDance : engine::GlSkull, {mid - 70 * s, at.y + 20 * s}, 140 * s, won ? kOchre : kDim);
+        centred(ui, won ? "The valley is yours" : "The fire has gone cold", {mid, at.y + 215 * s}, 58 * s, won ? kOchre : kRed, Font::Title);
+        centred(ui, std::to_string(w.day()) + (w.day() == 1 ? " day lived, " : " days lived, ") + std::to_string(pl.births) + (pl.births == 1 ? " child born" : " children born"),
+                {mid, at.y + 262 * s}, 28 * s, kBone);
+        float y = at.y + 318 * s;
+        if (pl.fallen.empty()) centred(ui, "Nobody was lost.", {mid, y}, 28 * s, kMoss);
+        else {
+            centred(ui, "We remember", {mid, y}, 30 * s, kDim, Font::Title);
+            const size_t cols = 5;
+            for (size_t i = 0; i < pl.fallen.size() && i < 40; ++i) {
+                const float cx = mid + (static_cast<float>(i % cols) - 2) * 150 * s;
+                centred(ui, kNames[pl.fallen[i]], {cx, y + (40 + static_cast<float>(i / cols) * 30) * s}, 24 * s, kBone);
+            }
+        }
+        if (won) {
+            button("Stay a while", mid - 130 * s, Act::Continue);
+            button("Quit", mid + 130 * s, Act::Quit);
+        } else {
+            button("New valley", mid - 130 * s, Act::NewValley);
+            button("Quit", mid + 130 * s, Act::Quit);
+        }
+    } else if (st.toolAge) {
+        ui.glyph(engine::GlToolAge, {mid - 55 * s, at.y + 18 * s}, 110 * s, kOchre);
+        centred(ui, "The Tool Age", {mid, at.y + 178 * s}, 52 * s, kOchre, Font::Title);
+        centred(ui, "What your people know will outlive them.", {mid, at.y + 222 * s}, 26 * s, kBone);
+        button("Continue", mid, Act::Continue);
+    } else {
+        centred(ui, "Paused", {mid, at.y + 80 * s}, 52 * s, kBone, Font::Title);
+        choice("Resume", {mid, at.y + 140 * s}, 440, Act::Resume);
+        choice(kSaveLabel, {mid - 113 * s, at.y + 212 * s}, 214, Act::Save);
+        choice(kLoadLabel, {mid + 113 * s, at.y + 212 * s}, 214, Act::Load);
+        choice(sound ? "Sound is on  (M)" : "Sound is off  (M)", {mid, at.y + 284 * s}, 440, Act::Sound);
+        choice("New valley", {mid - 113 * s, at.y + 356 * s}, 214, Act::NewValley);
+        choice("Quit", {mid + 113 * s, at.y + 356 * s}, 214, Act::Quit);
+        centred(ui, "Saved every morning and when you quit.  / shows the keys", {mid, at.y + 428 * s}, 21 * s, kDim);
+    }
+}
+
+}  // namespace game

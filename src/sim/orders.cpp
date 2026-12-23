@@ -113,13 +113,14 @@ void World::apply(const Command& given) {
         }
         case Command::Build: {
             if (c.type == Type::None || c.type >= Type::Count || !isBuilding(c.type) || c.type == Type::Cave) break;
-            const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return e->type == Type::Gatherer && !child(*e); });
+            const bool fire = c.type == Type::Campfire || c.type == Type::Hearth;         // on the march everybody can make one
+            const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return (e->type == Type::Gatherer || (fire && pl.marching)) && !child(*e); });
             if (!builder) { deny(Deny::People); break; }
             const Tile corner = cornerFor(c.type, c.at);
             if (def(c.type).needs != Tech::Count && !pl.has(def(c.type).needs)) { deny(Deny::Know); break; }
-            if (!pl.canPay(def(c.type).cost)) { deny(Deny::Cost); break; }
+            if (!pl.canPay(costOf(c.player, c.type))) { deny(Deny::Cost); break; }
             if (!canPlace(c.player, c.type, corner)) { deny(Deny::Place); break; }
-            pay(def(c.type).cost, 1);
+            pay(costOf(c.player, c.type), 1);
             const Fixed half = Fixed::ratio(def(c.type).footprint, 2);
             std::vector<Id> ids;
             for (Entity* e : people) ids.push_back(e->id);
@@ -127,6 +128,13 @@ void World::apply(const Command& given) {
             get(site)->hp = std::max(1, def(c.type).hp / 10);
             emit({.kind = Event::Placed, .player = c.player, .at = get(site)->pos, .who = site, .type = c.type});
             for (Id id : ids) assign(*get(id), *get(site));
+            break;
+        }
+        case Command::Pack: {
+            Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
+            if (!b || b->owner != c.player || b->type != Type::Hearth || !b->built()) break;
+            for (const Job& j : b->queue) pay(j.unit != Type::None ? def(j.unit).cost : def(j.tech).cost, -1);
+            packUp(*b, c.type);
             break;
         }
         case Command::Train:
@@ -212,7 +220,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     if (isBuilding(t.type) && t.owner == e.owner) {
-        if (gatherer && (!t.built() || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
+        if ((gatherer || (player(e.owner).marching && !child(e) && !t.built() && (t.type == Type::Campfire || t.type == Type::Hearth))) && (!t.built() || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
         if (gatherer && e.cargo && accepts(t.type, e.cargoRes)) { e.task = Task::Return; return; }
         e.task = Task::Move;
         e.target = {};

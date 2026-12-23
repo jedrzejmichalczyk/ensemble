@@ -1,0 +1,143 @@
+// What the two halves of the interface share: hud.cpp listens and gives orders, hud_draw.cpp paints.
+#pragma once
+#include <algorithm>
+#include <cctype>
+#include <map>
+#include "engine/glyphs.h"
+#include "game/hud.h"
+
+namespace game {
+using namespace sim;
+using engine::Font, engine::Ui;
+using glm::vec2, glm::vec3, glm::vec4;
+
+inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
+    kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
+
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, NewValley, Newest };
+struct Region {
+    vec2 pos, size;
+    Act act = Act::Panel;
+    uint32_t arg = 0;
+    bool has(vec2 p) const { return p.x >= pos.x && p.y >= pos.y && p.x < pos.x + size.x && p.y < pos.y + size.y; }
+};
+enum class Ending : uint8_t { None, Victory, Defeat };
+
+inline vec2 flat(sim::Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
+inline sim::Vec2 exact(vec2 v) { return {Fixed::fromRaw(static_cast<int64_t>(v.x * 65536)), Fixed::fromRaw(static_cast<int64_t>(v.y * 65536))}; }
+
+inline std::string lower(const char* s) {
+    std::string out = s;
+    out[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[0])));
+    return out;
+}
+
+inline int glyphOf(const World& w, const Entity& e) {
+    switch (e.type) {
+        case Type::Gatherer: return w.child(e) ? engine::GlChild : engine::GlGatherer;
+        case Type::Hunter: return engine::GlHunter;
+        case Type::Deer: return engine::GlDeer;
+        case Type::Wolf: return engine::GlWolf;
+        case Type::Lion: return engine::GlWolf;
+        case Type::Bear: return engine::GlBear;
+        case Type::Mammoth: return engine::GlMammoth;
+        case Type::Carcass: return engine::GlRaw;
+        case Type::Grave: return engine::GlGrief;
+        case Type::Tree: return engine::GlWood;
+        case Type::BerryBush: return engine::GlFood;
+        case Type::Flint: case Type::Boulder: return engine::GlStone;
+        case Type::Shoal: return engine::GlFish;
+        case Type::Hearth: return engine::GlFire;
+        case Type::Hut: case Type::Cave: return engine::GlHut;
+        case Type::DryingRack: return engine::GlRack;
+        case Type::Stockpile: return engine::GlStockpile;
+        case Type::Lodge: return engine::GlLodge;
+        case Type::Campfire: return engine::GlCampfire;
+        case Type::HideFrame: return engine::GlFrame;
+        case Type::Workshop: return engine::GlKnapping;
+        case Type::Smokehouse: return engine::GlSmokehouse;
+        case Type::BoneHouse: return engine::GlBoneHouse;
+        case Type::SpiritPole: return engine::GlSpiritPole;
+        default: return engine::GlSpiral;
+    }
+}
+inline int glyphOf(Tech t) {
+    static constexpr int g[] = {engine::GlAxe, engine::GlBasket, engine::GlHook, engine::GlHides, engine::GlAtlatl, engine::GlToolAge,
+                                engine::GlCoat, engine::GlBoot, engine::GlShield, engine::GlPick, engine::GlHarpoon, engine::GlFlute, engine::GlFigure};
+    return g[static_cast<size_t>(t)];
+}
+
+inline std::string reason(Deny why, const Player& p, Cost c) {
+    switch (why) {
+        case Deny::Cost: {
+            std::string s;
+            auto need = [&](int have, int want, const char* what) {
+                if (have < want) s += (s.empty() ? "Need " : ", ") + std::to_string(want - have) + " more " + what;
+            };
+            need(p.food, c.food, "food");
+            need(p.wood, c.wood, "wood");
+            need(p.stone, c.stone, "stone");
+            need(p.parts.hide, c.parts.hide, "hides");
+            need(p.parts.fur, c.parts.fur, "furs");
+            need(p.parts.bone, c.parts.bone, "bones");
+            need(p.parts.ivory, c.parts.ivory, "ivory");
+            return s.empty() ? "Not enough to pay for it" : s;
+        }
+        case Deny::Stuck: return "They cannot get to it.";
+        case Deny::Damp: return "Nothing dry enough to burn there.";
+        case Deny::Pop: return "No room to sleep. Raise a hide hut first.";
+        case Deny::Place: return "It cannot be built there.";
+        case Deny::People: return "No grown, healthy gatherer is free.";
+        case Deny::Busy: return "Not possible just now.";
+        case Deny::Know: return "Something else must be learned first.";
+        case Deny::Far: return "Forest bars the way. They are taking a very long way round.";
+        case Deny::Den: return "Something lives in that cave. Drive it out first.";
+        case Deny::Bare: return "The bushes are bare in winter. Hunt or fish.";
+        case Deny::None: break;
+    }
+    return "";
+}
+
+struct Hud::State {
+    std::vector<Region> regions;    // what was drawn last, topmost last
+    vec2 screen{1600, 900};
+    float s = 1;                    // UI scale
+    float time = 0;
+    bool buildMenu = false, pauseMenu = false, toolAge = false, title = false, canContinue = false;
+    Type placing = Type::None;
+    Ending ending = Ending::None;
+    bool endingDismissed = false;
+    // input
+    bool mouseInside = false, shift = false, panning = false, mapDrag = false;
+    bool arrows[4] = {};            // left, right, up, down
+    int lastGroup = -1;
+    [[maybe_unused]] float trackpad = -99;   // when fingers last slid over one
+    Uint64 lastGroupAt = 0;
+    uint32_t nextIdle = 0;
+    // playing without a mouse: a ring in the middle of the picture points, the arrows carry it over the land
+    bool keys = false, help = false;
+    std::vector<Region> choices;    // of the open menu, in reading order
+    size_t focus = 0;
+    Uint64 lastPick = 0;
+    Type leapt = Type::None;
+    std::vector<Id> visited;
+    Id locked;                      // what N pointed to: it stays the aim, whatever stands before it, until the ring moves on
+    vec2 lockedAt{0};
+    int explain = -1;               // command whose price is being read out ...
+    float explainFor = 0;           // ... for this many seconds more
+    // news
+    std::map<uint64_t, uint32_t> said;  // rate limiting: what -> tick
+    bool hasAlert = false, night = false, winter = false, clockKnown = false;
+    vec2 alert{0};
+    // hints, each gone once followed
+    bool knowsSelect = false, knowsOrder = false, knowsBuild = false;
+
+    const Region* at(vec2 p) const {
+        for (auto it = regions.rbegin(); it != regions.rend(); ++it)
+            if (it->has(p)) return &*it;
+        return nullptr;
+    }
+    bool modal() const { return title || pauseMenu || help || toolAge || (ending != Ending::None && !endingDismissed); }
+};
+
+}  // namespace game

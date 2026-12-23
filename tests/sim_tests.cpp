@@ -414,7 +414,12 @@ static void snowRemembersFeet() {
     std::printf("  %d tiles of deep snow, %d trodden near the camp, %d bare by the fire\n", deep, trodden, bare);
     CHECK(deep > 5000 && trodden > 30 && bare > 15);
     while (w.day() < 7) { w.tick(); w.clearEvents(); }
-    CHECK(std::all_of(w.ground().snow.begin(), w.ground().snow.end(), [](uint16_t s) { return !s; }));
+    bool melted = true;     // but on the heights it stays
+    for (int i = 0; i < Map::N * Map::N; ++i) {
+        const Tile t{i % Map::N, i / Map::N};
+        melted &= (w.map().height(t) > kSnowLine) == (w.ground().snow[static_cast<size_t>(i)] > 0) || abs(w.map().height(t) - kSnowLine) < 0.2_fx;
+    }
+    CHECK(melted);
 }
 
 // A fire laid in dry grass runs, goes out by itself, leaves ash that will not burn again, and does not take in snow.

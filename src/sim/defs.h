@@ -19,6 +19,10 @@ constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and even
 constexpr int kLoot = 120;                           // what one raider drags home from a plundered store
 constexpr int kKeeps = 200;                          // food that a hearth or a drying rack keeps from going bad; a cave twice as much
 constexpr int kFeverAt = kChildTicks * 2 / 3;        // one child in three catches a fever this long before it is grown
+constexpr int kPack = 40;                            // what a grown person carries on the march
+constexpr int kEmberTicks = kDayTicks * 3 / 4;       // embers wrapped in moss and fungus live this long
+constexpr int kSpent = 1000;                         // nothing left in the legs
+constexpr int kGoodLand = 17;                        // this near to the middle of it, one has arrived
 constexpr int kPlayers = 3;  // 0 is nature
 
 enum class Type : uint8_t {

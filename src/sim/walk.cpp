@@ -194,12 +194,17 @@ bool World::follow(Entity& e) {
     Fixed pace = def(e.type).speed / kTicksPerSecond;
     if (map_.water(tileOf(e.pos))) pace = pace * 0.6_fx;
     if (e.owner) {
+        const Player& pl = player(e.owner);
+        if (pl.marching) {                                          // together, at the pace of the slowest; children are carried
+            pace = def(Type::Gatherer).speed / kTicksPerSecond / (Fixed(1) + laden(e.owner) * 0.45_fx) * 0.87_fx * (Fixed(1) - storm(e.pos) * 0.5_fx);
+            if (e.tired > 700) pace = pace * (e.tired >= kSpent * 95 / 100 ? 0.55_fx : 0.8_fx);
+        }
         if (player(e.owner).has(Tech::Boots)) pace = pace * 1.1_fx;
         if (player(e.owner).owed) pace = pace * 0.8_fx;
         if (e.sick || e.hp * 3 < def(e.type).hp) pace = pace * 0.65_fx;
         else if (e.warmth < 200) pace = pace * 0.8_fx;
         if (e.hasLoot()) pace = pace * 0.85_fx;  // a thief can be caught
-        if (child(e)) pace = pace * 0.85_fx;
+        if (child(e) && !pl.marching) pace = pace * 0.85_fx;
     }
     if (isAnimal(e.type) && e.task == Task::Move) pace = pace * 0.35_fx;
     while (e.step < e.path.size()) {

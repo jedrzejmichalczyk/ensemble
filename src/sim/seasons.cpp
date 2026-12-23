@@ -15,7 +15,21 @@ int World::temperature() const {
     return a + (b - a) * (t % slot) / slot + byDay[day() % 6];
 }
 
+int World::temperature(Vec2 at) const { return temperature() - (max(map_.height(at) - 4, 0) * 2).floor(); }
+
+// The morning is clear. Towards noon clouds gather over the mountains and until late evening it storms up there; in winter
+// it hardly ever stops. Whoever has watched it for a day knows when to be across.
+Fixed World::storm() const {
+    if (map_.kind != Land::Crossing) return 0;
+    const int whim = static_cast<int>((seed_ / 7 + static_cast<uint64_t>(day()) * 37) % 9) - 4;                    // percent of a day, earlier or later
+    const Fixed hour = Fixed::ratio(dayTick() * 100, kDayTicks), from = 47 + whim - (winter() ? 7 : 0), to = winter() ? 118 : 88;
+    const Fixed late = hour < 20 ? hour + 100 : hour;                // the small hours belong to the evening before
+    return clamp(min((late - from) / 5, (to - late) / 6), 0, 1) * (winter() ? 1_fx : 0.85_fx);
+}
+Fixed World::storm(Vec2 at) const { return storm() * clamp((map_.height(at) - 5) / 2, 0, 1); }
+
 int World::foodRoom(int p) const {
+    if (player(p).marching) return packRoom(p);
     int room = 0;
     for (uint16_t s : actors_)
         if (const Entity& e = ents_[s]; e.owner == p && e.built() && (e.type == Type::Hearth || e.type == Type::DryingRack || e.type == Type::Cave || e.type == Type::Smokehouse)) room += kKeeps * (e.type == Type::Cave || e.type == Type::Smokehouse ? 2 : 1);
@@ -63,7 +77,7 @@ void World::newcomers() {
     // Bands that small did not last alone. Word of a warm fire travels, and now and then somebody comes to stay.
     for (uint8_t p = 1; p < kPlayers; ++p) {
         const Player& pl = players_[p];
-        if (!pl.alive || winter() || day() < 3 || pl.pop > 6 || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
+        if (!pl.alive || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || pl.pop > 6 || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
         const Entity* fire = nullptr;
         for (uint16_t s : before) if (ents_[s].type == Type::Hearth && ents_[s].owner == p && ents_[s].lit()) fire = &ents_[s];
         if (!fire) continue;
@@ -134,6 +148,7 @@ void World::wildlife() {
     if (day() % 6 == 0 && (dayTick() == kDayTicks * 35 / 100 || dayTick() == kDayTicks * 45 / 100 || dayTick() == kDayTicks * 60 / 100)) rockfall();  // the thaw
     if (dayTick() == kDayTicks * 40 / 100 && !winter()) {  // where the deer are gone, new ones wander in after a while
         for (uint8_t p = 1; p < kPlayers; ++p) {
+            if (map_.kind == Land::Crossing && p == 1) continue;    // the old land is hunted out for good
             const Vec2 home = center(map_.start[p]);
             if (std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Deer && distance(ents_[s].pos, home) < 26; })) continue;
             for (int tries = 0; tries < 80; ++tries) {
