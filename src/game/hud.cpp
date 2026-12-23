@@ -399,7 +399,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
         const vec2 at = site(w, groundAt(w, scene, cam, mouse_));
         const Cost cost = w.costOf(me_, st.placing);
         if (!w.player(me_).canPay(cost)) say(w, reason(Deny::Cost, w.player(me_), cost), kRed);
-        else if (!w.canPlace(me_, st.placing, World::cornerFor(st.placing, exact(at)))) say(w, reason(Deny::Place, w.player(me_), cost), kRed);
+        else if (!w.canPlace(me_, st.placing, World::cornerFor(st.placing, exact(at)))) say(w, reason(st.placing == Type::Snare && !w.haresCome(center(World::cornerFor(st.placing, exact(at)))) ? Deny::Scared : Deny::Place, w.player(me_), cost), kRed);
         else if (!builders.empty()) {
             order(Command::Build, builders, at);
             commands_.back().type = st.placing;

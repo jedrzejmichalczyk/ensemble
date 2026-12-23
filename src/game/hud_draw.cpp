@@ -401,6 +401,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                 line("Up to " + std::to_string(rate) + " a day. Dried meat in store: " + std::to_string(pl.dried) + ".", kBone);
             } else if (e->type == Type::Snare) {
                 line(e->amount ? "A hare hangs in it." : "Empty.", e->amount ? kMoss : kDim);
+                if (!w.haresCome(e->pos)) line("Useless here: the camp has grown too close.", kRed);
                 bool tended = false;
                 for (const Entity& p : w.entities()) tended |= p.owner == me_ && isHuman(p.type) && p.lastWork == Type::Snare;
                 if (!tended) line("Nobody goes round the snares. Send somebody.", kOchre);

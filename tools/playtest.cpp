@@ -32,7 +32,7 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   gather WHO KIND        berries, roots, nuts, snares, wood, flint, fish, meat (nearest you know of), or #id
   build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth, frame, workshop, smokehouse,
                          bonehouse, pole, snare; without x,y: a free spot near the hearth. Snares (8 wood, at most 8) want
-                         to be 8+ tiles from buildings and 5+ from each other; "gather WHO snares" goes round them all
+                         to be 6+ tiles from buildings and 4+ from each other; "gather WHO snares" goes round them all
   settle WHO [cave|#id]  move into a cave: shelter for six, food spoils half as fast, and with a campfire at its mouth very warm.
                          Beasts within 8 tiles of it must be gone first. Bears sleep in winter.
   help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
@@ -190,7 +190,7 @@ struct Game {
                 case Event::ColdEmbers: s = "! the embers have died, a new fire takes five times as long"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there"};
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares"};
                     s = std::string(e.value == static_cast<int>(Deny::Far) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }

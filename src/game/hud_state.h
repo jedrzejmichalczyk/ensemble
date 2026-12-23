@@ -118,6 +118,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
         case Deny::Busy: return "Not possible just now.";
+        case Deny::Scared: return "No hare comes here. Keep 6 steps from buildings and 4 from other snares.";
         case Deny::Enough: return "Eight snares are all one tribe can look after.";
         case Deny::Know: return "Something else must be learned first.";
         case Deny::Far: return "Forest bars the way. They are taking a very long way round.";

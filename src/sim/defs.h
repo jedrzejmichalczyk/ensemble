@@ -130,7 +130,7 @@ inline constexpr auto kDefs = [] {
     at(Type::SpiritPole) = {.name = "Spirit pole", .kind = Kind::Building, .hp = 120, .footprint = 1, .sight = 6,
         .cost = {0, 40, 0, {.fur = 3, .bone = 6}}, .makeTicks = 300, .blurb = "The dead are remembered here. The tribe mourns half as long."};
     at(Type::Snare) = {.name = "Snare", .kind = Kind::Building, .hp = 20, .footprint = 1, .sight = 1,
-        .cost = {0, 8, 0}, .makeTicks = 120, .blurb = "A loop of cord on a hare's path. Set several, well away from the camp and from each other. One person, or a child, goes round them all and brings home meat and fur."};
+        .cost = {0, 8, 0}, .makeTicks = 120, .blurb = "A loop of cord on a hare's path. Set several, 6 steps or more from any building and 4 from each other. One person, or a child, goes round them all and brings home meat and fur."};
     at(Type::Boulder) = {.name = "Boulder", .kind = Kind::Loose, .radius = 0.5_fx};
     // Nobody builds a cave. It is found, and somebody usually lives in it already.
     at(Type::Cave) = {.name = "Cave", .kind = Kind::Building, .hp = 500, .footprint = 3, .sight = 5, .pop = 6,

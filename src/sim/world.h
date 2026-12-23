@@ -204,7 +204,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -255,6 +255,7 @@ public:
     bool winter() const;
     Season season() const;
     bool ripe(Type plant) const;
+    bool haresCome(Vec2 at) const;                                  // far enough from the camp and from other snares
     int mealFor(int p) const { return player(p).pop * (winter() ? kWinterMeal : kMeal); }  // what the next evening will cost
     bool warmRoof(const Entity& hut) const;                         // a fire near enough to carry embers in
     bool denned(const Entity& cave) const;                          // is a beast at home?

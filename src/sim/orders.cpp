@@ -121,8 +121,8 @@ void World::apply(const Command& given) {
             const Tile corner = cornerFor(c.type, c.at);
             if (def(c.type).needs != Tech::Count && !pl.has(def(c.type).needs)) { deny(Deny::Know); break; }
             if (!pl.canPay(costOf(c.player, c.type))) { deny(Deny::Cost); break; }
-            if (!canPlace(c.player, c.type, corner)) { deny(Deny::Place); break; }
-            if (c.type == Type::Snare && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Snare && ents_[s].owner == c.player; }) >= kSnares) { deny(Deny::Enough); break; }
+            if (!canPlace(c.player, c.type, corner)) { deny(c.type == Type::Snare && !haresCome(center(corner)) ? Deny::Scared : Deny::Place); break; }
+            if (c.type == Type::Snare && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Snare && ents_[s].owner == c.player && haresCome(ents_[s].pos); }) >= kSnares) { deny(Deny::Enough); break; }
             pay(costOf(c.player, c.type), 1);
             const Fixed half = Fixed::ratio(def(c.type).footprint, 2);
             std::vector<Id> ids;

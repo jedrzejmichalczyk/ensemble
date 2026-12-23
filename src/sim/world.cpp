@@ -108,7 +108,7 @@ bool World::canPlace(int p, Type b, Tile corner) const {
             lo = min(lo, map_.height(t));
             hi = max(hi, map_.height(t));
         }
-    return hi - lo < 0.9_fx;
+    return hi - lo < 0.9_fx && (b != Type::Snare || haresCome(center(corner)));
 }
 
 bool World::accepts(Type building, Res r) const {

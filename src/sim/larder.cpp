@@ -148,13 +148,17 @@ void World::grow(Entity& e) {
     if (e.type == Type::Reeds && beat % 700 == 0 && !winter()) e.amount = std::min(e.amount + 1, def(e.type).amount);
 }
 
-// Hares come at night and at noon, but not where people stand about, and not where another loop hangs close by.
+bool World::haresCome(Vec2 at) const {
+    return std::none_of(ents_.begin(), ents_.end(), [&](const Entity& o) {
+        return isBuilding(o.type) && o.type != Type::Cave && o.pos != at && distance(o.pos, at) < (o.type == Type::Snare ? 4 : 6);
+    });
+}
+
+// Hares come at night and at noon, but not where people stand about.
 void World::lure(Entity& s) {
     if (!s.built() || s.amount >= kHare * 2 || (now_ + s.id.v * 7) % 400 || rng_.range(0, 99) >= (winter() ? 12 : 18)) return;
-    bool quiet = true;
+    bool quiet = haresCome(s.pos);
     nearby(s.pos, 3, [&](const Entity& e) { quiet &= !isHuman(e.type) || distance(e.pos, s.pos) > 2.5_fx; });
-    for (uint16_t o : actors_)
-        quiet &= o == static_cast<uint16_t>(&s - ents_.data()) || !isBuilding(ents_[o].type) || distance(ents_[o].pos, s.pos) > (ents_[o].type == Type::Snare ? 4 : 7);
     if (!quiet) return;
     s.amount += kHare;
     ++s.parts.fur;

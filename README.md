@@ -74,7 +74,7 @@ live must reach it. Most groups do not.
   works day and night all year, but burns a little wood. Both are places to bring food to. Dried food weighs half on a march.
 - **Nobody lives on lean meat.** A third of every meal has to be plants, nuts or fat. If there is none, bones are cracked for their
   marrow. Two evenings without, and people fall ill with full stomachs.
-- **Set snares** (`V`) well away from the camp and from each other. They catch hares while nobody looks; one person, or a child,
+- **Set snares** (`V`) six steps or more from any building and four from each other. They catch hares while nobody looks; one person, or a child,
   goes round them all.
 - **Winter comes on day four and lasts two days.** The bushes are bare then. Hunt, fish and live from what you stored.
 - **Hunt.** Hunters carry home what they kill, thirty pieces at a time, and meat keeps in the frost. The elders tell you
