@@ -39,14 +39,21 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 
 ## How to survive
 
-- **Fire first.** The hearth burns wood, faster at night. Without wood it dies, and the cold comes in.
-- **Cook.** Meat and fish arrive raw. A fire turns them into food. Eaten raw, they make people ill.
-- **At dusk everyone eats.** If there is not enough, the tribe is weak until the debt is paid.
-- **Stay in the light.** Wolves, cave lions and bears avoid fires. Campfires are cheap; put one where you work.
-- **Go to the fallen.** Someone at zero health has collapsed, not died. Whoever reaches them within 45 seconds can
-  save them. Then they need rest, by a fire or a hut.
-- **Children take time.** They pick berries until they are grown. A hunter is a grown gatherer whom you teach.
-- **Winter comes on day four.** Have hides, huts and wood by then.
+- **Fire first.** The hearth burns wood, twice as fast at night and faster still in winter. Without wood it dies, and
+  the cold comes in. People carry wood to it by themselves as long as the tribe has some.
+- **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter shows how many evenings your food lasts.
+  If there is not enough, people are weak until the debt is paid.
+- **Winter comes on day four and lasts two days.** The bushes are bare then. Hunt, fish and live from what you stored.
+- **Cook.** Meat and fish arrive raw. Every fire cooks a little at a time; a campfire by the water cooks too.
+- **Cold kills.** A person far from any fire in deep winter has about a minute and a half. A hut is only warm with a
+  fire burning not far off. Campfires are cheap: put one where you work.
+- **Stay in the light.** Wolves, cave lions and bears avoid fires. One hunter is no match for a lion; go in threes.
+- **Go to the fallen.** Someone at zero health has collapsed, not died. Reach them within 45 seconds. A person who
+  falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
+- **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a whole day.
+  A hunter is a grown gatherer whom you teach.
+- **The neighbours** leave you in peace for the first year. After that, watch for smoke: they camp near you before they
+  attack. Hunters who stand together near the hearth are your best defence.
 
 | | |
 |---|---|
@@ -57,10 +64,11 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 | Arrows, screen edge, middle drag, wheel | camera |
 | Ctrl+1..9, then 1..9 | groups |
 | H, full stop, comma, space | hearth, idle gatherer, idle hunter, last alarm |
-| P, +, −, F11, Esc | pause, speed, full screen, menu |
+| P, +, −, M, F11, Esc | pause, speed, sound, full screen, menu |
+| F5, F9 | save, load (the valley is also saved every morning and when you quit) |
 
 ## Under the hood
 
-[Architecture](docs/ARCHITECTURE.md) · [Roadmap](docs/ROADMAP.md)
+[Architecture](docs/ARCHITECTURE.md) · [Playtesting](docs/PLAYTESTING.md) · [Roadmap](docs/ROADMAP.md)
 
 Fonts: Alegreya and Almendra, SIL Open Font License (`assets/fonts`).

@@ -9,14 +9,14 @@ namespace sim {
 
 struct Saved {
     World world;
-    uint32_t rival = 0;
+    Bot::Memory rival;
     std::vector<uint8_t> extra;     // the game keeps the camera and the trodden paths here
 };
 
-inline bool writeSave(const std::filesystem::path& path, const World& w, uint32_t rival, const std::vector<uint8_t>& extra = {}) {
+inline bool writeSave(const std::filesystem::path& path, const World& w, const Bot::Memory& rival, const std::vector<uint8_t>& extra = {}) {
     std::vector<uint8_t> out;
     auto number = [&](uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i))); };
-    number(rival);
+    for (uint32_t v : {rival.since, rival.raids, rival.stage, rival.place}) number(v);
     number(static_cast<uint32_t>(extra.size()));
     out.insert(out.end(), extra.begin(), extra.end());
     const std::vector<uint8_t> world = w.save();
@@ -37,14 +37,14 @@ inline bool writeSave(const std::filesystem::path& path, const World& w, uint32_
 inline std::optional<Saved> readSave(const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
     const std::vector<uint8_t> in{std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-    if (in.size() < 8) return {};
+    if (in.size() < 20) return {};
     auto number = [&](size_t at) { return uint32_t{in[at]} | uint32_t{in[at + 1]} << 8 | uint32_t{in[at + 2]} << 16 | uint32_t{in[at + 3]} << 24; };
-    const size_t extra = number(4);
-    if (extra > in.size() - 8) return {};
-    std::optional<World> w = World::load(std::span(in).subspan(8 + extra));
+    const size_t extra = number(16);
+    if (extra > in.size() - 20) return {};
+    std::optional<World> w = World::load(std::span(in).subspan(20 + extra));
     if (!w) return {};
-    const auto from = in.begin() + 8;
-    return Saved{std::move(*w), number(0), {from, from + static_cast<std::ptrdiff_t>(extra)}};
+    const auto from = in.begin() + 20;
+    return Saved{std::move(*w), {number(0), number(4), number(8), number(12)}, {from, from + static_cast<std::ptrdiff_t>(extra)}};
 }
 
 }  // namespace sim

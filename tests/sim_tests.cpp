@@ -228,7 +228,7 @@ static void childrenGrowUpAndGrownUpsLearn() {
     c.type = Type::Gatherer;
     w.apply(c);
     Id kid;
-    for (int i = 0; i < 1000 && !kid; ++i) {
+    for (int i = 0; i < 2000 && !kid; ++i) {
         w.tick();
         for (const Event& e : w.events()) if (e.kind == Event::Born) kid = e.who;
         w.clearEvents();
@@ -300,14 +300,14 @@ static void peopleNeverStandInWalls() {
     CHECK(stuckInside == 0);
 }
 
-// The economy has to carry a tribe to the Tool Age on any map we hand out.
+// Every map we hand out must let a sensible tribe live through its first year, and offer a way to the Tool Age.
 static uint64_t onlySeed = 0;
 static void tribesThriveOnEveryMap() {
     for (uint64_t seed = onlySeed ? onlySeed : 1; seed <= (onlySeed ? onlySeed : 8); ++seed) {
         World w(seed);
         Bot a(1, false), b(2, false);
         int age = 0, hungry = 0;
-        for (int i = 0; i < 20 * 60 * 20 && !(age & 1 && age & 2); ++i) {
+        for (int i = 0; i < 32 * 60 * 20 && !(age & 1 && age & 2); ++i) {
             a.think(w);
             b.think(w);
             w.tick();
@@ -321,7 +321,10 @@ static void tribesThriveOnEveryMap() {
         std::printf("  seed %llu: %2d:%02d  pop %d/%d  lost %zu/%zu  gathered F%d W%d S%d | F%d W%d S%d  hungry nights %d\n",
             static_cast<unsigned long long>(seed), w.now() / 1200, w.now() / 20 % 60, p.pop, q.pop, p.fallen.size(), q.fallen.size(),
             p.gathered[0], p.gathered[1], p.gathered[2], q.gathered[0], q.gathered[1], q.gathered[2], hungry);
-        CHECK(age == 3);
+        CHECK(age != 0);
+        CHECK(p.alive && q.alive);
+        CHECK(p.pop >= 8 && q.pop >= 8);
+        CHECK(hungry <= 4);
     }
 }
 

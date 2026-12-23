@@ -66,6 +66,7 @@ struct Entity {
     uint32_t grownAt = 0;      // children cannot hunt, fell trees or build until then
     uint32_t downedAt = 0;     // collapsed: dies unless somebody tends them in time
     int tended = 0;
+    uint8_t falls = 0;         // collapses since last in good health; each leaves less time for rescue
 
     // resources
     int amount = 0;
@@ -85,6 +86,7 @@ struct Entity {
 
     bool built() const { return progress >= def(type).makeTicks; }
     bool downed() const { return downedAt != 0; }
+    uint32_t diesAt() const { return downedAt + static_cast<uint32_t>(kDownedTicks >> (falls > 1 ? (falls < 4 ? falls - 1 : 3) : 0)); }
     bool lit() const { return fuel > 0 && built(); }
     bool felled() const { return fellAt != 0; }
     Vec2 workPos() const { return felled() ? log : pos; }
@@ -108,6 +110,7 @@ struct Player {
     std::array<bool, static_cast<size_t>(Tech::Count)> tech{};
     bool alive = true;
     int gathered[3] = {};
+    uint32_t warned = 0;       // when strangers were last seen near the hearth
     bool has(Tech t) const { return tech[static_cast<size_t>(t)]; }
     bool canPay(Cost c) const { return food >= c.food && wood >= c.wood && stone >= c.stone; }
 };
@@ -127,7 +130,9 @@ struct Event {
     enum Kind : uint8_t {
         Strike, TreeCracks, TreeLands, FishCaught, FishMissed, Deposit, Launch, Hit, Death,
         Placed, Built, Trained, Researched, Meal, Hungry, UnderAttack, Denied, PlayerFallen,
-        Downed, Saved, Sick, Born, Grown, FireOut, FireLit, Freezing
+        Downed, Saved, Sick, Born, Grown, FireOut, FireLit, Freezing,
+        Strangers,             // `value` people of the other tribe have camped at `at`
+        Rumour                 // the elders know where a `type` lives
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -137,7 +142,10 @@ struct Event {
     int value = 0;
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare };
+
+// "north" and so on as the player sees it: up on the screen.
+const char* bearing(Vec2 from, Vec2 to);
 
 class World {
 public:
@@ -166,6 +174,8 @@ public:
     int day() const { return static_cast<int>((now_ + kDayTicks * 3 / 10) / kDayTicks) + 1; }
     int temperature() const;                                        // degrees, by hour and season
     bool winter() const;
+    int mealFor(int p) const { return player(p).pop * (winter() ? kWinterMeal : kMeal); }  // what the next evening will cost
+    bool warmRoof(const Entity& hut) const;                         // a fire near enough to carry embers in
     bool child(const Entity& e) const { return now_ < e.grownAt; }
     bool night() const { const int t = dayTick(); return t > kDayTicks * 78 / 100 || t < kDayTicks * 20 / 100; }
 
@@ -229,6 +239,7 @@ private:
     bool firelit(Vec2 p) const;
     void eveningMeal();
     void updateSight();
+    void watchForStrangers();
     void recountPop();
 
     uint64_t seed_ = 0;
@@ -256,13 +267,20 @@ class Bot {
 public:
     explicit Bot(uint8_t player, bool warlike = true) : me_(player), warlike_(warlike) {}
     void think(World& w);
-    uint32_t memory() const { return lastRaid_; }                   // all it remembers between thoughts, for saved games
-    void remember(uint32_t m) { lastRaid_ = m; }
+    struct Memory {                                                 // all it remembers between thoughts, for saved games
+        uint32_t since = 0;                                         // when the current stage began
+        uint32_t raids = 0;
+        uint32_t stage = 0;                                         // 0 at peace, 1 camped near the others, 2 attacking
+        uint32_t place = 0;                                         // of that camp, y << 16 | x
+    };
+    const Memory& memory() const { return m_; }
+    void remember(const Memory& m) { m_ = m; }
 
 private:
     uint8_t me_;
     bool warlike_;
-    uint32_t lastRaid_ = 0;
+    Memory m_;
+    void raid(World& w, const Entity& hearth, const std::vector<const Entity*>& hunters);
 };
 
 }  // namespace sim

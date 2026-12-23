@@ -38,6 +38,10 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   look                   everything you know (also printed after the last order)
   map                    the valley as characters
 
+Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood | rack 60 wood | stockpile 60 wood | campfire 20 wood
+  lodge 110 wood 20 flint | hearth 300 wood 100 flint | axe, baskets (stockpile) | hooks, furs (rack) | atlatl (lodge) | toolage (hearth)
+An alarm ends the waiting and drops the orders after it, so that you can react.
+
 Pictures: ensemble --load GAME --shot picture.png [--look x,y] [--zoom 17]
 )";
 
@@ -86,7 +90,7 @@ struct Game {
     Bot rival{2};
     std::string news;
     bool alarm = false;
-    int seconds = 0;
+    bool dropped = false;           // an alarm cut the list of orders short
 
     std::string nameOf(Id id) const {
         const Entity* e = w.find(id);
@@ -123,8 +127,11 @@ struct Game {
                 case Event::Built: s = std::string(def(e.type).name) + " finished at " + at(e.at); break;
                 case Event::Researched: s = "learned: " + std::string(def(e.tech).name); break;
                 case Event::UnderAttack: if (quiet(e, 200)) s = "! " + nameOf(e.target) + " is under attack at " + at(e.at) + " by " + attacker(e.target), bad = true; break;
+                case Event::Strangers: s = "! smoke to the " + std::string(bearing(home(), e.at)) + ": " + std::to_string(e.value) + " strangers have camped at " + at(e.at); bad = true; break;
+                case Event::Rumour: s = "the elders say: " + lower(def(e.type).name) + " to the " + bearing(home(), e.at); break;
+                case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "no grown healthy gatherer free"};
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter"};
                     s = std::string("refused: ") + why[e.value];
                     break;
                 }
@@ -139,6 +146,7 @@ struct Game {
         for (const Entity& e : w.entities()) if (e.target == victim && e.task == Task::Attack && e.owner != kMe) return (e.owner ? "a rival " : "a ") + lower(def(e.type).name);
         return "something";
     }
+    std::map<std::string, int> income;      // brought home during this call
     std::map<uint64_t, uint32_t> said;
     bool quiet(const Event& e, uint32_t ticks) {
         uint32_t& last = said[uint64_t{e.kind} << 32 | e.target.v];
@@ -153,7 +161,7 @@ struct Game {
             rival.think(w);
             w.tick();
             hear();
-            if (alarm && !stubborn) { news += "  (stopped waiting after " + std::to_string(i / kTicksPerSecond) + " s)\n"; return; }
+            if (alarm && !stubborn) { news += "  (stopped waiting after " + std::to_string(i / kTicksPerSecond) + " s)\n"; dropped = true; return; }
         }
     }
 
@@ -282,7 +290,12 @@ struct Game {
         o << hour(w) << (w.night() ? " NIGHT" : "") << (w.winter() ? " WINTER" : "") << ", " << w.temperature() << " degrees. Played "
           << w.now() / kTicksPerSecond / 60 << " min.\n";
         o << "food " << p.food << "  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
-          << "  (the evening meal at 17:45 takes " << p.pop * 2 << " food)\n";
+          << "  (the evening meal at 17:45 takes " << w.mealFor(kMe) << " food)\n";
+        if (!income.empty()) {
+            o << "brought home just now:";
+            for (const auto& [from, n] : income) o << "  " << lower(from) << " " << n;
+            o << "\n";
+        }
         if (p.owed) o << "HUNGRY: owes " << p.owed << " food, people are weak\n";
         if (p.grief) o << "MOURNING for " << p.grief / kTicksPerSecond << " s more: slower work\n";
         if (!p.fallen.empty()) {
@@ -301,7 +314,7 @@ struct Game {
             if (e.warmth < 700) o << ", warmth " << e.warmth / 10 << "%";
             if (e.sick) o << ", ILL " << e.sick / kTicksPerSecond << " s";
             if (e.cargo) o << ", carries " << e.cargo;
-            if (e.downed()) o << ", dies in " << (static_cast<int>(e.downedAt) + kDownedTicks - static_cast<int>(w.now())) / kTicksPerSecond << " s";
+            if (e.downed()) o << ", dies in " << (static_cast<int>(e.diesAt()) - static_cast<int>(w.now())) / kTicksPerSecond << " s";
             o << '\n';
         }
         o << "BUILDINGS\n";
@@ -310,7 +323,7 @@ struct Game {
             o << "  #" << e.id.v << ' ' << def(e.type).name << " at " << at(e.pos);
             if (!e.built()) o << ", " << e.progress * 100 / def(e.type).makeTicks << "% built";
             if (e.hp < def(e.type).hp) o << ", hp " << e.hp << "/" << def(e.type).hp;
-            if (e.type == Type::Hearth || e.type == Type::Campfire) o << (e.lit() ? ", fire has " + std::to_string(e.fuel) + "/10 wood" : ", FIRE IS OUT");
+            if (e.type == Type::Hearth || e.type == Type::Campfire) o << (e.lit() ? ", fire has " + std::to_string(e.fuel) + "/30 wood" : ", FIRE IS OUT");
             for (const Job& j : e.queue) o << ", making " << (j.unit != Type::None ? (j.unit == Type::Hunter ? "hunter" : "child") : def(j.tech).name);
             if (!e.queue.empty()) o << " (first: " << e.queue[0].ticks / kTicksPerSecond << " s done)";
             o << '\n';
@@ -376,7 +389,7 @@ Match match(uint64_t seed, int days) {
         b.think(w);
         w.tick();
         for (const Event& e : w.events()) {
-            if (e.kind == Event::Hit) if (const Entity* by = w.find(e.who)) lastHit[e.target.v] = by->owner ? "the other tribe" : def(by->type).name;
+            if (e.kind == Event::Hit) if (const Entity* by = w.find(e.who)) lastHit[e.target.v] = by->owner ? "the other tribe" : def(by->type == Type::Carcass ? by->was : by->type).name;
             if (e.kind == Event::Saved) lastHit.erase(e.target.v);
             if (e.kind == Event::Death && isHuman(e.type)) {
                 ++m.dead[e.player];
@@ -452,7 +465,10 @@ int main(int argc, char** argv) {
     }
     std::string orders = fresh ? "" : argv[2];
     std::stringstream in(orders);
-    for (std::string one; std::getline(in, one, ';');) g->order(one);
+    for (std::string one; std::getline(in, one, ';');) {
+        if (g->dropped) g->news += "  (not carried out because of the alarm:" + one + ")\n";
+        else g->order(one);
+    }
     std::fputs(g->news.c_str(), stdout);
     g->news.clear();
     if (orders.find("look") == std::string::npos && orders.find("map") == std::string::npos) {

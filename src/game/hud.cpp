@@ -156,6 +156,7 @@ std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
         case Deny::Busy: return "Not possible just now.";
+        case Deny::Bare: return "The bushes are bare in winter. Hunt or fish.";
         case Deny::None: break;
     }
     return "";
@@ -228,6 +229,7 @@ void Hud::onTick(const World& w) {
         st.hasAlert = true;
         st.alert = flat(e.at);
     };
+    const sim::Vec2 home = sim::center(w.map().start[me_]);
     for (const Event& e : w.events()) {
         if (e.kind == Event::PlayerFallen) {
             if (st.ending == Ending::None) st.ending = e.player == me_ ? Ending::Defeat : Ending::Victory;
@@ -265,6 +267,13 @@ void Hud::onTick(const World& w) {
                     st.toolAge = true;
                     paused = true;
                 }
+                break;
+            case Event::Strangers:
+                alarm(e);
+                say(w, "Smoke to the " + std::string(bearing(home, e.at)) + "! " + std::to_string(e.value) + " strangers have made camp.", kRed, &e.at);
+                break;
+            case Event::Rumour:
+                say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze" : "a cave bear lives") + " to the " + bearing(home, e.at), kOchre);
                 break;
             case Event::UnderAttack:
                 if (const Entity* t = w.find(e.target); t && fresh(e.kind, 0, 6) && fresh(e.kind, e.target.v, 20)) {
@@ -854,13 +863,14 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     st.regions.push_back({{0, 0}, {width, 64 * s}});
 
     float x = 16 * s;
-    auto stock = [&](int glyph, const std::string& value, const char* label, vec4 color) {
+    auto stock = [&](int glyph, const std::string& value, const std::string& label, vec4 color) {
         ui.glyph(glyph, {x, 9 * s}, 40 * s, color);
         write(ui, value, {x + 44 * s, 32 * s}, 28 * s, color);
         write(ui, label, {x + 44 * s, 51 * s}, 17 * s, kDim);
         x += 114 * s;
     };
-    stock(engine::GlFood, std::to_string(pl.food), "food", pl.owed ? kRed : kBone);
+    const int meal = w.mealFor(me_), evenings = meal ? pl.food / meal : 0;
+    stock(engine::GlFood, std::to_string(pl.food), evenings == 1 ? "1 evening" : std::to_string(evenings) + " evenings", pl.owed || evenings < 1 ? kRed : evenings < 2 ? kOchre : kBone);
     stock(engine::GlRaw, std::to_string(pl.raw), "raw meat", pl.raw ? kBone : kDim);
     stock(engine::GlWood, std::to_string(pl.wood), "wood", kBone);
     stock(engine::GlStone, std::to_string(pl.stone), "stone", kBone);
@@ -987,7 +997,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         line(role, kOchre);
         if (mine) {
             std::string now = doing(w, *e);
-            if (e->downed()) now += " (" + clock(std::max(0, static_cast<int>(e->downedAt) + kDownedTicks - static_cast<int>(w.now()))) + ")";
+            if (e->downed()) now += " (" + clock(std::max(0, static_cast<int>(e->diesAt()) - static_cast<int>(w.now()))) + ")";
             line(now, e->downed() ? kRed : kBone);
         }
         y += 4 * s;

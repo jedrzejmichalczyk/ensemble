@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 1;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 2;  // "ENSL"
 
 uint64_t hash(std::span<const uint8_t> bytes) {
     uint64_t h = 1469598103934665603ULL;
@@ -74,13 +74,13 @@ template <class A> void io(A& a, Entity& e) {
     all(a, e.id, e.was, e.owner, e.pos, e.prev, e.facing, e.hp);
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
     all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo);
-    all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended);
+    all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
     all(a, e.amount, e.fell, e.fellAt, e.fallDir, e.log);
     all(a, e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);
     e.step = step;
 }
 template <class A> void io(A& a, Player& p) {
-    all(a, p.food, p.wood, p.stone, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered);
+    all(a, p.food, p.wood, p.stone, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned);
 }
 
 }  // namespace

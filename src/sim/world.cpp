@@ -61,7 +61,7 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
             e.name = static_cast<uint16_t>(rng_.range(0, kNameCount - 1));
             const auto& gone = players_[owner].fallen;
             bool taken = std::find(gone.begin(), gone.end(), e.name) != gone.end();
-            for (const Entity& o : ents_) taken |= o.owner == owner && isHuman(o.type) && o.name == e.name;
+            for (const Entity& o : ents_) taken |= isHuman(o.type) && o.name == e.name;
             if (!taken) break;
         }
     }
@@ -166,6 +166,15 @@ bool World::reachable(Vec2 from, const Entity& target) const {
     return false;
 }
 
+const char* bearing(Vec2 from, Vec2 to) {
+    static constexpr const char* names[] = {"east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"};
+    const Vec2 d = to - from;
+    const Fixed x = d.x - d.y, y = d.x + d.y, a = abs(x), b = abs(y);   // the camera looks along the diagonal
+    if (b * 2 < a) return names[x > 0 ? 0 : 4];
+    if (a * 2 < b) return names[y > 0 ? 2 : 6];
+    return names[y > 0 ? (x > 0 ? 1 : 3) : (x > 0 ? 7 : 5)];
+}
+
 bool World::winter() const { return day() % 6 == 4 || day() % 6 == 5; }
 
 int World::temperature() const {
@@ -250,14 +259,15 @@ void World::apply(const Command& c) {
             break;
         }
         case Command::Target:
-            if (const Entity* t = find(c.target))
+            if (const Entity* t = find(c.target); t && t->type == Type::BerryBush && winter()) deny(Deny::Bare);
+            else if (t)
                 for (Entity* e : people)
                     if (e->id != c.target) assign(*e, *t);
             break;
         case Command::Build: {
             if (c.type == Type::None || c.type >= Type::Count || !isBuilding(c.type)) break;
             const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return e->type == Type::Gatherer && !child(*e); });
-            if (!builder) break;
+            if (!builder) { deny(Deny::People); break; }
             const Tile corner = cornerFor(c.type, c.at);
             if (!pl.canPay(def(c.type).cost)) { deny(Deny::Cost); break; }
             if (!canPlace(c.player, c.type, corner)) { deny(Deny::Place); break; }
@@ -351,14 +361,43 @@ void World::tick() {
     if (dayTick() == kDayTicks * 74 / 100) eveningMeal();
     recountPop();
     if (now_ % 4 == 0) updateSight();
-    if (now_ % 20 == 0) updateRegions();
+    if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); }
+    for (const auto& [day, beast] : {std::pair{1, Type::Mammoth}, std::pair{2, Type::Bear}}) {
+        if (now_ != static_cast<uint32_t>(kDayTicks * day)) continue;
+        for (uint8_t p = 1; p < kPlayers; ++p) {
+            const Vec2 home = center(map_.start[p]);
+            const Entity* best = nullptr;
+            for (const Entity& e : ents_)
+                if (e.type == beast && (!best || distance(e.pos, home) < distance(best->pos, home))) best = &e;
+            if (best) emit({.kind = Event::Rumour, .player = p, .at = best->pos, .target = best->id, .type = beast});
+        }
+    }
+}
+
+// Two or more of the other tribe lingering near the hearth do not go unnoticed: there is smoke, there are tracks.
+void World::watchForStrangers() {
+    for (uint8_t p = 1; p < kPlayers; ++p) {
+        Player& pl = players_[p];
+        if (pl.warned && now_ - pl.warned < 180 * kTicksPerSecond) continue;
+        for (uint16_t h : actors_) {
+            if (ents_[h].type != Type::Hearth || ents_[h].owner != p) continue;
+            int count = 0;
+            Vec2 at;
+            for (uint16_t s : actors_)
+                if (const Entity& e = ents_[s]; isHuman(e.type) && e.owner && e.owner != p && !e.downed() && distance(e.pos, ents_[h].pos) < 27) { ++count; at = e.pos; }
+            if (count < 2) continue;
+            pl.warned = now_;
+            emit({.kind = Event::Strangers, .player = p, .at = at, .value = count});
+            break;
+        }
+    }
 }
 
 void World::eveningMeal() {
     for (int p = 1; p < kPlayers; ++p) {
         Player& pl = players_[static_cast<size_t>(p)];
         if (!pl.alive) continue;
-        const int need = pl.pop * 2, cooked = std::min(need, pl.food), raw = std::min(need - cooked, pl.raw);
+        const int need = mealFor(p), cooked = std::min(need, pl.food), raw = std::min(need - cooked, pl.raw);
         pl.food -= cooked;
         pl.raw -= raw;
         const int eaten = cooked + raw;
@@ -371,11 +410,11 @@ void World::eveningMeal() {
 }
 
 void World::recountPop() {
-    std::array<int, kPlayers> pop{}, cap{}, seats{};
+    std::array<int, kPlayers> hands{}, pop{}, cap{}, seats{};
     for (uint16_t slot : actors_) {
         const Entity& e = ents_[slot];
         if (!e.owner) continue;
-        if (isHuman(e.type)) ++pop[e.owner];
+        if (isHuman(e.type)) { ++pop[e.owner]; hands[e.owner] += e.type == Type::Gatherer; }
         if (isBuilding(e.type)) {
             if (e.built()) cap[e.owner] += def(e.type).pop;
             seats[e.owner] += e.type == Type::Hearth;
@@ -385,7 +424,7 @@ void World::recountPop() {
         Player& pl = players_[p];
         pl.pop = pop[p];
         pl.popCap = std::min(cap[p], kMaxPop);
-        if (pl.alive && (!seats[p] || !pop[p])) {
+        if (pl.alive && (!pop[p] || (!seats[p] && !hands[p]))) {
             pl.alive = false;
             emit({.kind = Event::PlayerFallen, .player = static_cast<uint8_t>(p)});
         }

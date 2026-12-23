@@ -36,7 +36,9 @@ void Bot::think(World& w) {
 
     // --- what to produce
     const int wantGatherers = pl.has(Tech::ToolAge) ? 20 : 15;
-    if (static_cast<int>(gatherers.size()) + kids + training < wantGatherers && hearth->queue.empty())
+    // Once there are hands enough, everything is put aside for the Tool Age.
+    const bool saving = gatherers.size() >= 9 && !pl.has(Tech::ToolAge) && pl.has(Tech::Furs);
+    if (!saving && static_cast<int>(gatherers.size()) + kids + training < wantGatherers && hearth->queue.empty() && pl.food >= def(Type::Gatherer).cost.food + pl.pop * (w.winter() ? 25 : 14))
         if (w.canQueue(me_, *hearth, Type::Gatherer, Tech::Count) == Deny::None)
             send({.kind = Command::Train, .units = {hearth->id}, .type = Type::Gatherer});
     auto research = [&](const Entity& at, Tech t) {
@@ -49,11 +51,11 @@ void Bot::think(World& w) {
     std::vector<Id> owned;
     for (const Entity& e : w.entities())
         if (e.owner == me_ && isBuilding(e.type) && e.built()) owned.push_back(e.id);
-    if (gatherers.size() >= 7 && !(gatherers.size() >= 11 && !pl.has(Tech::ToolAge) && pl.has(Tech::Furs)))
+    if (gatherers.size() >= 7 && !saving)
         for (Id id : owned)
             for (Tech t : {Tech::Furs, Tech::HaftedAxe, Tech::Baskets, Tech::BoneHooks, Tech::Atlatl})
                 if (const Entity* b = w.find(id); b && research(*b, t)) break;
-    if (gatherers.size() >= 11) research(*hearth, Tech::ToolAge);
+    if (gatherers.size() >= 9) research(*hearth, Tech::ToolAge);
     const size_t wantHunters = gatherers.size() < 8 ? 1 : pl.has(Tech::ToolAge) ? 8 : 4;
     if (lodge && hunters.size() < wantHunters && w.now() % 400 < 20)
         if (w.canQueue(me_, *lodge, Type::Hunter, Tech::Count) == Deny::None)
@@ -64,7 +66,7 @@ void Bot::think(World& w) {
     auto nearest = [&](Type t, Vec2 from, Fixed radius) {
         const Entity* best = nullptr;
         for (const Entity& e : w.entities()) {
-            if (e.type != t || !w.explored(me_, tileOf(e.pos))) continue;
+            if (e.type != t || (t == Type::BerryBush && (w.winter() || e.amount < 5)) || !w.explored(me_, tileOf(e.pos))) continue;
             if (const Fixed d = distance(e.pos, from); d < radius && w.reachable(home, e)) { radius = d; best = &e; }
         }
         return best;
@@ -108,13 +110,14 @@ void Bot::think(World& w) {
         if (tight) build(Type::Hut, home, 5);
         else if (trees && !covered(trees->pos, Res::Wood)) build(Type::Stockpile, trees->pos, 0);
         else if (berries && !covered(berries->pos, Res::Food)) build(Type::DryingRack, berries->pos, 0);
-        else if (gatherers.size() >= 9 && !countOf(Type::Lodge)) build(Type::Lodge, home, 6);
+        else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) build(Type::DryingRack, home, 5);
+        else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) build(Type::Lodge, home, 6);
         else if (const Entity* fish = nearest(Type::Shoal, home, 45); fish && gatherers.size() >= 9 && !covered(fish->pos, Res::Food))
             build(Type::DryingRack, fish->pos, 0);
     }
 
     // --- who does what: keep food : wood : flint near 6 : 3 : 1
-    const int weight[3] = {6, 3, gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
+    const int weight[3] = {6, pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
     if (idle.empty() && gatherers.size() > 6 && w.now() % 200 < 20) {
         // Nobody is free: call one person off the most crowded job if another is short of hands.
         int share[3];
@@ -163,7 +166,7 @@ void Bot::think(World& w) {
     }
 
     // --- scouting: one hunter keeps pushing back the edge of the known world
-    if (w.now() % 300 < 20 && !hunters.empty() && hunters[0]->task == Task::Idle) {
+    if (w.now() % 300 < 20 && !m_.stage && !w.winter() && !hunters.empty() && hunters[0]->task == Task::Idle) {
         Vec2 edge;
         Fixed best = 70;
         for (int y = 6; y < Map::N - 6; y += 2)
@@ -176,17 +179,56 @@ void Bot::think(World& w) {
         if (best < 70) send({.kind = Command::Move, .units = {hunters[0]->id}, .at = edge});
     }
 
-    // --- raids
-    if (warlike_ && w.day() >= 5 && hunters.size() >= 6 && w.now() > lastRaid_ + 60 * kTicksPerSecond) {
-        const Entity* foe = nullptr;
-        for (const Entity& e : w.entities())
-            if (e.type == Type::Hearth && e.owner != me_) foe = &e;
-        if (foe) {
-            lastRaid_ = w.now();
-            Command c{.kind = Command::AttackMove, .at = foe->pos + Vec2{0, 3}};
-            for (const Entity* h : hunters) c.units.push_back(h->id);
-            send(c);
+    if (warlike_) raid(w, *hearth, hunters);
+}
+
+// The neighbours leave everybody alone for the first year. After that they come every other day or so: first two of
+// them, then more. They camp within sight of smoke, wait, attack, and go home when it gets too hot for them.
+void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>& hunters) {
+    auto order = [&](Command::Kind kind, Vec2 at, const std::vector<const Entity*>& who) {
+        Command c{.kind = kind, .player = me_, .at = at};
+        for (const Entity* h : who) c.units.push_back(h->id);
+        if (!c.units.empty()) w.apply(c);
+    };
+    const Entity* foe = nullptr;
+    for (const Entity& e : w.entities())
+        if (e.type == Type::Hearth && e.owner != me_) foe = &e;
+    const Vec2 camp = center({static_cast<int>(m_.place & 0xFFFF), static_cast<int>(m_.place >> 16)});
+    std::vector<const Entity*> party;
+    const uint32_t age = w.now() - m_.since;
+    auto next = [&](uint32_t stage) { m_.stage = stage; m_.since = w.now(); };
+
+    if (m_.stage == 0) {
+        const size_t size = std::min<size_t>(2 + m_.raids / 2, 6);
+        if (!foe || w.day() < 7 || w.winter() || w.night() || age < static_cast<uint32_t>(kDayTicks) * 3 / 2 || hunters.size() < size + 1) return;
+        const Vec2 dir = normalize(hearth.pos - foe->pos);
+        for (int out = 20; out < 26; ++out) {
+            const Vec2 at = foe->pos + dir * out;
+            if (!Map::inside(tileOf(at)) || !w.walkable(tileOf(at)) || !w.reachable(at, *foe)) continue;
+            m_.place = static_cast<uint32_t>(tileOf(at).y) << 16 | static_cast<uint32_t>(tileOf(at).x);
+            party = hunters;
+            std::sort(party.begin(), party.end(), [](const Entity* a, const Entity* b) { return a->hp != b->hp ? a->hp > b->hp : a->id.v < b->id.v; });
+            party.resize(size);
+            order(Command::Move, at, party);
+            next(1);
+            return;
         }
+        return;
+    }
+    if (m_.stage == 1) {
+        for (const Entity* h : hunters) if (distance(h->pos, camp) < 6) party.push_back(h);
+        if (age < 100 * kTicksPerSecond) return;
+        if (party.empty() || !foe) { order(Command::Move, hearth.pos + Vec2{0, 4}, hunters); next(0); return; }
+        order(Command::AttackMove, foe->pos + Vec2{0, 3}, party);
+        ++m_.raids;
+        next(2);
+        return;
+    }
+    for (const Entity* h : hunters) if (distance(h->pos, hearth.pos) > 24 && !h->downed()) party.push_back(h);
+    const size_t came = std::min<size_t>(2 + (m_.raids - 1) / 2, 6);
+    if (age > 55 * kTicksPerSecond || party.size() * 2 <= came) {
+        order(Command::Move, hearth.pos + Vec2{0, 4}, party);
+        next(0);
     }
 }
 

@@ -123,6 +123,8 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::FireLit: if (mine) at(w, cam, e.at, S::Ignite, 0.8f, 16, 0.05f); break;
             case Event::Freezing: if (mine && rest(RFreeze, 12)) phrase({-1, -3}, 0.6f, 0.4f); break;
             case Event::Denied: if (mine && rest(RDenied, 0.3)) play(S::Mallet0, 0.35f, 0, 0.6f); break;
+            case Event::Strangers: if (mine) { play(S::Horn, 0.6f, 0, 0.8f, 0.8f); beats("X...X...X", 0.4f, 0.5f, 1.2f); } break;
+            case Event::Rumour: if (mine) phrase({0, 2, 1, 0}, 0.4f, 0.35f); break;
             case Event::Sick: break;
         }
     }

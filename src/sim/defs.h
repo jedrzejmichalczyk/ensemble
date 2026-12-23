@@ -9,13 +9,14 @@ namespace sim {
 constexpr int kTicksPerSecond = 20;
 constexpr int kDayTicks = 300 * kTicksPerSecond;  // one full day and night
 constexpr int kMaxPop = 30;      // a tribe, not an army: everyone has a name
-constexpr int kChildTicks = 120 * kTicksPerSecond;
-constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved
+constexpr int kChildTicks = kDayTicks;             // a childhood lasts a whole day
+constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved; halved with every further fall
 constexpr int kTendTicks = 5 * kTicksPerSecond;
-constexpr int kGriefTicks = 60 * kTicksPerSecond;
+constexpr int kGriefTicks = 120 * kTicksPerSecond;
 constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
-constexpr int kFuel = 10;                            // armfuls of wood a fire holds
+constexpr int kFuel = 30;                            // armfuls of wood a fire holds
+constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
 constexpr int kPlayers = 3;  // 0 is nature
 
 enum class Type : uint8_t {
@@ -59,7 +60,7 @@ inline constexpr auto kDefs = [] {
     std::array<Def, static_cast<size_t>(Type::Count)> d{};
     auto at = [&](Type t) -> Def& { return d[static_cast<size_t>(t)]; };
     at(Type::Gatherer) = {.name = "Gatherer", .kind = Kind::Human, .hp = 40, .speed = 1.7_fx, .radius = 0.33_fx,
-        .sight = 7, .damage = 4, .range = 2.6_fx, .reload = 34, .cost = {80, 0, 0}, .makeTicks = 640,
+        .sight = 7, .damage = 4, .range = 2.6_fx, .reload = 34, .cost = {100, 0, 0}, .makeTicks = 1500,
         .blurb = "Forages, fishes, fells trees, knaps flint and builds."};
     at(Type::Hunter) = {.name = "Hunter", .kind = Kind::Human, .hp = 65, .speed = 2.0_fx, .radius = 0.33_fx,
         .sight = 9, .damage = 9, .range = 4.2_fx, .reload = 32, .cost = {0, 20, 10}, .makeTicks = 200,
@@ -68,7 +69,7 @@ inline constexpr auto kDefs = [] {
         .sight = 4, .amount = 120};
     at(Type::Wolf) = {.name = "Wolf", .kind = Kind::Animal, .hp = 32, .speed = 2.3_fx, .radius = 0.35_fx,
         .sight = 6, .damage = 6, .range = 0.5_fx, .reload = 28, .amount = 30};
-    at(Type::Lion) = {.name = "Cave lion", .kind = Kind::Animal, .hp = 80, .speed = 2.6_fx, .radius = 0.45_fx,
+    at(Type::Lion) = {.name = "Cave lion", .kind = Kind::Animal, .hp = 105, .speed = 2.6_fx, .radius = 0.45_fx,
         .sight = 7, .damage = 11, .range = 0.6_fx, .reload = 32, .amount = 110};
     at(Type::Bear) = {.name = "Cave bear", .kind = Kind::Animal, .hp = 130, .speed = 1.9_fx, .radius = 0.55_fx,
         .sight = 5, .damage = 15, .range = 0.6_fx, .reload = 40, .amount = 260};
@@ -84,7 +85,7 @@ inline constexpr auto kDefs = [] {
         .cost = {0, 300, 100}, .makeTicks = 2400, .pop = 8,
         .blurb = "The fire at the heart of the tribe. It cooks, it warms, and beasts fear it. It eats wood."};
     at(Type::Hut) = {.name = "Hide hut", .kind = Kind::Building, .hp = 220, .footprint = 2, .sight = 4,
-        .cost = {0, 40, 0}, .makeTicks = 360, .pop = 4, .blurb = "Keeps four people out of the wind. The hurt and the sick mend here."};
+        .cost = {0, 40, 0}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. The hurt and the sick mend here. It is only warm with a burning fire not far off."};
     at(Type::DryingRack) = {.name = "Drying rack", .kind = Kind::Building, .hp = 160, .footprint = 2, .sight = 4,
         .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Food store. With a rack, raw meat and fish no longer rot."};
     at(Type::Stockpile) = {.name = "Stockpile", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,
@@ -123,7 +124,10 @@ constexpr bool isResource(Type t) { return def(t).kind == Kind::Resource; }
 inline constexpr const char* kNames[] = {
     "Aru", "Bena", "Koro", "Isha", "Tavi", "Mungo", "Oru", "Sefa", "Dak", "Nuri", "Hale", "Yara", "Bruk", "Emi", "Goran", "Lune",
     "Tok", "Ansa", "Rukh", "Mika", "Ulla", "Vek", "Sorrel", "Ama", "Keth", "Ibi", "Horn", "Zuri", "Ott", "Fenna", "Jar", "Nema",
-    "Ash", "Wila", "Gur", "Tamsin", "Eko", "Rowan", "Skar", "Oona", "Brin", "Kaya", "Dov", "Marra", "Pell", "Suri", "Thorn", "Vala"};
+    "Ash", "Wila", "Gur", "Tamsin", "Eko", "Rowan", "Skar", "Oona", "Brin", "Kaya", "Dov", "Marra", "Pell", "Suri", "Thorn", "Vala",
+    "Arn", "Bryn", "Cade", "Dara", "Esk", "Fia", "Garr", "Hesta", "Inka", "Joss", "Kell", "Liv", "Moss", "Nild", "Orla", "Pike",
+    "Quill", "Reva", "Sten", "Tove", "Una", "Varg", "Wren", "Yric", "Zel", "Birk", "Cora", "Dunn", "Elva", "Finn", "Greta", "Hob",
+    "Ilse", "Jorn", "Kestrel", "Lark", "Mab", "Nock", "Olin", "Petra", "Runa", "Sigg", "Tarn", "Ursa"};
 constexpr int kNameCount = static_cast<int>(sizeof(kNames) / sizeof(kNames[0]));
 
 // Gathering happens in strokes, so what the player sees is exactly what the economy does:
