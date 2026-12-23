@@ -58,10 +58,10 @@ constexpr int index(Type t) { return static_cast<int>(t); }
 inline constexpr auto kDefs = [] {
     std::array<Def, static_cast<size_t>(Type::Count)> d{};
     auto at = [&](Type t) -> Def& { return d[static_cast<size_t>(t)]; };
-    at(Type::Gatherer) = {.name = "Gatherer", .kind = Kind::Human, .hp = 40, .speed = 1.7_fx, .radius = 0.28_fx,
+    at(Type::Gatherer) = {.name = "Gatherer", .kind = Kind::Human, .hp = 40, .speed = 1.7_fx, .radius = 0.33_fx,
         .sight = 7, .damage = 4, .range = 2.6_fx, .reload = 34, .cost = {80, 0, 0}, .makeTicks = 640,
         .blurb = "Forages, fishes, fells trees, knaps flint and builds."};
-    at(Type::Hunter) = {.name = "Hunter", .kind = Kind::Human, .hp = 65, .speed = 2.0_fx, .radius = 0.28_fx,
+    at(Type::Hunter) = {.name = "Hunter", .kind = Kind::Human, .hp = 65, .speed = 2.0_fx, .radius = 0.33_fx,
         .sight = 9, .damage = 9, .range = 4.2_fx, .reload = 32, .cost = {0, 20, 10}, .makeTicks = 200,
         .blurb = "Throws spears. Guards the tribe and brings down big game."};
     at(Type::Deer) = {.name = "Deer", .kind = Kind::Animal, .hp = 16, .speed = 2.5_fx, .radius = 0.35_fx,

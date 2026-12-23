@@ -25,8 +25,6 @@ constexpr float kBigness = 1.15f;  // people are drawn a little larger than life
 
 vec4 dye(uint32_t rgb) { return {static_cast<float>(rgb >> 16 & 255) / 255, static_cast<float>(rgb >> 8 & 255) / 255, static_cast<float>(rgb & 255) / 255, 1}; }
 template <size_t N> vec4 pick(const uint32_t (&tones)[N], uint32_t seed) { return dye(tones[static_cast<size_t>(engine::hash01(seed) * N)]); }
-// Nature's rule for how big a tree grows (and so how high its notch is), from the tree's seed.
-float treeSize(uint32_t seed) { return 0.82f + 0.36f * engine::hash01(seed + 1); }
 
 // --- sculpture -------------------------------------------------------------------------------
 

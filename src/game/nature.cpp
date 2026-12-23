@@ -243,7 +243,7 @@ Look lookOf(const World& w, vec2 pos, uint32_t seed) {
     const float birches = forest < 0.3f ? 0.38f : forest < 0.6f ? 0.18f : 0.05f;
     const float pick = hash01(seed);
     const Species s = pick < 0.05f ? Species::Dead : pick < 0.05f + birches ? Species::Birch : Species::Pine;
-    return {s, 0.82f + 0.36f * hash01(seed + 1), hash01(seed + 2) * kTau,
+    return {s, treeSize(seed), hash01(seed + 2) * kTau,
             vec2(hash01(seed + 3) - 0.5f, hash01(seed + 4) - 0.5f) * 0.13f};
 }
 
@@ -444,7 +444,10 @@ class Nature : public Part {
         const M bare = l.species == Species::Pine ? M::PineTrunk : l.species == Species::Birch ? M::BirchTrunk : M::DeadTrunk;
         c.out.add(bare, bole);
         if (l.species != Species::Dead && crown > 0.08f) {
-            const mat4 leaves = moved(pivot) * tipped(tilt) * press * turned(l.yaw) * scaled({crown, length, crown});
+            // The first blows clear the low boughs of a pine, which also lets the player see the axe bite.
+            const float lop = l.species == Species::Pine ? 0.32f * smooth01(static_cast<float>(e.fell) / 4) : 0.0f;
+            const mat4 trim = moved({0, 2.36f * lop, 0}) * scaled({1 - lop * 0.6f, 1 - lop, 1 - lop * 0.6f});
+            const mat4 leaves = moved(pivot) * tipped(tilt) * press * turned(l.yaw) * scaled({crown, length, crown}) * trim;
             c.out.add(l.species == Species::Pine ? M::PineCrown : M::BirchCrown, instance(leaves, {1, 1, 1, 1}, {wind, 0, 1e6f, 1}));
         }
 

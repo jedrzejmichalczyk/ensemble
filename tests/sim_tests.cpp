@@ -244,6 +244,26 @@ static void childrenGrowUpAndGrownUpsLearn() {
     CHECK(w.find(kid) && !w.child(*w.find(kid)));
 }
 
+// A walker used to be held up forever by an idle neighbour standing in the way.
+static void idlePeopleMakeWay() {
+    for (uint64_t seed = 1; seed <= 6; ++seed) {
+        World w(seed);
+        std::vector<Id> all;
+        for (const Entity& e : w.entities())
+            if (e.owner == 1 && e.type == Type::Gatherer) all.push_back(e.id);
+        Command c = order(1, Command::Build, all[0]);
+        c.type = Type::Hut;
+        const int wood = w.player(1).wood;
+        for (int r = 3; r < 9 && w.player(1).wood == wood; ++r) {
+            c.at = first(w, Type::Hearth, 1)->pos + Vec2{0, r};
+            w.apply(c);
+        }
+        for (int i = 0; i < 700; ++i) w.tick();
+        const Entity* hut = first(w, Type::Hut, 1);
+        CHECK(hut && hut->built());
+    }
+}
+
 static void ordersFromTheWrongPlayerAreIgnored() {
     World w(5);
     const Entity* theirs = first(w, Type::Gatherer, 2);
@@ -333,6 +353,7 @@ int main(int argc, char** argv) {
         {"fire", fireKeepsPeopleAlive},
         {"cooking", meatMustBeCooked},
         {"children", childrenGrowUpAndGrownUpsLearn},
+        {"crowds", idlePeopleMakeWay},
         {"orders", ordersFromTheWrongPlayerAreIgnored},
         {"walls", peopleNeverStandInWalls},
         {"thrive", tribesThriveOnEveryMap},

@@ -78,6 +78,8 @@ glm::mat4 place(glm::vec3 at, float yaw, float scale = 1);
 glm::mat4 segment(glm::vec3 from, glm::vec3 to, float thickness = 1, glm::vec3 front = {0, 0, 1});  // maps (0,0,0)-(0,1,0) onto from-to
 glm::vec3 bend(glm::vec3 root, glm::vec3 tip, float upper, float lower, glm::vec3 pole);            // elbow or knee of a two-bone limb
 inline glm::vec3 apply(const glm::mat4& m, glm::vec3 p) { return glm::vec3(m * glm::vec4(p, 1)); }
+// How big a tree has grown, from its seed. Nature draws it; people aim their axes by it.
+inline float treeSize(uint32_t seed) { return 0.82f + 0.36f * engine::hash01(seed + 1); }
 inline float smooth01(float t) { t = glm::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
 
 }  // namespace game

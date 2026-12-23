@@ -147,7 +147,9 @@ bool World::follow(Entity& e) {
 bool World::approach(Entity& e, const Entity& target, Fixed reach) {
     const Fixed g = gap(e.pos, target);
     const Vec2 at = target.workPos();
-    if (g <= reach) {
+    // In a crowd, near enough is good enough; and whoever has begun does not stop for a nudge.
+    const Fixed slack = e.stuck > 12 || e.work != Work::None ? 0.5_fx : 0_fx;
+    if (g <= reach + slack) {
         e.path.clear();
         e.step = 0;
         e.stuck = 0;
@@ -170,7 +172,8 @@ bool World::approach(Entity& e, const Entity& target, Fixed reach) {
         const int patience = e.stuck;
         e.goal = at;
         e.step = 0;
-        e.best = 1000;
+        // Not a fresh start: a new path that leads nowhere either must keep the count of wasted ticks.
+        e.best = e.path.empty() ? 1000_fx : distance(e.pos, e.path[0]);
         e.repath = 12;
         if (e.path.empty()) e.stuck = patience + 40;
     }
@@ -211,10 +214,11 @@ void World::separate() {
                     if (dist >= want) continue;
                     const Vec2 dir = dist.raw ? normalize(d) : Vec2{1, 0};
                     const Fixed push = (want - dist) * 0.3_fx;
-                    // Someone at work stands their ground.
-                    const bool aBusy = a.work != Work::None, bBusy = b.work != Work::None;
-                    if (!aBusy || bBusy) nudge(a, dir * -push);
-                    if (!bBusy || aBusy) nudge(b, dir * push);
+                    // The idle make way for the walking, the walking go around those at work.
+                    auto weight = [](const Entity& e) { return e.work != Work::None && e.work != Work::Eat ? 2 : e.task != Task::Idle ? 1 : 0; };
+                    const int wa = weight(a), wb = weight(b);
+                    if (wa <= wb) nudge(a, dir * -push);
+                    if (wb <= wa) nudge(b, dir * push);
                 }
     }
 }
