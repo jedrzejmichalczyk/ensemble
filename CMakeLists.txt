@@ -57,7 +57,9 @@ if(ENSEMBLE_GAME)
 
   set(ENSEMBLE_DATA $<TARGET_FILE_DIR:ensemble>/data)
   ensemble_shaders(ensemble ${CMAKE_SOURCE_DIR}/shaders)
-  add_custom_command(TARGET ensemble POST_BUILD
+  # A target of its own, so that editing only a shader also refreshes the copy beside the game.
+  add_custom_target(data ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/fonts ${ENSEMBLE_DATA}/fonts
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${ENSEMBLE_SHADER_DIR} ${ENSEMBLE_DATA}/shaders)
+  add_dependencies(data shaders)
 endif()

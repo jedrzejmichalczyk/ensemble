@@ -500,10 +500,15 @@ void World::populate() {
         for (int x = 5; x < Map::N - 5; ++x)
             if (const Tile t{x, y}; s.free(t) && rng_.range(0, 330) < map_.forest[static_cast<size_t>(Map::idx(t))])
                 spawn(Type::Tree, 0, center(t));
-    for (int i = 0; i < 18; ++i) {
+    std::vector<Vec2> taken{s.around(center(map_.start[0]), 18), s.around(center(map_.start[0]), 26)};
+    s.herd(Type::Mammoth, taken[0], 3);
+    s.herd(Type::Wolf, taken[1], 3);
+    for (int i = 0, tries = 0; i < 16 && tries < 400; ++tries) {
         const Vec2 at{Fixed(rng_.range(14, Map::N - 15)), Fixed(rng_.range(14, Map::N - 15))};
         const bool nearCamp = distance(at, center(map_.start[1])) < 22 || distance(at, center(map_.start[2])) < 22;
-        if (nearCamp || !s.free(tileOf(at))) continue;
+        const bool crowded = std::any_of(taken.begin(), taken.end(), [&](Vec2 t) { return distance(t, at) < 13; });
+        if (nearCamp || crowded || !s.free(tileOf(at))) continue;
+        taken.push_back(at);
         switch (i % 7) {
             case 0: s.cluster(Type::BerryBush, at, 5); break;
             case 1: s.cluster(Type::Flint, at, 4); break;
@@ -513,9 +518,8 @@ void World::populate() {
             case 4: s.herd(Type::Bear, at, 1); break;
             default: s.herd(Type::Mammoth, at, 2); break;
         }
+        ++i;
     }
-    s.herd(Type::Mammoth, s.around(center(map_.start[0]), 18), 3);
-    s.herd(Type::Wolf, s.around(center(map_.start[0]), 26), 3);
 }
 
 }  // namespace sim
