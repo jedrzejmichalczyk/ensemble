@@ -12,52 +12,59 @@ using glm::vec2, glm::vec3, glm::vec4, glm::mat4;
 namespace {
 constexpr float kPi = glm::pi<float>(), kTau = glm::two_pi<float>();
 
-constexpr uint32_t kSkin = 0xbd8c62, kSkinShade = 0x8f5f42, kHide = 0x7d5a38, kHideDark = 0x533a26, kFur = 0x3d2b1f,
-                   kHair = 0x2a1c15, kBone = 0xd9ccae, kWood = 0x6b4a2c, kStone = 0x6d6760, kStoneDark = 0x4a4642,
-                   kFlint = 0x39383c, kInk = 0x140e0b, kEye = 0xece0c2, kOchre = 0x9a3b22;
+constexpr uint32_t kHideDark = 0x6e4a30, kFur = 0x60442f, kBone = 0xe6dabb, kWood = 0x85603a, kStone = 0x8a8378,
+                   kStoneDark = 0x655f58, kFlint = 0x55545c, kInk = 0x1c120d, kEye = 0xf2e9cf, kOchre = 0xa84222;
+
+// Parts painted pure "dye" take the instance's colour: each person's own skin, hide, hair or tribe pigment.
+constexpr uint32_t kDye = 0xffffff;
+constexpr uint32_t kSkinTones[] = {0xd69c6e, 0xc2845a, 0xe0ae84, 0xb07449, 0xcd8e63};
+constexpr uint32_t kHideTones[] = {0xc69a5c, 0xd9c79e, 0xb56a40, 0xb88c5c};
+constexpr uint32_t kHairTones[] = {0x664228, 0x85461f, 0x8d8276, 0x533d2d, 0x977141};
+constexpr uint32_t kSoot = 0x2a1d16, kRuff = 0x6a4a32;
+constexpr float kBigness = 1.15f;  // people are drawn a little larger than life so they read first
+
+vec4 dye(uint32_t rgb) { return {static_cast<float>(rgb >> 16 & 255) / 255, static_cast<float>(rgb >> 8 & 255) / 255, static_cast<float>(rgb & 255) / 255, 1}; }
+template <size_t N> vec4 pick(const uint32_t (&tones)[N], uint32_t seed) { return dye(tones[static_cast<size_t>(engine::hash01(seed) * N)]); }
+// Nature's rule for how big a tree grows (and so how high its notch is), from the tree's seed.
+float treeSize(uint32_t seed) { return 0.82f + 0.36f * engine::hash01(seed + 1); }
 
 // --- sculpture -------------------------------------------------------------------------------
 
 void sculptBody(engine::MeshBuilder& b, const std::function<void(M)>& done) {
     // Tunic: profiles run top to bottom so the skin faces outwards; the torn hem comes last.
-    b.color(kSkin).tube({{0, 0.2f, 0}, {0, 0.38f, 0}}, {0.05f, 0.042f});
-    b.color(kHide).lathe({{0.0f, 0.355f}, {0.075f, 0.345f}, {0.128f, 0.29f}, {0.112f, 0.21f}, {0.088f, 0.11f},
-                          {0.108f, 0.03f}, {0.152f, -0.11f}}, 13, 0.07f, 3, true);
-    b.color(kHideDark).blob({0.06f, 0.25f, 0.085f}, {0.045f, 0.05f, 0.028f}, 0.25f, 4, 7, 5);       // patches
-    b.color(kHideDark).blob({-0.07f, 0.02f, 0.095f}, {0.04f, 0.045f, 0.022f}, 0.3f, 4, 7, 9);
-    b.color(kFur).tube({{-0.115f, 0.315f, 0.01f}, {0, 0.335f, -0.08f}, {0.115f, 0.315f, 0.01f}}, {0.035f, 0.045f, 0.035f}, 6);
-    // Sash in the tribe's pigment, slung from the left shoulder to the right hip, with a knot.
-    b.color(0xffffff).team(1);
-    b.tube({{0.095f, 0.33f, 0.035f}, {0.045f, 0.25f, 0.122f}, {-0.04f, 0.15f, 0.112f}, {-0.105f, 0.075f, 0.045f},
-            {-0.09f, 0.085f, -0.075f}, {0.0f, 0.18f, -0.115f}, {0.09f, 0.32f, -0.055f}},
-           {0.03f, 0.035f, 0.035f, 0.036f, 0.033f, 0.033f, 0.028f}, 6);
-    b.blob({-0.11f, 0.065f, 0.055f}, {0.036f, 0.032f, 0.032f}, 0.2f, 4, 7);
-    b.leaf({-0.11f, 0.06f, 0.07f}, {-0.155f, -0.08f, 0.115f}, 0.028f);
-    b.team(0).color(kBone).blob({0.0f, 0.3f, 0.118f}, {0.016f, 0.03f, 0.014f}, 0, 4, 6);             // tooth on a thong
+    // The sash and shoulder mantle are added by the animator in the tribe's pigment.
+    b.ink(0.7f).color(kDye).team(1).tube({{0, 0.2f, 0}, {0, 0.38f, 0}}, {0.055f, 0.048f});
+    b.lathe({{0.0f, 0.355f}, {0.078f, 0.345f}, {0.13f, 0.29f}, {0.115f, 0.21f}, {0.094f, 0.11f},
+             {0.112f, 0.03f}, {0.155f, -0.11f}}, 13, 0.07f, 3, true);
+    b.team(0).ink(0).color(kHideDark).blob({-0.065f, 0.02f, 0.098f}, {0.035f, 0.04f, 0.02f}, 0.3f, 4, 7, 9);
+    b.ink(0.4f).color(kFur).tube({{-0.115f, 0.318f, 0.0f}, {0, 0.338f, -0.08f}, {0.115f, 0.318f, 0.0f}}, {0.028f, 0.038f, 0.028f}, 6);
+    b.color(kBone).blob({0.0f, 0.3f, 0.122f}, {0.017f, 0.032f, 0.014f}, 0, 4, 6);                   // tooth on a thong
+    b.ink(1);
     done(M::Torso);
 
     // Head: a big egg, eyes wide and ringed in ink, a small wonky nose.
-    b.color(kSkin).lathe({{0.0f, 0.362f}, {0.082f, 0.352f}, {0.14f, 0.31f}, {0.172f, 0.235f}, {0.165f, 0.155f},
+    b.ink(0.7f).color(kDye).team(1).lathe({{0.0f, 0.362f}, {0.082f, 0.352f}, {0.14f, 0.31f}, {0.172f, 0.235f}, {0.165f, 0.155f},
                           {0.125f, 0.085f}, {0.075f, 0.035f}, {0.0f, 0.018f}}, 14, 0, 2);
     for (float s : {-1.0f, 1.0f}) {
         const float x = 0.068f * s, r = s < 0 ? 0.056f : 0.049f, y = s < 0 ? 0.2f : 0.205f;
-        b.ink(0.2f).color(kInk).blob({x, y, 0.128f}, {r + 0.013f, r + 0.017f, 0.03f}, 0.06f, 6, 11);
+        b.team(0).ink(0.15f).color(kInk).blob({x, y, 0.128f}, {r + 0.013f, r + 0.017f, 0.03f}, 0.06f, 6, 11);
         b.color(kEye).blob({x, y, 0.147f}, {r, r + 0.004f, 0.022f}, 0, 6, 11);
         b.ink(0).color(kInk).blob({x - 0.008f * s, y - 0.006f, 0.17f}, {0.019f, 0.022f, 0.008f}, 0, 4, 8);
-        b.ink(0.3f).color(kHair).tube({{x - 0.055f, y + 0.066f + 0.012f * s, 0.13f}, {x, y + 0.083f, 0.155f},
+        b.ink(0.1f).color(kFur).tube({{x - 0.055f, y + 0.066f + 0.012f * s, 0.13f}, {x, y + 0.083f, 0.155f},
                                        {x + 0.055f, y + 0.066f - 0.012f * s, 0.13f}}, {0.008f, 0.014f, 0.008f}, 5);
     }
-    b.ink(0.6f).color(kSkinShade).tube({{0.0f, 0.19f, 0.16f}, {0.008f, 0.135f, 0.19f}}, {0.012f, 0.025f}, 6);
-    b.ink(0).color(kInk).tube({{-0.045f, 0.085f, 0.131f}, {0.0f, 0.078f, 0.147f}, {0.038f, 0.092f, 0.135f}},
+    b.ink(0.35f).color(0x8a4a34).team(0.7f).tube({{0.0f, 0.19f, 0.16f}, {0.008f, 0.135f, 0.19f}}, {0.012f, 0.025f}, 6);
+    b.team(0).ink(0).color(kInk).tube({{-0.045f, 0.085f, 0.131f}, {0.0f, 0.078f, 0.147f}, {0.038f, 0.092f, 0.135f}},
                               {0.004f, 0.008f, 0.004f}, 4);
     b.color(kOchre).blob({0.11f, 0.125f, 0.118f}, {0.03f, 0.009f, 0.014f}, 0, 3, 6);               // a daub of red on one cheek
-    b.ink(1).color(kSkin);
+    b.ink(0.5f).color(kDye).team(1);
     for (float s : {-1.0f, 1.0f}) b.blob({0.17f * s, 0.18f, -0.005f}, {0.028f, 0.042f, 0.022f}, 0.1f, 4, 7);
     done(M::Head);
 
     // Hair: a cap set back from the face, and tufts to make each silhouette its own.
     auto cap = [&](uint32_t seed) {
-        b.ink(1).color(kHair).blob({0, 0.28f, -0.048f}, {0.182f, 0.11f, 0.158f}, 0.1f, 6, 11, seed);
+        b.transform(glm::translate(mat4(1), vec3(0, 0.035f, -0.012f)) * glm::scale(mat4(1), vec3(0.92f, 0.9f, 0.92f)));
+        b.ink(0.45f).color(kDye).team(1).blob({0, 0.285f, -0.055f}, {0.18f, 0.1f, 0.155f}, 0.1f, 6, 11, seed);
     };
     auto tuft = [&](vec3 from, vec3 to, float r) { b.tube({from, glm::mix(from, to, 0.55f) + vec3(0, 0.012f, 0), to}, {r, r * 0.6f, 0}, 5); };
 
@@ -73,14 +80,15 @@ void sculptBody(engine::MeshBuilder& b, const std::function<void(M)>& done) {
 
     cap(8);
     b.blob({0.015f, 0.415f, -0.05f}, {0.088f, 0.078f, 0.085f}, 0.14f, 5, 9, 3);
-    b.color(kHideDark).blob({0.01f, 0.362f, -0.045f}, {0.06f, 0.022f, 0.06f}, 0.1f, 3, 8);
+    b.team(0).color(kHideDark).blob({0.01f, 0.362f, -0.045f}, {0.06f, 0.022f, 0.06f}, 0.1f, 3, 8);
     b.color(kBone).tube({{-0.13f, 0.39f, -0.05f}, {0.15f, 0.455f, -0.05f}}, {0.012f, 0.016f}, 5);
     b.blob({0.155f, 0.457f, -0.05f}, {0.028f, 0.024f, 0.022f}, 0, 4, 6);
-    b.color(kHair);
+    b.color(kDye).team(1);
     for (float s : {-1.0f, 1.0f}) tuft({0.155f * s, 0.25f, 0.04f}, {0.19f * s, 0.07f, 0.08f}, 0.028f);
     done(M::HairBun);
 
     cap(12);
+    b.transform(mat4(1));
     b.blob({0, 0.05f, 0.092f}, {0.105f, 0.062f, 0.07f}, 0.16f, 5, 11, 7);
     for (int i = -3; i <= 3; ++i) {
         const float x = 0.04f * static_cast<float>(i), h = engine::hash01(static_cast<uint32_t>(i + 90));
@@ -101,46 +109,48 @@ void sculptBody(engine::MeshBuilder& b, const std::function<void(M)>& done) {
                 {x * (0.18f + 0.05f * h), -0.01f - 0.09f * h, z * 0.17f - 0.02f}}, {0.052f, 0.045f, 0}, 6);
     }
     tuft({-0.06f, 0.355f, 0.08f}, {-0.2f, 0.25f, 0.13f}, 0.042f);
-    b.color(0xffffff).team(1).tube({{-0.182f, 0.27f, 0.0f}, {-0.1f, 0.322f, 0.12f}, {0.0f, 0.33f, 0.152f},
+    b.team(0).color(kOchre).tube({{-0.182f, 0.27f, 0.0f}, {-0.1f, 0.322f, 0.12f}, {0.0f, 0.33f, 0.152f},
                                     {0.1f, 0.322f, 0.12f}, {0.182f, 0.27f, 0.0f}}, {0.014f, 0.016f, 0.016f, 0.016f, 0.014f}, 5);
-    b.team(0);
     done(M::HairLong);
 
-    // Limbs: thin, knobbly, a shade lumpy. They are stretched between joints.
-    b.color(kSkin).tube({{0, -0.03f, 0}, {0, 0.1f, 0}, {0, 0.6f, 0}, {0, 1.02f, 0}}, {0.022f, 0.043f, 0.03f, 0.032f}, 7);
+    // Limbs: knobbly, a shade lumpy, and inked finely. They are stretched between joints.
+    b.ink(0.4f).color(kDye).team(1).tube({{0, -0.03f, 0}, {0, 0.1f, 0}, {0, 0.6f, 0}, {0, 1.02f, 0}}, {0.029f, 0.056f, 0.039f, 0.042f}, 7);
     done(M::UpperArm);
-    b.color(kSkin).tube({{0, -0.02f, 0}, {0, 0.25f, 0}, {0, 0.75f, 0}, {0, 1.0f, 0}}, {0.033f, 0.037f, 0.026f, 0.027f}, 7);
-    b.color(kHideDark).tube({{0, 0.68f, 0}, {0, 0.86f, 0}}, {0.035f, 0.035f}, 7);
+    b.ink(0.4f).color(kDye).team(1).tube({{0, -0.02f, 0}, {0, 0.25f, 0}, {0, 0.75f, 0}, {0, 1.0f, 0}}, {0.043f, 0.048f, 0.034f, 0.035f}, 7);
+    b.team(0).color(kHideDark).tube({{0, 0.68f, 0}, {0, 0.86f, 0}}, {0.043f, 0.043f}, 7);
     done(M::LowerArm);
-    b.color(kSkin).tube({{0, -0.02f, 0}, {0, 0.2f, 0}, {0, 0.7f, 0}, {0, 1.02f, 0}}, {0.035f, 0.053f, 0.033f, 0.038f}, 7);
+    b.ink(0.4f).color(kDye).team(1).tube({{0, -0.02f, 0}, {0, 0.2f, 0}, {0, 0.7f, 0}, {0, 1.02f, 0}}, {0.046f, 0.069f, 0.043f, 0.05f}, 7);
     done(M::UpperLeg);
-    b.color(kSkin).tube({{0, -0.02f, 0}, {0, 0.3f, 0}, {0, 1.0f, 0}}, {0.038f, 0.043f, 0.025f}, 7);
-    b.color(kFur).tube({{0, 0.68f, 0}, {0, 0.76f, 0}, {0, 1.0f, 0}}, {0.047f, 0.04f, 0.035f}, 7);
+    b.ink(0.4f).color(kDye).team(1).tube({{0, -0.02f, 0}, {0, 0.3f, 0}, {0, 1.0f, 0}}, {0.049f, 0.056f, 0.033f}, 7);
+    b.team(0).color(kFur).tube({{0, 0.68f, 0}, {0, 0.76f, 0}, {0, 1.0f, 0}}, {0.058f, 0.05f, 0.044f}, 7);
     done(M::LowerLeg);
-    b.color(kSkin).blob({0, 0, 0}, {0.045f, 0.052f, 0.045f}, 0.12f, 5, 8);
-    b.blob({0.028f, 0.008f, 0.028f}, {0.018f, 0.028f, 0.018f}, 0, 4, 6);
+    b.ink(0.4f).color(kDye).team(1).blob({0, 0, 0}, {0.052f, 0.059f, 0.052f}, 0.12f, 5, 8);
+    b.blob({0.032f, 0.01f, 0.032f}, {0.021f, 0.032f, 0.021f}, 0, 4, 6);
     done(M::Hand);
-    b.color(kHideDark).blob({0, -0.018f, 0.03f}, {0.052f, 0.035f, 0.088f}, 0.1f, 5, 9);
-    b.color(kFur).blob({0, 0.008f, -0.005f}, {0.042f, 0.025f, 0.042f}, 0.2f, 3, 7);
+    b.ink(0.4f).color(kHideDark).blob({0, -0.018f, 0.03f}, {0.06f, 0.038f, 0.097f}, 0.1f, 5, 9);
+    b.color(kFur).blob({0, 0.008f, -0.005f}, {0.05f, 0.028f, 0.05f}, 0.2f, 3, 7);
     done(M::Foot);
 }
 
 void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
+    b.ink(0.45f);
     // Axe: a crooked haft and a knapped wedge lashed across it, edge towards +Z.
-    b.color(kWood).tube({{0, -0.09f, 0}, {0.008f, 0.12f, -0.008f}, {0, 0.3f, 0.005f}, {0, 0.45f, 0}}, {0.028f, 0.022f, 0.023f, 0.03f}, 6);
+    b.color(kWood).tube({{0, -0.09f, 0}, {0.008f, 0.12f, -0.008f}, {0, 0.3f, 0.005f}, {0, 0.45f, 0}}, {0.034f, 0.028f, 0.029f, 0.036f}, 6);
     b.color(kStone).flat(true).tube({{0, 0.385f, -0.075f}, {0, 0.39f, 0.01f}, {0, 0.385f, 0.085f}, {0, 0.38f, 0.145f}},
                                     {0.03f, 0.055f, 0.062f, 0.004f}, 5);
     b.flat(false).color(kBone).tube({{-0.01f, 0.34f, 0}, {0.012f, 0.435f, 0}}, {0.035f, 0.035f}, 6);
     done(M::Axe);
 
-    b.color(kWood).tube({{0, -0.55f, 0}, {0.012f, -0.1f, 0}, {-0.006f, 0.3f, 0}, {0, 0.62f, 0}}, {0.014f, 0.021f, 0.02f, 0.017f}, 6);
+    b.ink(0.4f).color(kWood).tube({{0, -0.55f, 0}, {0.012f, -0.1f, 0}, {-0.006f, 0.3f, 0}, {0, 0.62f, 0}}, {0.018f, 0.026f, 0.025f, 0.022f}, 6);
     b.color(kFlint).flat(true).tube({{0, 0.6f, 0}, {0, 0.65f, 0}, {0, 0.76f, 0}}, {0.018f, 0.045f, 0}, 4);
     b.flat(false).color(kBone).tube({{0, 0.575f, 0}, {0, 0.625f, 0}}, {0.027f, 0.025f}, 6);
     b.color(kOchre).leaf({0, 0.56f, 0}, {0.09f, 0.45f, 0.02f}, 0.022f);
     done(M::Spear);
+    b.ink(0.45f);
 
     b.color(kStone).flat(true).blob({0, 0.015f, 0}, {0.062f, 0.055f, 0.07f}, 0.18f, 4, 7, 3);
     done(M::Hammerstone);
+    b.ink(0.45f);
 
     b.flat(false).color(0x8c6b3a).lathe({{0.13f, -0.1f}, {0.118f, -0.18f}, {0.075f, -0.245f}, {0.0f, -0.25f}}, 11, 0, 4, true);
     b.color(kWood).tube({{-0.128f, -0.1f, 0}, {-0.08f, -0.02f, 0}, {0, 0.008f, 0}, {0.08f, -0.02f, 0}, {0.128f, -0.1f, 0}},
@@ -157,6 +167,7 @@ void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
         b.color(i % 3 ? 0x8e2430 : 0x5d2440).blob({std::cos(a) * r, -0.085f, std::sin(a) * r}, {0.033f, 0.03f, 0.033f}, 0, 4, 7);
     }
     done(M::Basket);
+    b.ink(0.45f);
 
     // A fish hung by the mouth: dull silver belly, dark back, forked tail.
     b.color(0x9aa08c).tube({{0, 0, 0}, {0, 0.05f, 0}, {0, 0.13f, 0}, {0, 0.23f, 0}, {0, 0.27f, 0}},
@@ -168,16 +179,19 @@ void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
     b.color(kEye).blob({0.035f, 0.05f, 0.015f}, {0.014f, 0.017f, 0.017f}, 0, 3, 6);
     b.color(kInk).blob({0.047f, 0.05f, 0.017f}, {0.006f, 0.008f, 0.008f}, 0, 3, 5);
     done(M::FishInHand);
+    b.ink(0.45f);
 
     b.color(0x80332a).blob({0, 0.14f, 0}, {0.09f, 0.14f, 0.085f}, 0.12f, 6, 9, 5);
     b.color(0xc9a58a).blob({0.0f, 0.15f, 0.068f}, {0.045f, 0.08f, 0.025f}, 0.2f, 4, 7, 2);
     b.color(kBone).tube({{0, -0.09f, 0}, {0, 0.05f, 0}}, {0.022f, 0.028f}, 6);
     for (float s : {-1.0f, 1.0f}) b.blob({0.022f * s, -0.095f, 0}, {0.028f, 0.028f, 0.028f}, 0, 4, 6);
     done(M::MeatHaunch);
+    b.ink(0.45f);
 
     b.color(kFlint).flat(true).blob({0, 0, 0}, {0.085f, 0.065f, 0.07f}, 0.35f, 4, 7, 11);
     b.color(0x8d877c).blob({0.055f, 0.03f, 0.02f}, {0.045f, 0.045f, 0.04f}, 0.3f, 3, 6, 4);
     done(M::FlintLump);
+    b.ink(0.45f);
 
     b.flat(false);
     const vec3 ends[] = {{-0.055f, 0, 0}, {0.06f, -0.005f, 0.01f}, {0.0f, 0.085f, -0.01f}};
@@ -191,11 +205,13 @@ void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
         b.color(kHideDark).tube({{-0.115f, 0, z}, {0, 0.15f, z}, {0.12f, 0, z}, {0, -0.065f, z}, {-0.115f, 0, z}},
                                 {0.012f, 0.012f, 0.012f, 0.012f, 0.012f}, 5);
     done(M::LogBundle);
+    b.ink(0.45f);
 
     b.color(kWood).tube({{0, -0.14f, 0}, {0.008f, 0.08f, 0}, {0, 0.26f, 0}}, {0.018f, 0.024f, 0.03f}, 6);
     b.color(kHideDark).blob({0, 0.29f, 0}, {0.052f, 0.065f, 0.052f}, 0.25f, 5, 8, 6);
     b.color(kBone).tube({{0, 0.235f, 0}, {0, 0.255f, 0}}, {0.042f, 0.042f}, 7);
     done(M::Torch);
+    b.ink(0.8f);
 
     // Cairn: stacked stones, and before them a slab that carries the print of a hand.
     for (int i = 0; i < 17; ++i) {
@@ -291,13 +307,13 @@ Pose chopTree(float u, float s, float c, vec3 hit) {
     coil.grip = {-0.29f, 0.63f, -0.05f};
     coil.shaft = {-0.6f, 0.45f, -0.7f};
     Pose bite = rest;
-    bite.twist = 0.3f, bite.lean = 0.34f, bite.look = -0.1f, bite.nod = 0.12f, bite.root = {0, 0, 0.05f};
-    squat(bite, 0.33f, 0.13f, 0.13f);
+    bite.twist = 0.3f, bite.lean = 0.46f, bite.look = -0.1f, bite.nod = 0.12f, bite.root = {0, 0, 0.05f};
+    squat(bite, 0.3f, 0.13f, 0.13f);
     bite.shaft = glm::normalize(vec3(0.12f, -0.03f, 1));
     bite.edge = {1, 0, -0.12f};
     bite.grip = hit - bite.shaft * 0.385f - vec3(0.1f, 0, 0) - bite.root;
     Pose deeper = bite;
-    deeper.twist = 0.38f, deeper.lean = 0.38f, deeper.grip += vec3(0.02f, -0.012f, 0);
+    deeper.twist = 0.38f, deeper.lean = 0.5f, deeper.grip += vec3(0.02f, -0.012f, 0);
     Pose wrench = bite;
     wrench.twist = -0.05f, wrench.lean = 0.1f, wrench.nod = 0;
     wrench.grip = glm::mix(bite.grip, rest.grip, 0.6f) + vec3(-0.08f, 0.03f, -0.03f);
@@ -315,7 +331,7 @@ Pose chopTree(float u, float s, float c, vec3 hit) {
 }
 
 // Splitting and lopping the fallen trunk: up over the head and down.
-Pose chopLog(float u, float s, float c, float reach) {
+Pose chopLog(float u, float s, float c, vec3 hit) {
     Pose rest;
     squat(rest, 0.36f, 0.14f, 0.08f);
     rest.lean = 0.2f, rest.nod = 0.2f;
@@ -334,7 +350,7 @@ Pose chopLog(float u, float s, float c, float reach) {
     bite.lean = 0.55f, bite.nod = 0.25f;
     bite.shaft = glm::normalize(vec3(0, -0.45f, 0.9f));
     bite.edge = {0, -0.9f, -0.45f};
-    bite.grip = vec3(0, 0.27f, reach) - bite.shaft * 0.39f;
+    bite.grip = hit + vec3(0, 0.13f, 0) - bite.shaft * 0.39f;
     Pose follow = bite;
     follow.lean = 0.62f, follow.hips.y = 0.27f;
     Pose p = sample({{0, 0, rest}, {s - 6, -0.4f, high}, {s - 3, 0, top}, {s, 0.8f, bite}, {s + 1.5f, -1, follow},
@@ -347,7 +363,7 @@ Pose chopLog(float u, float s, float c, float reach) {
 }
 
 // Both hands busy in the bush in turn, each fistful dropped into the basket at the belly.
-Pose pickBerries(float u, float s, float c) {
+Pose pickBerries(float u, float s, float c, float near) {
     Pose p;
     squat(p, 0.35f, 0.11f, 0.06f);
     p.lean = 0.26f, p.nod = 0.18f;
@@ -356,7 +372,7 @@ Pose pickBerries(float u, float s, float c) {
         const float phase = glm::fract((u - s) / c + (h == R ? 0.0f : 0.5f));
         const float out = smooth01(1 - std::abs(phase > 0.5f ? phase - 1 : phase) * 2.6f);
         const float x = h == R ? -1.0f : 1.0f;
-        const vec3 bush(0.13f * x + 0.03f * std::sin(u * 0.7f), 0.5f + 0.1f * x * std::sin(u * 0.24f), 0.47f);
+        const vec3 bush(0.13f * x + 0.03f * std::sin(u * 0.7f), 0.44f + 0.08f * x * std::sin(u * 0.24f), near);
         p.hand[h] = glm::mix(basket + vec3(0.07f * x, 0.03f, 0), bush, out);
         p.hand[h].y += std::sin(out * kPi) * 0.06f - (out > 0.96f ? 0.025f : 0.0f);
         p.twist += -0.22f * x * out;
@@ -577,6 +593,7 @@ class People : public Part {
     }
 
 
+
     static void burst(Ctx& c, vec3 at, int n, Shape shape, vec4 color, float size, float speed, float up, float life, float gravity,
                       bool settle) {
         for (int i = 0; i < n; ++i) {
@@ -638,10 +655,10 @@ class People : public Part {
                                            static_cast<float>(s.lands - s.launched), 0.0f, 1.0f);
             const vec2 a = flat2(s.start), b = flat2(s.end), p = glm::mix(a, b, t);
             if (!c.seen(p)) continue;
-            const float ya = c.ground(a) + 0.85f, yb = c.ground(b) + 0.3f, arc = 0.13f * glm::distance(a, b) + 0.1f;
+            const float ya = c.ground(a) + 0.85f * kBigness, yb = c.ground(b) + 0.3f, arc = 0.13f * glm::distance(a, b) + 0.1f;
             const vec3 at(p.x, glm::mix(ya, yb, t) + arc * 4 * t * (1 - t), p.y);
             const vec3 vel(b.x - a.x, yb - ya + arc * 4 * (1 - 2 * t), b.y - a.y);
-            c.out.add(M::Spear, instance(frameAt(at, vel, {0, 1, 0})));
+            c.out.add(M::Spear, instance(glm::scale(frameAt(at, vel, {0, 1, 0}), vec3(kBigness))));
         }
     }
 
@@ -711,7 +728,7 @@ class People : public Part {
 
         const bool child = c.w.child(e), hunter = e.type == Type::Hunter;
         const Def& d = def(e.type);
-        const float scale = child ? 0.62f : 0.96f + 0.08f * engine::hash01(e.seed + 3);
+        const float scale = kBigness * (child ? 0.64f : 0.96f + 0.08f * engine::hash01(e.seed + 3));
         const float speed = glm::distance(flat2(e.pos), flat2(e.prev)) * kTicksPerSecond;
         const bool moving = speed > 0.1f, wading = at.y < -0.06f;
         const bool limp = e.hp * 5 < d.hp * 2 && e.task != Task::Down;
@@ -748,7 +765,12 @@ class People : public Part {
         const bool facesTarget = target && (act >= Act::Throw && act <= Act::Watch) && act != Act::Practise;
         float want = yaw, reach = 0.8f;
         if (facesTarget) {
-            const vec2 to = flat2(target->workPos()) - here;
+            vec2 aim = flat2(target->workPos());
+            if (act == Act::Build) {  // hammer at the nearest side, not the far-off middle
+                const float half = static_cast<float>(def(target->type).footprint) * 0.47f;
+                aim = glm::clamp(here, aim - half, aim + half);
+            }
+            const vec2 to = aim - here;
             reach = glm::length(to) / scale;
             if (reach > 0.05f) want = std::atan2(to.x, to.y);
         }
@@ -767,19 +789,24 @@ class People : public Part {
         u = act == Act::Practise ? std::fmod(u, 30.0f) : u;
         switch (act) {
             case Act::Chop: {
-                step = glm::clamp(reach - 0.82f, -0.15f, 0.45f);
-                p = chopTree(std::min(u, cyc), s, cyc, {0, 0.36f, reach - step - 0.1f});
+                step = glm::clamp(reach - 0.78f, -0.15f, 0.45f);
+                const float tree = treeSize(target->seed) / scale;  // the notch: 0.49 up, 0.15 out from the axis
+                const float ground = (c.ground(flat2(target->pos)) - at.y) / scale;
+                p = chopTree(std::min(u, cyc), s, cyc, {0, ground + 0.49f * tree, reach - step - 0.15f * tree});
                 held = Held::Axe;
                 break;
             }
             case Act::Split:
                 step = glm::clamp(reach - 0.66f, -0.15f, 0.5f);
-                p = chopLog(std::min(u, cyc), s, cyc, reach - step - 0.04f);
+                {  // the trunk may lie above or below the woodcutter's feet
+                    const float lie = glm::clamp((c.ground(flat2(target->workPos())) - at.y) / scale, -0.4f, 0.4f);
+                    p = chopLog(std::min(u, cyc), s, cyc, {0, lie + 0.14f, reach - step - 0.04f});
+                }
                 held = Held::Axe;
                 break;
             case Act::Pick:
                 step = glm::clamp(reach - 0.74f, -0.1f, 0.35f);
-                p = pickBerries(u, s, cyc);
+                p = pickBerries(u, s, cyc, glm::clamp(reach - step - 0.34f / scale, 0.34f, 0.5f));
                 held = Held::Basket;
                 break;
             case Act::Knap:
@@ -796,7 +823,11 @@ class People : public Part {
                 held = Held::Spear;
                 break;
             }
-            case Act::Build: p = hammer(std::min(u, 24.0f), 13, 24); held = Held::Hammerstone; break;
+            case Act::Build:
+                step = glm::clamp(reach - 0.42f, -0.2f, 0.3f);
+                p = hammer(std::min(u, 24.0f), 13, 24);
+                held = Held::Hammerstone;
+                break;
             case Act::Practise: p = practise(u); held = Held::Spear; break;
             case Act::Tend: {
                 step = glm::clamp(reach - 0.45f, -0.1f, 0.3f);
@@ -900,79 +931,82 @@ class People : public Part {
         }
         body = glm::translate(body, q.root);
 
-        const float shade = 0.9f + 0.18f * engine::hash01(e.seed + 9);
-        const vec4 params(static_cast<float>(e.seed % 64), 0, 1e6f, sick ? 1.25f : act == Act::Down ? 0.85f : shade);
-        auto add = [&](M id, const mat4& local, float bright = 0) {
-            vec4 pm = params;
-            if (bright > 0) pm.w = bright;
-            c.out.add(id, instance(body * local, pigment, pm));
-        };
+        // A touch of self-light keeps the shaded side of a person from sinking into ink, less so at night.
+        const vec4 params(static_cast<float>(e.seed % 64), 0.13f - 0.09f * c.night, 1e6f, act == Act::Down ? 0.9f : 1.0f);
+        const vec4 skin = sick ? glm::mix(pick(kSkinTones, e.seed + 41), vec4(0.78f, 0.8f, 0.68f, 1), 0.55f) : pick(kSkinTones, e.seed + 41);
+        const vec4 hide = pick(kHideTones, e.seed + 43), locks = pick(kHairTones, e.seed + 23);
+        auto add = [&](M id, const mat4& local, vec4 tint) { c.out.add(id, instance(body * local, tint, params)); };
+        const vec4 plain(1);
 
         const mat4 trunk = glm::translate(mat4(1), q.hips) * euler(q.twist, q.lean, q.roll);
-        add(M::Torso, trunk);
-        const float headScale = child ? 1.26f : 1.0f;
+        add(M::Torso, trunk, hide);
+        // Tribe pigment: a broad sash front and back, and a mantle over the left shoulder.
+        const vec3 sash[] = {{0.095f, 0.32f, 0.07f}, {0.02f, 0.22f, 0.114f}, {-0.065f, 0.11f, 0.08f}, {-0.1f, 0.075f, 0.0f},
+                             {-0.05f, 0.13f, -0.09f}, {0.025f, 0.23f, -0.114f}, {0.095f, 0.32f, -0.07f}};
+        for (size_t i = 0; i + 1 < std::size(sash); ++i) add(M::UpperArm, segment(apply(trunk, sash[i]), apply(trunk, sash[i + 1])), pigment);
+        add(M::Hand, trunk * glm::translate(mat4(1), vec3(0.064f, 0.292f, 0)) * glm::scale(mat4(1), vec3(1.75f, 1.05f, 2.6f)), pigment);
+        const float headScale = child ? 1.24f : 0.98f;
         const vec3 neck = apply(trunk, {0, 0.33f, 0.012f});
         const mat4 head = glm::scale(glm::translate(mat4(1), neck) *
                                          euler(q.twist * 0.35f + q.look, q.lean * 0.3f + q.nod, q.roll * 0.3f + q.tilt),
                                      vec3(headScale));
-        add(M::Head, head);
+        add(M::Head, head, skin);
         const uint32_t style = engine::hash01(e.seed + 17) * 4;
         const M hairs[] = {M::HairWild, M::HairBun, M::HairBeard, M::HairLong};
-        const M hair = child && style == 2 ? M::HairWild : hairs[style];
-        add(hair, head, 0.85f + 0.55f * engine::hash01(e.seed + 23));
+        add(child && style == 2 ? M::HairWild : hairs[style], head, locks);
         if (hunter) {
-            // Soot bars under the eyes, and a ruff of dark fur over the shoulders.
+            // Soot bars under the eyes, and a ruff of fur over the shoulders.
             for (float x : {-1.0f, 1.0f})
                 for (int i = 0; i < 2; ++i)
                     add(M::Hand, head * glm::translate(mat4(1), vec3(x * (0.095f + 0.008f * static_cast<float>(i)), 0.128f - 0.035f * static_cast<float>(i), 0.122f)) *
-                                     euler(x * 0.6f, 0, x * 0.3f) * glm::scale(mat4(1), vec3(0.95f, 0.16f, 0.35f)), 0.16f);
+                                     euler(x * 0.6f, 0, x * 0.3f) * glm::scale(mat4(1), vec3(0.85f, 0.14f, 0.32f)), dye(kSoot));
             add(M::HairWild, trunk * glm::translate(mat4(1), vec3(0, 0.45f, -0.035f)) * glm::rotate(mat4(1), kPi, vec3(1, 0, 0)) *
-                                 glm::scale(mat4(1), vec3(0.83f, 0.6f, 0.78f)), 0.95f);
+                                 glm::scale(mat4(1), vec3(0.83f, 0.6f, 0.78f)), dye(kRuff));
         }
 
         for (int h = 0; h < 2; ++h) {
             const float x = h == R ? -1.0f : 1.0f;
             const vec3 shoulder = apply(trunk, {0.11f * x, 0.29f, 0});
             const vec3 elbow = bend(shoulder, q.hand[h], 0.175f, 0.175f, {x, -0.5f, -0.6f});
-            add(M::UpperArm, segment(shoulder, elbow));
-            add(M::LowerArm, segment(elbow, q.hand[h]));
-            add(M::Hand, glm::translate(mat4(1), q.hand[h]));
+            add(M::UpperArm, segment(shoulder, elbow), skin);
+            add(M::LowerArm, segment(elbow, q.hand[h]), skin);
+            add(M::Hand, glm::translate(mat4(1), q.hand[h]), skin);
             const vec3 hip = q.hips + vec3(glm::rotate(mat4(1), q.twist * 0.4f, vec3(0, 1, 0)) * vec4(0.065f * x, 0.01f, 0, 0));
             const vec3 knee = bend(hip, q.foot[h], 0.19f, 0.19f, {x * 0.35f, 0, 1});
-            add(M::UpperLeg, segment(hip, knee));
-            add(M::LowerLeg, segment(knee, q.foot[h]));
-            add(M::Foot, glm::translate(mat4(1), q.foot[h]) * euler(x * 0.22f, 0, 0));
+            add(M::UpperLeg, segment(hip, knee), skin);
+            add(M::LowerLeg, segment(knee, q.foot[h]), skin);
+            add(M::Foot, glm::translate(mat4(1), q.foot[h]) * euler(x * 0.22f, 0, 0), plain);
         }
 
         // --- things in the hands
         switch (held) {
-            case Held::Axe: add(M::Axe, frameAt(q.grip, q.shaft, q.edge), 1); break;
-            case Held::Spear: add(M::Spear, frameAt(q.grip, q.shaft, {0, 0, 1}), 1); break;
-            case Held::Hammerstone: add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, 0, 0.035f)), 1); break;
-            case Held::Basket: add(M::Basket, glm::translate(mat4(1), afoot ? q.hand[L] : q.grip), 1); break;
+            case Held::Axe: add(M::Axe, frameAt(q.grip, q.shaft, q.edge), plain); break;
+            case Held::Spear: add(M::Spear, frameAt(q.grip, q.shaft, {0, 0, 1}), plain); break;
+            case Held::Hammerstone: add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, 0, 0.035f)), plain); break;
+            case Held::Basket: add(M::Basket, glm::translate(mat4(1), afoot ? q.hand[L] : q.grip), plain); break;
             default: break;
         }
         if (act == Act::Knap) {
-            add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, -0.01f, 0.03f)), 1);
-            add(M::FlintLump, glm::translate(mat4(1), q.hand[L] + vec3(-0.02f, 0.01f, 0.05f)), 1);
+            add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, -0.01f, 0.03f)), plain);
+            add(M::FlintLump, glm::translate(mat4(1), q.hand[L] + vec3(-0.02f, 0.01f, 0.05f)), plain);
         }
-        if (act == Act::Butcher) add(M::FlintLump, glm::scale(glm::translate(mat4(1), q.hand[R] + vec3(0, -0.03f, 0.04f)), vec3(0.4f, 0.5f, 1.1f)), 1);
+        if (act == Act::Butcher) add(M::FlintLump, glm::scale(glm::translate(mat4(1), q.hand[R] + vec3(0, -0.03f, 0.04f)), vec3(0.4f, 0.5f, 1.1f)), plain);
         // The catch thrashes on the point all the way up.
         if (act == Act::Fish && e.lastStrikeHit && u > s + 3 && u < cyc - 4) {
             const float flap = std::sin(c.time * 21) * 0.8f;
             const vec3 tip = q.grip + q.shaft * 0.68f;
-            add(M::FishInHand, glm::scale(frameAt(tip - vec3(std::sin(flap) * 0.14f, -0.02f, 0), {std::sin(flap), 0.12f * std::sin(c.time * 33), std::cos(flap) * 0.4f}, {0, 1, 0}), vec3(1.25f)), 1);
+            add(M::FishInHand, glm::scale(frameAt(tip - vec3(std::sin(flap) * 0.14f, -0.02f, 0), {std::sin(flap), 0.12f * std::sin(c.time * 33), std::cos(flap) * 0.4f}, {0, 1, 0}), vec3(1.25f)), plain);
             if (c.dt > 0 && Effects::random() < c.dt * 14)
                 burst(c, apply(body, tip), 1, Drop, {0.82f, 0.9f, 0.9f, 0.9f}, 0.022f, 0.25f, 0.2f, 0.45f, 5, false);
         }
-        if (logs) add(M::LogBundle, glm::translate(mat4(1), apply(trunk, {-0.17f, 0.4f, -0.02f})) * euler(0.06f, -0.12f, 0), 1);
-        if (haunch) add(M::MeatHaunch, frameAt(apply(trunk, {-0.13f, 0.33f, 0.08f}), {-0.1f, 0.45f, -1}, {0, 1, 0}) * glm::scale(mat4(1), vec3(1.3f)), 1);
+        if (logs) add(M::LogBundle, glm::translate(mat4(1), apply(trunk, {-0.17f, 0.4f, -0.02f})) * euler(0.06f, -0.12f, 0), plain);
+        if (haunch) add(M::MeatHaunch, frameAt(apply(trunk, {-0.13f, 0.33f, 0.08f}), {-0.1f, 0.45f, -1}, {0, 1, 0}) * glm::scale(mat4(1), vec3(1.3f)), plain);
         if (load && e.cargoFrom == Type::Shoal)
             for (int i = 0; i < (load > 5 ? 2 : 1); ++i)
                 add(M::FishInHand, frameAt(q.hand[R] + vec3(-0.035f * static_cast<float>(i), -0.02f, 0.02f * static_cast<float>(i)),
-                                           {std::sin(c.time * 3 + static_cast<float>(i)) * 0.12f - 0.15f * static_cast<float>(i), -1, 0}, {0, 0, 1}), 1);
+                                           {std::sin(c.time * 3 + static_cast<float>(i)) * 0.12f - 0.15f * static_cast<float>(i), -1, 0}, {0, 0, 1}), plain);
         if (load && e.cargoFrom == Type::Flint)
-            add(M::FlintLump, glm::scale(glm::translate(mat4(1), (q.hand[R] + q.hand[L]) * 0.5f + vec3(0, 0.03f, 0.02f)), vec3(1.3f)), 1);
+            add(M::FlintLump, glm::scale(glm::translate(mat4(1), (q.hand[R] + q.hand[L]) * 0.5f + vec3(0, 0.03f, 0.02f)), vec3(1.3f)), plain);
         if (torch) flame(c, e, apply(body, q.hand[L] + vec3(0, 0.34f, 0)), body, q.hand[L]);
 
         atmosphere(c, e, m, at, body, head, act, moving, speed, wading, breathe);
