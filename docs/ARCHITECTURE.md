@@ -22,7 +22,8 @@ All rules live here. No graphics, no libraries, no floating point.
 - **People are kept, not counted.** A body has health, warmth and illness. At zero health a person
   collapses and can be saved for 45 seconds, less with every further fall. Death leaves a cairn and a grieving tribe.
 - **Path-finding** is A* on tiles with the path pulled taut afterwards. Connected regions are labelled once
-  a second, so asking "can I get there?" costs nothing and nobody searches for the unreachable.
+  a second, so asking "can I get there?" costs nothing. Whoever is sent somewhere out of reach heads for the nearest
+  spot that is not, instead of searching the whole valley first.
 
 ## The engine (`src/engine`)
 

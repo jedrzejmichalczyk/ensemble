@@ -30,6 +30,8 @@ public:
     bool passableGround(Tile t) const { return inside(t) && !solid_[static_cast<size_t>(idx(t))]; }
     bool water(Tile t) const { return height(t) < 0_fx; }
 
+    uint64_t fingerprint() const;                  // changes whenever the land does
+
     std::vector<uint8_t> forest;                   // 0..255 tree density wish, per tile
     std::vector<Tile> caves;                       // where a cave opens at the foot of a cliff
     Tile start[3];                                 // per player; [0] is the middle of the valley

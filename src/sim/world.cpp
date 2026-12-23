@@ -1,11 +1,13 @@
 #include "sim/world.h"
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
+#include "sim/journal.h"
 
 namespace sim {
 
 World::World(uint64_t seed) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL) {
-    ents_.reserve(4096);
+    ents_.reserve(kMaxEntities);  // never moves in memory, so a reference outlives a birth; unused room costs nothing
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);
     map_.generate(seed);
@@ -41,6 +43,7 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
         free_.pop_back();
     } else {
         slot = static_cast<uint32_t>(ents_.size());
+        if (slot >= kMaxEntities) { std::fputs("the valley is full\n", stderr); std::abort(); }
         ents_.emplace_back();
         generation_.push_back(0);
     }
@@ -227,8 +230,12 @@ Deny World::canQueue(int p, const Entity& at, Type unit, Tech tech) const {
     return pl.canPay(def(tech).cost) ? Deny::None : Deny::Cost;
 }
 
-void World::apply(const Command& c) {
-    if (c.player == 0 || c.player >= kPlayers || !player(c.player).alive) return;
+void World::apply(const Command& given) {
+    if (given.player == 0 || given.player >= kPlayers || !player(given.player).alive) return;
+    if (given.type > Type::Count || given.tech > Tech::Count || given.units.size() > kMaxEntities) return;
+    Command c = given;                                              // orders may come from anywhere: keep them inside the valley
+    c.at = {clamp(c.at.x, 0, Map::N), clamp(c.at.y, 0, Map::N)};
+    if (journal_) journal_->orders.push_back({now_, c});
     Player& pl = players_[c.player];
     auto pay = [&](Cost k, int sign) {
         pl.food -= sign * k.food;
@@ -307,7 +314,7 @@ void World::apply(const Command& c) {
             if (!b) break;
             const Type unit = c.kind == Command::Train ? c.type : Type::None;
             const Tech tech = c.kind == Command::Research ? c.tech : Tech::Count;
-            if (c.kind == Command::Train && !isHuman(unit)) break;
+            if (c.kind == Command::Train && (unit >= Type::Count || !isHuman(unit))) break;
             if (const Deny why = canQueue(c.player, *b, unit, tech); why != Deny::None) { deny(why); break; }
             pay(unit != Type::None ? def(unit).cost : def(tech).cost, 1);
             if (unit == Type::Hunter) {  // nobody appears out of thin air: one of us takes up the spear
@@ -422,6 +429,7 @@ void World::tick() {
             if (best) emit({.kind = Event::Rumour, .player = p, .at = best->pos, .target = best->id, .type = beast});
         }
     }
+    if (journal_ && now_ % Journal::kEvery == 0) journal_->marks.push_back({now_, checksum()});
 }
 
 // Two or more of the other tribe lingering near the hearth do not go unnoticed: there is smoke, there are tracks.
@@ -570,28 +578,6 @@ void World::updateSight() {
             for (int x = -4; x <= 4; ++x)
                 if (const Tile t{c.x + x, c.y + y}; x * x + y * y <= 18 && Map::inside(t)) sight_[p][static_cast<size_t>(Map::idx(t))] = 3;
     }
-}
-
-uint64_t World::checksum() const {
-    uint64_t h = 1469598103934665603ULL;
-    auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ULL; };
-    mix(now_);
-    mix(rng_.state);
-    for (const Entity& e : ents_) {
-        if (e.type == Type::None) continue;
-        mix(e.id.v);
-        mix(static_cast<uint64_t>(e.type) << 16 | static_cast<uint64_t>(e.task) << 8 | e.owner);
-        mix(static_cast<uint64_t>(e.pos.x.raw));
-        mix(static_cast<uint64_t>(e.pos.y.raw));
-        mix(static_cast<uint64_t>(e.hp) << 32 | static_cast<uint32_t>(e.amount));
-        mix(static_cast<uint64_t>(e.warmth) << 40 ^ static_cast<uint64_t>(e.sick) << 16 ^ static_cast<uint64_t>(e.fuel) ^ static_cast<uint64_t>(e.downedAt) << 20);
-        mix(static_cast<uint64_t>(e.cargo) << 32 | static_cast<uint32_t>(e.progress));
-    }
-    for (const Player& p : players_) {
-        mix(static_cast<uint64_t>(p.food) << 32 | static_cast<uint32_t>(p.wood));
-        mix(static_cast<uint64_t>(p.stone) << 32 | static_cast<uint32_t>(p.pop));
-    }
-    return h;
 }
 
 // --- Laying out a fresh valley ------------------------------------------------------------

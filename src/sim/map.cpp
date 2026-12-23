@@ -185,4 +185,11 @@ bool Map::attempt(uint64_t seed64) {
     return seen[static_cast<size_t>(idx(start[2]))] && reached > static_cast<size_t>(N * N * 2 / 5);
 }
 
+uint64_t Map::fingerprint() const {
+    uint64_t h = 1469598103934665603ULL;
+    for (Fixed v : height_) h = (h ^ static_cast<uint64_t>(v.raw)) * 1099511628211ULL;
+    for (uint8_t v : solid_) h = (h ^ v) * 1099511628211ULL;
+    return h;
+}
+
 }  // namespace sim

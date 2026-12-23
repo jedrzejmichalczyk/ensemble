@@ -25,7 +25,7 @@ if(ENSEMBLE_SANITIZE AND NOT MSVC)
 endif()
 
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
-add_library(sim STATIC src/sim/map.cpp src/sim/world.cpp src/sim/units.cpp src/sim/bot.cpp src/sim/save.cpp)
+add_library(sim STATIC src/sim/map.cpp src/sim/world.cpp src/sim/units.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
 
@@ -38,7 +38,7 @@ enable_testing()
 add_executable(sim_tests tests/sim_tests.cpp)
 target_link_libraries(sim_tests PRIVATE sim warnings)
 # Every case is its own process, so `ctest -j` spreads the long matches over all cores.
-foreach(case fixed determinism trees fishing hunting building fallen fire cooking children crowds orders walls caves hides fever loot raids saving)
+foreach(case fixed determinism trees fishing hunting building fallen fire cooking children crowds orders walls caves hides fever loot raids saving replay)
   add_test(NAME sim.${case} COMMAND sim_tests ${case})
 endforeach()
 foreach(seed RANGE 1 8)

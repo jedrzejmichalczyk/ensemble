@@ -12,6 +12,8 @@
 
 namespace sim {
 
+constexpr size_t kMaxEntities = 65536;   // a slot has 16 bits
+
 struct Id {
     uint32_t v = 0;  // generation << 16 | slot; 0 = nobody
     explicit operator bool() const { return v != 0; }
@@ -164,13 +166,18 @@ enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know };
 const char* bearing(Vec2 from, Vec2 to);
 std::string listed(const Parts& p);   // ", 5 hides, 4 bones"
 
+struct Journal;                               // journal.h: the record of a match
+
 class World {
 public:
     explicit World(uint64_t seed);
+    World(World&&) = default;
+    World& operator=(World&&) = default;
 
     void apply(const Command& c);
     void tick();
-    uint64_t checksum() const;
+    uint64_t checksum() const;                                      // of everything that is saved
+    void record(Journal* into) { journal_ = into; }                 // from now on, until told otherwise
 
     // The whole world as bytes, and back. A loaded world carries on exactly as the saved one would have.
     // load() refuses anything damaged or written by a different version of the rules.
@@ -260,6 +267,9 @@ private:
     void fell(Entity& tree, const Entity& cutter);
     bool findPath(Vec2 from, Vec2 to, Fixed reach, int half, std::vector<Vec2>& out);
     bool clearLine(Vec2 a, Vec2 b) const;
+    std::array<uint16_t, 9> footing(Vec2 p) const;
+    bool connected(Vec2 from, Vec2 to, Fixed half, Fixed reach) const;
+    std::optional<Tile> nearestConnected(Vec2 from, Vec2 to) const;
     bool firelit(Vec2 p) const;
     void eveningMeal();
     void spoil();
@@ -281,6 +291,7 @@ private:
     std::array<Player, kPlayers> players_{};
     std::array<std::vector<uint8_t>, kPlayers> sight_;              // bit 0 visible, bit 1 explored
     std::vector<Event> events_;
+    Journal* journal_ = nullptr;
 
     // path-finder scratch, reused between searches
     std::vector<uint16_t> region_;                                  // walkable tiles with the same label connect; 0 = blocked

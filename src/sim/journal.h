@@ -1,0 +1,32 @@
+// A match on record: how the world was, and every order since. Played back it gives the same match again,
+// tick for tick, which is how a mistake seen once can be looked at as often as needed.
+#pragma once
+#include <filesystem>
+#include <optional>
+#include <vector>
+#include "sim/world.h"
+
+namespace sim {
+
+struct Journal {
+    static constexpr uint32_t kEvery = 200;                 // ticks between two fingerprints
+    struct Order { uint32_t tick = 0; Command command; };   // given after this tick, before the next
+    struct Mark { uint32_t tick = 0; uint64_t sum = 0; };
+    std::vector<uint8_t> start;                             // a saved world
+    std::vector<Order> orders;
+    std::vector<Mark> marks;
+
+    explicit Journal(const World& w) : start(w.save()) {}
+    Journal() = default;
+
+    bool write(const std::filesystem::path& path) const;
+    static std::optional<Journal> read(const std::filesystem::path& path);
+
+    struct Replay {
+        std::optional<World> world;                         // as it was at the end; empty if the start cannot be read
+        uint32_t strayed = 0;                               // the first fingerprint that did not match, 0 if all did
+    };
+    Replay replay(uint32_t until = UINT32_MAX) const;       // up to this tick, or as far as the record goes
+};
+
+}  // namespace sim

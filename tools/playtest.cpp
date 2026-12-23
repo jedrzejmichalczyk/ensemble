@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include "sim/journal.h"
 #include "sim/savefile.h"
 
 using namespace sim;
@@ -20,6 +21,8 @@ const char* kHelp = R"(Ensemble playtest
 
   playtest new GAME [seed]          start a match, saved in the file GAME
   playtest GAME "order; order; ..." carry out orders, then report
+  playtest replay MATCH [tick GAME] play back a recorded match (the game keeps last.match beside its saves) and check
+                                    that it goes the same way; or stop at a tick and save that moment as GAME
   playtest balance [seeds] [days]   computer against computer, many matches, statistics
 
 Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunters, kids, grown.
@@ -496,11 +499,23 @@ int balance(int seeds, int days) {
     return 0;
 }
 
+int replay(const char* file, uint32_t until, const char* to) {
+    const std::optional<Journal> j = Journal::read(file);
+    if (!j) { std::printf("cannot read %s\n", file); return 1; }
+    const Journal::Replay r = j->replay(until);
+    if (!r.world) { std::printf("%s was recorded by a different version of the rules\n", file); return 1; }
+    std::printf("%zu orders, up to tick %u, day %d: %s\n", j->orders.size(), r.world->now(), r.world->day(),
+                r.strayed ? ("went another way before tick " + std::to_string(r.strayed)).c_str() : "the same match again");
+    if (to && !writeSave(to, *r.world, {})) { std::printf("cannot write %s\n", to); return 1; }
+    return r.strayed ? 2 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2 || std::string(argv[1]) == "--help") { std::fputs(kHelp, stdout); return argc < 2; }
     const std::string first = argv[1];
+    if (first == "replay" && argc > 2) return replay(argv[2], argc > 4 ? static_cast<uint32_t>(std::strtoul(argv[3], nullptr, 10)) : UINT32_MAX, argc > 4 ? argv[4] : nullptr);
     if (first == "balance") return balance(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3 ? std::atoi(argv[3]) : 6);
     const bool fresh = first == "new";
     if (argc < 3) { std::fputs(kHelp, stdout); return 1; }

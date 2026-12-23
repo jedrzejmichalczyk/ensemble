@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
+#include "sim/journal.h"
 #include "sim/world.h"
 
 using namespace sim;
@@ -55,6 +57,11 @@ static void sameSeedSameWorld() {
     CHECK(one == run(11));
     CHECK(one != run(12));
     std::printf("  checksum after 6000 ticks: %016llx\n", static_cast<unsigned long long>(one.back()));
+    // Through winter and raids as well; CI compares these numbers between compilers.
+    World w(2);
+    Bot a(1), b(2);
+    for (int i = 0; i < 50000; ++i) { a.think(w); b.think(w); w.tick(); w.clearEvents(); }
+    std::printf("  checksum after 50000 ticks: %016llx\n", static_cast<unsigned long long>(w.checksum()));
 }
 
 static void treesFallThenYieldWood() {
@@ -330,8 +337,10 @@ static void tribesThriveOnEveryMap() {
 
 // A raider finds the camp empty, fills their arms and gets home with it; caught on the way, everything goes back.
 static void raidersCarryOffLoot() {
-    for (const bool caught : {false, true}) {
-        World w(7);  // no wolves on the way here
+    // Unhindered, a thief brings home a full load. With the band after them they lose it, or get away with less.
+    int catches = 0;
+    for (const uint64_t seed : {6, 7, 8, 9, 12}) for (const bool caught : {false, true}) {
+        World w(seed);
         const Id thief = first(w, Type::Hunter, 2)->id;
         const Vec2 camp = first(w, Type::Hearth, 1)->pos, theirs = first(w, Type::Hearth, 2)->pos;
         Command away{.kind = Command::Move, .player = 1, .at = camp + normalize(camp - theirs) * 10};
@@ -358,8 +367,11 @@ static void raidersCarryOffLoot() {
         }
         std::printf("  robbed %d  brought home %d  recovered %d\n", robbed, looted, recovered);
         CHECK(robbed == 1);
-        CHECK(caught ? recovered > 0 && !looted : looted == kLoot && !recovered);
+        if (!caught) CHECK(looted == kLoot && !recovered);
+        else CHECK(recovered > 0 ? !looted : looted > 0 && looted < kLoot);
+        catches += recovered > 0;
     }
+    CHECK(catches > 0);
 }
 
 // A cave with a bear in front of it is the bear's. An empty one belongs to whoever moves in.
@@ -510,6 +522,48 @@ static void savedWorldsCarryOn() {
     CHECK(!World::load({}));
 }
 
+// Record a match, write it down, read it back, play it again: nothing may differ. And a tampered record must be noticed.
+static void recordedMatchesReplay() {
+    World w(6);
+    Bot a(1), b(2);
+    for (int i = 0; i < 700; ++i) { a.think(w); b.think(w); w.tick(); w.clearEvents(); }
+    Journal j(w);
+    w.record(&j);
+    for (int i = 0; i < 5000; ++i) { a.think(w); b.think(w); w.tick(); w.clearEvents(); }
+    CHECK(j.orders.size() > 10);
+    const auto file = std::filesystem::temp_directory_path() / "ensemble-test.match";
+    CHECK(j.write(file));
+    std::optional<Journal> read = Journal::read(file);
+    std::filesystem::remove(file);
+    CHECK(read.has_value());
+    if (!read) return;
+    const Journal::Replay same = read->replay();
+    CHECK(same.world && !same.strayed);
+    CHECK(same.world->now() >= 5600);
+    std::erase_if(read->orders, [](const Journal::Order& o) { return o.command.player == 1; });
+    CHECK(read->replay().strayed != 0);
+}
+
+// Orders with absurd contents do nothing worse than nothing.
+static void absurdOrdersAreHarmless() {
+    World w(5);
+    const Id g = first(w, Type::Gatherer, 1)->id, h = first(w, Type::Hearth, 1)->id;
+    for (int64_t raw : {int64_t{1} << 40, INT64_MAX, INT64_MIN})
+        for (int k = 0; k <= Command::Rest + 1; ++k)
+            for (int t : {0, 1, static_cast<int>(Type::Hut), static_cast<int>(Type::Count), 255}) {
+                Command c;
+                c.kind = static_cast<Command::Kind>(k);
+                c.player = 1;
+                c.units = {k == Command::Rally || k == Command::Train ? h : g};
+                c.at = {Fixed::fromRaw(raw), Fixed::fromRaw(-(raw / 2))};
+                c.type = static_cast<Type>(t);
+                c.tech = static_cast<Tech>(t);
+                w.apply(c);
+                w.tick();
+            }
+    CHECK(Map::inside(tileOf(w.find(g)->pos)));
+}
+
 int main(int argc, char** argv) {
     if (argc > 2) onlySeed = std::strtoull(argv[2], nullptr, 10);
     const std::pair<const char*, void (*)()> tests[] = {
@@ -524,7 +578,8 @@ int main(int argc, char** argv) {
         {"cooking", meatMustBeCooked},
         {"children", childrenGrowUpAndGrownUpsLearn},
         {"crowds", idlePeopleMakeWay},
-        {"orders", ordersFromTheWrongPlayerAreIgnored},
+        {"orders", [] { ordersFromTheWrongPlayerAreIgnored(); absurdOrdersAreHarmless(); }},
+        {"replay", recordedMatchesReplay},
         {"walls", peopleNeverStandInWalls},
         {"thrive", tribesThriveOnEveryMap},
         {"loot", raidersCarryOffLoot},

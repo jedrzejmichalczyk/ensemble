@@ -1,70 +1,13 @@
 // Saved games: every field of the world, in order, as little-endian bytes.
 // Adding a field to Entity, Player or World? Add it here too and raise kVersion.
-#include <type_traits>
-#include "sim/world.h"
+#include "sim/archive.h"
 
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 11;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 12;  // "ENSL"
 
-uint64_t hash(std::span<const uint8_t> bytes) {
-    uint64_t h = 1469598103934665603ULL;
-    for (uint8_t b : bytes) h = (h ^ b) * 1099511628211ULL;
-    return h;
-}
-
-template <class T> concept Number = std::is_integral_v<T> || std::is_enum_v<T>;
-
-struct Writer {
-    std::vector<uint8_t> bytes;
-    static constexpr bool reading = false;
-    template <Number T> void number(T& v) {
-        const auto u = static_cast<uint64_t>(v);
-        for (size_t i = 0; i < sizeof(T); ++i) bytes.push_back(static_cast<uint8_t>(u >> (8 * i)));
-    }
-};
-struct Reader {
-    std::span<const uint8_t> bytes;
-    size_t at = 0;
-    bool ok = true;
-    static constexpr bool reading = true;
-    template <Number T> void number(T& v) {
-        if (bytes.size() - at < sizeof(T)) { ok = false; v = T{}; return; }
-        uint64_t u = 0;
-        for (size_t i = 0; i < sizeof(T); ++i) u |= uint64_t{bytes[at++]} << (8 * i);
-        if constexpr (std::is_same_v<T, bool>) v = u != 0;
-        else v = static_cast<T>(u);
-    }
-};
-
-template <class A, Number T> void io(A& a, T& v) { a.number(v); }
-template <class A> void io(A& a, Fixed& v) { io(a, v.raw); }
-template <class A> void io(A& a, Vec2& v) { io(a, v.x); io(a, v.y); }
-template <class A> void io(A& a, Id& v) { io(a, v.v); }
-template <class A> void io(A& a, Job& v);
-template <class A> void io(A& a, Parts& v);
-template <class A> void io(A& a, Entity& v);
-template <class A> void io(A& a, Projectile& v);
-template <class A> void io(A& a, Player& v);
-template <class A, class T, size_t N> void io(A& a, std::array<T, N>& v) { for (T& x : v) io(a, x); }
-template <class A, class T, size_t N> void io(A& a, T (&v)[N]) { for (T& x : v) io(a, x); }
-template <class A, class T> void io(A& a, std::optional<T>& v) {
-    bool has = v.has_value();
-    io(a, has);
-    if constexpr (A::reading) { if (has) v.emplace(); else v.reset(); }
-    if (has) io(a, *v);
-}
-template <class A, class T> void io(A& a, std::vector<T>& v) {
-    auto n = static_cast<uint32_t>(v.size());
-    io(a, n);
-    if constexpr (A::reading) {
-        if (n > a.bytes.size() - a.at) { a.ok = false; return; }  // every element takes at least a byte
-        v.assign(n, T{});
-    }
-    for (T& x : v) io(a, x);
-}
-template <class A, class... T> void all(A& a, T&... v) { (io(a, v), ...); }
+}  // namespace
 
 template <class A> void io(A& a, Parts& v) { all(a, v.hide, v.fur, v.bone, v.ivory); }
 template <class A> void io(A& a, Job& v) { all(a, v.unit, v.tech, v.ticks); }
@@ -85,17 +28,21 @@ template <class A> void io(A& a, Player& p) {
     all(a, p.food, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
 }
 
-}  // namespace
-
 template <class Archive> void World::archive(Archive& a) {
     all(a, rng_.state, now_, ents_, free_, generation_, occupant_, shots_, players_, sight_, region_);
+}
+
+uint64_t World::checksum() const {
+    Hasher h;
+    const_cast<World*>(this)->archive(h);  // a Hasher only looks
+    return h.sum;
 }
 
 std::vector<uint8_t> World::save() const {
     Writer w;
     uint32_t magic = kMagic, version = kVersion;
-    uint64_t seed = seed_;
-    all(w, magic, version, seed);
+    uint64_t seed = seed_, land = map_.fingerprint();
+    all(w, magic, version, seed, land);
     const_cast<World*>(this)->archive(w);  // a Writer only looks
     uint64_t sum = hash(w.bytes);
     io(w, sum);
@@ -105,13 +52,14 @@ std::vector<uint8_t> World::save() const {
 std::optional<World> World::load(std::span<const uint8_t> bytes) {
     if (bytes.size() < 24) return {};
     Reader r{bytes.first(bytes.size() - 8)}, tail{bytes.last(8)};
-    uint64_t sum = 0, seed = 0;
+    uint64_t sum = 0, seed = 0, land = 0;
     uint32_t magic = 0, version = 0;
     io(tail, sum);
     if (sum != hash(r.bytes)) return {};
-    all(r, magic, version, seed);
+    all(r, magic, version, seed, land);
     if (magic != kMagic || version != kVersion) return {};
     std::optional<World> w(std::in_place, seed);  // the land itself grows from the seed again
+    if (w->map_.fingerprint() != land) return {};          // the generator has changed: this would be another valley
     const size_t tiles = w->occupant_.size();
     w->archive(r);
     const bool whole = r.ok && r.at == r.bytes.size() && w->generation_.size() == w->ents_.size() &&

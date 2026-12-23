@@ -14,6 +14,7 @@
 #include "game/renderer.h"
 #include "game/scene.h"
 #include "game/soundscape.h"
+#include "sim/journal.h"
 #include "sim/savefile.h"
 
 using namespace game;
@@ -181,13 +182,14 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
 
 // Two saves: the one the player asks for, and the one the game keeps every morning and on leaving.
 struct Shelf {
-    std::filesystem::path asked, kept;
+    std::filesystem::path asked, kept, record;
     Shelf() {
         char* dir = SDL_GetPrefPath("", "ensemble");
         const std::filesystem::path base = dir ? std::filesystem::path(reinterpret_cast<const char8_t*>(dir)) : std::filesystem::path(".");
         SDL_free(dir);
         asked = base / "valley.save";
         kept = base / "morning.save";
+        record = base / "last.match";
     }
     // The newest first, or the player's own first.
     std::vector<std::filesystem::path> order(bool newest) const {
@@ -244,6 +246,8 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         while (!leave) {  // one turn of this loop is one valley
             const bool resumed = next.has_value();
             sim::World world = next ? std::move(next->world) : sim::World(seed);
+            sim::Journal journal(world);  // everything that happens, to be played back when something looks wrong
+            world.record(&journal);
             Scene scene(world, models);
             Renderer renderer(gpu, world, models);
             Hud hud(1);
@@ -289,6 +293,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                     hud.onTick(world);
                     sounds.onEvents(world, cam);
                     world.clearEvents();
+                    if (keeps && begun && world.now() % 1200 == 0) journal.write(shelf.record);
                     if (keeps && world.dayTick() == sim::kDayTicks * 24 / 100 && world.player(1).alive) keep(shelf.kept);
                 }
                 sounds.update(world, cam, static_cast<float>(dt), hud.paused);
@@ -318,6 +323,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 }
                 if (hud.quit || (stopAfter && world.now() >= stopAfter)) over = leave = true;
             }
+            if (keeps && begun) journal.write(shelf.record);
             // A valley only looked at behind the title is not worth keeping.
             if (keeps && begun && !next && (world.now() > 200 || resumed) && world.player(1).alive) keep(shelf.kept);
             sound = hud.sound;

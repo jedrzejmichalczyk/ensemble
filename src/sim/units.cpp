@@ -44,6 +44,50 @@ bool World::clearLine(Vec2 a, Vec2 b) const {
     return walkable(tileOf(b));
 }
 
+// The labels of the ground somebody stands on, or right beside if they stand in a doorway or among trees.
+std::array<uint16_t, 9> World::footing(Vec2 p) const {
+    std::array<uint16_t, 9> out{};
+    const Tile t = tileOf(p);
+    auto region = [&](Tile n) { return Map::inside(n) ? region_[static_cast<size_t>(Map::idx(n))] : uint16_t{0}; };
+    if ((out[0] = region(t))) return out;
+    size_t i = 0;
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x) out[i++] = region({t.x + x, t.y + y});
+    return out;
+}
+
+// Is there ground within `reach` of a square around `to` that one can walk to? Same measure as the path-finder's.
+bool World::connected(Vec2 from, Vec2 to, Fixed half, Fixed reach) const {
+    const auto mine = footing(from);
+    const Tile c = tileOf(to);
+    const int r = (half + reach).floor() + 1;
+    for (int y = c.y - r; y <= c.y + r; ++y)
+        for (int x = c.x - r; x <= c.x + r; ++x) {
+            if (!Map::inside({x, y})) continue;
+            const uint16_t there = region_[static_cast<size_t>(Map::idx({x, y}))];
+            if (!there || std::find(mine.begin(), mine.end(), there) == mine.end()) continue;
+            const Vec2 p = center({x, y});
+            if (length({max(abs(p.x - to.x) - half, 0), max(abs(p.y - to.y) - half, 0)}) < reach + 0.1_fx) return true;
+        }
+    return false;
+}
+
+std::optional<Tile> World::nearestConnected(Vec2 from, Vec2 to) const {
+    const auto mine = footing(from);
+    const Tile c = tileOf(to);
+    std::optional<Tile> best;
+    Fixed bestD = 1000;
+    for (int r = 0; r < Map::N && Fixed(r) - 1 < bestD; ++r)        // ring by ring
+        for (int y = c.y - r; y <= c.y + r; ++y)
+            for (int x = c.x - r; x <= c.x + r; x += (y == c.y - r || y == c.y + r || !r) ? 1 : 2 * r) {
+                if (!Map::inside({x, y})) continue;
+                const uint16_t there = region_[static_cast<size_t>(Map::idx({x, y}))];
+                if (!there || std::find(mine.begin(), mine.end(), there) == mine.end()) continue;
+                if (const Fixed d = distance(center({x, y}), to); d < bestD) { bestD = d; best = Tile{x, y}; }
+            }
+    return best;
+}
+
 // A* over tiles. If the goal cannot be reached the path leads as close as possible and the
 // function returns false.
 bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec2>& out) {
@@ -51,7 +95,16 @@ bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec
     const Tile start = tileOf(from);
     if (!Map::inside(start)) return false;
     ++stamp_;
-    const Fixed half = Fixed::ratio(half2, 2);
+    Fixed half = Fixed::ratio(half2, 2);
+    // Can we get there at all? If not, do not search the whole valley to find out: head for the nearest spot we can reach.
+    const bool cutOff = !connected(from, to, half, reach);
+    if (cutOff) {
+        const std::optional<Tile> near = nearestConnected(from, to);
+        if (!near) return false;
+        to = center(*near);
+        half = 0;
+        reach = 0.4_fx;
+    }
     // Remaining distance in tenths of a tile, never an overestimate.
     auto remaining = [&](Tile t) {
         const Vec2 c = center(t);
@@ -104,7 +157,7 @@ bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec
         out.push_back(at = tiles[j]);
         i = j + 1;
     }
-    return bestLeft == 0;
+    return bestLeft == 0 && !cutOff;
 }
 
 void World::walkTo(Entity& e, Vec2 goal) {
@@ -139,8 +192,8 @@ bool World::follow(Entity& e) {
             e.stuck = 0;
             break;
         }
-        const Vec2 dir = normalize(to - e.pos);
-        e.pos += dir * pace;
+        const Vec2 dir = normalize(to - e.pos), next = e.pos + dir * pace;
+        if (map_.passableGround(tileOf(next)) || !map_.passableGround(tileOf(e.pos))) e.pos = next;  // never up a cliff or into the deep
         turnTo(e, e.pos + dir);
         if (d < e.best - 0.02_fx) { e.best = d; e.stuck = 0; }
         else ++e.stuck;
@@ -770,6 +823,7 @@ void World::fell(Entity& tree, const Entity& cutter) {
     for (const Vec2 t : tries) {
         const Vec2 dir = normalize(t), at = tree.pos + dir * 1.15_fx;
         if (!walkable(tileOf(at)) || !clearLine(at, at + dir * 0.4_fx)) continue;
+        if (!connected(cutter.pos, center(tileOf(at)), 0, 0)) continue;  // not into a thicket where nobody can get at it
         tree.fallDir = dir;
         tree.log = at;
         break;
@@ -1184,7 +1238,7 @@ void World::tickAnimal(Entity& e) {
             e.work = Work::Eat;
             if (rng_.range(0, 150) == 0) {
                 const Vec2 to = e.home + Vec2{rng_.between(-4, 4), rng_.between(-4, 4)};
-                if (walkable(tileOf(to)) && !map_.water(tileOf(to))) {
+                if (walkable(tileOf(to)) && !map_.water(tileOf(to)) && connected(e.pos, center(tileOf(to)), 0, 0)) {
                     e.work = Work::None;
                     e.task = Task::Move;
                     walkTo(e, to);
