@@ -1,18 +1,82 @@
 # Where this is going
 
-The order follows one idea from issue #2: first the wild, then the neighbours.
+> Your land is dying. Lead your people to a safer one: over the mountains, around them or across the sea.
+> You see only what is near and choose your way by signs. Most groups never arrive. Those who do must hold the new land,
+> until no other tribe can destroy them.
 
-## Now: one valley, one winter
-Forage, hunt, fish, build, move into caves, keep the fire, survive the cold, reach the Tool Age. A rival tribe shares the valley.
+**Decided** marks what is settled. Everything else is a proposal, to be tried and changed. All times and sizes are guesses
+until somebody has played them.
 
-## Next
-- **After the Tool Age.** Playtesters run out of goals there. The game needs a reason to go on.
+## What is decided
+
+- **The journey is the game.** It leads through hardship to a safer region.
+- **There is more than one way:** the mountains, a much longer way around them, or the sea, with boats.
+- **Crossing the Alps overwhelms.** It takes about 20 minutes of play.
+- **You never see the whole land.** The camera stays close. It has to feel as if something more interesting may lie further on;
+  the map itself need not be huge, and paths are only searched nearby.
+- **Groups often die, all of them.** Only a well-chosen way through the land saves them.
+- **When the last one dies, the game is over.** Start again or load a saved game.
+- **You win when you are safe:** no other tribe can destroy you.
+
+## Three acts
+
+**1. Leave.** Winters grow longer, herds fewer, and a stronger tribe presses. When do you go, and what do you carry?
+
+**2. Cross.** No way is best every time.
+
+| Way | Time | What kills | What it takes |
+|---|---|---|---|
+| Over the mountains | 20 min | cold, storms, falls, no firewood | furs, boots, carried wood, the right season |
+| Around, by land | 40 min | hunger, wolves, other tribes, a winter on the way | good hunters, stores, several camps |
+| Across the sea | 10 min, after long preparation | storms, drowning, all lost at once | wood, hides, new skills, calm weather |
+
+Signs instead of a map: smoke on the horizon, birds over water, a herd that knows where it is going, a painting in a cave.
+Turning back is possible and costs days and food.
+
+**3. Hold.** Safe means that the land feeds you through a winter, that there are enough grown people and children for one bad day
+not to end the tribe, and that no tribe can destroy you. The proof is one whole winter like that, with the strongest attack the
+others can make. Safety comes from strength, from distance (a pass that snow closes, a sea) or from friendship. The way you came
+matters here: others can follow a trail over land.
+
+## The order of work
+
+1. **A small crossing**, about five minutes: one valley, one pass, two ways, winter coming. If this is not tense, a bigger
+   mountain will not help. It needs:
+   - moving as a group: packing up the camp, sharing out the loads, carrying embers
+   - exhaustion, and people and animals that can fall
+   - a place to leave and a place to reach
+   - an ending that says how far they came, how long they lasted and what killed them
+   - the last few mornings kept as saved games, not only one, so that a doomed morning is not the only way back
+2. **The mountains in full**, about 20 minutes: long land that is alive only around the people (roughly 700 tiles, five or six of
+   today's maps end to end), ranges with valleys and passes, storms, avalanches, passes that close.
+3. **A rival worth fearing.** It grows, follows, attacks with a plan, and uses boulders, fire and high ground. With it comes act
+   three and the real victory.
+4. **The way around:** rivers with fords and log bridges, steppe, coast.
+5. **The sea:** first a raft across a strait, sailing later.
+6. **Friendship:** gifts, trade, marriages between tribes.
+
+The computer plays each step many times before people do. A first target: careless groups nearly always die, careful ones arrive
+about one time in three. A death must be fair: afterwards one should know which decision it was.
+
+## Today
+
+One valley of 128 x 128 tiles with a rival tribe: forage, hunt, fish, build, move into caves, keep the fire, survive the winter,
+reach the Tool Age. Spears, trunks, boulders, snow, fire and wind follow real physics. People and animals cannot climb steep rock
+and do not fall; there are lakes, but no rivers and no sea. The rival does not use boulders or fire yet.
+
+## Still open
+
+- Is reaching the Tool Age still an ending, or only a step on the way?
+- The same mountains every time, or new ones?
+- Can several ways be mixed, a raft over a lake in the middle of the mountains?
+
+## Ideas kept for later
+
 - **Bonds.** Couples, parents and children, elders who teach. Losing someone should be felt by particular people.
 - **Burial and memory.** The tribe's own cave wall, painted with what happened to it.
 - **Seasons that move animals.** Herds migrate, rivers freeze, berries only in autumn.
-- **Trade and truce** with the neighbours before spears.
-
-## Later
+- Ice that carries people and breaks under a mammoth; traps; climbing with ropes.
+- A map of Ice Age Europe, with regions shaped after real places.
 - Multiplayer in lockstep, on top of the deterministic simulation.
 - The Tool Age itself: farming, pottery, dogs.
 - Map editor and scenarios.
