@@ -43,6 +43,7 @@ enum class M : int {
     Lodge,          // 3x3 long A-frame hide hall with antlers over the door, ~2.0 tall
     CampStones,     // 1x1 campfire
     Flame,          // unit flame, r 0.3, height 1, origin at the bottom; drawn with glow = 1, animated by scaling
+    Cave, CavePaint, // 3x3 rock with a dark mouth towards +Z+X, ~2.3 tall; the hands its people left around it
     Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
     // --- ground cover
     GrassA, GrassB, Fern, FlowerWhite, FlowerRed, Reeds, Pebbles, Mushroom, Bones,

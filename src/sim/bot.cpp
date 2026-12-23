@@ -108,7 +108,12 @@ void Bot::think(World& w) {
                 if (e.owner == me_ && w.accepts(e.type, r) && distance(e.pos, at) < 6) return true;
             return false;
         };
+        // An own cave without a fire at its mouth is only a hole in the rock.
+        const Entity* dark = nullptr;
+        for (const Entity& e : w.entities())
+            if (e.type == Type::Cave && e.owner == me_ && !w.warmRoof(e)) dark = &e;
         if (tight) placed = build(Type::Hut, home, 5);
+        else if (dark && pl.wood > 80 && w.night()) placed = build(Type::Campfire, dark->pos + Vec2{3, 3}, 0);
         else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);
         else if (pl.food > w.foodRoom(me_) - 40 && w.foodRoom(me_) < 1000) placed = build(Type::DryingRack, home, 5);
         else if (berries && !covered(berries->pos, Res::Food)) placed = build(Type::DryingRack, berries->pos, 0);
@@ -118,6 +123,36 @@ void Bot::think(World& w) {
             placed = build(Type::DryingRack, fish->pos, 0);
     }
     if (placed) return;
+
+    // --- caves: move into the empty ones, and spear the bear in its winter sleep to get the others
+    if (w.now() % 400 < 20 && gatherers.size() >= 6 && !w.night()) {
+        const Entity* cave = nullptr;
+        Fixed far = 30;
+        for (const Entity& e : w.entities())
+            if (e.type == Type::Cave && !e.owner && w.explored(me_, tileOf(e.pos)) && distance(e.pos, home) < far && w.reachable(home, e)) { far = distance(e.pos, home); cave = &e; }
+        if (cave && !w.denned(*cave)) {
+            const Entity* who = *std::min_element(gatherers.begin(), gatherers.end(), [&](const Entity* a, const Entity* b) { return distance(a->pos, cave->pos) < distance(b->pos, cave->pos); });
+            if (who->task != Task::Build) send({.kind = Command::Target, .units = {who->id}, .target = cave->id});
+        } else if (cave && w.winter() && hunters.size() >= 3 && !m_.stage) {
+            const Entity* bear = nullptr;
+            for (const Entity& e : w.entities()) if (e.type == Type::Bear && distance(e.pos, cave->pos) < 8) bear = &e;
+            Command c{.kind = Command::Target};
+            for (const Entity* h : hunters) if (!h->sick && h->hp * 10 > def(h->type).hp * 8) c.units.push_back(h->id);
+            if (bear && c.units.size() >= 3) { c.target = bear->id; send(c); }
+        }
+    }
+
+    // --- somebody sits with every feverish child
+    for (const Entity& kid : w.entities()) {
+        if (kid.owner != me_ || !kid.sick || !w.child(kid) || kid.downed()) continue;
+        const Entity* carer = nullptr;
+        bool held = false;
+        for (const Entity* g : gatherers) {
+            held |= g->task == Task::Tend && g->target == kid.id;
+            if (!g->sick && g->task != Task::Tend && !g->cargo && (!carer || distance(g->pos, kid.pos) < distance(carer->pos, kid.pos))) carer = g;
+        }
+        if (!held && carer) send({.kind = Command::Target, .units = {carer->id}, .target = kid.id});
+    }
 
     // --- who does what: keep food : wood : flint near 6 : 3 : 1
     const int weight[3] = {6, pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};

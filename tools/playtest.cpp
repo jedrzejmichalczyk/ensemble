@@ -26,6 +26,8 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   (hunters can also: gather WHO meat, and they carry home what they hunt)
   gather WHO KIND        berries, wood, flint, fish, meat (nearest you know of), or #id
   build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth; without x,y: a free spot near the hearth
+  settle WHO [cave|#id]  move into a cave: shelter for six, room for 400 food, and with a campfire at its mouth very warm.
+                         Beasts within 8 tiles of it must be gone first. Bears sleep in winter.
   help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
   hunt WHO KIND|#id      deer, wolf, lion, bear, mammoth (nearest in sight)
   move WHO x,y           march WHO x,y = attack-move
@@ -58,7 +60,7 @@ struct Named { const char* word; Type type; };
 constexpr Named kThings[] = {
     {"berries", Type::BerryBush}, {"berry", Type::BerryBush}, {"bush", Type::BerryBush}, {"wood", Type::Tree}, {"tree", Type::Tree}, {"trees", Type::Tree},
     {"flint", Type::Flint}, {"stone", Type::Flint}, {"fish", Type::Shoal}, {"shoal", Type::Shoal}, {"meat", Type::Carcass}, {"carcass", Type::Carcass},
-    {"hut", Type::Hut}, {"rack", Type::DryingRack}, {"stockpile", Type::Stockpile}, {"campfire", Type::Campfire}, {"lodge", Type::Lodge}, {"hearth", Type::Hearth},
+    {"hut", Type::Hut}, {"rack", Type::DryingRack}, {"stockpile", Type::Stockpile}, {"campfire", Type::Campfire}, {"lodge", Type::Lodge}, {"hearth", Type::Hearth}, {"cave", Type::Cave},
     {"deer", Type::Deer}, {"wolf", Type::Wolf}, {"lion", Type::Lion}, {"bear", Type::Bear}, {"mammoth", Type::Mammoth}};
 constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage"};
 
@@ -125,7 +127,7 @@ struct Game {
                 case Event::Downed: s = "! " + nameOf(e.target) + " has fallen at " + at(e.at) + " (" + (w.find(e.who) ? nameOf(e.who) : e.value ? "HUNGER" : "cold or illness") + "), 45 s to save them"; bad = true; break;
                 case Event::Saved: s = nameOf(e.target) + " is saved"; break;
                 case Event::Death: s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
-                case Event::Sick: s = nameOf(e.target) + " is ill"; break;
+                case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: send an adult to sit with them by the fire (help WHO NAME)" : " is ill"); break;
                 case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
                 case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
                 case Event::FireLit: s = "fire lit at " + at(e.at); break;
@@ -142,10 +144,11 @@ struct Game {
                 case Event::Looted: s = "LOOT: " + std::to_string(e.value) + goods(e.type) + " brought home"; break;
                 case Event::Stolen: s = "the raiders got away with " + std::to_string(e.value) + goods(e.type); break;
                 case Event::Spoiled: s = std::to_string(e.value) + " food went bad: hearth and racks keep only " + std::to_string(w.foodRoom(kMe)) + " (200 each)"; break;
-                case Event::Rumour: s = "the elders say: " + lower(def(e.type).name) + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
+                case Event::Joined: s = nameOf(e.target) + ", a wanderer, joins the tribe at " + at(e.at); break;
+                case Event::Rumour: s = "the elders say: " + std::string(e.type == Type::Bear ? "a cave with a bear in it" : "mammoths") + " to the " + bearing(home(), e.at) + ", about " + std::to_string(distance(home(), e.at).floor()) + " tiles away"; break;
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter"};
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "the bushes are bare in winter", "a beast lives in that cave, drive it out first"};
                     s = std::string("refused: ") + why[e.value];
                     break;
                 }
@@ -214,7 +217,7 @@ struct Game {
         if (t == Type::None || isAnimal(t) != hunted) return nullptr;
         const Entity* best = nullptr;
         for (const Entity& e : w.entities())
-            if (e.type == t && knows(w, e) && (e.amount > 0 || isAnimal(t)) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
+            if (e.type == t && knows(w, e) && (e.amount > 0 || isAnimal(t) || (t == Type::Cave && !e.owner)) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
         return best;
     }
 
@@ -245,6 +248,7 @@ struct Game {
         if (verb == "child" || verb == "hunter" || verb == "learn" || verb == "rally") {
             in >> what;
             what = lower(what);
+            if (verb == "hunter" && !what.empty()) news += "  note: hunter takes no name, the nearest free gatherer to the lodge goes\n";
             Type place = verb == "hunter" ? Type::Lodge : Type::Hearth;
             if (verb == "learn") {
                 const auto it = std::find_if(std::begin(kTechWords), std::end(kTechWords), [&](const char* t) { return what == t; });
@@ -272,7 +276,8 @@ struct Game {
         c.units = people(who);
         if (c.units.empty()) return;
         what = lower(what);
-        if (verb == "gather" || verb == "help" || verb == "hunt") {
+        if (verb == "gather" || verb == "help" || verb == "settle" || verb == "hunt") {
+            if (what.empty() && verb == "settle") what = "cave";
             const Entity* t = thing(what, verb == "hunt");
             if (!t) return fail("you know of no such thing");
             c.kind = Command::Target;
@@ -372,6 +377,7 @@ struct Game {
                 const Entity& e = *list[i];
                 o << "  #" << e.id.v << " at " << at(e.pos) << " (" << distance(e.pos, home()).floor() << " away";
                 if (isResource(e.type)) o << ", " << e.amount << " left";
+                else if (e.type == Type::Cave) o << (w.denned(e) && w.visible(kMe, tileOf(e.pos)) ? ", something lives in it" : e.owner ? "" : ", free or unknown");
                 else if (def(e.type).hp) o << ", hp " << e.hp;
                 if (isAnimal(e.type) && e.task == Task::Attack) o << ", ATTACKING";
                 o << ")";

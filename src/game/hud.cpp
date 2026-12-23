@@ -84,7 +84,7 @@ int glyphOf(const World& w, const Entity& e) {
         case Type::Flint: return engine::GlStone;
         case Type::Shoal: return engine::GlFish;
         case Type::Hearth: return engine::GlFire;
-        case Type::Hut: return engine::GlHut;
+        case Type::Hut: case Type::Cave: return engine::GlHut;
         case Type::DryingRack: return engine::GlRack;
         case Type::Stockpile: return engine::GlStockpile;
         case Type::Lodge: return engine::GlLodge;
@@ -122,12 +122,13 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Return: if (e.hasLoot()) return "Running home with the loot"; return e.cargoRes == Res::Wood ? "Hauling wood home" : e.cargoRes == Res::Stone ? "Hauling flint home" : "Carrying food home";
         case Task::Build:
             if (!t) return "Building";
+            if (t->type == Type::Cave) return "Moving into the cave";
             return std::string(t->built() ? "Mending the " : "Building the ") + lower(def(t->type).name);
         case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
         case Task::Flee: return "Running for it";
         case Task::Warm: return "Warming up by the fire";
         case Task::Rest: return e.sick ? "Ill, resting" : e.hp * 10 < def(e.type).hp * 9 ? "Wounded, resting" : "Resting";
-        case Task::Tend: return "Saving " + (t ? std::string(kNames[t->name]) : "a friend");
+        case Task::Tend: return (t && !t->downed() ? "Watching over " : "Saving ") + (t ? std::string(kNames[t->name]) : "a friend");
         case Task::Learn: return "Learning the spear";
         case Task::Down: return "Bleeding. Send someone to help";
     }
@@ -158,6 +159,7 @@ std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
         case Deny::Busy: return "Not possible just now.";
+        case Deny::Den: return "Something lives in that cave. Drive it out first.";
         case Deny::Bare: return "The bushes are bare in winter. Hunt or fish.";
         case Deny::None: break;
     }
@@ -251,10 +253,10 @@ void Hud::onTick(const World& w) {
                     say(w, std::string(kNames[e.value]) + " is dead. The tribe mourns.", kBone, &e.at, true);
                 } else if (isBuilding(e.type)) {
                     alarm(e);
-                    say(w, "The " + lower(def(e.type).name) + " is destroyed", kRed, &e.at);
+                    say(w, "The " + lower(def(e.type).name) + (e.type == Type::Cave ? " is lost" : " is destroyed"), kRed, &e.at);
                 }
                 break;
-            case Event::Sick: if (fresh(e.kind, e.target.v, 40)) { alarm(e); say(w, name + " is ill", kMoss, &e.at); } break;
+            case Event::Sick: if (fresh(e.kind, e.target.v, 40)) { alarm(e); say(w, name + (w.find(e.target) && w.child(*w.find(e.target)) ? ", a child, has a fever. Send a grown-up to sit with them." : " is ill"), kMoss, &e.at); } break;
             case Event::Freezing:
                 if (fresh(e.kind, 0, 15) && fresh(e.kind, e.target.v, 60)) { alarm(e); say(w, name + " is freezing", kBlue, &e.at); }
                 break;
@@ -269,7 +271,7 @@ void Hud::onTick(const World& w) {
                     say(w, name + " finds no more " + (e.type == Type::BerryBush ? "berries" : e.type == Type::Tree ? "trees" : e.type == Type::Flint ? "flint" : e.type == Type::Shoal ? "fish" : "meat") + " nearby", kDim, &e.at);
                 break;
             case Event::Meal: say(w, "The tribe shares its evening meal", kDim); break;
-            case Event::Built: say(w, "The " + lower(def(e.type).name) + " is finished", kOchre, &e.at); break;
+            case Event::Built: if (e.type == Type::Cave) say(w, "The cave is ours. Light a fire at its mouth.", kOchre, &e.at); else say(w, "The " + lower(def(e.type).name) + " is finished", kOchre, &e.at); break;
             case Event::Researched:
                 say(w, std::string(def(e.tech).name) + " learned", kOchre, &e.at);
                 if (e.tech == Tech::ToolAge) {
@@ -289,8 +291,9 @@ void Hud::onTick(const World& w) {
             case Event::Looted: say(w, "Loot: " + std::to_string(e.value) + goods(e.type) + " brought home", kOchre, &e.at); break;
             case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + ".", kRed); break;
             case Event::Spoiled: say(w, std::to_string(e.value) + " food has gone bad. More drying racks would keep more.", kOchre); break;
+            case Event::Joined: say(w, name + ", a wanderer, has seen our fire and asks to stay.", kMoss, &e.at); break;
             case Event::Rumour:
-                say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze" : "a cave bear lives") + " to the " + bearing(home, e.at), kOchre, &e.at);
+                say(w, "The elders remember: " + std::string(e.type == Type::Mammoth ? "mammoths graze to the " : "there is a cave with a bear in it to the ") + bearing(home, e.at), kOchre, &e.at);
                 break;
             case Event::UnderAttack:
                 if (const Entity* t = w.find(e.target); t && fresh(e.kind, 0, 6) && fresh(e.kind, e.target.v, 20)) {
@@ -362,7 +365,7 @@ Outline outline(const World& w, const Scene& scene, const Camera& cam, const Ent
         default:
             if (isBuilding(e.type)) {
                 wide = static_cast<float>(def(e.type).footprint) * 0.6f;
-                tall = e.type == Type::Campfire ? 0.5f : 1.3f;
+                tall = e.type == Type::Campfire ? 0.5f : e.type == Type::Cave ? 1.8f : 1.3f;
             }
             break;
     }
@@ -1026,7 +1029,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         if (!mine) return;
         meter("Warmth", static_cast<float>(e->warmth) / kWarm, e->warmth < 350 ? kBlue : kOchre, e->warmth < 220 ? "freezing" : e->warmth < 500 ? "cold" : "warm");
         std::string rest;
-        if (e->sick) rest = "Ill. Rest by a fire or in a hut.";
+        if (e->sick) rest = w.child(*e) ? "A fever. Needs the fire and a grown-up at their side." : "Ill. Rest by a fire, in a hut or a cave.";
         if (e->cargo) rest += (rest.empty() ? "Carries " : " Carries ") + std::to_string(e->cargo) +
                               (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : e->cargoFrom == Type::BerryBush ? " berries" : " meat");
         if (!rest.empty()) line(rest, e->sick ? kMoss : kDim);
@@ -1038,6 +1041,11 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         return;
     }
     title(d.name);
+    if (e->type == Type::Cave && !e->owner) {
+        line(d.blurb, kDim);
+        line("Send somebody in to make it yours, once nothing else lives there.", kOchre);
+        return;
+    }
     if (isBuilding(e->type)) {
         meter("Strength", hpPart, kRed, health);
         if (!mine) { line("Another tribe's", kDim); return; }

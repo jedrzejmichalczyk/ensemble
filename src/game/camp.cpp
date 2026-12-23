@@ -440,6 +440,55 @@ void scaffold(MeshBuilder& b) {
     }
 }
 
+// A shoulder of rock with a hole in it. Local axes: f out of the mouth, s along the face.
+const vec3 kOut = glm::normalize(vec3(1, 0, 1)), kSide = glm::normalize(vec3(1, 0, -1));
+vec3 inCave(float f, float s, float y) { return kOut * f + kSide * s + vec3(0, y, 0); }
+
+void cave(MeshBuilder& b) {
+    // the hill behind
+    rock(b, inCave(-0.75f, 0.1f, 0.35f), {1.45f, 1.75f, 1.45f}, 71, 0x6f675d);
+    rock(b, inCave(-0.45f, -1.15f, 0.2f), {0.95f, 1.15f, 0.95f}, 72, 0x787064);
+    rock(b, inCave(-0.4f, 1.2f, 0.2f), {0.95f, 1.35f, 0.95f}, 73, 0x67605a);
+    // the dark: an arch a little in front of the hill
+    b.color(kDark).ink(0).flat(true);
+    vec3 last = inCave(0.86f, -0.82f, -0.2f);
+    for (int i = 0; i <= 10; ++i) {
+        const float a = kPi * static_cast<float>(i) / 10;
+        const vec3 p = inCave(0.86f, -std::cos(a) * 0.82f, 0.25f + std::sin(a) * 1.0f);
+        b.tri(inCave(0.86f, 0, 0.1f), p, last);
+        b.tri(inCave(0.86f, 0, 0.1f), last, p);
+        last = p;
+    }
+    b.quad(inCave(0.86f, -0.82f, -0.2f), inCave(0.86f, 0.82f, -0.2f), inCave(0.86f, 0.82f, 0.3f), inCave(0.86f, -0.82f, 0.3f));
+    b.ink(1).flat(false);
+    // jambs and lintel
+    rock(b, inCave(0.72f, -1.08f, 0.45f), {0.42f, 0.85f, 0.42f}, 74, 0x857c6f);
+    rock(b, inCave(0.72f, 1.1f, 0.4f), {0.44f, 0.95f, 0.44f}, 75, 0x7d7468);
+    rock(b, inCave(0.55f, -0.45f, 1.5f), {0.75f, 0.36f, 0.6f}, 76, 0x8c8375);
+    rock(b, inCave(0.52f, 0.55f, 1.55f), {0.75f, 0.42f, 0.6f}, 77, 0x807769);
+    // stone teeth, fallen boulders, old bones at the threshold
+    for (int i = 0; i < 4; ++i) {
+        const float s = -0.5f + 0.33f * static_cast<float>(i);
+        b.color(0x5a534b).tube({inCave(0.95f, s, 1.32f), inCave(0.97f, s + 0.02f, 1.02f + jitter(static_cast<uint32_t>(i + 5), 0.1f))}, {0.07f, 0.01f}, 5);
+    }
+    rock(b, inCave(1.3f, -1.0f, 0.05f), {0.24f, 0.2f, 0.26f}, 78);
+    rock(b, inCave(1.35f, 1.05f, 0.05f), {0.3f, 0.22f, 0.24f}, 79);
+    rock(b, inCave(1.5f, 0.72f, 0.0f), {0.15f, 0.12f, 0.14f}, 80);
+    b.color(kBone).tube({inCave(1.22f, -0.45f, 0.04f), inCave(1.3f, -0.2f, 0.05f)}, {0.035f, 0.03f}, 5);
+    b.color(kBone).tube({inCave(1.35f, 0.2f, 0.03f), inCave(1.2f, 0.42f, 0.04f)}, {0.03f, 0.035f}, 5);
+    // moss where the rain runs
+    b.color(0x5f6b3a).flat(true);
+    b.blob(inCave(-0.7f, 0.1f, 1.98f), {0.8f, 0.16f, 0.75f}, 0.3f, 4, 8, 81);
+    b.blob(inCave(-0.4f, 1.2f, 1.45f), {0.5f, 0.12f, 0.45f}, 0.3f, 4, 7, 82);
+    b.flat(false);
+}
+
+void cavePaint(MeshBuilder& b) {
+    constexpr float hands[7][4] = {{1.17f, -1.12f, 0.95f, 0.17f}, {1.17f, -0.98f, 0.55f, 0.15f}, {1.19f, 1.06f, 1.0f, 0.17f}, {1.19f, 1.2f, 0.62f, 0.14f},
+                                   {1.17f, -0.52f, 1.52f, 0.16f}, {1.17f, 0.0f, 1.62f, 0.15f}, {1.17f, 0.52f, 1.6f, 0.17f}};
+    for (const auto& h : hands) handPrint(b, inCave(h[0], h[1], h[2]), kOut + vec3(0, 0.12f, 0), h[3]);
+}
+
 }  // namespace
 
 void sculptCamp(Models& m) {
@@ -460,6 +509,8 @@ void sculptCamp(Models& m) {
     sculpt(M::Lodge, lodge);
     sculpt(M::CampStones, campStones);
     sculpt(M::Flame, flame);
+    sculpt(M::Cave, cave);
+    sculpt(M::CavePaint, cavePaint);
     sculpt(M::Scaffold, scaffold);
 }
 
@@ -477,6 +528,7 @@ float height(Type t) {
         case Type::DryingRack: return 1.6f;
         case Type::Stockpile: return 1.2f;
         case Type::Lodge: return 2.45f;
+        case Type::Cave: return 2.3f;
         default: return 0.6f;
     }
 }
@@ -500,6 +552,7 @@ void shell(DrawList& out, Type t, const mat4& base, vec4 tint, vec4 params, cons
             add(M::HearthTent, one);
             break;
         case Type::Hut: add(M::Hut, one); break;
+        case Type::Cave: add(M::Cave, one); break;
         case Type::Lodge: add(M::Lodge, one); break;
         case Type::Campfire: add(M::CampStones, one); break;
         case Type::DryingRack: {
@@ -556,7 +609,7 @@ class Camp : public Part {
 
     void onEvent(const World& w, const Event& e) override {
         const bool site = e.kind == Event::Placed || e.kind == Event::Built;
-        if (site || (e.kind == Event::Death && isBuilding(e.type))) pending_.push_back({e, w.now()});
+        if (site || (e.kind == Event::Death && isBuilding(e.type) && e.type != Type::Cave)) pending_.push_back({e, w.now()});
     }
 
     void begin(Ctx& c) override {
@@ -603,6 +656,7 @@ class Camp : public Part {
                 smoke(c.fx, at + vec3(Effects::random(-0.3f, 0.3f) * size, h * 0.55f, Effects::random(-0.3f, 0.3f) * size), 0.2f, 0.65f, 0.17f, 0.75f);
         }
         shell(c.out, e.type, base, tint, params, stores);
+        if (e.type == Type::Cave && e.owner) c.out.add(M::CavePaint, instance(base, tint, params));
 
         const bool cold = c.w.night() || c.w.temperature() < 6;
         if (cold && (e.type == Type::Hut || e.type == Type::Lodge)) {

@@ -362,6 +362,64 @@ static void raidersCarryOffLoot() {
     }
 }
 
+// A cave with a bear in front of it is the bear's. An empty one belongs to whoever moves in.
+static void cavesAreHomes() {
+    int seen = 0, denied = 0, claimed = 0;
+    for (uint64_t seed = 1; seed <= 12 && (!denied || !claimed); ++seed) {
+        World w(seed);
+        for (const Entity& c : w.entities()) seen += c.type == Type::Cave;
+        for (const bool wantEmpty : {false, true}) {
+            const Entity* cave = first(w, Type::Cave, 0, [&](const Entity& e) { return w.denned(e) != wantEmpty && w.reachable(center(w.map().start[1]) + Vec2{0, 3}, e); });
+            if (!cave || (wantEmpty ? claimed : denied)) continue;
+            const Id id = cave->id, who = first(w, Type::Gatherer, 1)->id;
+            const int cap = w.player(1).popCap;
+            Command c = order(1, Command::Target, who);
+            c.target = id;
+            w.apply(c);
+            for (int i = 0; i < 2600 && !w.find(id)->owner && w.find(who) && w.find(who)->task == Task::Build; ++i) {
+                w.tick();
+                for (const Event& e : w.events()) denied += e.kind == Event::Denied && e.value == static_cast<int>(Deny::Den);
+                w.clearEvents();
+            }
+            if (w.find(id)->owner == 1) {
+                CHECK(wantEmpty);
+                for (int i = 0; i < 40; ++i) w.tick();
+                CHECK(w.player(1).popCap == cap + def(Type::Cave).pop);
+                ++claimed;
+            }
+        }
+    }
+    std::printf("  %d caves, turned away %d, moved in %d\n", seen, denied, claimed);
+    CHECK(seen > 0 && denied > 0 && claimed > 0);
+}
+
+// A child alone with a fever goes down; one with a grown-up at its side gets well.
+static void feverNeedsCare() {
+    for (const bool cared : {false, true}) {
+        World w(3);
+        const Entity* hearth = first(w, Type::Hearth, 1);
+        const Id kid = first(w, Type::Gatherer, 1)->id;
+        std::vector<Id> grown;
+        for (const Entity& e : w.entities()) if (e.owner == 1 && e.type == Type::Gatherer && e.id != kid) grown.push_back(e.id);
+        for (const Entity& e : w.entities()) if (e.owner == 1 && e.type == Type::Hunter) const_cast<Entity&>(e).sick = 5 * kSickTicks;  // no idle hands
+        Entity& k = *const_cast<Entity*>(w.find(kid));
+        k.pos = k.prev = hearth->pos + Vec2{0, 3};
+        k.grownAt = w.now() + 6000;
+        k.sick = kSickTicks;
+        k.hp = def(k.type).hp / 2;
+        const Entity* tree = first(w, Type::Tree, 0, [&](const Entity& e) { return distance(e.pos, w.find(kid)->pos) > 8 && w.reachable(w.find(kid)->pos, e); });
+        Command c = order(1, Command::Target, grown[0]);
+        c.units = grown;
+        c.target = tree->id;                                        // everybody is busy
+        w.apply(c);
+        if (cared) { Command sit = order(1, Command::Target, grown[0]); sit.target = kid; w.apply(sit); }
+        bool fell = false;
+        for (int i = 0; i < 2300 && w.find(kid) && w.find(kid)->sick && !fell; ++i) { w.tick(); fell = !w.find(kid) || w.find(kid)->downed(); }
+        std::printf("  %s: %s, hp %d, sick %d, tick %u\n", cared ? "watched over" : "alone", fell ? "went down" : "got well", w.find(kid) ? w.find(kid)->hp : 0, w.find(kid) ? w.find(kid)->sick : 0, w.now());
+        CHECK(fell == !cared);
+    }
+}
+
 static void raidsDecideMatches() {
     World w(3);
     Bot b(2, true);  // player 1 never lifts a finger
@@ -432,6 +490,8 @@ int main(int argc, char** argv) {
         {"walls", peopleNeverStandInWalls},
         {"thrive", tribesThriveOnEveryMap},
         {"loot", raidersCarryOffLoot},
+        {"caves", cavesAreHomes},
+        {"fever", feverNeedsCare},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

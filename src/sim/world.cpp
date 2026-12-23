@@ -108,7 +108,7 @@ bool World::canPlace(int p, Type b, Tile corner) const {
 
 bool World::accepts(Type building, Res r) const {
     switch (building) {
-        case Type::Hearth: return true;
+        case Type::Hearth: case Type::Cave: return true;
         case Type::DryingRack: return r == Res::Food;
         case Type::Stockpile: return r != Res::Food;
         default: return false;
@@ -266,7 +266,7 @@ void World::apply(const Command& c) {
                     if (e->id != c.target) assign(*e, *t);
             break;
         case Command::Build: {
-            if (c.type == Type::None || c.type >= Type::Count || !isBuilding(c.type)) break;
+            if (c.type == Type::None || c.type >= Type::Count || !isBuilding(c.type) || c.type == Type::Cave) break;
             const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return e->type == Type::Gatherer && !child(*e); });
             if (!builder) { deny(Deny::People); break; }
             const Tile corner = cornerFor(c.type, c.at);
@@ -350,7 +350,9 @@ void World::tick() {
     }
     for (size_t p = 1; p < kPlayers; ++p) {
         Player& pl = players_[p];
-        if (pl.grief > 0) --pl.grief;
+        // Whoever has a cave paints the dead on its wall, and mourns half as long.
+        const bool wall = std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Cave && ents_[s].owner && &players_[ents_[s].owner] == &pl; });
+        if (pl.grief > 0) pl.grief = std::max(0, pl.grief - (wall ? 2 : 1));
     }
     if (now_ % 100 == 0) {  // raw meat spoils unless there is a rack to hang it on
         std::array<bool, kPlayers> rack{};
@@ -361,6 +363,7 @@ void World::tick() {
     separate();
     if (dayTick() == kDayTicks * 74 / 100) eveningMeal();
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
+    if (dayTick() == kDayTicks * 30 / 100) newcomers();
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) {  // a herd that is not hunted out grows back
         const std::vector<uint16_t> before = actors_;
         for (uint16_t s : before) {
@@ -411,8 +414,47 @@ void World::watchForStrangers() {
 int World::foodRoom(int p) const {
     int room = 0;
     for (uint16_t s : actors_)
-        if (const Entity& e = ents_[s]; e.owner == p && e.built() && (e.type == Type::Hearth || e.type == Type::DryingRack)) room += kKeeps;
+        if (const Entity& e = ents_[s]; e.owner == p && e.built() && (e.type == Type::Hearth || e.type == Type::DryingRack || e.type == Type::Cave)) room += kKeeps * (e.type == Type::Cave ? 2 : 1);
     return room;
+}
+
+bool World::denned(const Entity& cave) const {
+    return std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) {
+        const Entity& e = ents_[s];
+        return (e.type == Type::Wolf || e.type == Type::Lion || e.type == Type::Bear) && distance(e.pos, cave.pos) < 8;
+    });
+}
+
+void World::newcomers() {
+    const std::vector<uint16_t> before = actors_;
+    // Caves never stay empty for long: before winter a bear moves into any that people have left alone.
+    if (day() % 6 == 3)
+        for (uint16_t s : before) {
+            if (ents_[s].type != Type::Cave || ents_[s].owner || denned(ents_[s]) || rng_.range(0, 1)) continue;
+            const Vec2 at = ents_[s].pos + Vec2{2.5_fx, 2.5_fx};
+            const bool people = std::any_of(before.begin(), before.end(), [&](uint16_t h) { return isHuman(ents_[h].type) && distance(ents_[h].pos, at) < 10; });
+            if (!people && walkable(tileOf(at))) { const Id bear = spawn(Type::Bear, 0, at); get(bear)->home = at; }
+        }
+    // Bands that small did not last alone. Word of a warm fire travels, and now and then somebody comes to stay.
+    for (uint8_t p = 1; p < kPlayers; ++p) {
+        const Player& pl = players_[p];
+        if (!pl.alive || winter() || day() < 3 || pl.pop > 6 || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
+        const Entity* fire = nullptr;
+        for (uint16_t s : before) if (ents_[s].type == Type::Hearth && ents_[s].owner == p && ents_[s].lit()) fire = &ents_[s];
+        if (!fire) continue;
+        const Vec2 home = fire->pos;
+        for (int tries = 0; tries < 60; ++tries) {
+            const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * 13;
+            if (!Map::inside(tileOf(at)) || !walkable(tileOf(at)) || map_.water(tileOf(at)) || !reachable(at, *fire)) continue;
+            const Id who = spawn(Type::Gatherer, p, at);
+            Entity& e = *get(who);
+            e.task = Task::Move;
+            e.home = home + Vec2{0, 3};
+            walkTo(e, e.home);
+            emit({.kind = Event::Joined, .player = p, .at = at, .who = who, .target = who});
+            break;
+        }
+    }
 }
 
 // What does not fit on the racks goes bad, a quarter of it every morning. The frost keeps everything.
@@ -542,6 +584,19 @@ struct Setup {
             ++i;
         }
     }
+    // A cave with its mouth towards the eye, and whoever has made it theirs.
+    bool den(Vec2 at, Type beast, int count) const {
+        const Tile c = tileOf(at);
+        for (int y = -2; y <= 3; ++y)
+            for (int x = -2; x <= 3; ++x)
+                if (!free({c.x + x, c.y + y}) || w.map_.water({c.x + x, c.y + y})) return false;
+        w.spawn(Type::Cave, 0, center(c));
+        for (int i = 0; i < count; ++i) {
+            const Vec2 p = center(c) + Vec2{2.6_fx - Fixed(i), 2.2_fx + Fixed(i)};
+            w.get(w.spawn(beast, 0, p))->home = p;
+        }
+        return true;
+    }
     Vec2 around(Vec2 c, Fixed r) const {
         for (int tries = 0; tries < 60; ++tries) {
             const Vec2 p = c + normalize({w.rng_.between(-1, 1), w.rng_.between(-1, 1) + 0.01_fx}) * r;
@@ -582,6 +637,10 @@ void World::populate() {
         for (int x = 5; x < Map::N - 5; ++x)
             if (const Tile t{x, y}; s.free(t) && rng_.range(0, 330) < map_.forest[static_cast<size_t>(Map::idx(t))])
                 spawn(Type::Tree, 0, center(t));
+    // Each camp has a cave within a morning's walk. A bear sleeps in it.
+    for (uint8_t p = 1; p < kPlayers; ++p)
+        for (int tries = 0; tries < 600; ++tries)
+            if (s.den(s.around(center(map_.start[p]), rng_.between(17, 24)), Type::Bear, 1)) break;
     std::vector<Vec2> taken{s.around(center(map_.start[0]), 18), s.around(center(map_.start[0]), 26)};
     s.herd(Type::Mammoth, taken[0], 3);
     s.herd(Type::Wolf, taken[1], 3);
@@ -590,14 +649,17 @@ void World::populate() {
         const bool nearCamp = distance(at, center(map_.start[1])) < 22 || distance(at, center(map_.start[2])) < 22;
         const bool crowded = std::any_of(taken.begin(), taken.end(), [&](Vec2 t) { return distance(t, at) < 13; });
         if (nearCamp || crowded || !s.free(tileOf(at))) continue;
+        if (i % 7 == 4 || i % 7 == 5) {
+            const bool empty = rng_.range(0, 3) == 0;
+            if (!s.den(at, i % 7 == 4 ? Type::Bear : Type::Lion, empty ? 0 : i % 7 == 4 ? 1 : 2) && tries < 300) continue;
+        }
         taken.push_back(at);
         switch (i % 7) {
             case 0: s.cluster(Type::BerryBush, at, 5); break;
             case 1: s.cluster(Type::Flint, at, 4); break;
             case 2: s.herd(Type::Deer, at, 6); break;
             case 3: s.herd(Type::Wolf, at, 3); break;
-            case 5: s.herd(Type::Lion, at, 2); break;
-            case 4: s.herd(Type::Bear, at, 1); break;
+            case 4: case 5: break;
             default: s.herd(Type::Mammoth, at, 2); break;
         }
         ++i;

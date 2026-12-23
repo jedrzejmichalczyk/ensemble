@@ -538,7 +538,13 @@ class Beasts : public Part {
             pose.headYaw = up * std::sin(t * 1.7f) * 0.6f + (predator ? std::sin(t * 1.1f) * 0.25f * (1 - up) : 0);
             if (!mammoth) pose.pitch = 0.07f * (1 - up) * rest;
         }
-        const float flick = std::fmod(t + vary(e, 4) * 9, 4.3f);  // shaking off flies
+        const bool asleep = e.type == Type::Bear && c.w.winter() && e.task == Task::Idle;
+        if (asleep) {  // through the winter: down on its belly, breathing slowly
+            pose = {};
+            pose.offset.y = -0.5f * s.bodyY + std::sin(t * 1.1f) * 0.03f;
+            pose.headPitch = 0.45f;
+        }
+        const float flick = asleep ? 1.0f : std::fmod(t + vary(e, 4) * 9, 4.3f);  // shaking off flies
         if (flick < 0.3f) pose.headRoll = std::sin(flick * 42) * (0.3f - flick) * (mammoth ? 0.3f : 0.9f);
 
         // wolves sing to the dark

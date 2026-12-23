@@ -143,6 +143,7 @@ struct Event {
         Looted,                // `value` of loot is safely home; type: BerryBush food, Tree wood, Flint flint
         Stolen,                // `value` is gone for good: the thief got home (type as above)
         Spoiled,               // `value` food went bad for want of racks
+        Joined,                // `target`, a wanderer from far away, asks to stay
         Rumour                 // the elders know where a `type` lives
     } kind;
     uint8_t player = 0;
@@ -153,7 +154,7 @@ struct Event {
     int value = 0;
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -188,6 +189,7 @@ public:
     int foodRoom(int p) const;                                      // what the hearth and the racks can keep
     int mealFor(int p) const { return player(p).pop * (winter() ? kWinterMeal : kMeal); }  // what the next evening will cost
     bool warmRoof(const Entity& hut) const;                         // a fire near enough to carry embers in
+    bool denned(const Entity& cave) const;                          // is a beast at home?
     bool child(const Entity& e) const { return now_ < e.grownAt; }
     bool night() const { const int t = dayTick(); return t > kDayTicks * 78 / 100 || t < kDayTicks * 20 / 100; }
 
@@ -255,6 +257,7 @@ private:
     bool firelit(Vec2 p) const;
     void eveningMeal();
     void spoil();
+    void newcomers();
     void updateSight();
     void watchForStrangers();
     void recountPop();

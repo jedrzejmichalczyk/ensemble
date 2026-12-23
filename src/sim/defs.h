@@ -17,7 +17,8 @@ constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
 constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
 constexpr int kLoot = 120;                           // what one raider drags home from a plundered store
-constexpr int kKeeps = 200;                          // food that a hearth or a drying rack keeps from going bad
+constexpr int kKeeps = 200;                          // food that a hearth or a drying rack keeps from going bad; a cave twice as much
+constexpr int kFeverAt = kChildTicks * 2 / 3;        // one child in three catches a fever this long before it is grown
 constexpr int kPlayers = 3;  // 0 is nature
 
 enum class Type : uint8_t {
@@ -25,7 +26,7 @@ enum class Type : uint8_t {
     Gatherer, Hunter,
     Deer, Wolf, Lion, Bear, Mammoth, Carcass, Grave,
     Tree, BerryBush, Flint, Shoal,
-    Hearth, Hut, DryingRack, Stockpile, Lodge, Campfire,
+    Hearth, Hut, DryingRack, Stockpile, Lodge, Campfire, Cave,
     Count
 };
 enum class Res : uint8_t { Food, Wood, Stone, Count };
@@ -95,6 +96,9 @@ inline constexpr auto kDefs = [] {
         .cost = {0, 110, 20}, .makeTicks = 600, .blurb = "Grown gatherers learn the spear here."};
     at(Type::Campfire) = {.name = "Campfire", .kind = Kind::Building, .hp = 60, .footprint = 1, .sight = 7,
         .cost = {0, 20, 0}, .makeTicks = 100, .blurb = "Warmth, light and cooking away from home. Burns wood."};
+    // Nobody builds a cave. It is found, and somebody usually lives in it already.
+    at(Type::Cave) = {.name = "Cave", .kind = Kind::Building, .hp = 500, .footprint = 3, .sight = 5, .pop = 6,
+        .blurb = "Dry and out of the wind. Sleeps six, keeps 400 food cool, and with a fire at its mouth it is the warmest place in the valley."};
     return d;
 }();
 constexpr const Def& def(Type t) { return kDefs[static_cast<size_t>(t)]; }

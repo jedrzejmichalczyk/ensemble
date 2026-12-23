@@ -3,7 +3,7 @@
 The order follows one idea from issue #2: first the wild, then the neighbours.
 
 ## Now: one valley, one winter
-Forage, hunt, fish, build, keep the fire, survive the cold, reach the Tool Age. A rival tribe shares the valley.
+Forage, hunt, fish, build, move into caves, keep the fire, survive the cold, reach the Tool Age. A rival tribe shares the valley.
 
 ## Next
 - **After the Tool Age.** Playtesters run out of goals there. The game needs a reason to go on.

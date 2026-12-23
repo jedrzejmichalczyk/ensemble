@@ -54,6 +54,11 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 - **Stay in the light.** Wolves, cave lions and bears avoid fires. One hunter is no match for a lion; go in threes.
 - **Go to the fallen.** Someone at zero health has collapsed, not died. Reach them within 45 seconds. A person who
   falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
+- **Caves are found, not built.** Most have a bear or lions in them. Drive them out, or go in winter while the bear sleeps,
+  then right click the cave with a gatherer to move in. It sleeps six, keeps 400 food and, with a campfire at its mouth,
+  is the warmest place in the valley.
+- **Children catch fevers.** One in three does. By the fire with a grown-up at their side they get well; alone they go
+  down. Right click the child with an adult.
 - **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
   A hunter is a grown gatherer whom you teach.
 - **Raiding pays.** From the first day you may attack the other tribe. March hunters into their camp (A, then click a
@@ -79,6 +84,6 @@ The first build downloads SDL3, glm, stb and glslang. On Linux, see the package 
 
 ## Under the hood
 
-[Architecture](docs/ARCHITECTURE.md) · [Playtesting](docs/PLAYTESTING.md) · [Roadmap](docs/ROADMAP.md)
+[Architecture](docs/ARCHITECTURE.md) · [Playtesting](docs/PLAYTESTING.md) · [History behind the rules](docs/HISTORY.md) · [Roadmap](docs/ROADMAP.md)
 
 Fonts: Alegreya and Almendra, SIL Open Font License (`assets/fonts`).
