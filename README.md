@@ -23,7 +23,7 @@ wood. A fisher wades in, stands dead still, strikes, and sometimes misses:
 
 Every push builds the game for Windows, macOS and Linux: open the latest
 [build](https://github.com/jedrzejmichalczyk/ensemble/actions/workflows/build.yml), scroll to *Artifacts*, download
-`ensemble-<your system>`, unpack it and run `ensemble`. You need a graphics card with Vulkan (Windows, Linux) or
+`ensemble-<your system>` (GitHub asks you to sign in first), unpack it and run `ensemble`. You need a graphics card with Vulkan (Windows, Linux) or
 Metal (macOS). The builds are not signed, so Windows and macOS will ask whether you trust them.
 
 Or build it yourself, with CMake 3.24+ and a C++20 compiler:
