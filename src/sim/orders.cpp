@@ -7,6 +7,7 @@
 namespace sim {
 
 int World::carryLimit(const Entity& e) const {
+    if (e.cargoFrom == Type::Snare) return kHare * 5;
     if (child(e)) return 5;
     if (e.cargoFrom == Type::Hearth) return kLoot;
     return (e.cargoFrom == Type::Carcass ? 30 : 10) + (player(e.owner).has(Tech::Baskets) ? 5 : 0);
@@ -45,7 +46,8 @@ void World::apply(const Command& given) {
     if (journal_) journal_->orders.push_back({now_, c});
     Player& pl = players_[c.player];
     auto pay = [&](Cost k, int sign) {
-        pl.food -= sign * k.food;
+        if (sign > 0) pl.eat(k.food);
+        else pl.dried += k.food;
         pl.wood -= sign * k.wood;
         pl.stone -= sign * k.stone;
         pl.parts.add(k.parts, -sign);
@@ -92,7 +94,7 @@ void World::apply(const Command& given) {
             break;
         }
         case Command::Target:
-            if (const Entity* t = find(c.target); t && t->type == Type::BerryBush && winter()) deny(Deny::Bare);
+            if (const Entity* t = find(c.target); t && !ripe(t->type)) deny(Deny::Bare);
             else if (t)
                 for (Entity* e : people)
                     if (e->id != c.target) assign(*e, *t);
@@ -120,6 +122,7 @@ void World::apply(const Command& given) {
             if (def(c.type).needs != Tech::Count && !pl.has(def(c.type).needs)) { deny(Deny::Know); break; }
             if (!pl.canPay(costOf(c.player, c.type))) { deny(Deny::Cost); break; }
             if (!canPlace(c.player, c.type, corner)) { deny(Deny::Place); break; }
+            if (c.type == Type::Snare && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Snare && ents_[s].owner == c.player; }) >= kSnares) { deny(Deny::Enough); break; }
             pay(costOf(c.player, c.type), 1);
             const Fixed half = Fixed::ratio(def(c.type).footprint, 2);
             std::vector<Id> ids;
@@ -201,8 +204,8 @@ void World::assign(Entity& e, const Entity& t) {
         e.target = t.id;
         return;
     }
-    // Children pick berries; everything else is kept away from them.
-    if (child(e) && (isAnimal(t.type) || (isResource(t.type) && t.type != Type::BerryBush) || (isBuilding(t.type) && !t.built()))) return;
+    // Children gather plants and look after the snares; everything else is kept away from them.
+    if (child(e) && (isAnimal(t.type) || (isResource(t.type) && !isPlant(t.type)) || (isBuilding(t.type) && !t.built()))) return;
     idle(e);
     e.target = t.id;
     if (t.type == Type::Cave && !t.owner) { e.task = Task::Build; return; }  // to move in
@@ -217,6 +220,12 @@ void World::assign(Entity& e, const Entity& t) {
             b.progress = 0;
         }
         e.task = Task::Push;
+        return;
+    }
+    if (t.type == Type::Snare && t.owner == e.owner && t.built()) {
+        e.task = Task::Gather;
+        e.lastWork = Type::Snare;
+        e.home = t.pos;
         return;
     }
     if (isBuilding(t.type) && t.owner == e.owner) {
@@ -256,7 +265,7 @@ Entity* World::nearestResource(const Entity& e, Type like, Vec2 around, int radi
     Entity* best = nullptr;
     Fixed bestD = radius;
     for (Entity& r : ents_) {
-        if (r.type == Type::BerryBush && winter()) continue;
+        if (r.type == like && !ripe(like)) continue;
         const bool prey = like == Type::Carcass && r.type == Type::Deer && !child(e);
         if ((r.type != like && !prey) || (!prey && r.amount <= 0)) continue;
         Fixed d = distance(around, r.pos) + distance(e.pos, r.pos) * 0.25_fx;

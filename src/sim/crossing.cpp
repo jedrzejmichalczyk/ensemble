@@ -15,7 +15,10 @@ void World::settleCrossing() {
 
     const Vec2 home = center(map_.start[1]), good = center(map_.start[2]);
     Player& pl = players_[1];
-    pl.food = 150;
+    pl.food = 60;
+    pl.berries = pl.roots = 20;
+    pl.nuts = 10;
+    pl.dried = 40;
     pl.wood = 110;
     pl.stone = 40;
     pl.parts = {.hide = 16, .bone = 6};
@@ -34,12 +37,15 @@ void World::settleCrossing() {
     s.cluster(Type::Tree, s.around(home, 9), 8);
     s.cluster(Type::Tree, s.around(home, 12), 8);
     s.herd(Type::Deer, s.around(home, 15), 2);
+    s.banks(home, 26, 4);
     // The good land has everything.
     for (int i = 0; i < 3; ++i) s.cluster(Type::BerryBush, s.around(good, 7 + i * 3), 6);
     s.cluster(Type::Flint, s.around(good, 11), 5);
     s.cluster(Type::Tree, s.around(good, 10), 12);
     for (int i = 0; i < 3; ++i) s.herd(Type::Deer, s.around(good, 11 + i * 4), 6);
     s.herd(Type::Mammoth, s.around(good, 20), 3);
+    s.cluster(Type::Hazel, s.around(good, 12), 5);
+    s.banks(good, 26, 14);
 
     for (int y = 6; y < Map::N - 6; ++y)
         for (int x = 6; x < Map::N - 6; ++x) {

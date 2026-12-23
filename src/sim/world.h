@@ -115,7 +115,13 @@ struct Entity {
 };
 
 struct Player {
-    int food = 200, wood = 200, stone = 60;
+    int food = 40, wood = 200, stone = 60;                      // food: cooked and ready. Half of it is stale by morning
+    int berries = 40, roots = 20, nuts = 20, dried = 80;        // see larder.cpp; the fat is in `parts`
+    int spoiled = 0;           // since this morning
+    int lean = 0;              // evenings in a row with nothing but lean meat; from the second on, people fall ill
+    int eats() const { return food + berries + roots + nuts + dried + parts.fat; }
+    int eat(int n);            // out of the stores; how much there was
+    int feed(int n);           // pays what the last meals owe; what is left of it
     Parts parts;               // hides, furs, bones and ivory
     int raw = 0;               // meat and fish waiting for a fire
     int pop = 0, popCap = 0;
@@ -138,7 +144,7 @@ struct Player {
     uint32_t arrived = 0;      // when all did
     std::vector<Cause> ends;   // what the dead died of, in the order of `fallen`
     bool has(Tech t) const { return tech[static_cast<size_t>(t)]; }
-    bool canPay(Cost c) const { return food >= c.food && wood >= c.wood && stone >= c.stone && parts.covers(c.parts); }
+    bool canPay(Cost c) const { return eats() >= c.food && wood >= c.wood && stone >= c.stone && parts.covers(c.parts); }
 };
 
 struct Command {
@@ -165,9 +171,13 @@ struct Event {
         NoWork,                // somebody cannot find any more of a `type` nearby
         Robbed,                // `who` has begun to plunder the store `target`
         Recovered,             // `value` of stolen goods (type as below) is back where it belongs
+        Marrow,                // `value` bones were cracked for the fat in them
+        Lean,                  // `value` evenings on lean meat alone
+        Snared,                // a hare hangs in the snare `who`
+        Herds,                 // autumn: the deer pass near the camp of `player`, at `at`
         Looted,                // `value` of loot is safely home; type: BerryBush food, Tree wood, Flint flint
         Stolen,                // `value` is gone for good: the thief got home (type as above)
-        Spoiled,               // `value` food went bad for want of racks
+        Spoiled,               // `value` food went bad since yesterday
         Joined,                // `target`, a wanderer from far away, asks to stay
         Rumour,                // the elders know where a `type` lives
         Missed,                // a spear struck earth, wood or stone
@@ -194,7 +204,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -243,7 +253,8 @@ public:
     Fixed laden(int p) const;                                       // on the march: 1 is all they can carry
     Cost costOf(int p, Type building) const;
     bool winter() const;
-    int foodRoom(int p) const;                                      // what the hearth and the racks can keep
+    Season season() const;
+    bool ripe(Type plant) const;
     int mealFor(int p) const { return player(p).pop * (winter() ? kWinterMeal : kMeal); }  // what the next evening will cost
     bool warmRoof(const Entity& hut) const;                         // a fire near enough to carry embers in
     bool denned(const Entity& cave) const;                          // is a beast at home?
@@ -263,6 +274,7 @@ public:
     Fixed gap(Vec2 from, const Entity& to) const;                   // distance to its edge
     int carryLimit(const Entity& e) const;
     bool reachable(Vec2 from, const Entity& target) const;          // on foot, to right beside it
+    bool reachable(Vec2 from, Vec2 to) const { return connected(from, to, 0, 0.6_fx); }
 
 private:
     friend struct Setup;
@@ -374,6 +386,13 @@ private:
     void newcomers();
     void mourn();
     void rot();
+    void cure(const Entity& rack);
+    void grow(Entity& plant);
+    void lure(Entity& snare);
+    void trap(Entity& e);
+    bool cellar(size_t p) const;
+    void shelve(Player& pl, Type from, int n);
+    void passingHerds();
     void wildlife();
     void rumours();
     void updateSight();

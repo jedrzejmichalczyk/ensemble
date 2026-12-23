@@ -581,7 +581,7 @@ private:
         } else if (e.type == Type::Flint) {
             burst(c, spot(0.32f, 0.24f), 7, Spark, {1.0f, 0.72f, 0.25f, 1}, 0.018f, 1.4f, 1.2f, 0.3f, 5, false);
             burst(c, spot(0.32f, 0.2f), 3, Chip, {0.42f, 0.41f, 0.43f, 1}, 0.025f, 0.6f, 1.0f, 0.6f, 7, true);
-        } else if (e.type == Type::BerryBush) {
+        } else if (e.type == Type::BerryBush || e.type == Type::Hazel) {
             burst(c, spot(0.45f, 0.5f), 3, Leaf, {0.32f, 0.38f, 0.18f, 0.95f}, 0.03f, 0.5f, 0.5f, 0.8f, 2, true);
         } else if (e.type == Type::Carcass) {
             burst(c, spot(0.34f, 0.17f), 2, Drop, {0.42f, 0.08f, 0.05f, 0.85f}, 0.022f, 0.35f, 0.6f, 0.4f, 5, true);
@@ -681,7 +681,9 @@ private:
         else if (working && target) {
             switch (target->type) {
                 case Type::Tree: act = target->felled() ? Act::Split : Act::Chop; break;
-                case Type::BerryBush: act = Act::Pick; break;
+                case Type::BerryBush: case Type::Hazel: act = Act::Pick; break;
+                case Type::Reeds: act = Act::Butcher; break;     // on their knees in the mud
+                case Type::Snare: act = target->built() ? Act::Butcher : Act::Tend; break;
                 case Type::Flint: act = Act::Knap; break;
                 case Type::Shoal: act = Act::Fish; break;
                 case Type::Carcass: act = Act::Butcher; break;
@@ -828,8 +830,9 @@ private:
                 p.hand[R] = {-0.17f, 0.74f, 0.19f};
             }
             if (haunch) p.lean += 0.14f, p.hand[R] = {-0.11f, 0.68f, 0.17f};
-            if (load && e.cargoFrom == Type::BerryBush) p.hand[L] = {0.25f, 0.41f, 0.1f}, held = Held::Basket;
+            if (load && isPlant(e.cargoFrom)) p.hand[L] = {0.25f, 0.41f, 0.1f}, held = Held::Basket;
             if (load && e.cargoFrom == Type::Shoal) p.hand[R] = {-0.23f, 0.43f, 0.09f};
+            if (load && e.cargoFrom == Type::Snare) p.hand[R] = {-0.24f, 0.62f, 0.12f};
             if (load && goods == Type::Flint)
                 p.hand[R] = {-0.07f, 0.44f, 0.22f}, p.hand[L] = {0.07f, 0.44f, 0.22f}, p.lean += 0.06f;
             if (hunter) {  // the spear never leaves a hunter's hand
@@ -906,6 +909,9 @@ private:
             for (int i = 0; i < (load > 5 ? 2 : 1); ++i)
                 add(M::FishInHand, frameAt(q.hand[R] + vec3(-0.035f * static_cast<float>(i), -0.02f, 0.02f * static_cast<float>(i)),
                                            {std::sin(c.time * 3 + static_cast<float>(i)) * 0.12f - 0.15f * static_cast<float>(i), -1, 0}, {0, 0, 1}), plain);
+        if (load && e.cargoFrom == Type::Snare)
+            for (int i = 0; i < (load > kHare ? 2 : 1); ++i)
+                add(M::Hare, frameAt(q.hand[R] + vec3(-0.05f * static_cast<float>(i), 0, 0.03f * static_cast<float>(i)), {std::sin(c.time * 3 + static_cast<float>(i)) * 0.08f, 1, 0}, {0, 0, 1}), plain);
         if (load && goods == Type::Flint)
             add(M::FlintLump, glm::scale(glm::translate(mat4(1), (q.hand[R] + q.hand[L]) * 0.5f + vec3(0, 0.03f, 0.02f)), vec3(1.3f)), plain);
         if (torch) flame(c, e, apply(body, q.hand[L] + vec3(0, 0.34f, 0)), body, q.hand[L]);

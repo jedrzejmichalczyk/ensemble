@@ -40,6 +40,7 @@ All rules live here. No graphics, no libraries, no floating point.
   carry and slow everybody. Weariness, slipping, falling, embers and arriving are here too, and count only while a tribe is
   marching, so life in a valley is unchanged.
 - **High places** are colder, keep their snow all year, and have storms that follow the hour (`seasons.cpp`).
+- **The larder** (`larder.cpp`): what is in season, how each kind of food keeps, what cures it, and what a meal has to contain.
 
 ### Things that move by themselves
 

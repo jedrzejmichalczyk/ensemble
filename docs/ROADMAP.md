@@ -80,7 +80,9 @@ end; the rival uses neither boulders nor fire.
 
 - **Bonds.** Couples, parents and children, elders who teach. Losing someone should be felt by particular people.
 - **Burial and memory.** The tribe's own cave wall, painted with what happened to it.
-- **Seasons that move animals.** Herds migrate, rivers freeze, berries only in autumn.
+- **Seasons that move animals.** Done in part: plants have their seasons and herds pass in autumn. Still open: rivers that
+  freeze over, and herds that one can follow.
+- **People who learn by doing.** Nobody is born a gatherer or a hunter: whoever tracks, digs or knaps gets better at it.
 - Ice that carries people and breaks under a mammoth; traps; climbing with ropes.
 - A map of Ice Age Europe, with regions shaped after real places.
 - Multiplayer in lockstep, on top of the deterministic simulation.

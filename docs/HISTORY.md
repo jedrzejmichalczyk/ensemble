@@ -56,7 +56,39 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
   [paper](https://halshs.archives-ouvertes.fr/halshs-00008489) *In the game:* fires burn bones when the wood runs out.
 - Living on lean meat alone makes people ill, a danger in late winter; the evidence is mostly from recent peoples.
   [paper](https://pubmed.ncbi.nlm.nih.gov/33830500/) *In the game:* animals killed in winter give a third less, except a
-  sleeping bear. There is no separate illness.
+  sleeping bear, and two evenings on lean meat make people ill (see below).
+
+## What they ate (mixed)
+
+- Grinding stones from Italy, Czechia and Russia carry starch about 30,000 years old, mostly from cattail and fern. It reads as
+  roots pounded into something like flour. [Revedin et al. 2010](https://pubmed.ncbi.nlm.nih.gov/20956317/) *In the game:*
+  cattails are dug from the thaw to the frost, and a grindstone makes half as much again of them.
+- Lean meat covers only part of what a body needs; fat or plants must do the rest. Bones broken small and boiled for their grease
+  are known from the early Gravettian at Vale Boi in Portugal, together with many rabbits.
+  [paper](https://core.ac.uk/download/43351461.pdf) Neanderthals did it on a large scale 125,000 years ago.
+  [Kindler et al. 2025](https://repository.naturalis.nl/pub/801315/Kindler-2025-Large-scale-processing-A.pdf)
+  *In the game:* a third of every meal has to be plants or fat, marrow fills the gap, and boiling stones double it. The numbers are ours.
+- At Lubná in Czechia Gravettian hunters took reindeer in late autumn, when they are fat and their hides are at their best.
+  [University of Exeter](https://news.exeter.ac.uk/?p=15037) Whether those herds came from far away is doubtful.
+  *In the game:* fat herds pass by on the one day of autumn.
+- Cord and woven stuff are known from Pavlov about 26,000 years ago, so nets and snares were possible. Small animals were a
+  small part of the bones at one dig there and more important at another. *In the game:* snares, and the round to look after them.
+- Whole stores of roasted hazelnuts were made at Duvensee in northern Germany, but in the Mesolithic, some 10,000 years ago, when
+  the hazel had come back after the ice. [Holst 2010](https://ui.adsabs.harvard.edu/abs/2010JArSc..37.2871H) *In the game:* they
+  are earlier than they should be, because the year needs a harvest.
+- We found no direct evidence for racks or smokehouses so early. Drying meat leaves next to nothing to dig up.
+
+## Hunters and gatherers (debated)
+
+- Nothing suggests that people of the Ice Age were either the one or the other for life. Warriors as a trade are not known at all.
+- Among recent foragers women hunt in many societies: 79 of 100 by one count
+  ([Anderson et al. 2023](https://pmc.ncbi.nlm.nih.gov/articles/PMC10306201)). Others found errors in that count and hold that
+  men and women did divide the work, though not strictly
+  ([Venkataraman et al. 2024](https://pure.psu.edu/en/publications/female-foragers-sometimes-hunt-yet-gendered-divisions-of-labor-ar/)).
+- In Peru a young woman was buried with a big-game hunter's tools about 9,000 years ago.
+  [Haas et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7673694)
+
+**In the game:** anybody grown can hunt deer, carry meat and learn the spear. "Hunter" means who has a spear in hand, not a caste.
 
 ## Care and violence (debated)
 

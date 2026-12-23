@@ -65,12 +65,21 @@ live must reach it. Most groups do not.
   the cold comes in. People carry wood to it by themselves as long as the tribe has some.
 - **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter at the top shows how many evenings your food lasts.
   If there is not enough, people are weak; from the second hungry evening on they waste away.
-- **Food goes bad.** The hearth keeps 200 food and every drying rack 200 more. Of the rest a quarter spoils each morning,
-  except in the frost of winter.
+- **The year has six days, and each has its food.** Thaw: fish run up the shallows, cattail roots can be dug, everything else is
+  thin. Summer, two days: berries. Autumn, one day: hazelnuts, and great herds of fat deer pass by. Winter, two days: only the
+  hunt, fishing through the ice, and what you have put by.
+- **Food goes bad.** Raw meat rots by the hour, half of the cooked meat and a quarter of the berries are stale by morning. Roots,
+  nuts, fat, dried and smoked meat keep. The frost keeps everything; a cave slows the rot by half.
+- **Dry it or smoke it.** Every drying rack turns raw meat into dried meat, by day and not in winter. A smokehouse is faster and
+  works day and night all year, but burns a little wood. Both are places to bring food to. Dried food weighs half on a march.
+- **Nobody lives on lean meat.** A third of every meal has to be plants, nuts or fat. If there is none, bones are cracked for their
+  marrow. Two evenings without, and people fall ill with full stomachs.
+- **Set snares** (`V`) well away from the camp and from each other. They catch hares while nobody looks; one person, or a child,
+  goes round them all.
 - **Winter comes on day four and lasts two days.** The bushes are bare then. Hunt, fish and live from what you stored.
 - **Hunt.** Hunters carry home what they kill, thirty pieces at a time, and meat keeps in the frost. The elders tell you
   where mammoths and bears live.
-- **Cook.** Meat and fish arrive raw. Every fire cooks a little at a time; a campfire by the water cooks too.
+- **Cook.** Meat and fish arrive raw. Fires cook as much as the evening will take; a campfire by the water cooks too.
 - **Tread your paths.** Deep snow and steep slopes slow everybody, most of all with a load. Ways that many feet have trodden are
   quicker, in winter as well.
 - **Cold kills.** A person far from any fire in deep winter has about a minute and a half. A hut is only warm with a
@@ -83,7 +92,7 @@ live must reach it. Most groups do not.
   picks, harpoons and flutes at the knapping floor. After the Tool Age, mammoth bones make a house for ten. When the wood
   runs out, fires burn the bones.
 - **Caves are found, not built.** Most have a bear or lions in them. Drive them out, or go in winter while the bear sleeps,
-  then right click the cave with a gatherer to move in. They open at the foot of the cliffs. It sleeps six, keeps 400 food and, with a campfire at its mouth,
+  then right click the cave with a gatherer to move in. They open at the foot of the cliffs. It sleeps six, keeps food fresh twice as long and, with a campfire at its mouth,
   is the warmest place in the valley.
 - **Children catch fevers.** One in three does. By the fire with a grown-up at their side they get well; alone they go
   down. Right click the child with an adult.
@@ -131,7 +140,7 @@ at whatever lies under it. Press `/` in the game to see this list.
 | Q, W, E | choose all gatherers, all hunters, everyone |
 | Tab, V | next person, next building |
 | Space, twice, with Shift | choose what the ring is on, all of that kind in view, add or remove |
-| N, Shift + N | point to berries, wood, stone, fish, carcasses, deer, caves, mammoths, boulders in turn; the next one of that kind |
+| N, Shift + N | point to berries, cattails, hazels, snares, wood, stone, fish, carcasses, deer, caves, mammoths, boulders in turn; the next one of that kind |
 | Return | send the chosen people there: go, gather, hunt, help, attack |
 | B, a letter, Return | build: the plan slides to the nearest ground that will take it |
 | Shift + a command's letter | read what it does and costs |

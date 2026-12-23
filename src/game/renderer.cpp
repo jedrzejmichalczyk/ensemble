@@ -231,6 +231,7 @@ void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
                            : glm::mix(vec3(0.62f, 0.55f, 0.32f), vec3(0.45f, 0.39f, 0.30f), std::clamp((h - 1.5f) / 3, 0.0f, 1.0f));
             if (o && o->type == sim::Type::Tree) c = {0.27f, 0.27f, 0.17f};
             if (o && o->type == sim::Type::BerryBush) c = {0.55f, 0.18f, 0.16f};
+            if (o && o->type == sim::Type::Hazel) c = {0.62f, 0.45f, 0.18f};
             if (o && o->type == sim::Type::Flint) c = {0.75f, 0.74f, 0.70f};
             if (o && sim::isBuilding(o->type)) c = tribeColor(o->owner) * 1.2f;
             if (land.ash[i]) c = glm::mix(c, vec3(0.13f, 0.11f, 0.10f), std::min(1.0f, static_cast<float>(land.ash[i]) / sim::kAshes * 1.3f) * 0.8f);

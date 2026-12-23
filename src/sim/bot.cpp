@@ -38,7 +38,7 @@ void Bot::think(World& w) {
     const int wantGatherers = pl.has(Tech::ToolAge) ? 20 : 15;
     // Once there are hands enough, everything is put aside for the Tool Age.
     const bool saving = gatherers.size() >= 9 && !pl.has(Tech::ToolAge) && pl.has(Tech::Furs);
-    if (!saving && static_cast<int>(gatherers.size()) + kids + training < wantGatherers && hearth->queue.empty() && pl.food >= def(Type::Gatherer).cost.food + pl.pop * (w.winter() ? 25 : 14))
+    if (!saving && static_cast<int>(gatherers.size()) + kids + training < wantGatherers && hearth->queue.empty() && pl.eats() >= def(Type::Gatherer).cost.food + pl.pop * (w.winter() ? 25 : 14))
         if (w.canQueue(me_, *hearth, Type::Gatherer, Tech::Count) == Deny::None)
             send({.kind = Command::Train, .units = {hearth->id}, .type = Type::Gatherer});
     auto research = [&](const Entity& at, Tech t) {
@@ -53,7 +53,7 @@ void Bot::think(World& w) {
         if (e.owner == me_ && isBuilding(e.type) && e.built()) owned.push_back(e.id);
     if (gatherers.size() >= 7 && !saving)
         for (Id id : owned)
-            for (Tech t : {Tech::Furs, Tech::HaftedAxe, Tech::Baskets, Tech::BoneHooks, Tech::Atlatl, Tech::FurCoats, Tech::Harpoons, Tech::Shields, Tech::Boots, Tech::BonePicks, Tech::Figures, Tech::Flute})
+            for (Tech t : {Tech::Furs, Tech::HaftedAxe, Tech::Baskets, Tech::Grindstone, Tech::BoneHooks, Tech::Boiling, Tech::Atlatl, Tech::FurCoats, Tech::Harpoons, Tech::Shields, Tech::Boots, Tech::BonePicks, Tech::Figures, Tech::Flute})
                 if (const Entity* b = w.find(id); b && research(*b, t)) break;
     if (gatherers.size() >= 9) research(*hearth, Tech::ToolAge);
     const size_t wantHunters = pl.has(Tech::ToolAge) ? 8 : gatherers.size() >= 8 ? 4 : w.day() >= 6 && gatherers.size() >= 5 ? 3 : 1;
@@ -66,19 +66,25 @@ void Bot::think(World& w) {
     auto nearest = [&](Type t, Vec2 from, Fixed radius) {
         const Entity* best = nullptr;
         for (const Entity& e : w.entities()) {
-            if (e.type != t || (t == Type::BerryBush && (w.winter() || e.amount < 5)) || !w.explored(me_, tileOf(e.pos))) continue;
+            if (e.type != t || (isPlant(t) && (!w.ripe(t) || e.amount < 5)) || !w.explored(me_, tileOf(e.pos))) continue;
             if (const Fixed d = distance(e.pos, from); d < radius && w.reachable(home, e)) { radius = d; best = &e; }
         }
         return best;
     };
-    auto build = [&](Type t, Vec2 around, int minGap) {
+    auto plants = [&](Fixed radius) -> const Entity* {
+        const Entity* best = nullptr;
+        for (const Type t : {Type::Hazel, Type::BerryBush, Type::Reeds})
+            if (const Entity* e = nearest(t, home, radius); e && (!best || distance(e->pos, home) + 6 < distance(best->pos, home))) best = e;
+        return best;
+    };
+    auto build = [&](Type t, Vec2 around, int minGap, size_t hands = 2) {
         if (gatherers.empty() || !pl.canPay(def(t).cost) || pl.wood < def(t).cost.wood + 15) return false;  // the fire comes first
         for (int r = 0; r < 14; ++r)
             for (int y = -r; y <= r; ++y)
                 for (int x = -r; x <= r; ++x) {
                     if (std::max(std::abs(x), std::abs(y)) != r) continue;
                     const Vec2 at = around + Vec2{x, y};
-                    if (distance(at, home) < minGap || !w.canPlace(me_, t, World::cornerFor(t, at))) continue;
+                    if (distance(at, home) < minGap || !w.canPlace(me_, t, World::cornerFor(t, at)) || !w.reachable(home + Vec2{0, 2}, at)) continue;
                     // Leave a walkable lane around every building.
                     bool open = true;
                     const Tile c = World::cornerFor(t, at);
@@ -92,16 +98,26 @@ void Bot::think(World& w) {
                         return da != db ? da < db : a->id.v < b->id.v;
                     });
                     Command c2{.kind = Command::Build, .at = at, .type = t};
-                    for (size_t i = 0; i < std::min<size_t>(2, crew.size()); ++i) c2.units.push_back(crew[i]->id);
+                    for (size_t i = 0; i < std::min(hands, crew.size()); ++i) c2.units.push_back(crew[i]->id);
                     send(c2);
                     return true;
                 }
         return false;
     };
+    // Whoever was called away from a building site does not come back by themselves.
+    if (sites && !builders && w.now() % 100 < 20)
+        for (const Entity& s : w.entities()) {
+            if (s.owner != me_ || !isBuilding(s.type) || s.built()) continue;
+            const Entity* who = nullptr;
+            for (const Entity* g : gatherers)
+                if (!g->sick && g->task != Task::Tend && g->task != Task::Warm && (!who || distance(g->pos, s.pos) < distance(who->pos, s.pos))) who = g;
+            if (who) send({.kind = Command::Target, .units = {who->id}, .target = s.id});
+            break;
+        }
     bool placed = false;  // a new building may move everything in memory: `hearth`, `idle` and the rest are void after it
     if (sites == 0) {
         const bool tight = pl.pop + training + 3 > pl.popCap && pl.popCap < kMaxPop;
-        const Entity* berries = nearest(Type::BerryBush, home, 16);
+        const Entity* berries = plants(16);
         const Entity* trees = nearest(Type::Tree, home, 24);
         auto covered = [&](Vec2 at, Res r) {
             for (const Entity& e : w.entities())
@@ -120,15 +136,19 @@ void Bot::think(World& w) {
         else if (tight && pl.canPay(def(Type::Hut).cost)) placed = build(Type::Hut, home, 5);
         else if (dark && pl.wood > 80 && w.night()) placed = build(Type::Campfire, dark->pos + Vec2{3, 3}, 0);
         else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);
-        else if (pl.food > w.foodRoom(me_) - 40 && w.foodRoom(me_) < 1000) placed = build(Type::DryingRack, home, 5);
-        else if (berries && !covered(berries->pos, Res::Food)) placed = build(Type::DryingRack, berries->pos, 0);
+        else if (pl.raw > 70 * countOf(Type::DryingRack) && countOf(Type::DryingRack) < 4 && !w.winter()) placed = build(Type::DryingRack, home, 5);
+        else if (berries && countOf(Type::DryingRack) < 6 && !covered(berries->pos, Res::Food)) placed = build(Type::DryingRack, berries->pos, 0);
         else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) placed = build(Type::DryingRack, home, 5);
+        else if (gatherers.size() >= 5 && countOf(Type::Snare) < 5) {
+            constexpr Vec2 ring[] = {{11, 0}, {8, 8}, {0, 11}, {-8, 8}, {-11, 0}, {-8, -8}, {0, -11}, {8, -8}};
+            placed = build(Type::Snare, home + ring[(w.now() / 40 + static_cast<uint32_t>(me_) * 3) % 8], 9, 1);
+        }
         else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) placed = build(Type::Lodge, home, 6);
         else if (sew) placed = build(Type::HideFrame, home, 5);
         else if (gatherers.size() >= 9 && !countOf(Type::Workshop)) placed = build(Type::Workshop, home, 5);
-        else if (pl.raw > 250 && countOf(Type::Smokehouse) < 2 && pl.has(Tech::Furs)) placed = build(Type::Smokehouse, home, 5);
+        else if (pl.raw > 120 && !countOf(Type::Smokehouse) && pl.has(Tech::Furs)) placed = build(Type::Smokehouse, home, 5);
         else if (pl.grief > 0 && !countOf(Type::SpiritPole) && pl.has(Tech::ToolAge) && pl.canPay(def(Type::SpiritPole).cost)) placed = build(Type::SpiritPole, home, 4);
-        else if (const Entity* fish = nearest(Type::Shoal, home, 36); fish && gatherers.size() >= 9 && !covered(fish->pos, Res::Food))
+        else if (const Entity* fish = nearest(Type::Shoal, home, 36); fish && gatherers.size() >= 9 && countOf(Type::DryingRack) < 7 && !covered(fish->pos, Res::Food))
             placed = build(Type::DryingRack, fish->pos, 0);
     }
     if (placed) return;
@@ -164,7 +184,7 @@ void Bot::think(World& w) {
     }
 
     // --- who does what: keep food : wood : flint near 6 : 3 : 1
-    const int weight[3] = {6, pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
+    const int weight[3] = {pl.eats() > w.mealFor(me_) * 6 ? 3 : 6, pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
     const bool cold = pl.wood < 40;  // a fire without wood kills faster than hunger
     if (idle.empty() && (gatherers.size() > 6 || cold) && w.now() % 200 < 20) {
         // Nobody is free: call one person off the most crowded job if another is short of hands.
@@ -185,7 +205,7 @@ void Bot::think(World& w) {
     for (const Entity* g : idle) {
         if (g->task != Task::Idle || ++moved > 3) continue;
         if (w.child(*g)) {
-            if (const Entity* b = nearest(Type::BerryBush, home, 18)) send({.kind = Command::Target, .units = {g->id}, .target = b->id});
+            if (const Entity* b = plants(18)) send({.kind = Command::Target, .units = {g->id}, .target = b->id});
             continue;
         }
         std::array<int, 3> order{0, 1, 2};
@@ -198,10 +218,13 @@ void Bot::think(World& w) {
             const Entity* t = nullptr;
             if (r == 0) {
                 // Spread the food work: every third pair of hands goes hunting or fishing.
-                if (pl.parts.hide < 10) t = nearest(Type::Deer, home, 28);  // no hides, no huts
+                bool trapper = false;
+                for (const Entity* o : gatherers) trapper |= o->lastWork == Type::Snare;
+                if (!trapper && countOf(Type::Snare) > 1) t = nearest(Type::Snare, home, 20);
+                if (!t && pl.parts.hide < 10) t = nearest(Type::Deer, home, 28);  // no hides, no huts
                 if (!t && busy[0] % 3 == 2) t = nearest(Type::Shoal, home, 24);
                 if (!t && busy[0] % 3 == 1) t = nearest(Type::Deer, home, 24);
-                if (!t) t = nearest(Type::BerryBush, home, 30);
+                if (!t) t = plants(30);
                 if (!t) t = nearest(Type::Shoal, home, 36);
                 if (!t) t = nearest(Type::Deer, home, 34);
             } else {

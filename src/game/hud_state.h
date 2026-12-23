@@ -47,6 +47,9 @@ inline int glyphOf(const World& w, const Entity& e) {
         case Type::BerryBush: return engine::GlFood;
         case Type::Flint: case Type::Boulder: return engine::GlStone;
         case Type::Shoal: return engine::GlFish;
+        case Type::Reeds: return engine::GlRoot;
+        case Type::Hazel: return engine::GlNut;
+        case Type::Snare: return engine::GlSnare;
         case Type::Hearth: return engine::GlFire;
         case Type::Hut: case Type::Cave: return engine::GlHut;
         case Type::DryingRack: return engine::GlRack;
@@ -61,9 +64,35 @@ inline int glyphOf(const World& w, const Entity& e) {
         default: return engine::GlSpiral;
     }
 }
+// What a thing brought home is, by where it came from.
+inline int glyphOfGoods(Type from) {
+    switch (from) {
+        case Type::Tree: return engine::GlWood;
+        case Type::Flint: return engine::GlStone;
+        case Type::Carcass: return engine::GlRaw;
+        case Type::Shoal: return engine::GlFish;
+        case Type::Snare: return engine::GlSnare;
+        case Type::Reeds: return engine::GlRoot;
+        case Type::Hazel: return engine::GlNut;
+        default: return engine::GlFood;
+    }
+}
+inline const char* wordFor(Type from) {
+    switch (from) {
+        case Type::Tree: return "wood";
+        case Type::Flint: return "flint";
+        case Type::Carcass: return "meat";
+        case Type::Shoal: return "fish";
+        case Type::Snare: return "hare";
+        case Type::Reeds: return "roots";
+        case Type::Hazel: return "nuts";
+        case Type::BerryBush: return "berries";
+        default: return "food";
+    }
+}
 inline int glyphOf(Tech t) {
     static constexpr int g[] = {engine::GlAxe, engine::GlBasket, engine::GlHook, engine::GlHides, engine::GlAtlatl, engine::GlToolAge,
-                                engine::GlCoat, engine::GlBoot, engine::GlShield, engine::GlPick, engine::GlHarpoon, engine::GlFlute, engine::GlFigure};
+                                engine::GlCoat, engine::GlBoot, engine::GlShield, engine::GlPick, engine::GlHarpoon, engine::GlFlute, engine::GlFigure, engine::GlRoot, engine::GlFat};
     return g[static_cast<size_t>(t)];
 }
 
@@ -74,7 +103,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
             auto need = [&](int have, int want, const char* what) {
                 if (have < want) s += (s.empty() ? "Need " : ", ") + std::to_string(want - have) + " more " + what;
             };
-            need(p.food, c.food, "food");
+            need(p.eats(), c.food, "food");
             need(p.wood, c.wood, "wood");
             need(p.stone, c.stone, "stone");
             need(p.parts.hide, c.parts.hide, "hides");
@@ -89,10 +118,11 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
         case Deny::Busy: return "Not possible just now.";
+        case Deny::Enough: return "Eight snares are all one tribe can look after.";
         case Deny::Know: return "Something else must be learned first.";
         case Deny::Far: return "Forest bars the way. They are taking a very long way round.";
         case Deny::Den: return "Something lives in that cave. Drive it out first.";
-        case Deny::Bare: return "The bushes are bare in winter. Hunt or fish.";
+        case Deny::Bare: return "Nothing to gather there at this time of year.";
         case Deny::None: break;
     }
     return "";
@@ -151,6 +181,11 @@ struct Hud::State {
     std::vector<Gain> gains;        // what has just been brought in, floating over the store
     uint32_t robbed = 0;            // when thieves were last at a store of ours, and where
     vec2 robbedAt{0};
+    // What is said once, when it first matters.
+    enum Lesson { Raw = 1, Racks = 2, Autumn = 4, Lean = 8, Marrow = 16 };
+    int taught = 0;
+    bool first(Lesson l) { const bool is = !(taught & l); taught |= l; return is; }
+    Season season = Season::Summer;
     // news
     std::map<uint64_t, uint32_t> said;  // rate limiting: what -> tick
     bool hasAlert = false, night = false, winter = false, clockKnown = false;

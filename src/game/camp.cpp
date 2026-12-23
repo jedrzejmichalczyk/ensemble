@@ -629,6 +629,35 @@ void spiritPole(MeshBuilder& b) {
     }
 }
 
+// A sapling bent down over a hare's path, held by a peg, with a loop of cord hanging from its tip.
+void snareFrame(MeshBuilder& b) {
+    b.color(0x6a5136).tube({{-0.38f, -0.2f, -0.3f}, {-0.4f, 0.4f, -0.32f}, {-0.3f, 0.82f, -0.22f}, {-0.05f, 0.98f, 0}, {0.18f, 0.86f, 0.18f}}, {0.034f, 0.03f, 0.024f, 0.017f, 0.01f}, 5);
+    for (float d : {-1.0f, 1.0f}) b.tube({{0.2f + d * 0.17f, -0.12f, 0.2f - d * 0.17f}, {0.2f + d * 0.16f, 0.42f, 0.2f - d * 0.16f}}, {0.024f, 0.016f}, 4);
+    b.color(0x8f7a55).tube({{0.02f, 0.4f, 0.38f}, {0.38f, 0.4f, 0.02f}}, {0.014f, 0.014f}, 4);
+    b.color(0xd8c494).ink(0.4f).tube({{0.18f, 0.86f, 0.18f}, {0.2f, 0.4f, 0.2f}}, {0.008f, 0.008f}, 3);
+    std::vector<vec3> loop;
+    std::vector<float> thin;
+    for (int i = 0; i <= 12; ++i) {
+        const float a = 2 * kPi * static_cast<float>(i) / 12, r = 0.12f * std::sin(a);
+        loop.push_back({0.2f + r * 0.7071f, 0.27f + 0.13f * std::cos(a), 0.2f - r * 0.7071f});
+        thin.push_back(0.009f);
+    }
+    b.tube(loop, thin, 3);
+    b.ink(1).color(0x9c3a22).team(1).leaf({-0.3f, 0.82f, -0.22f}, {-0.42f, 0.56f, -0.1f}, 0.06f);
+    b.team(0);
+}
+void hare(MeshBuilder& b) {
+    b.color(0x9a7c56).blob({0, -0.34f, 0}, {0.085f, 0.19f, 0.095f}, 0.06f, 6, 8, 5);
+    b.color(0xd9cdb4).blob({0, -0.36f, 0.045f}, {0.055f, 0.15f, 0.06f}, 0.05f, 5, 7, 6);
+    b.color(0x8c6f4c).blob({0, -0.09f, 0.03f}, {0.055f, 0.06f, 0.075f}, 0.05f, 5, 7, 7);
+    for (float d : {-1.0f, 1.0f}) {
+        b.color(0x8c6f4c).leaf({d * 0.02f, -0.05f, 0}, {d * 0.075f, 0.12f, -0.05f}, 0.045f);
+        b.tube({{d * 0.045f, -0.2f, 0.04f}, {d * 0.05f, -0.36f, 0.08f}}, {0.022f, 0.014f}, 4);
+        b.tube({{d * 0.05f, -0.46f, 0}, {d * 0.055f, -0.7f, 0.05f}}, {0.035f, 0.016f}, 5);
+    }
+    b.color(0xe8dfca).blob({0, -0.5f, -0.07f}, vec3(0.035f), 0.1f, 3, 5, 8);
+}
+
 // A shoulder of rock with a hole in it. Local axes: f out of the mouth, s along the face.
 const vec3 kOut = glm::normalize(vec3(1, 0, 1)), kSide = glm::normalize(vec3(1, 0, -1));
 vec3 inCave(float f, float s, float y) { return kOut * f + kSide * s + vec3(0, y, 0); }
@@ -701,6 +730,8 @@ void sculptCamp(Models& m) {
     sculpt(M::Smokehouse, smokehouse);
     sculpt(M::BoneHouse, boneHouse);
     sculpt(M::SpiritPole, spiritPole);
+    sculpt(M::SnareFrame, snareFrame);
+    sculpt(M::Hare, hare);
     sculpt(M::Scaffold, scaffold);
 }
 
@@ -731,7 +762,7 @@ struct Stores {
     float food = 0, wood = 0, stone = 0;    // 0..1, how full the camp looks
 };
 Stores storesOf(const Player& p) {
-    return {glm::clamp(static_cast<float>(p.food + p.raw) / 400, 0.0f, 1.0f), glm::clamp(static_cast<float>(p.wood) / 300, 0.0f, 1.0f),
+    return {glm::clamp(static_cast<float>(p.dried + p.raw) / 300, 0.0f, 1.0f), glm::clamp(static_cast<float>(p.wood) / 300, 0.0f, 1.0f),
             glm::clamp(static_cast<float>(p.stone) / 200, 0.0f, 1.0f)};
 }
 
@@ -763,6 +794,7 @@ void shell(DrawList& out, Type t, const mat4& base, vec4 tint, vec4 params, cons
         case Type::BoneHouse: add(M::BoneHouse, one); break;
         case Type::SpiritPole: add(M::SpiritPole, one); break;
         case Type::Lodge: add(M::Lodge, one); break;
+        case Type::Snare: add(M::SnareFrame, one); break;
         case Type::Campfire: add(M::CampStones, one); break;
         case Type::DryingRack: {
             add(M::Rack, one);
@@ -873,8 +905,12 @@ class Camp : public Part {
             const vec3 top = at + (e.type == Type::Hut ? vec3(0, 2.05f, 0) : vec3(-0.48f, 2.25f, 0));
             for (int i = burst(2.6f, c.dt); i > 0; --i) smoke(c.fx, top, 0.14f, 0.7f, 0.55f, 0.5f);
         }
-        if (e.type == Type::Smokehouse && c.w.player(e.owner).raw > 0)
+        if (e.type == Type::Smokehouse && c.w.player(e.owner).raw > 0 && c.w.player(e.owner).wood > 0)
             for (int i = burst(4.0f, c.dt); i > 0; --i) smoke(c.fx, at + vec3(0, 2.6f, 0), 0.17f, 0.7f, 0.5f, 0.55f);
+        if (e.type == Type::Snare && e.amount > 0) {
+            const float sway = std::sin(c.time * 1.7f + static_cast<float>(e.seed % 7)) * 0.1f;
+            c.out.add(M::Hare, instance(glm::rotate(glm::translate(base, vec3(0.2f, 0.42f, 0.2f)), 0.8f + sway * 2, vec3(0, 1, 0))));
+        }
         if (e.type == Type::Hearth || e.type == Type::Campfire) fire(c, e, at, base);
     }
 

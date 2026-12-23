@@ -17,7 +17,10 @@ constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
 constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
 constexpr int kLoot = 120;                           // what one raider drags home from a plundered store
-constexpr int kKeeps = 200;                          // food that a hearth or a drying rack keeps from going bad; a cave twice as much
+constexpr int kDryTicks = 30, kSmokeTicks = 20;      // to dry one piece of meat on a rack by day; to smoke one, day and night
+constexpr int kMarrow = 3;                           // meals' worth of fat in a bone
+constexpr int kHare = 10;                            // meat on one
+constexpr int kSnares = 8;                           // more than that nobody can look after
 constexpr int kFeverAt = kChildTicks * 2 / 3;        // one child in three catches a fever this long before it is grown
 constexpr int kPack = 40;                            // what a grown person carries on the march
 constexpr int kEmberTicks = kDayTicks * 3 / 4;       // embers wrapped in moss and fungus live this long
@@ -29,22 +32,23 @@ enum class Type : uint8_t {
     None,
     Gatherer, Hunter,
     Deer, Wolf, Lion, Bear, Mammoth, Carcass, Grave,
-    Tree, BerryBush, Flint, Shoal,
+    Tree, BerryBush, Flint, Shoal, Reeds, Hazel,
     Hearth, Hut, DryingRack, Stockpile, Lodge, Campfire, Cave,
-    HideFrame, Workshop, Smokehouse, BoneHouse, SpiritPole,
+    HideFrame, Workshop, Smokehouse, BoneHouse, SpiritPole, Snare,
     Boulder,
     Count
 };
 enum class Res : uint8_t { Food, Wood, Stone, Count };
-enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Count };
+enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Grindstone, Boiling, Count };
+enum class Season : uint8_t { Spring, Summer, Autumn, Winter };
 enum class Kind : uint8_t { None, Human, Animal, Resource, Building, Marker, Loose };
 
 // What an animal leaves besides meat. Whoever butchers it skins it first and takes the bones after.
 struct Parts {
-    int hide = 0, fur = 0, bone = 0, ivory = 0;
-    constexpr bool any() const { return hide || fur || bone || ivory; }
-    constexpr bool covers(const Parts& p) const { return hide >= p.hide && fur >= p.fur && bone >= p.bone && ivory >= p.ivory; }
-    constexpr void add(const Parts& p, int sign = 1) { hide += sign * p.hide; fur += sign * p.fur; bone += sign * p.bone; ivory += sign * p.ivory; }
+    int hide = 0, fur = 0, bone = 0, ivory = 0, fat = 0;
+    constexpr bool any() const { return hide || fur || bone || ivory || fat; }
+    constexpr bool covers(const Parts& p) const { return hide >= p.hide && fur >= p.fur && bone >= p.bone && ivory >= p.ivory && fat >= p.fat; }
+    constexpr void add(const Parts& p, int sign = 1) { hide += sign * p.hide; fur += sign * p.fur; bone += sign * p.bone; ivory += sign * p.ivory; fat += sign * p.fat; }
 };
 struct Cost {
     int food = 0, wood = 0, stone = 0;
@@ -84,28 +88,30 @@ inline constexpr auto kDefs = [] {
         .sight = 9, .damage = 9, .range = 4.2_fx, .reload = 32, .cost = {0, 20, 10}, .makeTicks = 200,
         .blurb = "Throws spears and carries the kill home. Guards the tribe and brings down big game."};
     at(Type::Deer) = {.name = "Deer", .kind = Kind::Animal, .hp = 16, .speed = 2.5_fx, .radius = 0.35_fx,
-        .sight = 4, .amount = 90, .parts = {.hide = 8, .bone = 5}};
+        .sight = 4, .amount = 90, .parts = {.hide = 8, .bone = 5, .fat = 5}};
     at(Type::Wolf) = {.name = "Wolf", .kind = Kind::Animal, .hp = 32, .speed = 2.3_fx, .radius = 0.35_fx,
         .sight = 6, .damage = 6, .range = 0.5_fx, .reload = 28, .amount = 30, .parts = {.fur = 5, .bone = 2}};
     at(Type::Lion) = {.name = "Cave lion", .kind = Kind::Animal, .hp = 105, .speed = 2.6_fx, .radius = 0.45_fx,
         .sight = 7, .damage = 11, .range = 0.6_fx, .reload = 32, .amount = 110, .parts = {.fur = 12, .bone = 5}};
     at(Type::Bear) = {.name = "Cave bear", .kind = Kind::Animal, .hp = 180, .speed = 1.9_fx, .radius = 0.55_fx,
-        .sight = 5, .damage = 15, .range = 0.6_fx, .reload = 40, .amount = 260, .parts = {.fur = 16, .bone = 10}};
+        .sight = 5, .damage = 15, .range = 0.6_fx, .reload = 40, .amount = 260, .parts = {.fur = 16, .bone = 10, .fat = 50}};
     at(Type::Mammoth) = {.name = "Mammoth", .kind = Kind::Animal, .hp = 260, .speed = 1.35_fx, .radius = 0.9_fx,
-        .sight = 6, .damage = 26, .range = 0.8_fx, .reload = 44, .amount = 450, .parts = {.hide = 24, .bone = 24, .ivory = 8}};
+        .sight = 6, .damage = 26, .range = 0.8_fx, .reload = 44, .amount = 450, .parts = {.hide = 24, .bone = 24, .ivory = 8, .fat = 60}};
     at(Type::Carcass) = {.name = "Carcass", .kind = Kind::Resource, .radius = 0.4_fx, .amount = 1};
     at(Type::Grave) = {.name = "Cairn", .kind = Kind::Marker, .radius = 0.3_fx};
     at(Type::Tree) = {.name = "Tree", .kind = Kind::Resource, .radius = 0.25_fx, .footprint = 1, .amount = 80, .res = Res::Wood};
-    at(Type::BerryBush) = {.name = "Berry bush", .kind = Kind::Resource, .radius = 0.4_fx, .footprint = 1, .amount = 160};
+    at(Type::BerryBush) = {.name = "Berry bush", .kind = Kind::Resource, .radius = 0.4_fx, .footprint = 1, .amount = 90};
     at(Type::Flint) = {.name = "Flint outcrop", .kind = Kind::Resource, .radius = 0.45_fx, .footprint = 1, .amount = 260, .res = Res::Stone};
-    at(Type::Shoal) = {.name = "Fish shoal", .kind = Kind::Resource, .radius = 0.4_fx, .amount = 300};
+    at(Type::Shoal) = {.name = "Fish shoal", .kind = Kind::Resource, .radius = 0.4_fx, .amount = 160};
+    at(Type::Reeds) = {.name = "Cattails", .kind = Kind::Resource, .radius = 0.4_fx, .amount = 45};
+    at(Type::Hazel) = {.name = "Hazel", .kind = Kind::Resource, .radius = 0.4_fx, .footprint = 1, .amount = 110};
     at(Type::Hearth) = {.name = "Hearth", .kind = Kind::Building, .hp = 700, .footprint = 3, .sight = 11,
         .cost = {0, 300, 100}, .makeTicks = 2400, .amount = 400, .pop = 8,
         .blurb = "The fire at the heart of the tribe. It cooks, it warms, and beasts fear it. It eats wood."};
     at(Type::Hut) = {.name = "Hide hut", .kind = Kind::Building, .hp = 220, .footprint = 2, .sight = 4,
         .cost = {0, 40, 0, {.hide = 4}}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. The hurt and the sick mend here. It is only warm with a burning fire not far off."};
     at(Type::DryingRack) = {.name = "Drying rack", .kind = Kind::Building, .hp = 160, .footprint = 2, .sight = 4,
-        .cost = {0, 60, 0}, .makeTicks = 360, .amount = 100, .blurb = "Food is brought here instead of to the hearth: put it beside berries, fish or game. One rack stops raw meat from rotting, each keeps 200 more food over the night."};
+        .cost = {0, 60, 0}, .makeTicks = 360, .amount = 100, .blurb = "Wind and sun turn raw meat and fish into dried meat, which keeps for good. By day only, not in winter. Food can be brought here instead of to the hearth."};
     at(Type::Stockpile) = {.name = "Stockpile", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,
         .cost = {0, 60, 0}, .makeTicks = 360, .blurb = "Wood and flint are brought here instead of to the hearth. Put it right beside trees or flint and save the long walk. Axes and baskets are learned here."};
     at(Type::Lodge) = {.name = "Hunting lodge", .kind = Kind::Building, .hp = 320, .footprint = 3, .sight = 6,
@@ -117,16 +123,18 @@ inline constexpr auto kDefs = [] {
     at(Type::Workshop) = {.name = "Knapping floor", .kind = Kind::Building, .hp = 180, .footprint = 2, .sight = 4,
         .cost = {0, 50, 20}, .makeTicks = 420, .blurb = "Bone, antler and ivory become tools, music and figures."};
     at(Type::Smokehouse) = {.name = "Smokehouse", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,
-        .cost = {0, 70, 0, {.hide = 8}}, .makeTicks = 480, .blurb = "Turns raw meat and fish into food by itself, without burning wood, and keeps 400 food over the night. Worth it once hunters bring more than the fires can cook."};
+        .cost = {0, 70, 0, {.hide = 8}}, .makeTicks = 480, .blurb = "Smokes raw meat and fish so that it keeps for good: day and night, winter too, and much faster than a rack. It burns a little wood."};
     at(Type::BoneHouse) = {.name = "Mammoth-bone house", .kind = Kind::Building, .hp = 600, .footprint = 3, .sight = 5,
         .cost = {0, 60, 0, {.hide = 16, .bone = 40}}, .makeTicks = 1100, .pop = 10,
         .needs = Tech::ToolAge, .blurb = "Skulls, jaws and tusks under heavy hides. Sleeps ten, and holds the warmth as a cave does."};
     at(Type::SpiritPole) = {.name = "Spirit pole", .kind = Kind::Building, .hp = 120, .footprint = 1, .sight = 6,
         .cost = {0, 40, 0, {.fur = 3, .bone = 6}}, .makeTicks = 300, .blurb = "The dead are remembered here. The tribe mourns half as long."};
+    at(Type::Snare) = {.name = "Snare", .kind = Kind::Building, .hp = 20, .footprint = 1, .sight = 1,
+        .cost = {0, 8, 0}, .makeTicks = 120, .blurb = "A loop of cord on a hare's path. Set several, well away from the camp and from each other. One person, or a child, goes round them all and brings home meat and fur."};
     at(Type::Boulder) = {.name = "Boulder", .kind = Kind::Loose, .radius = 0.5_fx};
     // Nobody builds a cave. It is found, and somebody usually lives in it already.
     at(Type::Cave) = {.name = "Cave", .kind = Kind::Building, .hp = 500, .footprint = 3, .sight = 5, .pop = 6,
-        .blurb = "Dry and out of the wind. Sleeps six, keeps 400 food cool, and with a fire at its mouth it is the warmest place in the valley."};
+        .blurb = "Dry and out of the wind. Sleeps six, food spoils half as fast in it, and with a fire at its mouth it is the warmest place in the valley."};
     return d;
 }();
 constexpr const Def& def(Type t) { return kDefs[static_cast<size_t>(t)]; }
@@ -153,6 +161,8 @@ inline constexpr std::array<TechDef, static_cast<size_t>(Tech::Count)> kTechs{{
     {"Barbed harpoons", "Every catch brings three more fish.", Type::Workshop, {60, 30, 0, {.bone = 12}}, 550, Tech::BoneHooks},
     {"Bone flute", "Music against sorrow. Mourning passes twice as fast.", Type::Workshop, {40, 0, 0, {.bone = 6}}, 400},
     {"Ivory figures", "A small carved mother in every hand. Children come in two thirds of the time.", Type::Workshop, {80, 0, 20, {.ivory = 6}}, 800, Tech::ToolAge},
+    {"Grindstone", "Cattail roots are pounded into flour. They feed half as many again.", Type::Workshop, {30, 0, 40}, 450},
+    {"Boiling stones", "Hot stones in a hide full of water draw the grease out of every bone. Bones give twice the fat.", Type::HideFrame, {30, 30, 0, {.hide = 6}}, 450},
 }};
 constexpr const TechDef& def(Tech t) { return kTechs[static_cast<size_t>(t)]; }
 
@@ -163,6 +173,7 @@ constexpr bool isAnimal(Type t) { return def(t).kind == Kind::Animal; }
 constexpr bool isMobile(Type t) { return isHuman(t) || isAnimal(t); }
 constexpr bool isRoof(Type t) { return t == Type::Hut || t == Type::Cave || t == Type::BoneHouse; }
 constexpr bool isBuilding(Type t) { return def(t).kind == Kind::Building; }
+constexpr bool isPlant(Type t) { return t == Type::BerryBush || t == Type::Reeds || t == Type::Hazel; }
 constexpr bool isResource(Type t) { return def(t).kind == Kind::Resource; }
 
 inline constexpr const char* kNames[] = {
@@ -183,6 +194,8 @@ constexpr Stroke strokeFor(Type t) {
     switch (t) {
         case Type::Tree: return {26, 15, 1};
         case Type::BerryBush: return {26, 16, 1};
+        case Type::Reeds: return {36, 20, 1};
+        case Type::Hazel: return {30, 18, 2};
         case Type::Flint: return {30, 17, 1};
         case Type::Shoal: return {90, 52, 5};
         case Type::Carcass: return {18, 10, 1};

@@ -21,7 +21,9 @@ void World::settleValley() {
         s.cluster(Type::Flint, s.around(c, 10), 4);
         s.cluster(Type::Tree, s.around(c, 8), 9);
         s.cluster(Type::Tree, s.around(c, 10), 12);
+        s.cluster(Type::Hazel, s.around(c, 12), 4);
         s.herd(Type::Deer, s.around(c, 13), 5);
+        s.banks(c, 24, 10);
     }
     // Fish gather where the shallows drop off, within a wading spear-fisher's reach.
     for (int y = 6; y < Map::N - 6; ++y)
@@ -56,19 +58,20 @@ void World::settleValley() {
     std::vector<Vec2> taken{s.around(center(map_.start[0]), 18), s.around(center(map_.start[0]), 26)};
     s.herd(Type::Mammoth, taken[0], 3);
     s.herd(Type::Wolf, taken[1], 3);
-    for (int i = 0, tries = 0; i < 16 && tries < 400; ++tries) {
+    for (int i = 0, tries = 0; i < 18 && tries < 400; ++tries) {
         const Vec2 at{Fixed(rng_.range(14, Map::N - 15)), Fixed(rng_.range(14, Map::N - 15))};
         const bool nearCamp = distance(at, center(map_.start[1])) < 22 || distance(at, center(map_.start[2])) < 22;
         const bool crowded = std::any_of(taken.begin(), taken.end(), [&](Vec2 t) { return distance(t, at) < 13; });
         if (nearCamp || crowded || !s.free(tileOf(at))) continue;
         taken.push_back(at);
-        switch (i % 7) {
+        switch (i % 8) {
             case 0: s.cluster(Type::BerryBush, at, 5); break;
             case 1: s.cluster(Type::Flint, at, 4); break;
             case 2: s.herd(Type::Deer, at, 6); break;
             case 3: s.herd(Type::Wolf, at, 3); break;
             case 4: s.cluster(Type::Flint, at, 5); break;
             case 5: s.herd(Type::Deer, at, 5); break;
+            case 6: s.cluster(Type::Hazel, at, 5); break;
             default: s.herd(Type::Mammoth, at, 2); break;
         }
         ++i;

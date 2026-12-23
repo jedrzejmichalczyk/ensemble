@@ -165,6 +165,45 @@ void sculptResources(Models& m) {
     for (const vec3 p : berries) b.blob(p, vec3(0.048f), 0.1f, 3, 5, seed += 3);
     done(M::BushBerries);
 
+    // Hazel: a sheaf of thin stems from one root, broad leaves above, light falling through.
+    constexpr uint32_t hazel[] = {0x5f6a30, 0x74783a, 0x4e5a2c, 0x857c3a, 0x6b6a30};
+    const vec3 tops[] = {{0.34f, 1.12f, 0.1f}, {-0.3f, 1.2f, 0.16f}, {0.05f, 1.36f, -0.24f}, {-0.12f, 0.95f, 0.36f}, {0.2f, 0.92f, -0.36f}, {-0.36f, 0.9f, -0.2f}};
+    for (const vec3 t : tops)
+        b.color(0x5c4632).ink(0.5f).wind(0, 0.25f).tube({{t.x * 0.15f, -0.08f, t.z * 0.15f}, {t.x * 0.5f, t.y * 0.5f, t.z * 0.5f}, t}, {0.034f, 0.026f, 0.008f}, 4);
+    b.ink(0).wind(0.25f, 0.5f);
+    for (const vec3 t : tops) {
+        b.color(0x2f381e).blob(t - vec3(0, 0.08f, 0), {0.15f, 0.12f, 0.15f}, 0.35f, 3, 6, seed += 3);
+        foliageBall(b, t - vec3(0, 0.06f, 0), {0.3f, 0.24f, 0.3f}, 34, 0.15f, hazel, 5, seed * 17);
+    }
+    done(M::HazelLeaves);
+    b.wind(0.25f, 0.5f).ink(0.5f);
+    for (int i = 0; i < 14; ++i) {
+        const vec3 t = tops[i % 6];
+        const vec3 p = t + polar(static_cast<float>(i) * 2.1f, 0.27f, -0.1f - 0.12f * hash01(static_cast<uint32_t>(i) + 9));
+        b.color(0x9aa04a).blob(p + vec3(0, 0.03f, 0), {0.05f, 0.035f, 0.05f}, 0.2f, 3, 5, seed += 3);
+        b.color(0xb07a3e).blob(p, vec3(0.043f), 0.05f, 4, 6, seed += 3);
+    }
+    done(M::HazelNuts);
+
+    // Cattails: tall blades and brown velvet heads.
+    b.ink(0).flat(true);
+    for (int i = 0; i < 26; ++i) {
+        const auto h = static_cast<uint32_t>(i) * 5u + 700u;
+        const float a = static_cast<float>(i) * 2.4f, r = 0.34f * std::sqrt(hash01(h)), tall = 0.6f + 0.5f * hash01(h + 1);
+        const vec3 foot = polar(a, r, -0.3f), tip = polar(a + 0.4f, r + 0.05f + 0.2f * hash01(h + 2), tall);
+        b.color(i % 3 ? 0x6f7038 : 0x968a48).wind(0.1f, 0.6f).leaf(foot, tip, 0.04f);
+    }
+    b.flat(false).ink(0.4f);
+    for (int i = 0; i < 7; ++i) {
+        const float a = static_cast<float>(i) * 2.7f + 0.5f, r = 0.08f + 0.2f * hash01(static_cast<uint32_t>(i) + 730), tall = 0.8f + 0.32f * hash01(static_cast<uint32_t>(i) + 740);
+        const vec3 foot = polar(a, r, -0.3f), top = polar(a, r * 1.3f, tall);
+        b.color(0x7a7440).wind(0.2f, 0.5f).tube({foot, top}, {0.012f, 0.009f}, 3);
+        b.color(0x5a3620).tube({top - vec3(0, 0.21f, 0), top - vec3(0, 0.19f, 0), top - vec3(0, 0.04f, 0), top - vec3(0, 0.02f, 0)}, {0.01f, 0.04f, 0.04f, 0.01f}, 6);
+        b.color(0x9a8a50).tube({top - vec3(0, 0.02f, 0), top + vec3(0, 0.09f, 0)}, {0.012f, 0.003f}, 3);
+    }
+    b.wind(0, 0);
+    done(M::Cattail);
+
     // Stone as it lies: about one unit across, sunk a little into the ground.
     auto boulder = [&](vec3 at, vec3 r, uint32_t color, uint32_t s) { b.color(color).flat(true).ink(0.7f).blob(at, r, 0.20f, 6, 9, s); };
     auto block = [&](vec3 at, vec3 half, float yaw, float tip, uint32_t color, uint32_t s) {
@@ -352,7 +391,7 @@ class Nature : public Part {
     std::vector<uint32_t> first_;       // tile -> first tuft, N*N+1 entries
     std::vector<uint8_t> shore_;
 
-    bool owns(Type t) const override { return t == Type::Tree || t == Type::BerryBush || t == Type::Flint || t == Type::Shoal; }
+    bool owns(Type t) const override { return t == Type::Tree || t == Type::BerryBush || t == Type::Flint || t == Type::Shoal || t == Type::Reeds || t == Type::Hazel; }
 
     Memory& remember(const Entity& e) {
         Memory& m = memory_[e.id.v];
@@ -418,6 +457,8 @@ class Nature : public Part {
             case Type::Tree: tree(c, e, at); break;
             case Type::BerryBush: bush(c, e, at); break;
             case Type::Flint: flint(c, e, at); break;
+            case Type::Reeds: cattails(c, e, at); break;
+            case Type::Hazel: hazel(c, e, at); break;
             default: shoal(c, e, at); break;
         }
     }
@@ -582,7 +623,7 @@ class Nature : public Part {
         const mat4 base = moved(at) * tipped(tilt) * turned(yaw) * scaled(vec3(size));
         const Instance params = instance(base, {1, 1, 1, 1}, {yaw, 0, 1e6f, 1});
         c.out.add(M::BushLeaves, params);
-        float crop = 4.0f * static_cast<float>(e.amount) / def(Type::BerryBush).amount;
+        float crop = !c.w.ripe(e.type) ? 0.0f : 4.0f * static_cast<float>(e.amount) / def(Type::BerryBush).amount;
         for (int i = 0; i < 4 && crop > 0; ++i, crop -= 1) {
             const float ripe = 0.82f + 0.18f * std::min(crop, 1.0f);
             c.out.add(M::BushBerries, instance(base * turned(static_cast<float>(i) * glm::half_pi<float>() + 0.3f * static_cast<float>(i & 1)) * scaled(vec3(ripe)),
@@ -591,6 +632,43 @@ class Nature : public Part {
         if (m && m->fresh) {
             m->fresh = false;
             if (since < 8) flutter(c, at + vec3(0, 0.45f, 0), 0.35f, 3, {0.36f, 0.42f, 0.18f, 1}, 0.045f);
+        }
+    }
+
+    void cattails(Ctx& c, const Entity& e, vec3 at) {
+        const auto found = memory_.find(e.id.v);
+        Memory* m = found == memory_.end() ? nullptr : &found->second;
+        const float since = m ? now(c) - m->hitAt : 1e6f, left = static_cast<float>(e.amount) / static_cast<float>(def(e.type).amount);
+        const vec3 foot(at.x, c.ground(vec2(at.x, at.z)), at.z);
+        const int stands = left > 0.66f ? 3 : left > 0.33f ? 2 : left > 0.03f ? 1 : 0;      // dug up one after the other
+        const float dead = c.w.ripe(e.type) ? 1.0f : 1.25f;
+        for (int i = 0; i < stands; ++i) {
+            const float a = hash01(e.seed + 5) * kTau + static_cast<float>(i) * 2.1f, yaw = hash01(e.seed + static_cast<uint32_t>(i)) * kTau;
+            const vec3 p = foot + polar(a, i ? 0.42f : 0.08f, 0);
+            const vec2 tilt = m && i == stands - 1 ? m->from * -shudder(since, 0.2f) : vec2(0);
+            c.out.add(M::Cattail, instance(moved(p) * tipped(tilt) * turned(yaw) * scaled(vec3(0.85f + 0.3f * hash01(e.seed + 9 + static_cast<uint32_t>(i)))), {1, 1, 1, 1}, {yaw, 0, 1e6f, dead}));
+        }
+        if (m && m->fresh) {
+            m->fresh = false;
+            if (since < 8) splash(c, vec2(at.x, at.z) + m->from * 0.3f);
+        }
+    }
+
+    void hazel(Ctx& c, const Entity& e, vec3 at) {
+        const auto found = memory_.find(e.id.v);
+        Memory* m = found == memory_.end() ? nullptr : &found->second;
+        const float since = m ? now(c) - m->hitAt : 1e6f, size = 0.95f + 0.25f * hash01(e.seed), yaw = hash01(e.seed + 1) * kTau;
+        const mat4 base = moved(at) * tipped(m ? m->from * -shudder(since, 0.1f) : vec2(0)) * turned(yaw) * scaled(vec3(size));
+        const Season s = c.w.season();
+        const vec4 tint = s == Season::Autumn ? vec4(1.35f, 1.0f, 0.6f, 1) : s == Season::Winter ? vec4(0.95f, 0.72f, 0.55f, 1) : vec4(1);
+        c.out.add(M::HazelLeaves, instance(base, tint, {yaw, 0, 1e6f, 1}));
+        if (e.amount > 0 && c.w.ripe(e.type)) {
+            c.out.add(M::HazelNuts, instance(base, {1, 1, 1, 1}, {yaw, 0, 1e6f, 1}));
+            if (e.amount * 2 > def(e.type).amount) c.out.add(M::HazelNuts, instance(base * turned(1.3f), {1, 1, 1, 1}, {yaw, 0, 1e6f, 1}));
+        }
+        if (m && m->fresh) {
+            m->fresh = false;
+            if (since < 8) flutter(c, at + vec3(0, 1.0f, 0), 0.4f, 3, {0.55f, 0.46f, 0.18f, 1}, 0.055f);
         }
     }
 

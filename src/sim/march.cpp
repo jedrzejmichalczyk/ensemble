@@ -1,5 +1,5 @@
 // A tribe on the move. The hearth is packed up and what was in the stores lies on people's backs: the stores are still
-// one number for all, but they weigh, they are limited, and whoever dies takes a share along.
+// shared by all, but they weigh, they are limited, and whoever dies takes a share along.
 #include <algorithm>
 #include "sim/helpers.h"
 #include "sim/scenery.h"
@@ -8,7 +8,7 @@ namespace sim {
 
 int World::burden(int p) const {
     const Player& pl = player(p);
-    return pl.food + pl.raw + pl.wood + pl.stone + pl.parts.hide + pl.parts.fur + pl.parts.bone + pl.parts.ivory * 2;
+    return pl.food + pl.berries + pl.roots + (pl.dried + pl.nuts + pl.parts.fat) / 2 + pl.raw + pl.wood + pl.stone + pl.parts.hide + pl.parts.fur + pl.parts.bone + pl.parts.ivory * 2;
 }
 
 // 1 is all that they can carry.
@@ -33,13 +33,16 @@ void World::packUp(Entity& hearth, Type most) {
     pl.parts.hide = std::min(pl.parts.hide, 24);
     pl.parts.bone = std::min(pl.parts.bone, 12);
     pl.stone = std::min(pl.stone, 10);
-    const int left = std::max(0, room - (burden(p) - pl.food - pl.raw - pl.wood)), eats = pl.food + pl.raw;
+    const int light = pl.parts.fat + pl.nuts + pl.dried, eats = pl.food + pl.berries + pl.roots + pl.raw + light / 2;    // dried is half the weight
+    const int left = std::max(0, room - (burden(p) - eats - pl.wood));
     const int share = most == Type::BerryBush ? 75 : most == Type::Tree ? 35 : 60;
     int food = std::min(eats, left * share / 100);
     const int wood = std::min(pl.wood, left - food);
     food = std::min(eats, left - wood);                             // no empty hands
-    pl.raw = std::min(pl.raw, food / 4);
-    pl.food = std::min(pl.food, food - pl.raw);
+    int spare = food * 2;                                          // what feeds best for its weight goes in first
+    for (int* have : {&pl.parts.fat, &pl.nuts, &pl.dried}) { *have = std::min(*have, spare); spare -= *have; }
+    spare /= 2;
+    for (int* have : {&pl.food, &pl.roots, &pl.berries, &pl.raw}) { *have = std::min(*have, spare); spare -= *have; }
     pl.wood = wood;
     pl.marching = true;
     const Vec2 at = hearth.pos;
@@ -55,8 +58,7 @@ void World::stow(Entity& e) {
     const int n = std::clamp(packRoom(e.owner) * 5 / 4 - burden(e.owner), 0, e.cargo);
     pl.parts.add(e.parts);
     pl.gathered[static_cast<int>(e.cargoRes)] += n;
-    if (e.cargoFrom == Type::Carcass || e.cargoFrom == Type::Shoal) pl.raw += n;
-    else put(e.owner, e.cargoRes, n);
+    shelve(pl, e.cargoFrom, n);
     emit({.kind = Event::Deposit, .player = e.owner, .at = e.pos, .who = e.id, .type = e.cargoFrom, .value = n});
     e.parts = {};
     e.cargo = 0;

@@ -6,11 +6,11 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 16;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 17;  // "ENSL"
 
 }  // namespace
 
-template <class A> void io(A& a, Parts& v) { all(a, v.hide, v.fur, v.bone, v.ivory); }
+template <class A> void io(A& a, Parts& v) { all(a, v.hide, v.fur, v.bone, v.ivory, v.fat); }
 template <class A> void io(A& a, Job& v) { all(a, v.unit, v.tech, v.ticks); }
 template <class A> void io(A& a, Vec3& v) { all(a, v.x, v.y, v.z); }
 template <class A> void io(A& a, Hinge& v) { all(a, v.lean, v.swing); }
@@ -31,7 +31,7 @@ template <class A> void io(A& a, Entity& e) {
     e.step = step;
 }
 template <class A> void io(A& a, Player& p) {
-    all(a, p.food, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
+    all(a, p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
     all(a, p.marching, p.embers, p.bearers, p.farthest, p.there, p.arrived, p.ends);
 }
 

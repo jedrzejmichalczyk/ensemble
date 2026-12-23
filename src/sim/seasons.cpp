@@ -4,7 +4,7 @@
 
 namespace sim {
 
-bool World::winter() const { return day() % 6 == 4 || day() % 6 == 5; }
+bool World::winter() const { return season() == Season::Winter; }
 
 int World::temperature() const {
     // Six days make a year: mild, mild, crisp, deep cold, deep cold, thaw.
@@ -27,14 +27,6 @@ Fixed World::storm() const {
     return clamp(min((late - from) / 5, (to - late) / 6), 0, 1) * (winter() ? 1_fx : 0.85_fx);
 }
 Fixed World::storm(Vec2 at) const { return storm() * clamp((map_.height(at) - 5) / 2, 0, 1); }
-
-int World::foodRoom(int p) const {
-    if (player(p).marching) return packRoom(p);
-    int room = 0;
-    for (uint16_t s : actors_)
-        if (const Entity& e = ents_[s]; e.owner == p && e.built() && (e.type == Type::Hearth || e.type == Type::DryingRack || e.type == Type::Cave || e.type == Type::Smokehouse)) room += kKeeps * (e.type == Type::Cave || e.type == Type::Smokehouse ? 2 : 1);
-    return room;
-}
 
 bool World::denned(const Entity& cave) const {
     return std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) {
@@ -96,37 +88,6 @@ void World::newcomers() {
     }
 }
 
-// What does not fit on the racks goes bad, a quarter of it every morning. The frost keeps everything.
-void World::spoil() {
-    // Every hearth and rack has a winter store of fat and smoked meat that its people do not touch. Raiders do.
-    for (uint16_t s : actors_)
-        if (Entity& b = ents_[s]; (b.type == Type::Hearth || b.type == Type::DryingRack) && b.built()) b.amount = std::min(b.amount + def(b.type).amount / 5, def(b.type).amount);
-    for (uint8_t p = 1; p < kPlayers; ++p) {
-        Player& pl = players_[p];
-        const int lost = (pl.food - foodRoom(p)) / 4;
-        if (lost <= 0) continue;
-        pl.food -= lost;
-        emit({.kind = Event::Spoiled, .player = p, .value = lost});
-    }
-}
-
-void World::eveningMeal() {
-    for (int p = 1; p < kPlayers; ++p) {
-        Player& pl = players_[static_cast<size_t>(p)];
-        if (!pl.alive) continue;
-        const int need = mealFor(p), cooked = std::min(need, pl.food), raw = std::min(need - cooked, pl.raw);
-        pl.food -= cooked;
-        pl.raw -= raw;
-        const int eaten = cooked + raw;
-        pl.owed = std::min(pl.owed + need - eaten, need);  // one full meal makes up for everything
-        pl.hungry = pl.owed ? pl.hungry + 1 : 0;
-        // Raw meat fills the belly, but not everybody keeps it down.
-        for (uint16_t s : actors_)
-            if (Entity& e = ents_[s]; raw > 0 && e.owner == p && isHuman(e.type) && rng_.range(0, need * 2) < raw) sicken(e);
-        emit({.kind = pl.owed ? Event::Hungry : Event::Meal, .player = static_cast<uint8_t>(p), .value = pl.owed ? pl.hungry : eaten});
-    }
-}
-
 void World::mourn() {
     for (size_t p = 1; p < kPlayers; ++p) {
         Player& pl = players_[p];
@@ -136,15 +97,37 @@ void World::mourn() {
     }
 }
 
-// Raw meat spoils unless there is a rack to hang it on.
-void World::rot() {
-    std::array<bool, kPlayers> rack{};
-    for (uint16_t s : actors_) rack[ents_[s].owner] |= ents_[s].type == Type::DryingRack && ents_[s].built();
-    for (size_t p = 1; p < kPlayers; ++p)
-        if (!rack[p] && players_[p].raw > 20) --players_[p].raw;
+// In autumn the deer come down from the heights in great herds, fat from the summer. They pass by, and in winter they are gone.
+void World::passingHerds() {
+    if (dayTick() != kDayTicks * 25 / 100) return;
+    if (season() == Season::Winter) {
+        const std::vector<uint16_t> before = actors_;
+        for (uint16_t s : before)
+            if (Entity& e = ents_[s]; e.type == Type::Deer && e.was == Type::Deer && !visible(1, tileOf(e.pos)) && !visible(2, tileOf(e.pos))) remove(e);
+        return;
+    }
+    if (season() != Season::Autumn) return;
+    for (uint8_t p = 1; p < kPlayers; ++p) {
+        if (!players_[p].alive || (map_.kind == Land::Crossing && !players_[p].arrived)) continue;
+        const Vec2 home = center(map_.start[map_.kind == Land::Crossing ? 2 : p]);
+        for (int tries = 0; tries < 80; ++tries) {
+            const Fixed far = rng_.between(17, 23);
+            const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * far;
+            const Tile t = tileOf(at);
+            if (!Map::inside(t) || !walkable(t) || map_.water(t) || region_[static_cast<size_t>(Map::idx(t))] != region_[static_cast<size_t>(Map::idx(tileOf(home + Vec2{0, 3})))]) continue;
+            for (int i = 0; i < 8; ++i) {
+                Entity& e = *get(spawn(Type::Deer, 0, at + Vec2{Fixed::ratio(i % 4, 3), Fixed::ratio(i / 4, 3)}));
+                e.home = at;
+                e.was = Type::Deer;
+            }
+            emit({.kind = Event::Herds, .player = p, .at = at});
+            break;
+        }
+    }
 }
 
 void World::wildlife() {
+    passingHerds();
     if (day() % 6 == 0 && (dayTick() == kDayTicks * 35 / 100 || dayTick() == kDayTicks * 45 / 100 || dayTick() == kDayTicks * 60 / 100)) rockfall();  // the thaw
     if (dayTick() == kDayTicks * 40 / 100 && !winter()) {  // where the deer are gone, new ones wander in after a while
         for (uint8_t p = 1; p < kPlayers; ++p) {

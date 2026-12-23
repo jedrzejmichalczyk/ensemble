@@ -26,6 +26,9 @@ enum class M : int {
     Log,            // 1 long along +Z from the origin, radius 0.13
     // --- other resources
     BushLeaves, BushBerries,    // origin on the ground, ~0.9 wide
+    HazelLeaves, HazelNuts,     // ~1.4 tall, many thin stems
+    Cattail,                    // a stand of them, ~1.1 tall
+    SnareFrame, Hare,           // a bent sapling with a loop at (0.2, 0.3, 0.2); a hare hanging by the neck from the origin
     FlintA, FlintB, FlintC,     // field stone, quarried block, broken slab, all with dark flint in them; origin on the ground
     BlockA, BlockB, BoulderA,   // what cliffs shed, ~1 unit across
     RoundStone,     // a boulder that has rolled before, 1 across, origin in its middle

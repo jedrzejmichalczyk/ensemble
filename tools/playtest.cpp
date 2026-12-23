@@ -29,10 +29,11 @@ const char* kHelp = R"(Ensemble playtest
 
 Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunters, kids, grown.
   (hunters can also: gather WHO meat, gather WHO wood at half speed, and they carry home what they hunt)
-  gather WHO KIND        berries, wood, flint, fish, meat (nearest you know of), or #id
+  gather WHO KIND        berries, roots, nuts, snares, wood, flint, fish, meat (nearest you know of), or #id
   build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth, frame, workshop, smokehouse,
-                         bonehouse, pole; without x,y: a free spot near the hearth
-  settle WHO [cave|#id]  move into a cave: shelter for six, room for 400 food, and with a campfire at its mouth very warm.
+                         bonehouse, pole, snare; without x,y: a free spot near the hearth. Snares (8 wood, at most 8) want
+                         to be 8+ tiles from buildings and 5+ from each other; "gather WHO snares" goes round them all
+  settle WHO [cave|#id]  move into a cave: shelter for six, food spoils half as fast, and with a campfire at its mouth very warm.
                          Beasts within 8 tiles of it must be gone first. Bears sleep in winter.
   help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
   burn WHO x,y           set dry grass alight: the wind drives it, beasts run from it, snow, water and worn ground stop it
@@ -46,7 +47,7 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   rest WHO               stop WHO
   child                  raise a child at the hearth
   hunter                 teach a gatherer the spear at the lodge
-  learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures
+  learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling
   pack food|wood|light   in a crossing: break camp and march. Stores are on people's backs then: loads slow and tire them, and
                          only a campfire or a new hearth can be built. Everybody must reach the good land
   rally x,y              where the hearth and the lodge send new people
@@ -55,14 +56,19 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   look                   everything you know (also printed after the last order)
   map                    the valley as characters
 
+Food: a year is six days: thaw, 2 summer, autumn, 2 winter. Berries in summer and autumn, hazelnuts in autumn only, cattail
+  roots always but in winter, fish best in the thaw, fat herds pass in autumn. Fires cook only what the evening takes; raw meat
+  rots by the hour unless racks (by day, not in winter) or a smokehouse (needs a little wood) make it last. Half of the cooked
+  meat and a quarter of the berries are stale by morning. A third of every meal has to be plants, nuts or fat, or bones are
+  cracked for marrow; two evenings without and people fall ill.
 Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood 4 hides | rack 60 wood | stockpile 60 wood | campfire 20 wood
   lodge 110 wood 20 flint | hearth 300 wood 100 flint
   techs (food/wood/flint): axe 60/40/20, baskets 80/60/0 (stockpile) | hooks 40/20/0 + 4 bones (rack)
     atlatl 60/50/20 + 8 bones, shields 40/50/0 + 18 hides (lodge) | toolage 250/100/60 + 10 hides 15 bones, after furs (hearth)
-    furs 40/0/0 + 10 hides 3 bones, coats 40/0/0 + 16 furs 6 hides 3 bones, boots 40/0/0 + 14 hides 2 bones (frame; the last two after furs)
-    picks 40/30/0 + 8 bones, harpoons 60/30/0 + 12 bones after hooks, flute 40/0/0 + 6 bones, figures 80/0/20 + 6 ivory after toolage (workshop)
-  tanning frame 40 wood 2 bones | workshop 50 wood 20 flint | smokehouse 70 wood 8 hides: smokes raw meat by itself, room for 400 food
-  bonehouse 60 wood 40 bones 16 hides after toolage: sleeps 10, warm as a cave | pole 40 wood 6 bones 3 furs: mourning is half as long
+    furs 40/0/0 + 10 hides 3 bones, coats 40/0/0 + 16 furs 6 hides 3 bones, boots 40/0/0 + 14 hides 2 bones, boiling 30/30/0 + 6 hides (frame; the last two after furs)
+    picks 40/30/0 + 8 bones, harpoons 60/30/0 + 12 bones after hooks, flute 40/0/0 + 6 bones, grindstone 30/0/40, figures 80/0/20 + 6 ivory after toolage (workshop)
+  tanning frame 40 wood 2 bones | workshop 50 wood 20 flint | smokehouse 70 wood 8 hides: smokes 1 raw a second, day and night
+  bonehouse 60 wood 40 bones 16 hides after toolage: sleeps 10, warm as a cave | snare 8 wood | pole 40 wood 6 bones 3 furs: mourning is half as long
 Hides, furs, bones and ivory come home with the meat: skins first, then bones, then the ivory of mammoths. Deer give hides, beasts give furs.
 An alarm ends the waiting and drops the orders after it, so that you can react.
 
@@ -75,11 +81,11 @@ std::string goods(Type sign) { return sign == Type::Tree ? " wood" : sign == Typ
 struct Named { const char* word; Type type; };
 constexpr Named kThings[] = {
     {"berries", Type::BerryBush}, {"berry", Type::BerryBush}, {"bush", Type::BerryBush}, {"wood", Type::Tree}, {"tree", Type::Tree}, {"trees", Type::Tree},
-    {"flint", Type::Flint}, {"stone", Type::Flint}, {"fish", Type::Shoal}, {"shoal", Type::Shoal}, {"meat", Type::Carcass}, {"carcass", Type::Carcass},
+    {"flint", Type::Flint}, {"stone", Type::Flint}, {"fish", Type::Shoal}, {"shoal", Type::Shoal}, {"roots", Type::Reeds}, {"cattails", Type::Reeds}, {"nuts", Type::Hazel}, {"hazel", Type::Hazel}, {"snare", Type::Snare}, {"snares", Type::Snare}, {"meat", Type::Carcass}, {"carcass", Type::Carcass},
     {"hut", Type::Hut}, {"rack", Type::DryingRack}, {"stockpile", Type::Stockpile}, {"campfire", Type::Campfire}, {"lodge", Type::Lodge}, {"hearth", Type::Hearth}, {"cave", Type::Cave},
     {"frame", Type::HideFrame}, {"workshop", Type::Workshop}, {"smokehouse", Type::Smokehouse}, {"bonehouse", Type::BoneHouse}, {"pole", Type::SpiritPole},
     {"deer", Type::Deer}, {"wolf", Type::Wolf}, {"lion", Type::Lion}, {"bear", Type::Bear}, {"mammoth", Type::Mammoth}, {"boulder", Type::Boulder}};
-constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage", "coats", "boots", "shields", "picks", "harpoons", "flute", "figures"};
+constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage", "coats", "boots", "shields", "picks", "harpoons", "flute", "figures", "grindstone", "boiling"};
 
 Type typeNamed(const std::string& s) {
     for (const Named& n : kThings) if (s == n.word) return n.type;
@@ -164,7 +170,11 @@ struct Game {
                 case Event::Recovered: s = "a thief is down, " + std::to_string(e.value) + goods(e.type) + " recovered"; break;
                 case Event::Looted: s = "LOOT: " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + " brought home"; break;
                 case Event::Stolen: s = "the raiders got away with " + std::to_string(e.value) + goods(e.type) + listed(e.parts); break;
-                case Event::Spoiled: s = std::to_string(e.value) + " food went bad: hearth and racks keep only " + std::to_string(w.foodRoom(kMe)) + " (200 each)"; break;
+                case Event::Spoiled: s = std::to_string(e.value) + " food went bad: fires leave cooked meat and berries no longer than a day; dry or smoke meat"; break;
+                case Event::Marrow: s = std::to_string(e.value) + " bones cracked for marrow: no plants or fat in the larder"; break;
+                case Event::Lean: s = e.value > 1 ? "! only lean meat again, people fall ill: they need plants, nuts, fat or bones" : "only lean meat tonight; a second such evening makes people ill"; bad = e.value > 1; break;
+                case Event::Snared: s = "a hare hangs in the snare at " + at(e.at); break;
+                case Event::Herds: s = "the autumn herds pass at " + at(e.at) + ": fat deer, today only"; break;
                 case Event::Joined: s = nameOf(e.target) + ", a wanderer, joins the tribe at " + at(e.at); break;
                 case Event::Kindled: s = "the grass burns at " + at(e.at); break;
                 case Event::Lightning: s = "lightning has set the grass alight at " + at(e.at); break;
@@ -215,7 +225,7 @@ struct Game {
         alarm = false;
         for (int i = 0; i < s * kTicksPerSecond; ++i) {
             if (w.day() % 6 == 3 && w.dayTick() == kDayTicks / 2)
-                news += "  [" + hour(w) + "] winter comes tomorrow: no berries for two days, the tribe will need " + std::to_string(w.player(kMe).pop * kWinterMeal * 2) + " food\n";
+                news += "  [" + hour(w) + "] winter comes tomorrow: no plants for two days, hazelnuts are ripe today only, the tribe will need " + std::to_string(w.player(kMe).pop * kWinterMeal * 2) + " food\n";
             rival.think(w);
             w.tick();
             hear();
@@ -376,7 +386,7 @@ struct Game {
         std::ostringstream o;
         o << hour(w) << (w.night() ? " NIGHT" : "") << (w.winter() ? " WINTER" : "") << ", " << w.temperature(home()) << " degrees where your people are. Played "
           << w.now() / kTicksPerSecond / 60 << " min.\n";
-        o << "food " << p.food << " (room for " << w.foodRoom(kMe) << ")" << "  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
+        o << "food " << p.eats() << " (cooked " << p.food << ", berries " << p.berries << ", roots " << p.roots << ", nuts " << p.nuts << ", dried " << p.dried << ", fat " << p.parts.fat << ")  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
           << "  (the evening meal at 17:45 takes " << w.mealFor(kMe) << " food)\n";
         o << "hides " << p.parts.hide << "  furs " << p.parts.fur << "  bones " << p.parts.bone << "  ivory " << p.parts.ivory << "\n";
         if (w.map().kind == Land::Crossing) {
@@ -447,7 +457,7 @@ struct Game {
 
     void chart() {
         // One character is two by two tiles; the most telling thing in it wins.
-        news += "each character is 2x2 tiles; column c, row r is x=2c, y=2r. H hearth, B building, R rival, @ people, T forest, b berries, f flint, s fish, A animal, ~ water, . open, blank unknown\n";
+        news += "each character is 2x2 tiles; column c, row r is x=2c, y=2r. H hearth, B building, R rival, @ people, T forest, b berries, f flint, s fish, r cattails, n hazel, A animal, ~ water, . open, blank unknown\n";
         for (int r = 0; r < Map::N; r += 2) {
             std::string line;
             for (int q = 0; q < Map::N; q += 2) {
@@ -458,7 +468,7 @@ struct Game {
                 if (!knows(w, e) || tileOf(e.pos).y / 2 * 2 != r) continue;
                 char& c = line[static_cast<size_t>(tileOf(e.pos).x / 2)];
                 const char n = e.owner == 2 ? 'R' : isHuman(e.type) ? '@' : e.type == Type::Hearth ? 'H' : isBuilding(e.type) ? 'B' : isAnimal(e.type) ? 'A' :
-                               e.type == Type::Tree ? 'T' : e.type == Type::BerryBush ? 'b' : e.type == Type::Flint ? 'f' : e.type == Type::Shoal ? 's' : c;
+                               e.type == Type::Tree ? 'T' : e.type == Type::BerryBush ? 'b' : e.type == Type::Flint ? 'f' : e.type == Type::Shoal ? 's' : e.type == Type::Reeds ? 'r' : e.type == Type::Hazel ? 'n' : c;
                 const std::string rank = " .~TbfsAB@HR";
                 if (rank.find(n) > rank.find(c)) c = n;
             }
@@ -472,6 +482,8 @@ struct Game {
 
 struct Match {
     std::map<std::string, int> causes;      // of death
+    std::map<std::string, int> brought;
+    int lean = 0, wasted = 0, marrow = 0;
     int dead[3] = {}, loot[3] = {}, hungry[3] = {}, peak[3] = {}, pop[3] = {}, births[3] = {}, food[3] = {}, wood[3] = {};
     double age[3] = {}, fell[3] = {};       // minutes
 };
@@ -492,6 +504,10 @@ Match match(uint64_t seed, int days) {
                 ++m.dead[e.player];
                 ++m.causes[lastHit.contains(e.target.v) ? lastHit[e.target.v] : "cold or illness"];
             }
+            if (e.kind == Event::Deposit) m.brought[def(e.type).name] += e.value;
+            if (e.kind == Event::Lean) m.lean += e.value > 1;
+            if (e.kind == Event::Marrow) m.marrow += e.value;
+            if (e.kind == Event::Spoiled) m.wasted += e.value;
             if (e.kind == Event::Looted) m.loot[e.player] += e.value;
             if (e.kind == Event::Hungry) ++m.hungry[e.player];
             if (e.kind == Event::Researched && e.tech == Tech::ToolAge) m.age[e.player] = w.now() / 1200.0;
@@ -504,7 +520,7 @@ Match match(uint64_t seed, int days) {
         const Player& pl = w.player(p);
         m.pop[p] = pl.pop;
         m.births[p] = pl.births;
-        m.food[p] = pl.food;
+        m.food[p] = pl.eats();
         m.wood[p] = pl.wood;
     }
     return m;
@@ -543,7 +559,7 @@ Trip trip(uint64_t seed, Leader leader) {
     t.minutes = (w.now() - from) / 1200.0;
     t.ends = p.ends;
     t.camps = leader.camps;
-    t.food = p.food;
+    t.food = p.eats();
     t.wood = p.wood;
     return t;
 }
@@ -584,7 +600,8 @@ int balance(int seeds, int days) {
     std::vector<Match> all(static_cast<size_t>(seeds));
     crew(seeds, [&](int s) { all[static_cast<size_t>(s)] = match(static_cast<uint64_t>(s) + 1, days); });
 
-    std::map<std::string, int> causes;
+    std::map<std::string, int> causes, brought;
+    int lean = 0, wasted = 0, marrow = 0;
     int deaths = 0, born = 0, lost = 0, reached = 0;
     double toolAge = 0;
     std::printf("seed tribe  people peak dead born loot hungry-nights  food wood  tool-age(min)  fate\n");
@@ -600,13 +617,19 @@ int balance(int seeds, int days) {
             toolAge += m.age[p];
         }
         for (const auto& [who, n] : m.causes) causes[who] += n;
+        for (const auto& [what, n] : m.brought) brought[what] += n;
+        lean += m.lean;
+        wasted += m.wasted;
+        marrow += m.marrow;
     }
     const int tribes = std::max(1, seeds * 2);
     std::printf("\n%d tribes, %d days each: %.1f deaths and %.1f births per tribe, %d tribes fell, %d reached the Tool Age, on average after %.1f min\n",
                 tribes, days, double(deaths) / tribes, double(born) / tribes, lost, reached, reached ? toolAge / reached : 0.0);
     std::printf("killed by:");
     for (const auto& [who, n] : causes) std::printf("  %s %d", who.c_str(), n);
-    std::printf("\n");
+    std::printf("\nbrought home per tribe:");
+    for (const auto& [what, n] : brought) std::printf("  %s %d", what.c_str(), n / tribes);
+    std::printf("\nper tribe: %d food spoiled, %d bones cracked, %.1f evenings of illness from lean meat\n", wasted / tribes, marrow / tribes, double(lean) / tribes);
     return 0;
 }
 

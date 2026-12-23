@@ -274,7 +274,7 @@ void World::die(Entity& e) {
     pl.ends.push_back(e.harm);
     if (pl.marching && !child(e)) {                                 // and what they carried stays with them
         const int all = std::max(2, pl.bearers + 1);
-        for (int* have : {&pl.food, &pl.raw, &pl.wood, &pl.stone}) *have -= *have / all;
+        for (int* have : {&pl.food, &pl.berries, &pl.roots, &pl.nuts, &pl.dried, &pl.parts.fat, &pl.raw, &pl.wood, &pl.stone}) *have -= *have / all;
     }
     pl.grief = std::min(pl.grief + kGriefTicks, kGriefTicks * 3);
     emit({.kind = Event::Death, .player = owner, .at = at, .target = e.id, .type = e.type, .value = name, .cause = e.harm});

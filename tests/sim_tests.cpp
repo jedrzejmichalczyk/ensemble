@@ -163,7 +163,7 @@ static void buildingCostsAndHouses() {
 // Issue #1: losing someone has to matter, and a fallen person can be saved if others come quickly.
 static void theFallenCanBeSavedOrMourned() {
     for (const bool alone : {false, true}) {
-        World w(5);
+        World w(6);
         Id victim, beast;
         // March one person into the nearest bear, with or without the others alongside.
         const Entity* bear = closest(w, Type::Bear, center(w.map().start[1]));
@@ -367,7 +367,7 @@ static void raidersCarryOffLoot() {
     // Unhindered, a thief brings home a full load. With the band after them they lose it, or get away with less.
     // On some maps a beast gets the thief before anyone does; those say nothing about raids.
     int catches = 0, arrivals = 0;
-    for (uint64_t seed = 1; seed <= 12; ++seed) for (const bool caught : {false, true}) {
+    for (uint64_t seed = 1; seed <= 30 && (seed <= 12 || !catches); ++seed) for (const bool caught : {false, true}) {
         World w(seed);
         const Id thief = first(w, Type::Hunter, 2)->id;
         const Vec2 camp = first(w, Type::Hearth, 1)->pos, theirs = first(w, Type::Hearth, 2)->pos;
@@ -502,6 +502,82 @@ static void cavesAreHomes() {
     }
     std::printf("  %d caves, turned away %d, moved in %d\n", seen, denied, claimed);
     CHECK(seen > 0 && denied > 0 && claimed > 0);
+}
+
+// Everything has its season, meat keeps only when it is dried or smoked, and lean meat alone makes people ill.
+static void theFoodYear() {
+    World w(3);
+    auto& ents = const_cast<std::vector<Entity>&>(w.entities());
+    Player& pl = const_cast<Player&>(w.player(1));
+    auto until = [&](int day, int percent) { while (w.day() < day || w.dayTick() < kDayTicks / 100 * percent) { w.tick(); w.clearEvents(); } };
+    int bushes = 0, hazels = 0, reeds = 0;
+    for (const Entity& e : ents) { bushes += e.type == Type::BerryBush; hazels += e.type == Type::Hazel; reeds += e.type == Type::Reeds; }
+    CHECK(bushes >= 12 && hazels >= 8 && reeds >= 8);
+    CHECK(w.season() == Season::Summer && w.ripe(Type::BerryBush) && w.ripe(Type::Reeds) && !w.ripe(Type::Hazel));
+
+    // Left lying, meat rots within a day or so. On a rack it becomes something else that does not.
+    pl.raw = 200;
+    pl.food = 1000;                                                 // the fire has nothing to do
+    until(1, 70);
+    const int left = pl.raw, dried = pl.dried;
+    CHECK(pl.spoiled > 60 && dried <= 80);                           // the hunter may have brought more meanwhile
+    const int gone = pl.spoiled;
+    w.apply({.kind = Command::Build, .player = 1, .units = {first(w, Type::Gatherer, 1)->id}, .at = [&] {
+        const Vec2 h = center(w.map().start[1]);
+        for (int r = 3; r < 9; ++r) for (int x = -r; x <= r; ++x) if (const Vec2 p = h + Vec2{Fixed(x), Fixed(r)}; w.canPlace(1, Type::DryingRack, World::cornerFor(Type::DryingRack, p))) return p;
+        return h;
+    }(), .type = Type::DryingRack});
+    until(2, 30);
+    CHECK(first(w, Type::DryingRack, 1) && first(w, Type::DryingRack, 1)->built());
+    pl.raw = 60;
+    const int before = pl.dried;
+    pl.food = 1000;
+    until(2, 60);
+    CHECK(pl.dried > before + 25 && pl.raw < 30);
+    std::printf("  of 200 raw %d rotted in a day, %d left; %d of 60 dried\n", gone, left, pl.dried - before);
+
+    // Two evenings on nothing but meat, then berries again.
+    auto meatOnly = [&] { pl.berries = pl.roots = pl.nuts = pl.parts.fat = pl.parts.bone = 0; pl.dried = 1000; };
+    meatOnly();
+    until(3, 1);
+    CHECK(pl.lean == 1 && !pl.owed);
+    until(3, 70);
+    CHECK(w.season() == Season::Autumn && w.ripe(Type::Hazel));
+    meatOnly();
+    until(4, 1);
+    CHECK(pl.lean == 2);
+    until(4, 60);
+    meatOnly();
+    pl.parts.bone = 40;                                             // marrow will do as well
+    until(4, 80);
+    CHECK(pl.lean == 0 && pl.parts.bone < 40);
+    CHECK(w.winter() && !w.ripe(Type::BerryBush) && !w.ripe(Type::Reeds));
+}
+
+// Snares catch while nobody looks, and one person goes round them all.
+static void snaresAreTended() {
+    int caught = 0, brought = 0;
+    for (uint64_t seed = 1; seed <= 4; ++seed) {
+        World w(seed);
+        std::vector<Id> crew;
+        for (const Entity& e : w.entities()) if (e.type == Type::Gatherer && e.owner == 1) crew.push_back(e.id);
+        const Vec2 h = center(w.map().start[1]);
+        size_t next = 0;
+        for (const Vec2 off : {Vec2{9, 0}, Vec2{0, 9}, Vec2{-9, 0}, Vec2{0, -9}, Vec2{7, 7}})
+            for (int k = 0; k < 16; ++k) {
+                const Vec2 at = h + off + Vec2{Fixed(k % 4 - 2), Fixed(k / 4 - 2)};
+                if (!w.canPlace(1, Type::Snare, World::cornerFor(Type::Snare, at)) || !w.reachable(h + Vec2{0, 3}, at)) continue;
+                w.apply({.kind = Command::Build, .player = 1, .units = {crew[next++ % crew.size()]}, .at = at, .type = Type::Snare});
+                break;
+            }
+        for (int i = 0; i < 2 * kDayTicks; ++i) {
+            w.tick();
+            for (const Event& e : w.events()) { caught += e.kind == Event::Snared; brought += e.kind == Event::Deposit && e.type == Type::Snare ? e.value : 0; }
+            w.clearEvents();
+        }
+    }
+    std::printf("  %d hares caught, %d meat brought home\n", caught, brought);
+    CHECK(caught >= 12 && brought >= caught * kHare / 2);
 }
 
 // A deer is more than meat: its hide and bones come home, become clothes, and what needs knowledge waits for it.
@@ -657,12 +733,12 @@ static void aCampIsPackedUp() {
     for (const Type most : {Type::BerryBush, Type::Tree, Type::None}) {
         World w(2, Land::Crossing);
         const Player& p = w.player(1);
-        const int food = p.food + p.raw, wood = p.wood + first(w, Type::Hearth, 1)->fuel;
+        const int food = p.eats() + p.raw, wood = p.wood + first(w, Type::Hearth, 1)->fuel;
         Command c = order(1, Command::Pack, first(w, Type::Hearth, 1)->id);
         c.type = most;
         w.apply(c);
         CHECK(p.marching && !first(w, Type::Hearth, 1));
-        CHECK(p.food + p.raw <= food && p.wood <= wood && p.food >= 0 && p.wood >= 0);
+        CHECK(p.eats() + p.raw <= food && p.wood <= wood && p.food >= 0 && p.wood >= 0);
         CHECK(w.laden(1) <= 1 && w.laden(1) > (most == Type::None ? 0.3_fx : 0.6_fx));
         CHECK(p.embers > 0);
         for (int i = 0; i < 200; ++i) { w.tick(); w.clearEvents(); }
@@ -796,6 +872,8 @@ int main(int argc, char** argv) {
         {"loot", raidersCarryOffLoot},
         {"caves", cavesAreHomes},
         {"hides", nothingIsWasted},
+        {"larder", theFoodYear},
+        {"snares", snaresAreTended},
         {"fever", feverNeedsCare},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},

@@ -72,7 +72,7 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                 const Entity* t = w.find(e.target);
                 switch (e.type) {
                     case Type::Tree: at(w, cam, e.at, pick(S::Chop0, 3), t && t->felled() ? 0.45f : 0.6f, 9, 0.12f, 0.1f); break;
-                    case Type::BerryBush: at(w, cam, e.at, pick(S::Rustle0, 2), 0.35f, 4, 0); break;
+                    case Type::BerryBush: case Type::Hazel: case Type::Reeds: case Type::Snare: at(w, cam, e.at, pick(S::Rustle0, 2), 0.35f, 4, 0); break;
                     case Type::Flint: at(w, cam, e.at, pick(S::Knock0, 2), 0.4f, 8, 0.1f, 0.12f); break;
                     case Type::Carcass: at(w, cam, e.at, S::Cut, 0.35f, 4, 0); break;
                     default: if (isBuilding(e.type)) at(w, cam, e.at, pick(S::Mallet0, 2), 0.5f, 8, 0.1f, 0.12f); break;
@@ -151,7 +151,9 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::StormComing: if (mine) beats("X..X....X", 0.5f, 0.5f); break;
             case Event::ColdEmbers: if (mine) { play(S::Hiss, 0.6f); phrase({2, 1, -1}, 0.4f, 0.4f, 0.5f); } break;
             case Event::Arrived: if (mine) { phrase({0, 2, 3, 4, 99, 3, 5}, 0.3f, 0.6f); beats("X.xxX.xxX.xxX.xxX", 0.2f, 0.7f, 0.3f); play(S::Cheer, 0.9f, 0, 1, 0.3f, 2.5f); } break;
-            case Event::Spoiled: case Event::NoWork: case Event::Sick: break;
+            case Event::Lean: if (mine && e.value > 1) phrase({1, 0, -2}, 0.5f, 0.4f); break;
+            case Event::Herds: if (mine) { play(S::Horn, 0.5f, 0, 1.1f, 0.4f); beats("X.X.X.XxX.XxXxX", 0.17f, 0.55f, 0.6f); } break;
+            case Event::Marrow: case Event::Snared: case Event::Spoiled: case Event::NoWork: case Event::Sick: break;
         }
     }
 }

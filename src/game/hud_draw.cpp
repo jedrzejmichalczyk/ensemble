@@ -51,12 +51,15 @@ std::string doing(const World& w, const Entity& e) {
             switch (t ? t->type : e.lastWork) {
                 case Type::Tree: return walking ? "Off to fell a tree" : t && t->felled() ? "Cutting up the fallen trunk" : "Felling a tree";
                 case Type::BerryBush: return walking ? "Off to pick berries" : "Picking berries";
+                case Type::Reeds: return walking ? "Off to the cattails" : "Digging up roots";
+                case Type::Hazel: return walking ? "Off to the hazels" : "Gathering nuts";
+                case Type::Snare: return walking ? "Going round the snares" : "Looking at a snare";
                 case Type::Flint: return walking ? "Off to the flint" : "Knapping flint";
                 case Type::Shoal: return walking ? "Wading out to fish" : "Waiting for a fish";
                 case Type::Carcass: return walking ? "Off to the kill" : "Cutting meat";
                 default: return "Looking for work";
             }
-        case Task::Return: if (e.hasLoot()) return "Running home with the loot"; return e.cargoRes == Res::Wood ? "Hauling wood home" : e.cargoRes == Res::Stone ? "Hauling flint home" : "Carrying food home";
+        case Task::Return: if (e.hasLoot()) return "Running home with the loot"; return e.cargoRes == Res::Wood ? "Hauling wood home" : e.cargoRes == Res::Stone ? "Hauling flint home" : std::string("Carrying ") + wordFor(e.cargoFrom) + " home";
         case Task::Build:
             if (!t) return "Building";
             if (t->type == Type::Cave) return "Moving into the cave";
@@ -148,29 +151,40 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
         write(ui, label, {x + 44 * s, 51 * s}, 17 * s, kDim);
         x += 114 * s;
     };
-    const int meal = w.mealFor(me_), evenings = meal ? pl.food / meal : 0;
-    stock(engine::GlFood, std::to_string(pl.food), evenings == 1 ? "1 evening" : std::to_string(evenings) + " evenings", pl.owed || evenings < 1 ? kRed : evenings < 2 ? kOchre : kBone);
+    const int meal = w.mealFor(me_), evenings = meal ? pl.eats() / meal : 0;
+    stock(engine::GlFire, std::to_string(pl.eats()), evenings == 1 ? "1 evening" : std::to_string(evenings) + " evenings", pl.owed || evenings < 1 ? kRed : evenings < 2 ? kOchre : kBone);
     stock(engine::GlRaw, std::to_string(pl.raw), "raw meat", pl.raw ? kBone : kDim);
     stock(engine::GlWood, std::to_string(pl.wood), "wood", kBone);
     stock(engine::GlStone, std::to_string(pl.stone), "stone", kBone);
     stock(engine::GlPeople, std::to_string(pl.pop) + (pl.marching ? "" : "/" + std::to_string(pl.popCap)), "people", !pl.marching && pl.pop >= pl.popCap ? kOchre : kBone);
 
-    // What the hunt leaves, on a strip of its own.
-    ui.slab({0, 64 * s}, {500 * s, 40 * s});
-    st.regions.push_back({{0, 64 * s}, {500 * s, 40 * s}});
+    // The larder: what there is to eat, the perishable first. Below it what else the hunt leaves.
+    ui.slab({0, 64 * s}, {742 * s, 76 * s});
+    st.regions.push_back({{0, 64 * s}, {742 * s, 76 * s}});
     x = 12 * s;
+    float row = 0;
     auto part = [&](int glyph, int n, const char* label) {
         const vec4 color = n ? kBone : kDim;
-        ui.glyph(glyph, {x, 68 * s}, 28 * s, color);
+        ui.glyph(glyph, {x, 68 * s + row}, 28 * s, color);
         const std::string count = std::to_string(n);
-        write(ui, count, {x + 32 * s, 91 * s}, 25 * s, color);
-        write(ui, label, {x + 38 * s + ui.textWidth(count, 25 * s), 91 * s}, 18 * s, kDim);
+        write(ui, count, {x + 32 * s, 91 * s + row}, 25 * s, color);
+        write(ui, label, {x + 38 * s + ui.textWidth(count, 25 * s), 91 * s + row}, 18 * s, kDim);
         x += 122 * s;
     };
+    part(engine::GlRaw, pl.food, "cooked");
+    part(engine::GlFood, pl.berries, "berries");
+    part(engine::GlRoot, pl.roots, "roots");
+    part(engine::GlNut, pl.nuts, "nuts");
+    part(engine::GlDried, pl.dried, "dried");
+    part(engine::GlFat, pl.parts.fat, "fat");
+    x = 12 * s;
+    row = 35 * s;
     part(engine::GlHides, pl.parts.hide, "hides");
     part(engine::GlFur, pl.parts.fur, "furs");
     part(engine::GlBone, pl.parts.bone, "bones");
     part(engine::GlTusk, pl.parts.ivory, "ivory");
+    constexpr const char* seasons[] = {"Thaw: fish, cattails", "Summer: berries, cattails", "Autumn: nuts, berries, fat deer", "Winter: only the hunt"};
+    write(ui, seasons[static_cast<int>(w.season())], {x + 6 * s, 91 * s + row}, 20 * s, w.winter() ? kBlue : kMoss);
 
     // On the march: how heavy, how tired, how long the embers live, how far.
     if (pl.marching) {
@@ -232,7 +246,7 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
 
 void Hud::drawTribe(Ui& ui, const World& w) {
     State& st = *state_;
-    const float s = st.s, cell = 36 * s, top = 106 * s;
+    const float s = st.s, cell = 36 * s, top = 146 * s;
     const int rows = std::max(1, static_cast<int>((st.screen.y - top - 270 * s) / cell));
     int i = 0;
     auto spot = [&] {
@@ -327,7 +341,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         std::string rest;
         if (e->sick) rest = w.child(*e) ? "A fever. Needs the fire and a grown-up at their side." : "Ill. Rest by a fire, in a hut or a cave.";
         if (e->cargo) rest += (rest.empty() ? "Carries " : " Carries ") + std::to_string(e->cargo) +
-                              (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : e->cargoFrom == Type::BerryBush ? " berries" : " meat");
+                              (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : std::string(" ") + wordFor(e->cargoFrom));
         if (e->parts.any()) {
             std::string what;
             auto item = [&](int n, const char* name) { if (n) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + name; };
@@ -372,7 +386,6 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         if (d.pop) line("Shelters " + std::to_string(d.pop) + " people", kDim);
         if (e->queue.empty()) {
             const Player& pl = w.player(me_);
-            const int room = w.foodRoom(me_), over = pl.food - room;
             if (e->type == Type::Stockpile) {
                 const Entity* near = nullptr;
                 for (const Entity& r : w.entities())
@@ -382,8 +395,15 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                     line(std::string(near->type == Type::Tree ? "Nearest tree: " : "Nearest flint: ") + std::to_string(far) + (far == 1 ? " step" : " steps") + (far > 9 ? ". Too far, build a new one by the trees." : ""), far > 9 ? kOchre : kMoss);
                 }
             } else if (e->type == Type::DryingRack || e->type == Type::Smokehouse) {
-                if (e->type == Type::Smokehouse) line(pl.raw ? "Smoking. " + std::to_string(pl.raw) + " raw meat to go." : "Idle: there is no raw meat.", pl.raw ? kMoss : kOchre);
-                line("All stores keep " + std::to_string(room) + " food. " + (w.winter() ? "Nothing spoils in the frost." : over > 0 ? "We have " + std::to_string(over) + " too much: a quarter of that spoils each morning." : "We have " + std::to_string(pl.food) + ", all of it safe."), over > 0 && !w.winter() ? kRed : kMoss);
+                const bool rack = e->type == Type::DryingRack, off = rack && (w.winter() || w.night());
+                const int rate = (rack ? kDayTicks * 58 / 100 / kDryTicks : kDayTicks / kSmokeTicks);
+                line(!pl.raw ? "Idle: there is no raw meat." : off ? (w.winter() ? "Idle: nothing dries in the frost." : "Waiting for daylight.") : !rack && !pl.wood ? "Idle: it needs wood." : (rack ? "Drying. " : "Smoking. ") + std::to_string(pl.raw) + " raw meat to go.", pl.raw && !off && (rack || pl.wood) ? kMoss : kOchre);
+                line("Up to " + std::to_string(rate) + " a day. Dried meat in store: " + std::to_string(pl.dried) + ".", kBone);
+            } else if (e->type == Type::Snare) {
+                line(e->amount ? "A hare hangs in it." : "Empty.", e->amount ? kMoss : kDim);
+                bool tended = false;
+                for (const Entity& p : w.entities()) tended |= p.owner == me_ && isHuman(p.type) && p.lastWork == Type::Snare;
+                if (!tended) line("Nobody goes round the snares. Send somebody.", kOchre);
             }
             if (!d.pop) line(d.blurb, kDim);
             return;
@@ -415,12 +435,14 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                                                                                               : "A hunter of people. It fears fire.", kDim);
         return;
     }
-    const char* what = e->type == Type::Tree ? "wood" : e->type == Type::Flint ? "stone" : e->type == Type::BerryBush ? "berries"
-                       : e->type == Type::Shoal ? "fish" : "meat";
+    const char* what = e->type == Type::Tree ? "wood" : e->type == Type::Flint ? "stone" : e->type == Type::Carcass ? "meat" : wordFor(e->type);
     line(std::to_string(e->amount) + " " + what + " left", kOchre);
     if (e->type == Type::Tree) line(e->burnt ? "Burnt. Some of the wood is still good." : e->felled() ? "Felled. The trunk is being cut up." : "Standing", kDim);
     if (e->type == Type::Carcass) line(std::string("What was a ") + lower(def(e->was).name) + ". It does not keep.", kDim);
-    if (e->type == Type::Shoal) line("Fish wait for a patient spear.", kDim);
+    if (e->type == Type::Shoal) line(w.season() == Season::Spring ? "They run up from the sea. Every catch is a big one." : w.winter() ? "Under the ice. Half of the strikes miss." : "Fish wait for a patient spear.", w.season() == Season::Spring ? kMoss : kDim);
+    if (e->type == Type::BerryBush) line(w.ripe(e->type) ? "Ripe until winter. They will not fill again this year." : "Bare until summer.", w.ripe(e->type) ? kMoss : kDim);
+    if (e->type == Type::Hazel) line(w.ripe(e->type) ? "Ripe, today only. Nuts keep all year." : "Ripe for one day, in autumn.", w.ripe(e->type) ? kMoss : kDim);
+    if (e->type == Type::Reeds) line(w.ripe(e->type) ? "Their roots can be dug from the thaw to the frost, and keep." : "Frozen into the bank until the thaw.", w.ripe(e->type) ? kMoss : kDim);
 }
 
 void Hud::drawCommands(Ui& ui, const World& w) {
@@ -475,7 +497,7 @@ void Hud::drawCommands(Ui& ui, const World& w) {
             write(ui, std::to_string(want), {x + 32 * s, y + 8 * s}, 24 * s, color);
             x += 66 * s;
         };
-        price(engine::GlFood, hover->cost.food, pl.food);
+        price(engine::GlFood, hover->cost.food, pl.eats());
         price(engine::GlWood, hover->cost.wood, pl.wood);
         price(engine::GlStone, hover->cost.stone, pl.stone);
         price(engine::GlHides, hover->cost.parts.hide, pl.parts.hide);
@@ -542,7 +564,7 @@ void Hud::drawMessages(Ui& ui, const World& w) {
             hy -= 32 * s;
         };
         hint(st.knowsBuild, "With gatherers chosen, press B to build");
-        hint(st.knowsOrder, st.keys ? "N points to food, wood and stone in turn. Return sends them there" : "Right click berry bushes, trees or fish to gather");
+        hint(st.knowsOrder, st.keys ? "N points to food, wood and stone in turn. Return sends them there" : "Right click berries, cattails, trees or fish to gather");
         hint(st.knowsSelect, st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
         if (!st.knowsOrder) hint(false, "Press / to see all the keys. You can play without a mouse");
     }
@@ -563,7 +585,7 @@ void Hud::drawKeys(Ui& ui) {
         {"Return", "go, gather, hunt, help, attack"}, {"Tab", "next person"}, {"Q  W  E", "all gatherers, all hunters, everyone"},
         {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}};
     const std::pair<const char*, const char*> right[] = {
-        {"N", "point to berries, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
+        {"N", "point to plants, snares, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
         {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  F  S  R", "attack-move, set fire, stop, rest"},
         {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
         {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};

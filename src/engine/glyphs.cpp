@@ -574,6 +574,61 @@ Art paint(int glyph) {
                 a.s(x + 2 * k, 24 + y, x - 3 * k, 14 + y, 1.6f, 0.6f);  // feather
             }
             break;
+        case GlRoot:  // a cattail with its thick root
+            a.soft = 0.6f;
+            a.line({{56, 62}, {55, 36}, {52, 8}}, 2.4f, 1.8f);
+            a.s(54.5f, 34, 53, 17, 6, 6);
+            a.line({{57, 60}, {70, 38}, {83, 27}}, 3.2f, 1);
+            a.line({{55, 60}, {40, 40}, {30, 30}}, 3.2f, 1);
+            a.s(57, 66, 20, 78, 9, 5.5f);
+            a.s(57, 66, 84, 80, 9, 4);
+            a.line({{34, 76}, {31, 90}}, 1.8f, 0.8f);
+            a.line({{70, 76}, {71, 91}}, 1.8f, 0.8f);
+            a.slit({{44, 64}, {47, 74}}, 1.8f);
+            a.slit({{32, 68}, {34, 79}}, 1.8f);
+            break;
+        case GlNut:  // hazelnuts in their ragged husks
+            a.dot(34, 60, 18);
+            a.dot(68, 64, 17);
+            a.fill({{34, 88}, {24, 74}, {44, 74}}, 2);
+            a.fill({{68, 91}, {59, 77}, {77, 77}}, 2);
+            a.fill({{12, 50}, {16, 34}, {24, 40}, {32, 28}, {40, 40}, {51, 34}, {56, 51}, {34, 45}}, 1.5f);
+            a.fill({{50, 56}, {53, 41}, {61, 46}, {69, 33}, {76, 46}, {86, 41}, {88, 57}, {69, 50}}, 1.5f);
+            a.line({{33, 31}, {46, 13}, {69, 36}}, 2.6f, 2.6f);
+            a.slit({{17, 53}, {34, 48}, {53, 54}}, 1.8f);
+            a.slit({{53, 59}, {69, 53}, {86, 60}}, 1.8f);
+            break;
+        case GlDried:  // strips on a line
+            a.line({{6, 20}, {50, 25}, {94, 19}}, 2.4f, 2.4f);
+            a.fill({{14, 22}, {29, 23}, {31, 50}, {26, 78}, {18, 70}, {13, 46}}, 2);
+            a.fill({{42, 25}, {58, 25}, {57, 54}, {60, 84}, {49, 90}, {43, 58}}, 2);
+            a.fill({{71, 23}, {86, 21}, {88, 46}, {82, 74}, {75, 68}, {74, 44}}, 2);
+            a.slit({{21, 32}, {22, 62}}, 1.5f);
+            a.slit({{50, 35}, {51, 76}}, 1.5f);
+            a.slit({{79, 31}, {80, 60}}, 1.5f);
+            break;
+        case GlFat:  // a drop of grease over a cracked bone
+            a.fill({{50, 6}, {62, 26}, {66, 40}, {59, 52}, {50, 55}, {41, 52}, {34, 40}, {38, 26}}, 2);
+            a.hole(57, 40, 3.5f);
+            a.s(22, 76, 43, 76, 6, 5);
+            a.s(58, 76, 79, 76, 5, 6);
+            a.dot(16, 69, 8);
+            a.dot(16, 83, 8);
+            a.dot(85, 69, 8);
+            a.dot(85, 83, 8);
+            break;
+        case GlSnare:  // a bent sapling, a loop, a hare
+            a.soft = 0.6f;
+            a.line({{12, 92}, {13, 55}, {24, 22}, {46, 9}, {62, 16}}, 3.6f, 1.6f);
+            a.line({{62, 16}, {64, 34}}, 1.3f, 1.3f);
+            a.line({{64, 34}, {51, 45}, {51, 61}, {64, 71}, {78, 61}, {78, 45}, {64, 34}}, 1.8f, 1.8f);
+            a.s(46, 80, 62, 78, 10, 9);
+            a.dot(74, 72, 7.5f);
+            a.s(73, 67, 66, 50, 3, 2);
+            a.s(77, 67, 74, 49, 3, 2);
+            a.s(40, 88, 54, 91, 4, 3);
+            a.dot(35, 77, 4);
+            break;
     }
     return a;
 }
@@ -622,7 +677,7 @@ std::vector<uint8_t> rasteriseGlyphs(int columns) {
     constexpr float unit = 100.0f / kGlyphCell;  // field units per texel
     for (int g = 0; g < GlCount; ++g) {
         const Art art = paint(g);
-        const bool wall = g >= GlHand, stencil = g == GlHandPrint2;
+        const bool wall = g >= GlHand && g <= GlHandPrint2, stencil = g == GlHandPrint2;
         // Icons are shown small, so their edges stay calmer and softer than the wall figures'.
         const float ragged = wall ? 2.6f : 1.5f, edge = unit * (wall ? 1.5f : 2.0f);
         for (int y = 0; y < kGlyphCell; ++y)

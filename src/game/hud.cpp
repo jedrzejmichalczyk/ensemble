@@ -85,12 +85,21 @@ void Hud::onTick(const World& w) {
             case Event::LowFire: alarm(e); say(w, w.player(me_).parts.bone ? "No wood left. Soon the fire will burn our bones." : "No wood left. The fire is burning down.", kRed, &e.at); break;
             case Event::NoWork:
                 if (fresh(e.kind, static_cast<uint32_t>(e.type), 30))
-                    say(w, name + " finds no more " + (e.type == Type::BerryBush ? "berries" : e.type == Type::Tree ? "trees" : e.type == Type::Flint ? "flint" : e.type == Type::Shoal ? "fish" : "meat") + " nearby", kDim, &e.at);
+                    say(w, name + " finds no more " + (e.type == Type::Tree ? "trees" : e.type == Type::Snare ? "snares" : wordFor(e.type)) + " nearby", kDim, &e.at);
                 break;
             case Event::Deposit:
-                if (e.value > 0) st.gains.push_back({e.at, "+" + std::to_string(e.value), e.type == Type::Tree ? engine::GlWood : e.type == Type::Flint ? engine::GlStone : e.type == Type::Carcass || e.type == Type::Shoal ? engine::GlRaw : engine::GlFood});
+                if (e.value > 0) st.gains.push_back({e.at, "+" + std::to_string(e.value), glyphOfGoods(e.type)});
+                if ((e.type == Type::Carcass || e.type == Type::Shoal) && !w.winter() && w.player(me_).raw > w.mealFor(me_) && st.first(State::Raw))
+                    say(w, "More meat than one evening takes, and raw meat rots. A drying rack makes it last.", kOchre, &e.at, true);
                 break;
             case Event::Meal: say(w, "The tribe shares its evening meal", kDim); break;
+            case Event::Marrow: say(w, "No plants, no fat: " + std::to_string(e.value) + (e.value == 1 ? " bone was" : " bones were") + " cracked for the marrow.", kDim); break;
+            case Event::Lean:
+                if (e.value > 1) { alarm(e); say(w, "People fall ill on lean meat alone. They need plants, nuts, fat or marrow.", kRed, nullptr, st.first(State::Lean)); }
+                else say(w, "Nothing but lean meat tonight. A second such evening will make people ill.", kOchre);
+                break;
+            case Event::Snared: if (fresh(e.kind, 0, 60)) say(w, "A hare hangs in the snare", kDim, &e.at); break;
+            case Event::Herds: say(w, "The great herds pass to the " + std::string(bearing(home, e.at)) + ", fat from the summer. Hunt now, dry the meat: tomorrow is winter.", kOchre, &e.at, true); break;
             case Event::Built: if (e.type == Type::Cave) say(w, "The cave is ours. Light a fire at its mouth.", kOchre, &e.at); else say(w, "The " + lower(def(e.type).name) + " is finished", kOchre, &e.at); break;
             case Event::Researched:
                 say(w, std::string(def(e.tech).name) + " learned", kOchre, &e.at);
@@ -114,7 +123,7 @@ void Hud::onTick(const World& w) {
             case Event::Recovered: say(w, "A thief is down. " + std::to_string(e.value) + goods(e.type) + " recovered.", kMoss, &e.at); break;
             case Event::Looted: say(w, "Loot: " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + " brought home", kOchre, &e.at); break;
             case Event::Stolen: say(w, "The raiders got away with " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + ".", kRed, nullptr, true); break;
-            case Event::Spoiled: say(w, std::to_string(e.value) + " food has gone bad. More drying racks would keep more.", kOchre); break;
+            case Event::Spoiled: say(w, std::to_string(e.value) + " food has gone bad since yesterday. " + (w.player(me_).raw > 40 ? "Dry or smoke what the evening does not take." : "Berries and cooked meat do not keep."), kOchre); break;
             case Event::Joined: say(w, name + ", a wanderer, has seen our fire and asks to stay.", kMoss, &e.at); break;
             case Event::Kindled: say(w, "The grass is alight. Mind the wind: it blows to the " + std::string(bearing({}, w.wind())) + ".", kOchre, &e.at); break;
             case Event::Lightning: say(w, "Lightning! The dry grass burns to the " + std::string(bearing(home, e.at)) + ".", kRed, &e.at); break;
@@ -142,10 +151,17 @@ void Hud::onTick(const World& w) {
     }
     if (st.clockKnown && w.night() && !st.night) say(w, "Night falls. Stay near the fire.", kBlue);
     if (w.day() % 6 == 3 && w.dayTick() == kDayTicks / 2) {
-        const int meal = w.player(me_).pop * kWinterMeal;
-        say(w, "Winter comes tomorrow. The bushes will be bare for two days; the tribe will need " + std::to_string(meal * 2) + " food.", kBlue);
+        const Player& pl = w.player(me_);
+        const int meal = pl.pop * kWinterMeal * 2, keeps = pl.dried + pl.nuts + pl.roots + pl.parts.fat;
+        say(w, "Winter comes tomorrow. Two days without plants will take " + std::to_string(meal) + " food. What we have that keeps: " + std::to_string(keeps) + ".", keeps < meal ? kRed : kBlue);
     }
     if (st.clockKnown && w.winter() && !st.winter) say(w, "Winter has come. Keep the fires fed.", kBlue);
+    if (st.clockKnown && w.season() != st.season) {
+        if (w.season() == Season::Spring) say(w, "The thaw. Fish run up the shallows, cattails sprout. The game is thin and the bushes are bare.", kMoss);
+        if (w.season() == Season::Summer) say(w, "Summer. The bushes are full.", kMoss);
+        if (w.season() == Season::Autumn) say(w, "Autumn. The hazels are ripe for one day only.", kOchre);
+    }
+    st.season = w.season();
     st.night = w.night();
     st.winter = w.winter();
     st.clockKnown = true;
@@ -197,6 +213,8 @@ Outline outline(const World& w, const Scene& scene, const Camera& cam, const Ent
         case Type::Shoal: tall = 0.1f; wide = 0.7f; break;
         case Type::Boulder: tall = 0.9f; wide = 0.6f; break;
         case Type::BerryBush: case Type::Flint: tall = 0.5f; wide = 0.6f; break;
+        case Type::Reeds: tall = 0.9f; wide = 0.5f; break;
+        case Type::Hazel: tall = 1.1f; wide = 0.6f; break;
         case Type::Carcass: case Type::Grave: tall = 0.4f; break;
         default:
             if (isBuilding(e.type)) {
@@ -549,7 +567,7 @@ vec2 Hud::aim(const World& w, const Scene& scene, const Camera& cam) const {
 // N goes from one kind of useful thing to the next, nearest first; with shift, to the next one of the same kind.
 void Hud::leapTo(const World& w, Camera& cam, bool same) {
     State& st = *state_;
-    constexpr Type kinds[] = {Type::BerryBush, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Cave, Type::Mammoth, Type::Boulder};
+    constexpr Type kinds[] = {Type::BerryBush, Type::Reeds, Type::Hazel, Type::Snare, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Cave, Type::Mammoth, Type::Boulder};
     constexpr size_t n = std::size(kinds);
     size_t at = n - 1;
     for (size_t i = 0; i < n; ++i) if (kinds[i] == st.leapt) at = i;
@@ -845,6 +863,12 @@ void Hud::layoutButtons(const World& w) {
         }
         int slot = 0;
         if (!gatherers.empty()) add(slot++, engine::GlHut, "Build", pl.marching ? "Light a campfire for the night, or settle down here with a new hearth." : "Raise a shelter, a store or a fire.", SDLK_B);
+        if (!gatherers.empty() && !pl.marching) {
+            Button& b = add(slot++, engine::GlSnare, "Set a snare", def(Type::Snare).blurb, SDLK_V);
+            b.cost = def(Type::Snare).cost;
+            b.place = Type::Snare;
+            b.state = !grown ? Deny::People : pl.canPay(b.cost) ? Deny::None : Deny::Cost;
+        }
         Button& a = add(slot++, engine::GlAttack, "Attack-move", "March and fight whatever threatens. At the other tribe's camp, hunters fill their arms from the stores and run home.", SDLK_A);
         a.command.kind = Command::AttackMove;
         Button& f = add(slot++, engine::GlFire, "Set fire", "Light the dry grass. The wind carries it, beasts run before it, and it spares nobody. Snow, water and worn earth stop it.", SDLK_F);
@@ -871,7 +895,7 @@ void Hud::layoutButtons(const World& w) {
         b.command.type = unit;
     };
     if (e->type == Type::Hearth)
-        train(Type::Gatherer, engine::GlChild, "Raise a child", "A new life for the tribe. Children pick berries until they are grown.", SDLK_C);
+        train(Type::Gatherer, engine::GlChild, "Raise a child", "A new life for the tribe. Children gather plants and look after snares until they are grown.", SDLK_C);
     if (e->type == Type::Hearth && w.map().kind == Land::Crossing) {
         auto pack = [&](int glyph, const char* title, const char* body, SDL_Keycode hotkey, Type most) {
             Button& b = add(slot++, glyph, title, body, hotkey);

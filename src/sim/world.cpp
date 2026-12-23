@@ -162,8 +162,8 @@ void World::tick() {
             case Kind::Animal: tickAnimal(ents_[i]); break;
             case Kind::Building:
                 if (ents_[i].type == Type::Hearth || ents_[i].type == Type::Campfire) burn(ents_[i]);
-                if (ents_[i].type == Type::Smokehouse && ents_[i].built() && now_ % 20 == 0)
-                    if (Player& pl = players_[ents_[i].owner]; pl.raw > 0) { --pl.raw; ++pl.food; }
+                if (ents_[i].type == Type::DryingRack || ents_[i].type == Type::Smokehouse) cure(ents_[i]);
+                if (ents_[i].type == Type::Snare) lure(ents_[i]);
                 tickBuilding(ents_[i]);
                 break;
             case Kind::Marker: case Kind::Loose: break;

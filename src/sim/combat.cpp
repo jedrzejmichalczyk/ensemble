@@ -7,7 +7,7 @@ namespace sim {
 // Every tribe hides enough for one evening and a night's fire. The rest is there for the taking.
 int World::open(uint8_t owner, Res r) const {
     const Player& pl = player(owner);
-    return std::max(0, r == Res::Food ? pl.food + pl.raw - mealFor(owner) : r == Res::Wood ? pl.wood - 40 : pl.stone);
+    return std::max(0, r == Res::Food ? pl.eats() + pl.raw - mealFor(owner) : r == Res::Wood ? pl.wood - 40 : pl.stone);
 }
 
 // What a thief would take from this store: food if there is plenty, but one in three has an eye for flint.
@@ -42,16 +42,17 @@ void World::plunder(Entity& e, Entity& store) {
     turnTo(e, store.pos);
     e.workTick = (e.workTick + 1) % 30;
     if (e.workTick % 10) return;
-    int& have = stockOf(players_[store.owner], e.cargoRes);
     const int n = accepts(store.type, e.cargoRes) ? std::min({6, open(store.owner, e.cargoRes) + (e.cargoRes == Res::Food ? store.amount : 0), kLoot - e.cargo}) : 0;
     if (!n) { away(); return; }
     if (!e.cargo) emit({.kind = Event::Robbed, .player = store.owner, .at = store.pos, .who = e.id, .target = store.id, .type = signOf(e.cargoRes)});
     // First the winter store, then the meat still waiting for the fire, then what is in daily use.
+    Player& robbed = players_[store.owner];
     const int smoked = e.cargoRes == Res::Food ? std::min(n, store.amount) : 0;
-    const int uncooked = e.cargoRes == Res::Food ? std::min(n - smoked, players_[store.owner].raw) : 0;
+    const int uncooked = e.cargoRes == Res::Food ? std::min(n - smoked, robbed.raw) : 0;
     store.amount -= smoked;
-    players_[store.owner].raw -= uncooked;
-    have -= n - smoked - uncooked;
+    robbed.raw -= uncooked;
+    if (e.cargoRes == Res::Food) robbed.eat(n - smoked - uncooked);
+    else (e.cargoRes == Res::Wood ? robbed.wood : robbed.stone) -= n;
     e.cargo += n;
 }
 
@@ -176,7 +177,8 @@ void World::perish(Entity& v, Cause cause, Id by) {
             if (h.owner != a->owner || h.type != Type::Hunter || h.downed() || gap(h.pos, v) > 7) continue;
             const Res order[3] = {Res::Food, Res::Stone, Res::Wood};
             for (Res r : order) {
-                int& have = stockOf(players_[v.owner], r);
+                Player& theirs = players_[v.owner];
+                const int have = r == Res::Food ? theirs.eats() : r == Res::Wood ? theirs.wood : theirs.stone;
                 if (!accepts(v.type, r) || have < 10) continue;
                 idle(h);
                 h.lastWork = Type::None;
@@ -184,7 +186,8 @@ void World::perish(Entity& v, Cause cause, Id by) {
                 h.cargoRes = r;
                 h.cargoFrom = Type::Hearth;
                 h.task = Task::Return;
-                have -= h.cargo;
+                if (r == Res::Food) theirs.eat(h.cargo);
+                else (r == Res::Wood ? theirs.wood : theirs.stone) -= h.cargo;
                 break;
             }
         }
@@ -195,6 +198,8 @@ void World::perish(Entity& v, Cause cause, Id by) {
     v.was = v.type;
     v.amount = def(v.type).amount * (winter() && v.type != Type::Bear ? 2 : 3) / 3;  // winter game is lean; a sleeping bear is not
     v.parts = def(v.type).parts;
+    constexpr int fatness[] = {25, 60, 100, 40};                    // percent: thin in spring, sleek in autumn
+    if (v.type != Type::Bear) v.parts.fat = v.parts.fat * fatness[static_cast<int>(season())] / 100;
     v.hp = 0;
     idle(v);
     v.type = Type::Carcass;

@@ -13,6 +13,7 @@ enum Glyph : int {
     GlCoat, GlBoot, GlShield, GlPick, GlHarpoon, GlFlute, GlFigure,
     GlAttack, GlStop, GlRest, GlCancel, GlGrief, GlSick, GlCold, GlHeart, GlSkull,
     GlHand, GlDeer, GlMammoth, GlBison, GlWolf, GlBear, GlFish, GlSpiral, GlHunt, GlDance, GlHandPrint2,   // cave wall
+    GlRoot, GlNut, GlDried, GlFat, GlSnare,                                      // the larder
     GlCount
 };
 static_assert(GlHand == 47 && GlHandPrint2 == 57);  // surface.glsl paints these on the cave wall

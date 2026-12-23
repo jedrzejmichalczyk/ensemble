@@ -30,6 +30,24 @@ struct Setup {
             ++i;
         }
     }
+    // Cattails along the water, spread over all of it that lies near enough. Where there is no water they grow in a damp hollow.
+    void banks(Vec2 at, int reach, int count) const {
+        std::vector<Tile> wet;
+        for (int y = -reach; y <= reach; ++y)
+            for (int x = -reach; x <= reach; ++x) {
+                const Tile t{at.x.floor() + x, at.y.floor() + y};
+                if (Map::inside(t) && w.walkable(t) && w.map_.height(t) < 0.06_fx && w.map_.height(t) > -0.3_fx && distance(center(t), at) < reach) wet.push_back(t);
+            }
+        int laid = 0;
+        for (int i = 0; i < count && !wet.empty(); ++i) {
+            const auto k = static_cast<size_t>(w.rng_.range(0, static_cast<int>(wet.size()) - 1));
+            const Vec2 p = center(wet[k]);
+            w.spawn(Type::Reeds, 0, p);
+            std::erase_if(wet, [&](Tile t) { return distance(center(t), p) < 1.3_fx; });
+            ++laid;
+        }
+        if (laid < std::min(count, 4)) cluster(Type::Reeds, around(at, 11), 4 - laid);
+    }
     // A cave with its mouth towards the eye, and whoever has made it theirs.
     bool den(Vec2 at, Type beast, int count) const {
         const Tile c = tileOf(at);
