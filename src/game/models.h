@@ -5,6 +5,7 @@
 #include "game/figure.h"
 
 namespace game {
+constexpr float kStumpTop = 0.35f, kPineTop = 3.55f;     // the pine's above its stump
 
 enum class M : int {
     // People themselves are in figure.h.
@@ -18,8 +19,8 @@ enum class M : int {
     Ribcage,        // what is left of a carcass, ~0.7 long along Z, resting on y=0
     // --- trees. Stump top is at y=0.35; everything else pivots there, so it can fall.
     Stump,
-    PineTrunk, PineCrown,       // origin = top of stump; total ~3.9 tall. Ragged black-green tiers
-    BirchTrunk, BirchCrown,     // ~2.8 tall, pale bark, thin russet leaves
+    PineTrunk, PineCrown, PineFar, // origin = top of stump; total ~3.9 tall. Ragged black-green tiers
+    BirchTrunk, BirchCrown, BirchFar, // ~2.8 tall, pale bark, thin russet leaves
     DeadTrunk,                  // bare crooked branches
     Notch,          // pale wedge of fresh wood, ~0.22 wide, facing +Z, origin at trunk axis
     Log,            // 1 long along +Z from the origin, radius 0.13
@@ -59,7 +60,7 @@ enum class M : int {
     TallReeds,      // ~1.6 tall, arching over, for the edge of the picture
     Tussock, Heath, // ~0.4 tall; the leaves of the heath take the tint
     // --- ground cover
-    GrassA, GrassB, Fern, FlowerWhite, FlowerRed, Reeds, Pebbles, Mushroom, Bones,
+    GrassA, GrassB, GrassFar, Shrublet, Fern, FlowerWhite, FlowerRed, Reeds, Pebbles, Mushroom, Bones,
     Count
 };
 

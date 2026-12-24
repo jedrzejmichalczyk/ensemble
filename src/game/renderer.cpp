@@ -78,7 +78,7 @@ struct Renderer::Impl {
         const SDL_GPUVertexAttribute meshAttrs[] = {
             {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(Vertex, pos)},
             {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(Vertex, normal)},
-            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(Vertex, smooth)},
+            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(Vertex, grain)},
             {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(Vertex, color)},
             {4, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offsetof(Instance, row0)},
             {5, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offsetof(Instance, row1)},
@@ -102,7 +102,7 @@ struct Renderer::Impl {
             {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offsetof(UiVertex, color)},
             {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offsetof(UiVertex, shape)}};
 
-        shadow = gpu.pipeline({.vert = "shadow.vert", .buffers = meshBuffers, .attributes = meshAttrs, .depth = kDepth,
+        shadow = gpu.pipeline({.vert = "shadow.vert", .frag = "shadow.frag", .fragSamplers = 0, .fragUniforms = 0, .buffers = meshBuffers, .attributes = meshAttrs, .depth = kDepth,
                                .cull = SDL_GPU_CULLMODE_NONE, .depthBias = 1.5f, .slopeBias = 1.5f});
         auto world = [&](engine::PipelineDesc d) {
             d.color = kHdr;

@@ -933,7 +933,6 @@ Figures sculptFigures(bool portraits) {
     work();
     for (auto& t : hands) t.join();
 
-    for (size_t i = 0; i < parts.size(); ++i) if (i % N >= 25) fprintf(stderr, "part %zu.%zu: %zu v %zu t\n", i / N, i % N, parts[i].s.v.size(), parts[i].s.i.size() / 3);
     Figures f;
     for (size_t i = 0; i < parts.size(); ++i) {
         const Skin& s = parts[i].s;

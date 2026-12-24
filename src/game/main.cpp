@@ -53,6 +53,8 @@ Studio mode renders pictures without opening a window:
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
   --acts K         ... at eight kinds of work, K = 1, 2 or 3
+  --alone          what --focus found, and nothing else
+  --model N        one shape out of models.h, and nothing else
   --portrait Y,P   a free camera turned Y degrees and raised P, for posters
   --frame H,L      with --portrait: H tiles high, looking L tiles above the ground
   --no-hud
@@ -194,6 +196,10 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     view.lineUp = static_cast<int>(args.number("--lineup", 0));
     view.lineUpOnly = static_cast<int>(args.number("--only", -1));
     view.lineUpWork = static_cast<int>(args.number("--acts", 0));
+    if (args.has("--alone")) view.alone = star;
+    view.model = static_cast<int>(args.number("--model", -1));
+    if (view.model >= static_cast<int>(M::Count)) { SDL_Log("there are only %d shapes", static_cast<int>(M::Count)); return 2; }
+    if (view.model >= 0) view.alone = {~0u};
     if (args.has("--portrait")) {
         const glm::vec2 turn = args.pair("--portrait", ',', {45, 8});
         view.portrait = {glm::radians(turn.x), glm::radians(turn.y), frame.x, frame.y};

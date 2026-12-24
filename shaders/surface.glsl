@@ -194,3 +194,20 @@ vec3 shade(vec3 albedo, vec3 n, vec3 p, vec2 where, float occlusion, float rough
     c += F.sunColor.rgb * gloss * rough;
     return c;
 }
+
+// The same for things whose material is known, see matter.glsl. through: how much of the sun behind it a leaf lets pass.
+vec3 shadeMatter(vec3 albedo, vec3 n, vec3 p, float occlusion, float gloss, float power, float through) {
+    vec3 view = staged() ? normalize(eyeAt() - p) : toEye(), sun = F.sunDir.xyz;
+    float ndl = dot(n, sun), day = 1.0 - F.sunColor.w;
+    float open = shadow(p + n * 0.04) * (1.0 - 0.72 * clouds(p) * (0.35 + 0.65 * day));
+    float lit = smoothstep(-0.05, 0.92, ndl) * open;
+    vec3 sky = skyAndEarth(n) * (1.0 - 0.70 * occlusion), lamps = pointLights(p, n);
+    vec3 c = albedo * (sky + F.sunColor.rgb * lit * 1.18 * (1.0 - 0.30 * occlusion) + lamps * (1.0 - 0.3 * occlusion));
+    float behind = max(-ndl, 0.0) * 0.65 + 0.35 * pow(max(dot(-view, sun), 0.0), 3.0);
+    c += albedo * vec3(1.18, 1.10, 0.62) * F.sunColor.rgb * behind * through * open;
+    float edge = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.5);
+    c += (F.sunColor.rgb * (0.05 + 0.20 * open) + F.ambient.rgb * 0.14) * edge * (0.12 + albedo) * (1.0 - occlusion * 0.5);       // light creeping round the edge
+    vec3 half_ = normalize(sun + view);
+    c += (F.sunColor.rgb * open * step(0.0, ndl) + lamps * 0.25) * pow(max(dot(n, half_), 0.0), power) * gloss * (0.35 + 0.65 * albedo);
+    return c;
+}

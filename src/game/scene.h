@@ -48,6 +48,8 @@ struct ViewState {                      // what the player is doing, for markers
     int lineUpOnly = -1;                // ... and which one of them alone, 0..7
     int lineUpWork = 0;                 // ... at work: 1, 2 or 3 for the first, second and third eight acts
     int lineUp = 0;                     // studio: show a row of sample people, this number picks which
+    sim::Id alone;                      // studio: a single thing on bare ground, as in a museum
+    int model = -1;                     // ... or one shape out of models.h
     bool revealAll = false;             // draw as if there were no fog
 };
 

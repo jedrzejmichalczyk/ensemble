@@ -3,6 +3,7 @@
 #define FRAME_SET 3
 #include "common.glsl"
 #include "surface.glsl"
+#include "meadow.glsl"
 PICTURE(3, paintMap);   // r trails, g forest floor, b contact shade, a depth of snow; one texel per tile
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
@@ -45,16 +46,20 @@ void main() {
     float tuft = noise(pl * vec2(11.0, 4.5)) * 0.65 + noise(pl * vec2(23.0, 10.0)) * 0.35 - 0.5;
     vec3 flatN = normalize(vNormal);
 
-    // brush work: broad patches, dragged diagonally
+    // the meadow, brushed on in the direction it stands, down to single blades when the eye is close
     float brush = noise(vec2(dot(pl, vec2(0.9, 0.44)) * 0.9, dot(pl, vec2(-0.44, 0.9)) * 3.6)) - 0.5;
-    float patch_ = fbm(xz * 0.23 + warp * 0.35) + brush * 0.2;
-    vec3 grass = mix(vec3(0.118, 0.128, 0.078), vec3(0.185, 0.176, 0.104), smoothstep(0.32, 0.52, patch_));
-    grass = mix(grass, vec3(0.270, 0.218, 0.132), smoothstep(0.50, 0.70, patch_));
-    float blade = noise(vec2(pl.x * 26.0, pl.y * 9.0)) * 0.6 + noise(vec2(pl.x * 47.0 + 3.0, pl.y * 15.0)) * 0.4;  // standing grass, seen from afar
-    grass *= 0.62 + 0.80 * blade;
+    Meadow m = meadowAt(xz);
+    float finer = smoothstep(0.012, 0.004, px);
+    float blade = noise(vec2(pl.x * 26.0, pl.y * 9.0)) * 0.42 + noise(vec2(pl.x * 47.0 + 3.0, pl.y * 15.0)) * 0.34 + noise(vec2(pl.x * 104.0 + pl.y * 9.0, pl.y * 27.0)) * 0.24 * (1.0 + finer) + 0.12 * (0.5 - finer);
+    vec3 hummock = noised(xz * 5.2 + warp), tuftlet = noised(xz * 11.0 + 7.0);
+    float shaggy = 1.0 - 0.65 * m.lichen;
+    vec3 grass = m.color * mix(1.0, 0.55 + 0.90 * blade, shaggy) * (0.74 + 0.36 * hummock.x + 0.16 * tuftlet.x);
+    float speck = noise(xz * 34.0) * noise(xz * 13.0 + 3.0);
+    grass = mix(grass, mix(vec3(0.115, 0.088, 0.060), vec3(0.200, 0.160, 0.115), tuftlet.x), smoothstep(0.36, 0.20, hummock.x + (blade - 0.5) * 0.35) * (0.55 + 0.35 * m.shrub));     // bare soil between the tussocks
+    grass *= 1.0 + 0.55 * smoothstep(0.44, 0.62, speck) * (1.0 - m.shrub);                                                                                                          // chaff and dead stalks
     float t = F.sunDir.w;       // the wind runs over the meadow in long bands of light
     float gust = noise(vec2(dot(xz, vec2(0.8, 0.6)) * 0.55 - t * 1.1, dot(xz, vec2(-0.6, 0.8)) * 0.16 + noise(xz * 0.3) * 0.8));
-    grass *= 0.90 + 0.42 * smoothstep(0.52, 0.86, gust) * (0.6 + 0.8 * blade);
+    grass *= 0.90 + 0.40 * smoothstep(0.52, 0.86, gust) * (0.6 + 0.8 * blade) * shaggy;
 
     float wood = smoothstep(0.40, 0.52, paint.g + tuft * 0.5 + warp.x * 0.25);
     vec3 litter = mix(vec3(0.090, 0.090, 0.058), vec3(0.165, 0.120, 0.070), smoothstep(0.40, 0.62, noise(xz * 2.4) + brush * 0.4));
@@ -132,7 +137,8 @@ void main() {
     c = mix(c, vec3(0.50, 0.545, 0.61), smoothstep(5.6, 7.4, vWorld.y + (noise(xz * 1.4) - 0.5) * 1.6) * smoothstep(0.55, 0.80, flatN.y + 0.1) * 0.9);
 
     vec2 bumpA = noised(xz * 1.1).yz, bumpB = noised(xz * 3.3 + 3.0).yz;
-    vec3 n = normalize(flatN + vec3(bumpA.x + bumpB.x * 0.35, 0.0, bumpA.y + bumpB.y * 0.35) * (0.17 + rock * 0.40));
+    vec3 n = normalize(flatN - vec3(hummock.y, 0.0, hummock.z) * grassy * 0.17 * (1.0 - 0.8 * deep) - vec3(tuftlet.y, 0.0, tuftlet.z) * grassy * 0.10 * (1.0 - deep)
+                       + vec3(bumpA.x + bumpB.x * 0.35, 0.0, bumpA.y + bumpB.y * 0.35) * (0.17 + rock * 0.40));
     c = shade(c, n, vWorld, pl, occlusion, 0.45);
     float known = knowledge(vWorld);
     oColor = vec4(fogOfWar(c, vWorld, known), known > 0.5 ? nearness(vWorld) : NO_AIR);
