@@ -106,6 +106,11 @@ live must reach it. Most groups do not.
   four who stand together mostly walk away.
 - **To kill a big beast, go in threes or more.** While it is busy with one, the others go round to its flank, where a spear bites
   half as deep again. A wounded lion or bear runs for its den, limping, and fights to the end there. One dead wolf sends off the pack.
+- **Evenings by the fire.** After the meal somebody tells what has really happened to your tribe, and its figure stands in the
+  smoke. Whoever listened is braver until the next evening, children learn from it, and grief grows lighter. In autumn and winter
+  people come by themselves; in summer call them from the hearth (`J`), at the price of the last daylight. The hungry tell no stories.
+- **The wall that remembers.** In a cave of your own, or on a spirit pole, somebody can paint the greatest deeds with ochre and fat.
+  A tribe knows about fourteen stories by heart and forgets the least of them; what is painted stays. `Y` shows the wall, and so does the end of the game.
 - **Winter nights are for sleeping.** At the end of the day all come to the fire and eat; what the meal took rises from the hearth.
   Then they go in and sleep till morning, and once everybody sleeps the night flies past. An order keeps somebody up for a
   while, Stop (`S`) puts them on watch all night. Right click a hut to send people in at any time: the hurt mend much faster there.

@@ -53,6 +53,7 @@ Studio mode renders pictures without opening a window:
   --portrait Y,P   a free camera turned Y degrees and raised P, for posters
   --frame H,L      with --portrait: H tiles high, looking L tiles above the ground
   --no-hud
+  --wall           what the tribe remembers
   --select         select what the picture is centred on
   --title          the opening screen
   --elders         with --crossing: what is said before it begins
@@ -140,6 +141,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     if (!args.has("--follow")) cam.target = args.pair("--look", ',', cam.target);
 
     if (args.has("--elders")) hud.showElders();
+    if (args.has("--wall")) hud.showWall();
     if (args.has("--title")) hud.showTitle(true);
     ViewState view = hud.view();
     view.revealAll = args.has("--reveal");

@@ -134,6 +134,9 @@ void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
     b.color(kHideDark).blob({0, 0.29f, 0}, {0.036f, 0.058f, 0.036f}, 0.25f, 5, 8, 6);
     b.color(kBone).tube({{0, 0.232f, 0}, {0, 0.246f, 0}}, {0.029f, 0.029f}, 7);
     done(M::Torch);
+    b.color(kBone).tube({{0, -0.13f, 0}, {0.004f, 0, 0}, {0, 0.13f, 0}}, {0.013f, 0.011f, 0.014f}, 7);
+    for (int i = 0; i < 4; ++i) b.color(0x2a2018).blob({0, -0.08f + 0.04f * static_cast<float>(i), 0.011f}, {0.005f, 0.006f, 0.004f}, 0, 3, 5);
+    done(M::Flute);
     b.ink(0.8f);
 
     // Cairn: stacked stones, and before them a slab that carries the print of a hand.
@@ -439,6 +442,49 @@ Pose practise(float u) {
     return p;
 }
 
+// The teller on their feet: the hands show how big it was, and how it came.
+Pose tell(float t) {
+    Pose p;
+    squat(p, 0.37f, 0.12f, 0.06f);
+    const float big = 0.5f + 0.5f * std::sin(t * 1.7f), quick = std::sin(t * 4.3f) * (std::sin(t * 0.6f) > 0 ? 1.0f : 0.2f);
+    p.lean = 0.16f - 0.2f * big, p.twist = 0.35f * std::sin(t * 1.1f), p.look = -0.3f * std::sin(t * 0.9f), p.nod = -0.08f + 0.1f * big;
+    p.hand[R] = {-0.2f - 0.13f * big, 0.5f + 0.3f * big + 0.05f * quick, 0.2f - 0.06f * big};
+    p.hand[L] = {0.2f + 0.13f * big, 0.48f + 0.26f * big - 0.05f * quick, 0.2f - 0.06f * big};
+    return p;
+}
+
+// Stamping on the beat, arms up on every other bar.
+Pose dance(float t, float own) {
+    Pose p;
+    const float beat = t * kTau / 0.9f + own, left = std::max(0.0f, std::sin(beat)), right = std::max(0.0f, -std::sin(beat));
+    const float up = 0.5f + 0.5f * std::sin(beat * 0.25f);
+    p.hips = {0.03f * std::sin(beat), 0.35f + 0.025f * std::abs(std::cos(beat)), 0};
+    p.foot[R] = {-0.1f, 0.05f + 0.13f * right, 0.07f * right}, p.foot[L] = {0.1f, 0.05f + 0.13f * left, 0.07f * left};
+    p.lean = 0.2f - 0.25f * up, p.roll = 0.1f * std::sin(beat), p.twist = 0.3f * std::sin(beat * 0.5f), p.nod = 0.15f * std::cos(beat);
+    p.hand[R] = {-0.27f, 0.42f + 0.36f * up + 0.05f * right, 0.13f};
+    p.hand[L] = {0.27f, 0.42f + 0.36f * up + 0.05f * left, 0.13f};
+    return p;
+}
+
+Pose play(float t) {
+    Pose p;
+    squat(p, 0.24f, 0.11f, 0.05f);
+    p.lean = 0.12f + 0.05f * std::sin(t * 1.4f), p.nod = 0.12f, p.roll = 0.05f * std::sin(t * 0.7f);
+    p.hand[R] = {-0.03f, 0.47f + 0.006f * std::sin(t * 9), 0.27f};
+    p.hand[L] = {0.03f, 0.53f + 0.006f * std::sin(t * 11), 0.21f};
+    return p;
+}
+
+// One hand flat on the rock, the other draws.
+Pose dab(float t) {
+    Pose p;
+    squat(p, 0.36f, 0.1f, 0.12f);
+    p.lean = 0.1f, p.nod = -0.12f, p.look = 0.15f * std::sin(t * 0.8f);
+    p.hand[L] = {0.17f, 0.6f, 0.3f};
+    p.hand[R] = {-0.08f + 0.14f * std::sin(t * 1.1f), 0.62f + 0.12f * std::sin(t * 1.7f) + 0.01f * std::sin(t * 13), 0.32f};
+    return p;
+}
+
 // Low behind the spear, its butt in the ground: whatever comes brings its own weight.
 Pose plant(float breathe) {
     Pose p;
@@ -479,7 +525,7 @@ Pose throwSpear(float u) {
 
 // --- the specialist --------------------------------------------------------------------------
 
-enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace };
+enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace, Tell, Dance, Play, Paint };
 enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
 
 struct Memory {
@@ -683,6 +729,8 @@ private:
         Act act = moving ? (wading ? Act::Wade : Act::Walk) : Act::Stand;
         if (e.task == Task::Down || e.airborne) act = Act::Down;
         else if (!moving && e.task == Task::Rest) act = Act::Rest;
+        else if (!moving && e.task == Task::Supper && c.w.player(e.owner).tale >= 0) act = evening(c.w, e);
+        else if (working && e.task == Task::Paint) act = Act::Paint;
         else if (!moving && (e.task == Task::Warm || e.task == Task::Supper)) act = Act::Warm;
         else if (e.work == Work::Throw) act = Act::Throw;
         else if (!moving && !child && e.work == Work::Brace) act = Act::Brace;
@@ -779,6 +827,10 @@ private:
                 p = heave(static_cast<float>(e.workTick) + c.alpha, boulderRadius(target->seed).toFloat() / scale);
                 break;
             case Act::Practise: p = practise(u); held = Held::Spear; break;
+            case Act::Tell: p = tell(c.time); break;
+            case Act::Dance: p = dance(c.time, static_cast<float>(e.seed % 2) * kPi); break;
+            case Act::Play: p = play(c.time); break;
+            case Act::Paint: p = dab(c.time); break;
             case Act::Brace: p = plant(breathe); held = Held::Spear; break;
             case Act::Tend: {
                 step = glm::clamp(reach - 0.45f, -0.1f, 0.3f);
@@ -909,6 +961,7 @@ private:
             add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, -0.01f, 0.03f)), plain);
             add(M::FlintLump, glm::translate(mat4(1), q.hand[L] + vec3(-0.02f, 0.01f, 0.05f)), plain);
         }
+        if (act == Act::Play) add(M::Flute, frameAt((q.hand[R] + q.hand[L]) * 0.5f, glm::normalize(vec3(0, 0.62f, -0.55f)), {0, 0, 1}), plain);
         if (act == Act::Butcher) add(M::FlintLump, glm::scale(glm::translate(mat4(1), q.hand[R] + vec3(0, -0.03f, 0.04f)), vec3(0.4f, 0.5f, 1.1f)), plain);
         // The catch thrashes on the point all the way up.
         if (act == Act::Fish && e.lastStrikeHit && u > s + 3 && u < cyc - 4) {
@@ -932,6 +985,22 @@ private:
         if (torch) flame(c, e, apply(body, q.hand[L] + vec3(0, 0.34f, 0)), body, q.hand[L]);
 
         atmosphere(c, e, m, at, stand, mouth, act, moving, speed, wading, breathe);
+    }
+
+    // While somebody tells: a few dance if it is a good story, one plays if they know how, the others sit and listen.
+    static Act evening(const World& w, const Entity& e) {
+        const Player& pl = w.player(e.owner);
+        if (pl.teller == e.id) return Act::Tell;
+        if (e.sick || e.hp * 2 < def(e.type).hp) return Act::Warm;
+        if (pl.has(Tech::Flute) && !w.child(e)) {
+            const Entity* player = nullptr;
+            for (const Entity& o : w.entities())
+                if (o.owner == e.owner && o.task == Task::Supper && o.id != pl.teller && !w.child(o) && !o.sick && (!player || o.seed < player->seed)) player = &o;
+            if (player == &e) return Act::Play;
+        }
+        const Deed& d = pl.deeds[static_cast<size_t>(pl.tale)];
+        const bool glad = d.kind != Deed::Death && d.kind != Deed::Famine && d.kind != Deed::Robbed && !pl.grief;
+        return glad && e.seed % 5 < (w.child(e) ? 4u : 2u) ? Act::Dance : Act::Warm;
     }
 
     static bool woman(const Entity& e) {

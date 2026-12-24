@@ -85,7 +85,7 @@ void World::brace(Entity& e) {
         const bool light = firelit(e.pos);
         const bool home = distance(e.pos, center(map_.start[e.owner])) < 14;
         const int hurt = def(e.type).hp - std::min(e.hp, def(e.type).hp);
-        const int want = std::clamp(60 + (mine - theirs) * 9 + (light ? 12 : night() ? -10 : 0) + (home ? 10 : 0) - hurt * 45 / def(e.type).hp - fallen * 12 - (e.darts ? 0 : 10) +
+        const int want = std::clamp(60 + (mine - theirs) * 9 + (light ? 12 : night() ? -10 : 0) + (home ? 10 : 0) - hurt * 45 / def(e.type).hp - fallen * 12 - (e.darts ? 0 : 10) + spirit(e) +
                                     static_cast<int>(e.seed % 21) - 10, 0, 100);
         e.nerve += std::clamp(want - e.nerve, -6, 4);
         if (e.nerve < kBreaks && !e.scared(now_) && !e.hasLoot()) flee(e, *foe);

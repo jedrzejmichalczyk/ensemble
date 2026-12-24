@@ -23,7 +23,7 @@ struct Id {
     friend bool operator==(Id, Id) = default;
 };
 
-enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle, Supper,
+enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle, Supper, Paint,
     Hold,                      // people: stand together, spears planted
     Menace };                  // beasts: circle, creep or warn before they strike;
 enum class Work : uint8_t { None, Swing, Throw, Eat, Brace };  // what the body is doing right now
@@ -89,6 +89,7 @@ struct Entity {
     uint32_t broke = 0;        // has lost heart: no attacking until then
     int darts = 1;             // spears to throw at people; one more never leaves the hand
     uint32_t spell = 0;        // people: stand together until then; beasts: how long they weigh it up
+    uint32_t heart = 0;        // has heard a good story: braver until then
     uint32_t rushing = 0;      // beasts: at full charge until then
     bool scared(uint32_t now) const { return broke > now; }
     bool wavers(uint32_t now) const { return nerve < kWavers && wary > now && !scared(now); }
@@ -126,7 +127,22 @@ struct Entity {
     Vec2 workPos() const { return felled() ? log : pos; }
 };
 
+struct Deed {                                 // something worth telling, see culture.cpp
+    enum Kind : uint8_t { Kill, Spitted, Death, Robbed, Caught, Loot, Winter, Famine, ToolAge, Cave, Joined, Born } kind{};
+    Type type = Type::None;    // of beast
+    uint16_t day = 0, who = 0; // a name
+    Cause cause = Cause::None;
+    int told = 0;              // how often
+    bool painted = false;      // and never forgotten
+};
+std::string told(const Deed& d);              // "Reva killed a cave bear"
+
 struct Player {
+    std::vector<Deed> deeds;
+    Id teller;                 // who has everybody's ear, and about which deed; -1: nobody
+    int tale = -1;
+    uint32_t taleEnds = 0;
+    int called = 0;            // the day everybody was last called to the fire
     int food = 40, wood = 200, stone = 60;                      // food: cooked and ready. Half of it is stale by morning
     int berries = 40, roots = 20, nuts = 20, dried = 80;        // see larder.cpp; the fat is in `parts`
     int spoiled = 0;           // since this morning
@@ -162,7 +178,9 @@ struct Player {
 struct Command {
     enum Kind : uint8_t { Move, AttackMove, Target, Build, Train, Research, CancelJob, Rally, Stop, Rest, Kindle,
         Pack,                  // the hearth in `units`; type: what to take most of, BerryBush, Tree or None for a light load
-        Hold                   // stand together, spears outwards, until told otherwise
+        Hold,                  // stand together, spears outwards, until told otherwise
+        Call,                  // the hearth in `units`: all come to the fire this evening; again: they need not
+        Paint                  // the cave or pole in `units`: somebody paints what has happened
     } kind = Stop;
     uint8_t player = 0;
     std::vector<Id> units;     // who is told
@@ -191,6 +209,8 @@ struct Event {
         Stalked,               // `who`, a beast of `type`, has its eye on `target`, and somebody has seen it
         DrivenOff,             // ... it has thought better of it
         Impaled,               // the beast `target` has run onto the spear of `who`
+        Tale,                  // `who` begins to tell of the deed number `value`
+        Painted,               // `who` has painted it on the wall `target`
         Marrow,                // `value` bones were cracked for the fat in them
         Lean,                  // `value` evenings on lean meat alone
         Snared,                // a hare hangs in the snare `who`
@@ -224,7 +244,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -283,7 +303,8 @@ public:
     int quiver(const Entity& e) const;                              // how many spears they would like to have
     int inside(const Entity& roof) const;                           // how many people are in there
     bool longNight() const;                                         // the three in and around winter
-    bool supper() const;                                            // the end of such a day: all gather and eat, then sleep
+    bool supper(int p) const;                                       // the end of such a day, or when called: all gather, eat and listen
+    int nextDeed(int p, bool toPaint) const;                        // what is worth telling, or painting; -1: nothing
     bool bedtime(const Entity& e) const;                            // a winter night, and nobody told them to stay up
     bool asleep(int p) const;                                       // the whole tribe, and it is night
     bool night() const { const int t = dayTick(); return t > kDusk || t < kDayTicks * 20 / 100; }
@@ -317,7 +338,11 @@ private:
     void freeBeasts();
     void layBoulders(int count);
     void blazeTrails(const std::vector<Tile>& ends);
-    void emit(Event e) { events_.push_back(e); }
+    void emit(Event e);                                             // culture.cpp: some of it is remembered
+    void keep(uint8_t owner, Deed d, int most);
+    void tales();
+    void paint(Entity& e);
+    int spirit(const Entity& e) const;
 
     void tickHuman(Entity& e);
     void tickAnimal(Entity& e);

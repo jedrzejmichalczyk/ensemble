@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 19;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 20;  // "ENSL"
 
 }  // namespace
 
@@ -25,13 +25,15 @@ template <class A> void io(A& a, Entity& e) {
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
     all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts);
     all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
-    all(a, e.within, e.upTill, e.wary, e.nerve, e.broke, e.darts, e.spell, e.rushing);
+    all(a, e.within, e.upTill, e.wary, e.nerve, e.broke, e.darts, e.spell, e.rushing, e.heart);
     all(a, e.tired, e.harm, e.airborne, e.high, e.rush, e.brink, e.leap);
     all(a, e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.burnt, e.fallDir, e.log);
     all(a, e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);
     e.step = step;
 }
+template <class A> void io(A& a, Deed& v) { all(a, v.kind, v.type, v.day, v.who, v.cause, v.told, v.painted); }
 template <class A> void io(A& a, Player& p) {
+    all(a, p.deeds, p.teller, p.tale, p.taleEnds, p.called);
     all(a, p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
     all(a, p.marching, p.embers, p.bearers, p.farthest, p.there, p.arrived, p.ends);
 }

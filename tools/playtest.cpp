@@ -47,6 +47,8 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   rest WHO               stop WHO
   hold WHO               stand together, spears planted: beasts think twice, and a charging one runs onto the points
   child                  raise a child at the hearth
+  call                   everybody to the fire this evening, to eat and hear stories (in autumn and winter they come anyway)
+  paint                  somebody paints the greatest deed not painted yet, in your cave or on the spirit pole (5 fat)
   hunter                 teach a gatherer the spear at the lodge
   learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling
   pack food|wood|light   in a crossing: break camp and march. Stores are on people's backs then: loads slow and tire them, and
@@ -172,6 +174,8 @@ struct Game {
                 case Event::Stalked: if (quiet(e, 200)) s = "! a " + lower(def(e.type).name) + " at " + at(e.at) + " threatens " + nameOf(e.target) + (e.type == Type::Bear ? ": back away, or hold with 3 hunters" : ": do not run, hold together"), bad = true; break;
                 case Event::DrivenOff: s = "a " + lower(def(e.type).name) + " has had enough and slinks away"; break;
                 case Event::Impaled: s = "a " + lower(def(e.type).name) + " has run onto the spear of " + nameOf(e.who); break;
+                case Event::Tale: s = nameOf(e.who) + " tells: " + told(w.player(kMe).deeds[static_cast<size_t>(e.value)]); break;
+                case Event::Painted: s = nameOf(e.who) + " has painted it: " + told(w.player(kMe).deeds[static_cast<size_t>(e.value)]); break;
                 case Event::Broke: s = e.value ? "a rival has lost heart and runs, at " + at(e.at) : "! " + nameOf(e.target) + " has lost heart and runs; until they recover they obey only move and rest"; bad = !e.value; break;
                 case Event::Robbed: s = "! " + nameOf(e.who) + " of the rival tribe is plundering your " + lower(nameOf(e.target)) + " at " + at(e.at) + ": bring the thief down before they are home, and you get it back"; bad = true; break;
                 case Event::Recovered: s = "a thief is down, " + std::to_string(e.value) + goods(e.type) + " recovered"; break;
@@ -197,7 +201,7 @@ struct Game {
                 case Event::ColdEmbers: s = "! the embers have died, a new fire takes five times as long"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest"};
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening"};
                     s = std::string(e.value == static_cast<int>(Deny::Far) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
@@ -302,6 +306,14 @@ struct Game {
             if (what != "food" && what != "wood" && what != "light") return fail("pack food, wood or light");
             w.apply({.kind = Command::Pack, .player = kMe, .units = {b->id}, .type = what == "food" ? Type::BerryBush : what == "wood" ? Type::Tree : Type::None});
             hear();
+            return;
+        }
+        if (verb == "call" || verb == "paint") {
+            const Entity* b = verb == "call" ? mine(Type::Hearth) : mine(Type::Cave) ? mine(Type::Cave) : mine(Type::SpiritPole);
+            if (!b) return fail(verb == "call" ? "there is no hearth" : "you need a cave of your own, or a spirit pole");
+            w.apply({.kind = verb == "call" ? Command::Call : Command::Paint, .player = kMe, .units = {b->id}});
+            hear();
+            if (news.size() == before) news += "  ok: " + text + "\n";
             return;
         }
         if (verb == "child" || verb == "hunter" || verb == "learn" || verb == "rally") {

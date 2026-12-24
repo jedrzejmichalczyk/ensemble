@@ -90,6 +90,27 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
 
 **In the game:** anybody grown can hunt deer, carry meat and learn the spear. "Hunter" means who has a spear in hand, not a caste.
 
+## Stories, music and pictures (mixed)
+
+- **Talk by the fire is different.** Among the Ju/'hoansi of the Kalahari talk by day is much about work, complaints and gossip; by the
+  fire at night it turns to stories, music and dance. They are people of our own time, not a window into the Ice Age.
+  [Wiessner 2014](https://pmc.ncbi.nlm.nih.gov/articles/PMC4191796)
+- **Flutes** of bone and ivory from Hohle Fels are more than 35,000 years old.
+  [Conard et al. 2009](https://pubmed.ncbi.nlm.nih.gov/19553935/)
+- **Children were there.** At Rouffignac small children drew lines in the soft walls with their fingers, some so high up that somebody
+  must have lifted them. [Cambridge](https://www.cam.ac.uk/research/news/prehistoric-pre-school)
+
+**In the game:** that painted walls tell what happened to a tribe is our invention; nobody knows what the pictures meant. So is all
+that stories do for courage, learning and grief.
+
+## Monuments, and why there is no Stonehenge
+
+Stonehenge is far too young: its ditch was dug about 2950 BC and the great stones were raised around 2500 BC, by farmers
+([overview](https://en.wikipedia.org/wiki/Stonehenge)). Closer to us are the stone pillars of Göbekli Tepe, from about 9500 BC, built
+by people who lived on wild plants and game ([overview](https://en.wikipedia.org/wiki/G%C3%B6bekli_Tepe)). And right in our time, about 25,000 years ago,
+stands a ring of mammoth bones 12.5 metres across at Kostenki 11 in Russia. It does not look like an ordinary dwelling, and what it was for is open
+([Pryor et al. 2020](https://ore.exeter.ac.uk/repository/handle/10871/37941)).
+
 ## People against beasts (mixed)
 
 - **Lions were killed with thrust spears.** A cave lion from Siegsdorf in Bavaria, about 48,000 years old, has a wound on a rib that fits

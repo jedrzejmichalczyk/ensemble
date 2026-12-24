@@ -31,7 +31,7 @@ void Bot::think(World& w) {
         }
     }
     if (!hearth) return;
-    const bool abed = (w.supper() || (w.longNight() && w.night())) && pl.wood >= 40;     // orders would only keep people up
+    const bool abed = (w.supper(me_) || (w.longNight() && w.night())) && pl.wood >= 40;     // orders would only keep people up
     auto send = [&](Command c) { c.player = me_; w.apply(c); };
     auto countOf = [&](Type t) { return have[static_cast<size_t>(t)]; };
 
@@ -172,6 +172,10 @@ void Bot::think(World& w) {
             if (bear && c.units.size() >= 3) { c.target = bear->id; send(c); }
         }
     }
+
+    if (w.now() % 1000 < 20 && !w.night() && !w.winter() && pl.parts.fat > 30 && w.nextDeed(me_, true) >= 0)
+        for (const Entity& e : w.entities())
+            if ((e.type == Type::Cave || e.type == Type::SpiritPole) && e.owner == me_ && e.built()) { send({.kind = Command::Paint, .units = {e.id}}); break; }
 
     // --- somebody sits with every feverish child
     for (const Entity& kid : w.entities()) {

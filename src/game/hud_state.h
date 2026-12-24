@@ -15,7 +15,7 @@ using glm::vec2, glm::vec3, glm::vec4;
 inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, NewValley, Newest, Crossing, Again, Morning };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, NewValley, Newest, Crossing, Again, Morning, Wall };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;
@@ -126,9 +126,29 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Far: return "Forest bars the way. They are taking a very long way round.";
         case Deny::Den: return "Something lives in that cave. Drive it out first.";
         case Deny::Bare: return "Nothing to gather there at this time of year.";
+        case Deny::Untold: return "Everything worth telling is on the wall already.";
+        case Deny::Late: return "Too late for this evening.";
         case Deny::None: break;
     }
     return "";
+}
+
+// The figure that stands for a deed, on the wall and in the light of the fire.
+inline int glyphOf(const Deed& d) {
+    switch (d.kind) {
+        case Deed::Kill: case Deed::Spitted:
+            return d.type == Type::Mammoth ? engine::GlMammoth : d.type == Type::Bear ? engine::GlBear : d.type == Type::Deer ? engine::GlDeer : engine::GlWolf;
+        case Deed::Death: return engine::GlHandPrint2;
+        case Deed::Robbed: case Deed::Caught: return engine::GlAttack;
+        case Deed::Loot: return engine::GlHunt;
+        case Deed::Winter: return engine::GlSnow;
+        case Deed::Famine: return engine::GlBison;
+        case Deed::ToolAge: return engine::GlToolAge;
+        case Deed::Cave: return engine::GlHand;
+        case Deed::Joined: return engine::GlPeople;
+        case Deed::Born: return engine::GlChild;
+    }
+    return engine::GlSpiral;
 }
 
 inline const char* fate(Cause c) {
@@ -158,7 +178,7 @@ struct Hud::State {
     vec2 screen{1600, 900};
     float s = 1;                    // UI scale
     float time = 0;
-    bool buildMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, canContinue = false;
+    bool buildMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, canContinue = false;
     Type placing = Type::None;
     Ending ending = Ending::None;
     bool endingDismissed = false;
@@ -203,7 +223,7 @@ struct Hud::State {
             if (it->has(p)) return &*it;
         return nullptr;
     }
-    bool modal() const { return title || elders || pauseMenu || help || toolAge || (ending != Ending::None && !endingDismissed); }
+    bool modal() const { return title || elders || wall || pauseMenu || help || toolAge || (ending != Ending::None && !endingDismissed); }
 };
 
 }  // namespace game

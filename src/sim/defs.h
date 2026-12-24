@@ -9,6 +9,7 @@ namespace sim {
 constexpr int kTicksPerSecond = 20;
 constexpr int kDayTicks = 300 * kTicksPerSecond;  // one full day and night
 constexpr int kDusk = kDayTicks * 78 / 100;        // when night falls
+constexpr int kFireside = kDayTicks * 81 / 100;    // the end of the evening round the fire
 constexpr int kMealtime = kDayTicks * 74 / 100;    // the one meal of the day
 constexpr int kMaxPop = 30;      // a tribe, not an army: everyone has a name
 constexpr int kChildTicks = kDayTicks * 3 / 2;     // a childhood lasts a day and a half

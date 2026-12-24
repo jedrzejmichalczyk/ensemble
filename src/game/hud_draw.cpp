@@ -66,7 +66,8 @@ std::string doing(const World& w, const Entity& e) {
             return std::string(t->built() ? "Mending the " : "Building the ") + lower(def(t->type).name);
         case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
         case Task::Flee: return e.scared(w.now()) ? "Has lost heart, running" : "Running for it";
-        case Task::Supper: return e.path.empty() ? "Eating with the others" : "Coming to the evening meal";
+        case Task::Paint: return walking ? "Carrying ochre to the wall" : "Painting what has happened";
+        case Task::Supper: return w.player(e.owner).teller == e.id ? "Telling a story" : w.player(e.owner).tale >= 0 ? "Listening" : e.path.empty() ? "Eating with the others" : "Coming to the evening meal";
         case Task::Warm: return e.within ? "Warming up inside" : "Warming up by the fire";
         case Task::Rest: return e.sick ? "Ill, resting" : e.hp * 10 < def(e.type).hp * 9 ? "Wounded, resting" : w.night() ? "Asleep" : e.within ? "Waiting inside" : "Resting";
         case Task::Tend: return (t && !t->downed() ? "Watching over " : "Saving ") + (t ? std::string(kNames[t->name]) : "a friend");
@@ -124,6 +125,20 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         const vec2 p = cam.toScreen({e.pos.x.toFloat(), std::max(w.map().height(e.pos).toFloat(), 0.0f) + 1.75f, e.pos.y.toFloat()});
         const bool runs = e.scared(w.now());
         for (const vec2 off : {vec2(1.5f), vec2(0)}) centred(ui, runs ? "!!" : "!", p + off * st.s, 40 * st.s, off.x > 0 ? kShade : runs ? kRed : kOchre, Font::Title);
+    }
+    for (const Entity& e : w.entities()) {                          // what is told stands in the smoke over the fire
+        if (e.type != Type::Hearth || !e.owner || !w.visible(me_, tileOf(e.pos))) continue;
+        const Player& teller = w.player(e.owner);
+        if (teller.tale < 0 || static_cast<size_t>(teller.tale) >= teller.deeds.size()) continue;
+        const float left = static_cast<float>(teller.taleEnds > w.now() ? teller.taleEnds - w.now() : 0) / kTicksPerSecond, gone = 9 - left;
+        const float show = std::clamp(std::min(gone / 1.5f, left / 1.5f), 0.0f, 1.0f);
+        const vec2 p = cam.toScreen({e.pos.x.toFloat(), std::max(w.map().height(e.pos).toFloat(), 0.0f) + 1.5f + 0.06f * gone, e.pos.y.toFloat()});
+        const float big = (120 + 5 * gone) * st.s, sway = std::sin(st.time * 1.3f) * 9 * st.s;
+        const int figure = glyphOf(teller.deeds[static_cast<size_t>(teller.tale)]);
+        ui.glyph(figure, p + vec2(sway * 0.6f - big / 2 + 4 * st.s, -big + 5 * st.s), big, vec4(0.05f, 0.02f, 0.01f, show * 0.75f));
+        for (int i = 3; i >= 0; --i)                                // the figure, and its trembling shadows
+            ui.glyph(figure, p + vec2(sway * static_cast<float>(1 + i) * 0.6f - big / 2 + std::sin(st.time * 9 + static_cast<float>(i) * 2) * 2 * st.s, -big - static_cast<float>(i) * 7 * st.s), big,
+                     vec4(1.0f, 0.62f - 0.1f * static_cast<float>(i), 0.26f - 0.05f * static_cast<float>(i), show * (i ? 0.16f : 0.85f)));
     }
     for (const Entity& e : w.entities()) {                          // a beast that weighs us up: ! and one that comes: !!
         const Entity* prey = isAnimal(e.type) && (e.task == Task::Menace || (e.task == Task::Attack && e.rushing > w.now())) ? w.find(e.target) : nullptr;
@@ -626,7 +641,7 @@ void Hud::drawKeys(Ui& ui) {
         {"N", "point to plants, snares, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
         {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  F  G  S  R", "attack, set fire, stand together, stop, rest"},
         {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
-        {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
+        {"Y", "what the tribe remembers"}, {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
     const vec2 size = vec2(1420, 640) * s, at = (st.screen - size) * 0.5f;
     ui.slab(at, size);
     centred(ui, "The keys", {st.screen.x / 2, at.y + 66 * s}, 48 * s, kBone, Font::Title);
@@ -641,6 +656,43 @@ void Hud::drawKeys(Ui& ui) {
     column(left, at.x + 44 * s);
     column(right, at.x + 730 * s);
     centred(ui, "Any key to go on", {st.screen.x / 2, at.y + size.y - 28 * s}, 23 * s, kDim);
+}
+
+// Red and black for what is painted. What is only told is a pale scratch, and may be gone one day.
+void Hud::drawWall(Ui& ui, const World& w) {
+    State& st = *state_;
+    const float s = st.s;
+    const vec2 size = vec2(1480, 830) * s, at = (st.screen - size) * 0.5f;
+    ui.slab(at, size);
+    centred(ui, "What we remember", {st.screen.x / 2, at.y + 68 * s}, 50 * s, kOchre, Font::Title);
+    std::vector<const Deed*> show;
+    for (const Deed& d : w.player(me_).deeds) show.push_back(&d);
+    while (show.size() > 24) {                                      // the wall is full: the oldest that is only told goes first
+        auto it = std::find_if(show.begin(), show.end(), [](const Deed* d) { return !d->painted; });
+        show.erase(it == show.end() ? show.begin() : it);
+    }
+    if (show.empty()) centred(ui, "Nothing yet. The rock is bare.", {st.screen.x / 2, at.y + size.y / 2}, 30 * s, kDim);
+    for (size_t i = 0; i < show.size(); ++i) {
+        const Deed& d = *show[i];
+        const uint32_t seed = static_cast<uint32_t>(d.day * 7919 + d.who * 31 + static_cast<int>(d.kind));
+        const vec2 cell(at.x + (60 + static_cast<float>(i % 8) * 170) * s, at.y + (100 + static_cast<float>(i / 8) * 208) * s);
+        const vec2 off = vec2(static_cast<float>(seed % 17) - 8, static_cast<float>(seed / 17 % 13) - 6) * s;
+        const float big = (d.type == Type::Mammoth ? 128.0f : 106.0f) * s;
+        const vec2 p = cell + vec2(85 * s - big / 2, 118 * s - big) + off;
+        if (d.painted) {
+            ui.glyph(glyphOf(d), p + vec2(3, 4) * s, big, vec4(0.05f, 0.02f, 0.01f, 0.8f));
+            ui.glyph(glyphOf(d), p, big, seed % 3 ? vec4(0.78f, 0.26f, 0.12f, 1) : vec4(0.90f, 0.62f, 0.26f, 1));
+        } else ui.glyph(glyphOf(d), p, big, vec4(0.8f, 0.74f, 0.62f, 0.3f));
+        const std::string text = told(d);                           // two lines under each
+        size_t cut = text.size() > 17 ? text.rfind(' ', text.size() / 2 + 3) : std::string::npos;
+        if (cut == std::string::npos && text.size() > 17) cut = text.find(' ');
+        const vec4 ink = d.painted ? kBone : kDim;
+        const float mid = cell.x + 85 * s;
+        centred(ui, "Day " + std::to_string(d.day), {mid, cell.y + 144 * s}, 17 * s, kDim);
+        centred(ui, text.substr(0, cut), {mid, cell.y + 165 * s}, 20 * s, ink);
+        if (cut != std::string::npos) centred(ui, text.substr(cut + 1), {mid, cell.y + 186 * s}, 20 * s, ink);
+    }
+    centred(ui, "Painted deeds stay for good. The pale ones are only told, and the least of them are forgotten.", {st.screen.x / 2 - 110 * s, at.y + size.y - 46 * s}, 22 * s, kDim);
 }
 
 void Hud::drawOverlay(Ui& ui, const World& w) {
@@ -678,6 +730,11 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
     ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
     st.regions.push_back({{0, 0}, st.screen});
     if (st.help) { drawKeys(ui); return; }
+    if (st.wall) {
+        drawWall(ui, w);
+        choice("Back", {st.screen.x / 2 + 590 * s, st.screen.y / 2 + 362 * s}, 180, Act::Continue);
+        return;
+    }
     const bool ended = st.ending != Ending::None && !st.endingDismissed;
     const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 470) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
@@ -711,14 +768,16 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
             }
         }
         if (won) {
-            button("Stay a while", mid - 130 * s, Act::Continue);
-            button("Quit", mid + 130 * s, Act::Quit);
+            button("Stay a while", mid - 250 * s, Act::Continue);
+            button("Our story", mid, Act::Wall);
+            button("Quit", mid + 250 * s, Act::Quit);
         } else {
             const float low = at.y + size.y - 142 * s;
             const size_t n = std::min<size_t>(mornings.size(), 3);
             for (size_t i = 0; i < n; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(n - 1) / 2) * 262 * s, low}, 250, Act::Morning, static_cast<uint32_t>(i));
-            button("Begin again", mid - 130 * s, Act::Again);
-            button("Quit", mid + 130 * s, Act::Quit);
+            button("Begin again", mid - 250 * s, Act::Again);
+            button("Our story", mid, Act::Wall);
+            button("Quit", mid + 250 * s, Act::Quit);
         }
     } else if (st.elders) {
         ui.glyph(engine::GlFire, {mid - 50 * s, at.y + 18 * s}, 100 * s, kOchre);

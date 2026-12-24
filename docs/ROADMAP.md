@@ -79,7 +79,9 @@ end; the rival uses neither boulders nor fire.
 ## Ideas kept for later
 
 - **Bonds.** Couples, parents and children, elders who teach. Losing someone should be felt by particular people.
-- **Burial and memory.** The tribe's own cave wall, painted with what happened to it.
+- **Burial and memory.** The tribe's own cave wall is done. Still open: carrying the dead and giving them ochre, beads or a spear.
+- **A ring of mammoth bones**, as at Kostenki: the great work of a tribe, raised over several winters, where neighbours meet.
+- **Ornaments and gifts.** Beads made in winter and given to neighbours: friendship instead of raids.
 - **Seasons that move animals.** Done in part: plants have their seasons and herds pass in autumn. Still open: rivers that
   freeze over, and herds that one can follow.
 - **People who learn by doing.** Nobody is born a gatherer or a hunter: whoever tracks, digs or knaps gets better at it.

@@ -20,6 +20,7 @@ void Hud::showTitle(bool canContinue) {
     state_->title = paused = true;
     state_->canContinue = canContinue;
 }
+void Hud::showWall() { state_->wall = paused = true; }
 void Hud::showElders() { state_->elders = paused = true; }
 int Hud::pace() const { return state_->dream > kTicksPerSecond ? 12 : speed; }
 bool Hud::onTitle() const { return state_->title; }
@@ -119,6 +120,12 @@ void Hud::onTick(const World& w) {
                     say(w, "More meat than one evening takes, and raw meat rots. A drying rack makes it last.", kOchre, &e.at, true);
                 break;
             case Event::Meal: say(w, "Evening meal for " + std::to_string(w.player(me_).pop) + ": " + supper(w) + ".", kOchre); break;
+            case Event::Tale:
+                if (e.value < static_cast<int>(w.player(me_).deeds.size())) say(w, nameOf(w, e.who) + " tells: " + told(w.player(me_).deeds[static_cast<size_t>(e.value)]), kOchre, &e.at);
+                break;
+            case Event::Painted:
+                if (e.value < static_cast<int>(w.player(me_).deeds.size())) say(w, nameOf(w, e.who) + " has painted it: " + told(w.player(me_).deeds[static_cast<size_t>(e.value)]) + " (Y to look)", kOchre, &e.at);
+                break;
             case Event::Marrow: say(w, "No plants, no fat: " + std::to_string(e.value) + (e.value == 1 ? " bone was" : " bones were") + " cracked for the marrow.", kDim); break;
             case Event::Lean:
                 if (e.value > 1) { alarm(e); say(w, "People fall ill on lean meat alone. They need plants, nuts, fat or marrow.", kRed, nullptr, st.first(State::Lean)); }
@@ -418,6 +425,11 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Resume: st.pauseMenu = paused = false; break;
             case Act::Quit: quit = true; break;
             case Act::Continue:
+                if (st.wall) {
+                    st.wall = false;
+                    paused = st.modal();
+                    break;
+                }
                 if (st.toolAge) st.toolAge = false;
                 else if (st.elders) st.elders = false;
                 else st.endingDismissed = true;
@@ -434,6 +446,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Crossing: wish_ = Wish::Crossing; break;
             case Act::Again: wish_ = Wish::Again; break;
             case Act::Morning: wish_ = Wish::Morning; morning = r->arg; break;
+            case Act::Wall: showWall(); break;
             case Act::Panel: break;
         }
         return;
@@ -488,6 +501,7 @@ void Hud::press(const World& w, const Button& b) {
         say(w, reason(b.state, w.player(me_), b.cost), kRed);
         return;
     }
+    if (b.wall) { showWall(); return; }
     if (b.place != Type::None) {
         st.placing = b.place;
         st.buildMenu = false;
@@ -533,6 +547,9 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     }
     if (c == SDLK_M) { sound = !sound; return; }
     if (c == SDLK_F9 && !st.title) { wish_ = Wish::Load; return; }
+    if (st.wall && (c == SDLK_ESCAPE || c == SDLK_Y)) { st.wall = false; paused = st.modal(); return; }
+    if (st.wall) return;
+    if (c == SDLK_Y && !st.title && !st.elders) { showWall(); return; }
     if (st.title || st.elders || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
     if (c == SDLK_ESCAPE) {
         if (st.pauseMenu) st.pauseMenu = paused = false;
@@ -946,6 +963,24 @@ void Hud::layoutButtons(const World& w) {
     };
     if (e->type == Type::Hearth)
         train(Type::Gatherer, engine::GlChild, "Raise a child", "A new life for the tribe. Children gather plants and look after snares until they are grown.", SDLK_C);
+    if (e->type == Type::Hearth) {
+        const bool called = pl.called == w.day();
+        Button& b = add(slot++, engine::GlDance, called ? "Let them work" : "Call to the fire", "This evening all come, eat and listen to stories. It costs the last light of the day. Whoever has heard a tale is braver until the next evening, children learn from it, and grief grows lighter. In autumn and winter they come by themselves.", SDLK_J);
+        b.command.kind = Command::Call;
+        b.command.units = {e->id};
+        b.state = w.longNight() && w.dayTick() > kDayTicks / 2 ? Deny::Busy : w.dayTick() > kMealtime ? Deny::Late : Deny::None;
+    }
+    if (e->type == Type::Cave || e->type == Type::SpiritPole) {
+        Button& b = add(slot++, engine::GlHand, "Paint what happened", "Somebody mixes ochre with fat and paints the greatest deed that is not on the wall yet. What is only told is forgotten in time; what is painted stays, and makes the tribe braver for good.", SDLK_R);
+        b.cost = {0, 0, 0, {.fat = 5}};
+        b.command.kind = Command::Paint;
+        b.command.units = {e->id};
+        b.state = w.nextDeed(me_, true) < 0 ? Deny::Untold : pl.canPay(b.cost) ? Deny::None : Deny::Cost;
+    }
+    if (e->type == Type::Hearth || e->type == Type::Cave || e->type == Type::SpiritPole) {
+        Button& b = add(slot++, engine::GlSpiral, "What we remember", "Everything the tribe has painted, and what it still knows by heart.", SDLK_Y);
+        b.wall = true;
+    }
     if (e->type == Type::Hearth && w.map().kind == Land::Crossing) {
         auto pack = [&](int glyph, const char* title, const char* body, SDL_Keycode hotkey, Type most) {
             Button& b = add(slot++, glyph, title, body, hotkey);

@@ -40,6 +40,7 @@ All rules live here. No graphics, no libraries, no floating point.
   carry and slow everybody. Weariness, slipping, falling, embers and arriving are here too, and count only while a tribe is
   marching, so life in a valley is unchanged.
 - **High places** are colder, keep their snow all year, and have storms that follow the hour (`seasons.cpp`).
+- **Culture** (`culture.cpp`): every event passes through `World::emit`, and what is worth telling becomes a `Deed` of the tribe. Tales, paintings and the wall are all made from these.
 - **Beasts** (`hunt.cpp`): how wolves, lions and bears threaten before they attack, standing together, planted spears, and when a beast gives up. What animals do otherwise is in `animals.cpp`.
 - **Courage** (`nerve.cpp`): who notices an enemy, who holds, who runs, picking up spears, and fighting hand to hand.
 - **The larder** (`larder.cpp`): what is in season, how each kind of food keeps, what cures it, and what a meal has to contain.

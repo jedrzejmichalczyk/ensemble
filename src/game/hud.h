@@ -35,6 +35,7 @@ public:
     Wish takeWish() { return std::exchange(wish_, Wish::None); }            // what the menus asked main for
     size_t morning = 0;                                                     // which one, for Wish::Morning
     std::vector<std::string> mornings;                                      // the saves that can be gone back to, newest first
+    void showWall();                                                        // what the tribe remembers
     void showElders();                                                      // what the elders know, before a crossing
     void showTitle(bool canContinue);                                       // the opening screen, over a sleeping valley
     bool onTitle() const;
@@ -51,11 +52,13 @@ private:
         sim::Command command;               // sent when pressed ...
         sim::Type place = sim::Type::None;  // ... or a building to put down
         SDL_Keycode hotkey = 0;
+        bool wall = false;                  // ... or the paintings to look at
     };
     struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false; };
 
     void say(const sim::World& w, std::string text, glm::vec4 color, const sim::Vec2* at = nullptr, bool grave = false);
     std::string supper(const sim::World& w);
+    void drawWall(engine::Ui& ui, const sim::World& w);
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
     void key(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);

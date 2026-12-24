@@ -713,6 +713,41 @@ static void bandsBreakAndRun() {
     CHECK(broke > fell && fell > 0 && asked > 0 && denied == asked);
 }
 
+// What happens is told by the fire and painted on the rock. Without a wall only so much is remembered.
+static void deedsAreTold() {
+    int tales = 0, painted = 0, braver = 0, called = 0;
+    for (const uint64_t seed : {1, 3}) {
+        World w(seed);
+        Bot one(1), two(2);
+        while (w.day() < 10) {
+            one.think(w);
+            two.think(w);
+            if (w.day() == 2 && w.dayTick() == kDayTicks / 2) w.apply({.kind = Command::Call, .player = 1, .units = {first(w, Type::Hearth, 1)->id}});   // a summer evening
+            w.tick();
+            const std::vector<Event> news = w.events();
+            w.clearEvents();
+            for (const Event& e : news) {
+                if (e.kind == Event::Painted) ++painted;
+                if (e.kind != Event::Tale) continue;
+                ++tales;
+                called += w.day() == 2;
+                const Player& pl = w.player(e.player);
+                CHECK(e.value >= 0 && e.value < static_cast<int>(pl.deeds.size()) && pl.teller == e.who && !told(pl.deeds[static_cast<size_t>(e.value)]).empty());
+                CHECK(!pl.owed);                                    // nobody tells stories to the hungry
+            }
+            if (w.day() == 5 && w.dayTick() == 0) for (const Entity& e : w.entities()) braver += e.type != Type::None && isHuman(e.type) && e.heart > w.now();
+        }
+        for (int p = 1; p < kPlayers; ++p) {
+            const std::vector<Deed>& all = w.player(p).deeds;
+            CHECK(!all.empty() && std::count_if(all.begin(), all.end(), [](const Deed& d) { return !d.painted; }) <= 14);
+        }
+        const std::optional<World> again = World::load(w.save());
+        CHECK(again && again->player(1).deeds.size() == w.player(1).deeds.size());
+    }
+    std::printf("  %d tales, %d of them on a called summer evening, %d people the braver for it, %d paintings\n", tales, called, braver, painted);
+    CHECK(tales > 12 && called > 0 && braver > 10 && painted > 0);
+}
+
 // Four foragers and a cave bear: those who go for it are lost, those who stand together are not; and who backs off is left alone.
 static void beastsRespectARing() {
     struct Tally { int downed = 0, spitted = 0, driven = 0, warned = 0; };
@@ -989,7 +1024,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"tales", deedsAreTold},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

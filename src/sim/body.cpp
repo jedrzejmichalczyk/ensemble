@@ -87,16 +87,28 @@ void World::tickHuman(Entity& e) {
         case Task::Kindle: kindle(e); break;
         case Task::Supper: {
             const Entity* fire = get(e.target);
-            if (!supper() || e.wary > now_ || !fire) {
+            if (!supper(e.owner) || e.wary > now_ || !fire) {
                 const Type habit = e.lastWork;
                 idle(e);
                 e.lastWork = habit;
                 if (!longNight() || !night()) { if (habit != Type::None) e.task = Task::Gather; }
-            } else if (gap(e.pos, *fire) < 1.5_fx && e.path.empty()) turnTo(e, fire->pos);
-            else if (approach(e, *fire, 0.8_fx)) halt(e);
+                break;
+            }
+            // Everybody has a place in the half circle before the tent, the children in front.
+            const Fixed angle = 0.785_fx + Fixed::ratio(static_cast<int>(e.seed % 23) - 11, 6);
+            const Vec2 seat = fire->pos + Vec2{sin(angle), cos(angle)} * (child(e) ? 2.3_fx : 2.8_fx + Fixed::ratio(static_cast<int>(e.seed / 23 % 3), 3));
+            const bool free = walkable(tileOf(seat)) && reachable(e.pos, seat);
+            if (e.path.empty() && (distance(e.pos, seat) < 1 || (gap(e.pos, *fire) < 2.2_fx && (e.stuck > 20 || !free)))) turnTo(e, fire->pos);
+            else if (!free) { if (approach(e, *fire, 0.8_fx)) halt(e); }
+            else {
+                if (e.path.empty() || distance(e.goal, seat) > 0.5_fx) walkTo(e, seat);
+                if (follow(e)) halt(e);
+                else if (e.stuck > 30 && gap(e.pos, *fire) < 2.2_fx) { halt(e); e.stuck = 25; }
+            }
             break;
         }
         case Task::Hold: hold(e); break;
+        case Task::Paint: paint(e); break;
         case Task::Menace: case Task::Down: break;
     }
 }
@@ -141,7 +153,7 @@ bool World::longNight() const {
     return d == 3 || d == 4 || d == 5 || d == -1;
 }
 
-bool World::supper() const { return longNight() && dayTick() >= kDayTicks * 71 / 100 && dayTick() <= kDusk; }
+bool World::supper(int p) const { return (longNight() || player(p).called == day()) && dayTick() >= kDayTicks * 71 / 100 && dayTick() <= kFireside; }
 
 bool World::bedtime(const Entity& e) const {
     return longNight() && night() && !player(e.owner).marching && !e.aggressive && e.wary <= now_ && e.upTill <= now_;
@@ -251,7 +263,7 @@ void World::feel(Entity& e) {
     const bool working = e.task == Task::Idle || e.task == Task::Gather || e.task == Task::Return || e.task == Task::Build ||
                          (e.task == Task::Attack && !e.aggressive && !e.pushed);
     if (!working) return;
-    if (supper() && (e.task == Task::Idle || e.task == Task::Gather) && !pl.marching && !e.aggressive && e.wary <= now_ && e.upTill <= now_)
+    if (supper(e.owner) && (e.task == Task::Idle || e.task == Task::Gather) && !pl.marching && !e.aggressive && e.wary <= now_ && e.upTill <= now_)
         for (uint16_t slot : actors_)
             if (const Entity& b = ents_[slot]; b.owner == e.owner && b.type == Type::Hearth && b.built() && distance(b.pos, e.pos) < 40 && reachable(e.pos, b)) {
                 const Type habit = e.lastWork;

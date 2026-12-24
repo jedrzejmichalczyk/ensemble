@@ -146,6 +146,39 @@ void World::apply(const Command& given) {
             for (Id id : ids) assign(*get(id), *get(site));
             break;
         }
+        case Command::Call: {
+            const Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
+            if (!b || b->owner != c.player || b->type != Type::Hearth || !b->built()) break;
+            if (longNight() && dayTick() > kDayTicks / 2) break;    // they come anyway
+            if (dayTick() > kMealtime) { deny(Deny::Late); break; }
+            pl.called = pl.called == day() ? 0 : day();
+            break;
+        }
+        case Command::Paint: {
+            const Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
+            if (!b || b->owner != c.player || (b->type != Type::Cave && b->type != Type::SpiritPole) || !b->built()) break;
+            if (nextDeed(c.player, true) < 0) { deny(Deny::Untold); break; }
+            constexpr Cost grease{0, 0, 0, {.fat = 5}};             // to bind the ochre
+            if (!pl.canPay(grease)) { deny(Deny::Cost); break; }
+            Entity* who = nullptr;
+            for (uint16_t s : actors_) {
+                Entity& e = ents_[s];
+                if (e.owner != c.player || !isHuman(e.type) || child(e) || e.sick || e.downed() || e.within || e.scared(now_)) continue;
+                if (e.task == Task::Paint) { who = nullptr; break; }                // one at a time
+                if (e.task != Task::Idle && !(e.task == Task::Gather && !e.cargo)) continue;
+                if (reachable(e.pos, *b) && (!who || distance(e.pos, b->pos) < distance(who->pos, b->pos))) who = &e;
+            }
+            if (!who) { deny(Deny::People); break; }
+            pay(grease, 1);
+            const Type habit = who->lastWork;
+            const Vec2 home = who->home;
+            idle(*who);
+            who->lastWork = habit;
+            who->home = home;
+            who->task = Task::Paint;
+            who->target = b->id;
+            break;
+        }
         case Command::Pack: {
             Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
             if (!b || b->owner != c.player || b->type != Type::Hearth || !b->built()) break;
