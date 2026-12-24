@@ -57,6 +57,15 @@ void main() {
         float width = vShape.y * (0.6 + 0.8 * noise(vPos * 0.035 + 11.0));
         c.a *= clamp(width - d + 0.5, 0.0, 1.0) * clamp(d + vShape.y * 0.5 + 0.5, 0.0, 1.0);
         c.rgb *= 0.85 + 0.3 * noise(vPos * 0.3);
+    } else if (kind == 6) {  // a finger's stroke of pigment: thick where it began, dry and streaky where it left, never quite inside its own edge
+        float ra = vShape.y, rb = vShape.w, len = vShape.z, k = max(ra, rb);
+        float d = length(vUv - vec2(clamp(vUv.x, 0.0, len), 0.0)) - mix(ra, rb, clamp(vUv.x / len, 0.0, 1.0));
+        float f = 1.0 / max(k, 1.0);
+        d += ((noise(vPos * 1.1 * f) - 0.5) * 0.52 + (noise(vPos * 3.4 * f + 9.0) - 0.5) * 0.40) * k;
+        float grain = noise(vPos * 2.3 * f + 31.0) * 0.5 + noise(vPos * 6.5 * f + 3.0) * 0.5;
+        float soft = max(0.75, k * 0.16);
+        c.a *= smoothstep(soft, -soft, d) * mix(0.52, 1.0, smoothstep(0.22, 0.52, grain));
+        c.rgb *= 0.80 + 0.40 * noise(vPos * 0.7 * f + 5.0);
     }
     oColor = vec4(c.rgb * c.a, c.a);
 }

@@ -12,10 +12,13 @@
 #include "engine/gpu.h"
 #include "engine/host.h"
 #include "engine/ui.h"
+#include "game/exhibit.h"
 #include "game/hud.h"
 #include "game/renderer.h"
 #include "game/scene.h"
+#include "game/score.h"
 #include "game/soundscape.h"
+#include "game/show.h"
 #include "sim/journal.h"
 #include "sim/savefile.h"
 
@@ -31,6 +34,8 @@ const char* kHelp = R"(Ensemble
   --no-vsync
   --no-sound
   --load GAME      start from this saved game
+  --exhibit S      for a museum or a gallery: fills the screen, and when nobody has touched it for S seconds (40) the great
+                   moments follow each other
 
 Studio mode renders pictures without opening a window:
   --shot FILE.png  save a picture and quit
@@ -52,12 +57,20 @@ Studio mode renders pictures without opening a window:
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
   --acts K         ... at eight kinds of work, K = 1, 2 or 3
+  --wardrobe N     what everybody wears: 0 summer hides, 1 leggings and capes, 2 sewn shirts, 3 coats of fur
+  --alone          what --focus found, and nothing else
+  --model N        one shape out of models.h, and nothing else
   --portrait Y,P   a free camera turned Y degrees and raised P, for posters
   --frame H,L      with --portrait: H tiles high, looking L tiles above the ground
   --no-hud
   --wall           what the tribe remembers
   --select         select what the picture is centred on
   --title          the opening screen
+  --fine           with --title or --tableau: people sculpted as finely as for a portrait
+  --tableau NAME   one of the great moments: cave, morning, leaving, winter, strangers, hunt, hands, goodland, coldhearth
+  --age S          ... S seconds after the curtain rose; it begins as a drawing on the rock
+  --wav FILE.wav   ... and its music, --seconds long
+  --load GAME      ... as the last picture of this game, which has to be about to end; --said S seconds after the last word began
   --elders         with --crossing: what is said before it begins
 )";
 
@@ -87,7 +100,71 @@ glm::vec2 campOf(const sim::World& w, int p) {
 
 sim::Land landOf(const Args& args) { return args.has("--crossing") ? sim::Land::Crossing : sim::Land::Valley; }
 
+// Pictures of a tableau. The valley stands by, for the sake of whoever needs one.
+int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
+    engine::Gpu gpu(nullptr, false);
+    std::optional<sim::Saved> saved;
+    if (args.has("--load")) saved = sim::readSave(args.text("--load"));
+    sim::World world = saved ? std::move(saved->world) : sim::World(seed);
+    const Models models = buildModels(args.has("--fine"));
+    Renderer renderer(gpu, world, models);
+    engine::Ui ui(gpu);
+    Show show(models);
+    Hud hud(1);
+    Camera cam;
+    cam.screen = size;
+    if (args.has("--title")) hud.showTitle(true);
+    if (saved) {                                // a game about to end: what is said in front of its last picture
+        for (int i = 0; i < 1200 && !hud.atEnd(); ++i) { world.clearEvents(); world.tick(); hud.onTick(world); }
+        const Scene scene(world, models);
+        ui.begin(size, static_cast<float>(size.y) / 1080);
+        hud.onStage = true;
+        hud.draw(ui, world, cam);
+        hud.update(world, scene, cam, static_cast<float>(args.number("--said", 15)));
+    }
+    const Uint64 before = SDL_GetPerformanceCounter();
+    show.rehearse(which, static_cast<float>(args.number("--age", 9)));
+    SDL_Log("%s: %.2f s", nameOf(which), static_cast<double>(SDL_GetPerformanceCounter() - before) / static_cast<double>(SDL_GetPerformanceFrequency()));
+    if (args.has("--wav")) {                    // its music, from the curtain on
+        engine::Mixer mixer;
+        const Soundscape sounds(mixer, 1);
+        Score score(mixer, sounds.ids());
+        std::vector<float> track;
+        constexpr int kChunk = engine::kSampleRate / 30;
+        const auto seconds = static_cast<float>(args.number("--seconds", 17));
+        for (float t = 0; t < seconds + 1.5f; t += 1 / 30.0f) {
+            score.update(t < seconds ? which : Tableau::Count, t, 1 / 30.0f, t > seconds - 1.9f);
+            track.resize(track.size() + kChunk * 2);
+            mixer.mix(track.data() + track.size() - kChunk * 2, kChunk);
+        }
+        if (!engine::saveWav(args.text("--wav"), track)) SDL_Log("cannot write %s", args.text("--wav").c_str());
+    }
+    DrawList list;
+    const int frames = std::max(1, static_cast<int>(args.number("--frames", 1)));
+    const std::string file = args.text("--shot");
+    for (int i = 0; i < frames; ++i) {
+        const float dt = frames > 1 ? 1 / 30.0f : 0;
+        show.advance(dt);
+        show.build(size, dt, list);
+        ui.begin(size, static_cast<float>(size.y) / 1080);
+        hud.onRock = show.onRock();
+        if (args.has("--title") || hud.atEnd()) hud.draw(ui, world, cam);
+        show.draw(ui, size);
+        char tail[16];
+        SDL_snprintf(tail, sizeof tail, "-%03d.png", i);
+        renderer.draw(list, ui, size, frames > 1 ? file.substr(0, file.rfind(".png")) + tail : file);
+    }
+    return 0;
+}
+
 int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
+    if (args.has("--title")) return rehearse(args, seed, size, Tableau::Cave);
+    if (args.has("--tableau")) {
+        for (int i = 0; i < static_cast<int>(Tableau::Count); ++i)
+            if (args.text("--tableau") == nameOf(static_cast<Tableau>(i))) return rehearse(args, seed, size, static_cast<Tableau>(i));
+        SDL_Log("no such tableau: %s", args.text("--tableau").c_str());
+        return 2;
+    }
     engine::Gpu gpu(nullptr, false);
     std::optional<sim::Saved> saved;
     if (args.has("--load")) {
@@ -146,12 +223,16 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
 
     if (args.has("--elders")) hud.showElders();
     if (args.has("--wall")) hud.showWall();
-    if (args.has("--title")) hud.showTitle(true);
     ViewState view = hud.view();
     view.revealAll = args.has("--reveal");
     view.lineUp = static_cast<int>(args.number("--lineup", 0));
     view.lineUpOnly = static_cast<int>(args.number("--only", -1));
     view.lineUpWork = static_cast<int>(args.number("--acts", 0));
+    view.wardrobe = static_cast<int>(args.number("--wardrobe", -1));
+    if (args.has("--alone")) view.alone = star;
+    view.model = static_cast<int>(args.number("--model", -1));
+    if (view.model >= static_cast<int>(M::Count)) { SDL_Log("there are only %d shapes", static_cast<int>(M::Count)); return 2; }
+    if (view.model >= 0) view.alone = {~0u};
     if (args.has("--portrait")) {
         const glm::vec2 turn = args.pair("--portrait", ',', {45, 8});
         view.portrait = {glm::radians(turn.x), glm::radians(turn.y), frame.x, frame.y};
@@ -234,15 +315,23 @@ struct Shelf {
             if (const auto s = sim::readSave(morning(i))) labels.push_back(label(s->world));
             else break;
     }
-    // What the wheel does. A word in a file, so that it can be read and mended by hand.
+    // What the player has chosen for good. Words in a file, so that it can be read and mended by hand.
     static constexpr const char* kWheel[] = {"guess", "slide", "zoom"};
-    Hud::Wheel wheel() const {
-        std::string key, word;
-        std::ifstream(settings) >> key >> word;
-        for (int i = 0; i < 3; ++i) if (key == "wheel" && word == kWheel[i]) return static_cast<Hud::Wheel>(i);
-        return Hud::Wheel::Guess;
+    struct Choices {
+        Hud::Wheel wheel = Hud::Wheel::Guess;
+        bool scenes = true;
+        bool operator==(const Choices&) const = default;
+    };
+    Choices choices() const {
+        Choices c;
+        std::ifstream file(settings);
+        for (std::string key, word; file >> key >> word;) {
+            for (int i = 0; i < 3; ++i) if (key == "wheel" && word == kWheel[i]) c.wheel = static_cast<Hud::Wheel>(i);
+            if (key == "scenes") c.scenes = word != "off";
+        }
+        return c;
     }
-    void keepWheel(Hud::Wheel w) const { std::ofstream(settings) << "wheel " << kWheel[static_cast<int>(w)] << '\n'; }
+    void keep(const Choices& c) const { std::ofstream(settings) << "wheel " << kWheel[static_cast<int>(c.wheel)] << "\nscenes " << (c.scenes ? "on" : "off") << '\n'; }
     std::filesystem::path morning(int i) const { return base / ("morning-" + std::to_string(i + 1) + ".save"); }
     static std::string label(const sim::World& w) {
         const bool crossing = w.map().kind == sim::Land::Crossing;
@@ -287,12 +376,14 @@ bool wantsPortraits() {
     return out;
 }
 
-std::vector<uint8_t> packView(const Camera& cam) {
+// Where the player was looking, and which of the great moments have been.
+std::vector<uint8_t> packView(const Camera& cam, uint8_t seen) {
     std::vector<uint8_t> out;
     for (float f : {cam.target.x, cam.target.y, cam.height}) {
         const auto v = static_cast<uint32_t>(f * 1000);
         for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
     }
+    out.push_back(seen);
     return out;
 }
 void unpackView(const std::vector<uint8_t>& in, Camera& cam) {
@@ -312,21 +403,27 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         engine::Ui ui(gpu);
         engine::Mixer mixer;
         Soundscape sounds(mixer, 1);
+        Score score(mixer, sounds.ids());
         std::optional<engine::Speakers> speakers;
         if (!args.has("--no-sound")) speakers.emplace(mixer);
         Shelf shelf;
         const double tick = 1.0 / sim::kTicksPerSecond;
         const uint32_t stopAfter = static_cast<uint32_t>(args.number("--quit-after", 0));  // for automated runs
-        const bool keeps = !stopAfter;
+        const bool keeps = !stopAfter && !args.has("--exhibit");      // one visitor's valley is not the next one's
 
         std::optional<sim::Saved> next;
         if (args.has("--load")) {
             next = sim::readSave(args.text("--load"));
             if (!next) SDL_Log("cannot read %s", args.text("--load").c_str());
         }
+        Exhibit exhibit{.on = args.has("--exhibit"), .patience = args.text("--exhibit").empty() ? 40 : static_cast<float>(args.number("--exhibit", 40))};
+        if (exhibit.on) SDL_SetWindowFullscreen(window, true);
         bool title = !next && !args.has("--seed") && !stopAfter, sound = true, leave = false;
         sim::Land land = landOf(args);
-        Hud::Wheel wheel = shelf.wheel();
+        Shelf::Choices choices = shelf.choices();
+        Show show(models);
+        const bool scenes = !stopAfter || args.has("--scenes");
+        bool introduce = false;             // a new valley deserves a first look
 
         while (!leave) {  // one turn of this loop is one valley
             const bool resumed = next.has_value();
@@ -338,10 +435,11 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             Renderer renderer(gpu, world, models);
             Hud hud(1);
             hud.sound = sound;
-            hud.wheel = wheel;
+            hud.wheel = choices.wheel, hud.scenes = choices.scenes;
             sim::Bot rival(2);
             Camera cam;
             cam.target = campOf(world, 1);
+            show.newGame(next && next->extra.size() > 12 ? next->extra[12] : 0);
             if (next) {
                 rival.remember(next->rival);
                 unpackView(next->extra, cam);
@@ -350,12 +448,15 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             }
             hud.mornings = shelf.labels;
             if (title) hud.showTitle(!shelf.order(true).empty());
+            else if (introduce && land == sim::Land::Valley && hud.scenes && scenes) show.begin(Tableau::Morning, false, true);
             else if (!resumed && land == sim::Land::Crossing && !stopAfter) hud.showElders();
-            bool begun = !title, over = false;
+            introduce = false;
+            bool begun = !title, over = false, home = false;
+            Hud::Wish wish = Hud::Wish::None;
             DrawList list;
             double owed = 0, mapsAge = 1;
             Uint64 last = SDL_GetPerformanceCounter();
-            auto keep = [&](const std::filesystem::path& where) { return sim::writeSave(where, world, rival.memory(), packView(cam)); };
+            auto keep = [&](const std::filesystem::path& where) { return sim::writeSave(where, world, rival.memory(), packView(cam, show.seen)); };
 
             // A valley only looked at behind the title is not worth keeping.
             auto keepLeft = [&] { if (keeps && begun && (world.now() > 200 || resumed) && world.player(1).alive) keep(shelf.left); };
@@ -372,7 +473,11 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
 
                 bool hidden = false;
                 for (SDL_Event e; SDL_PollEvent(&e);) {
-                    hud.onEvent(e, world, scene, cam);
+                    const bool enough = (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                    if (enough || e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_WHEEL) exhibit.touched(show, hud.onTitle());
+                    if (!show.speaking()) hud.onEvent(e, world, scene, cam);
+                    else if (enough) show.skip();
+                    else if (e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_MOUSE_WHEEL) hud.onEvent(e, world, scene, cam);
                     hidden |= engine::kBrowser && e.type == SDL_EVENT_WINDOW_HIDDEN;
                 }
                 if (hidden) keepLeft();                     // the page may be closing
@@ -380,9 +485,10 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 cam.lift += (scene.level(world, cam.target) - cam.lift) * std::min(1.0f, static_cast<float>(dt) * 5);
                 begun |= !hud.onTitle();
                 mixer.setVolume(hud.sound && !hidden ? 0.8f : 0.0f);
-                if (hud.wheel != wheel) shelf.keepWheel(wheel = hud.wheel);
+                if (const Shelf::Choices c{hud.wheel, hud.scenes}; c != choices) shelf.keep(choices = c);
+                show.wanted = hud.scenes && scenes;
 
-                owed += hud.paused ? 0 : dt * hud.pace();
+                owed += hud.paused || show.on() ? 0 : dt * hud.pace();
                 const std::vector<sim::Command> orders = hud.takeCommands();
                 if (!orders.empty()) sounds.tap();
                 for (const sim::Command& c : orders) world.apply(c);
@@ -392,6 +498,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                     world.tick();
                     scene.onEvents(world);
                     hud.onTick(world);
+                    show.onEvents(world, 1);
                     sounds.onEvents(world, cam);
                     world.clearEvents();
                     if (keeps && begun && world.now() % 1200 == 0) {
@@ -403,22 +510,47 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                         hud.mornings = shelf.labels;
                     }
                 }
-                sounds.update(world, cam, static_cast<float>(dt), hud.paused);
                 if ((mapsAge += dt) > 0.05) {
                     renderer.updateMaps(world, 1, hud.view().revealAll);
                     mapsAge = 0;
                 }
-                scene.build(world, cam, hud.view(), static_cast<float>(owed / tick), hud.paused ? 0 : static_cast<float>(dt) * static_cast<float>(std::min(hud.pace(), 4)), list);
+
+                // --- what is on the stage
+                if (hud.onTitle() && !show.on()) show.title();
+                if (!hud.onTitle() && show.onTitle() && wish == Hud::Wish::None) {     // the valley that waited behind the title
+                    if (show.wanted) show.begin(Tableau::Morning);
+                    else show.leave();
+                }
+                if (show.stays() && !hud.atEnd()) show.leave();
+                if (exhibit.update(show, hud.onTitle(), static_cast<float>(dt))) over = home = true, land = sim::Land::Valley, seed = SDL_GetPerformanceCounter();
+                show.consider(world, 1);
+                show.advance(static_cast<float>(dt));
+                if (show.covers()) sounds.silence();
+                else sounds.update(world, cam, static_cast<float>(dt), hud.paused || show.on());
+                score.update(show.showing(), show.since(), static_cast<float>(dt), show.ending());
+                hud.hush = show.speaking(), hud.onStage = show.stays(), hud.onRock = show.onRock();
+
+                const bool still = hud.paused || show.on();
+                if (show.covers()) show.build(cam.screen, static_cast<float>(dt), list);
+                else scene.build(world, cam, hud.view(), static_cast<float>(owed / tick), still ? 0 : static_cast<float>(dt) * static_cast<float>(std::min(hud.pace(), 4)), list);
                 ui.begin(cam.screen, std::max(cam.screen.y / 1080, 0.6f));
-                hud.draw(ui, world, cam);
+                if (!show.covers() || show.onTitle() || !show.speaking()) hud.draw(ui, world, cam);
+                show.draw(ui, cam.screen);
+                if (const float dark = 1 - (show.covers() ? show.light() : show.house()); dark > 0 && (!show.covers() || show.onTitle() || show.stays())) ui.rect({0, 0}, cam.screen, {0, 0, 0, dark});
                 renderer.draw(list, ui, {}, {});
 
-                switch (const Hud::Wish wish = hud.takeWish(); wish) {
+                if (const Hud::Wish asked = hud.takeWish(); asked != Hud::Wish::None) {
+                    wish = asked;
+                    if (wish != Hud::Wish::Save) show.leave();
+                }
+                const Hud::Wish granted = show.covers() ? Hud::Wish::None : std::exchange(wish, Hud::Wish::None);      // first the curtain
+                const bool newest = granted == Hud::Wish::Continue;
+                switch (granted) {
                     case Hud::Wish::None: break;
                     case Hud::Wish::Save: hud.note(world, world.player(1).alive && keep(shelf.asked) ? "Saved" : "It could not be saved"); break;
                     case Hud::Wish::Load:
                     case Hud::Wish::Continue:
-                        for (const auto& file : shelf.order(wish == Hud::Wish::Continue))
+                        for (const auto& file : shelf.order(newest))
                             if (!next) next = sim::readSave(file);
                         if (next) over = true;
                         else hud.note(world, "There is no saved valley");
@@ -429,8 +561,8 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                         else hud.note(world, "That morning cannot be read");
                         break;
                     case Hud::Wish::NewValley: case Hud::Wish::Crossing: case Hud::Wish::Again:
-                        if (wish == Hud::Wish::NewValley) land = sim::Land::Valley;
-                        if (wish == Hud::Wish::Crossing) land = sim::Land::Crossing;
+                        if (granted == Hud::Wish::NewValley) land = sim::Land::Valley, introduce = true;
+                        if (granted == Hud::Wish::Crossing) land = sim::Land::Crossing;
                         seed = SDL_GetPerformanceCounter();
                         over = true;
                         break;
@@ -440,7 +572,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             if (keeps && begun) journal.write(shelf.record);
             if (!next) keepLeft();
             sound = hud.sound;
-            title = false;
+            title = home;
         }
         engine::playing(false);
     }

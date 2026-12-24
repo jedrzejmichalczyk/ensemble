@@ -13,8 +13,8 @@ void main() {
     vWorld = p;
     vInfo = vec4(P.params.y, 1e6, 0.0, 0.0);
     vec4 c = F.viewProj * vec4(p, 1.0);
-    c.xy += dir * px * 2.0 / F.screen.xy;
-    c.z += 0.00004;
+    c.xy += dir * px * 2.0 / F.screen.xy * c.w;
+    c.z += 0.00004 * c.w;
     if (aNormal.w < 0.02) c.z = 2.0 * c.w;      // linings and lashes have none
     gl_Position = c;
 }

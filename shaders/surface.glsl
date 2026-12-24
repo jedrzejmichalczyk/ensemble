@@ -18,6 +18,7 @@ PICTURE(1, sightMap);    // r visible, g explored, b ashes; one texel per tile
 PICTURE(2, glyphMap);    // 8x8 cave paintings
 
 float shadow(vec3 p) {
+    if (staged() && p.y < F.reel.w) return 0.0;
     vec4 c = F.shadowProj * vec4(p, 1.0);
     vec2 uv = c.xy * vec2(0.5, -0.5) + 0.5;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 1.0;
@@ -25,6 +26,13 @@ float shadow(vec3 p) {
     for (int y = -1; y <= 1; ++y)
         for (int x = -1; x <= 1; ++x) s += lightAt(vec3(uv + vec2(x, y) * 1.4 / 2048.0, c.z - 0.0010));
     return s / 9.0;
+}
+
+// What reaches a surface from everywhere but the sun: the sky above it, and the light that comes back up from sunlit grass or snow.
+vec3 skyAndEarth(vec3 n) {
+    vec3 sky = F.ambient.rgb * mix(vec3(0.62, 0.52, 0.42), vec3(0.94, 1.02, 1.16), 0.5 + 0.5 * n.y);
+    vec3 earth = mix(vec3(0.225, 0.170, 0.098), vec3(0.330, 0.350, 0.400), F.ambient.w);
+    return sky + F.sunColor.rgb * earth * (0.30 + 1.1 * max(F.sunDir.y, 0.0)) * (0.62 - 0.38 * n.y);
 }
 
 vec3 pointLights(vec3 p, vec3 n) {
@@ -101,6 +109,7 @@ vec3 caveWall(vec2 p) {
 
 // How far the world has been painted onto the wall here: ragged like a brush edge, crosses 0.5.
 float knowledge(vec3 world) {
+    if (staged()) return 1.0;
     vec2 xz = world.xz, pl = plane(world);
     vec2 warp = vec2(noise(xz * 0.8), noise(xz * 0.8 + 7.7)) - 0.5;
     float g = texture(AT(sightMap), (xz + warp * 1.6) / F.screen.z).g;
@@ -110,8 +119,20 @@ float knowledge(vec3 world) {
     return min(g, (margin + (warp.x + bristle) * 1.2) * 0.45);
 }
 
+// The further away, the more air lies before a thing, and the air is brightest round the sun.
+vec3 throughAir(vec3 color, vec3 world) {
+    vec3 ray = world - eyeAt();
+    float far = length(ray);
+    ray /= far;
+    float thick = F.lens.z * (0.35 + 0.65 * exp(-max(world.y, 0.0) / 90.0));
+    float towards = max(dot(ray, F.sunDir.xyz), 0.0);
+    vec3 air = F.air.rgb + F.sunColor.rgb * F.lens.w * (0.10 * towards + 0.9 * pow(towards, 14.0));
+    return mix(air, color, exp(-far * thick));
+}
+
 // What the player does not know yet is still bare rock; what they remember is a faded drawing.
 vec3 fogOfWar(vec3 color, vec3 world, float known) {
+    if (staged()) return throughAir(color, world);
     vec2 xz = world.xz;
     float visible = texture(AT(sightMap), xz / F.screen.z).r;
     visible = smoothstep(0.2, 0.8, visible + (noise(xz * 2.1) - 0.5) * 0.4 * (1.0 - visible));
@@ -139,6 +160,7 @@ vec3 snowOn(vec3 albedo, float up, vec2 where, float cover, float lying) {
 }
 
 vec3 settleSnow(vec3 albedo, float up, vec2 where, float cover) {
+    if (F.ambient.w <= 0.0) return albedo;
     float n = noise(where * 2.7) * 0.7 + noise(where * 9.0) * 0.3;
     return snowOn(albedo, up, where, cover, smoothstep(0.0, 1.0, F.ambient.w * 1.9 - n * 0.9));
 }
@@ -162,7 +184,7 @@ vec3 shade(vec3 albedo, vec3 n, vec3 p, vec2 where, float occlusion, float rough
     float ndl = dot(n, F.sunDir.xyz), day = 1.0 - F.sunColor.w;
     float open = shadow(p + n * 0.05) * (1.0 - 0.72 * clouds(p) * (0.35 + 0.65 * day));
     float lit = smoothstep(-0.05, 0.85, ndl) * open;
-    vec3 sky = F.ambient.rgb * mix(vec3(0.62, 0.52, 0.42), vec3(0.94, 1.02, 1.16), 0.5 + 0.5 * n.y);
+    vec3 sky = skyAndEarth(n);
     float edge = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
     vec3 half_ = normalize(F.sunDir.xyz + view);
     float gloss = pow(max(dot(n, half_), 0.0), 22.0) * 0.16 * open;
@@ -171,5 +193,22 @@ vec3 shade(vec3 albedo, vec3 n, vec3 p, vec2 where, float occlusion, float rough
     vec3 c = albedo * (sky * (1.0 - 0.72 * occlusion) + F.sunColor.rgb * lit * 1.12 * (1.0 - 0.35 * occlusion) + lamps * (1.0 - 0.3 * occlusion));
     c += (F.sunColor.rgb * (0.10 + 0.24 * open) + F.ambient.rgb * 0.16) * edge * (0.25 + albedo) * rough;  // light creeping round the edge
     c += F.sunColor.rgb * gloss * rough;
+    return c;
+}
+
+// The same for things whose material is known, see matter.glsl. through: how much of the sun behind it a leaf lets pass.
+vec3 shadeMatter(vec3 albedo, vec3 n, vec3 p, float occlusion, float gloss, float power, float through) {
+    vec3 view = staged() ? normalize(eyeAt() - p) : toEye(), sun = F.sunDir.xyz;
+    float ndl = dot(n, sun), day = 1.0 - F.sunColor.w;
+    float open = shadow(p + n * 0.04) * (1.0 - 0.72 * clouds(p) * (0.35 + 0.65 * day));
+    float lit = smoothstep(-0.05, 0.92, ndl) * open;
+    vec3 sky = skyAndEarth(n) * (1.0 - 0.70 * occlusion), lamps = pointLights(p, n);
+    vec3 c = albedo * (sky + F.sunColor.rgb * lit * 1.18 * (1.0 - 0.30 * occlusion) + lamps * (1.0 - 0.3 * occlusion));
+    float behind = max(-ndl, 0.0) * 0.65 + 0.35 * pow(max(dot(-view, sun), 0.0), 3.0);
+    c += albedo * vec3(1.18, 1.10, 0.62) * F.sunColor.rgb * behind * through * open;
+    float edge = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.5);
+    c += (F.sunColor.rgb * (0.05 + 0.20 * open) + F.ambient.rgb * 0.14) * edge * (0.12 + albedo) * (1.0 - occlusion * 0.5);       // light creeping round the edge
+    vec3 half_ = normalize(sun + view);
+    c += (F.sunColor.rgb * open * step(0.0, ndl) + lamps * 0.25) * pow(max(dot(n, half_), 0.0), power) * gloss * (0.35 + 0.65 * albedo);
     return c;
 }

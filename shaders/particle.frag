@@ -10,7 +10,7 @@ layout(location = 3) in vec3 vWorld;
 layout(location = 0) out vec4 oColor;  // premultiplied
 
 // The order of game::Shape.
-const int PUFF = 0, LEAF = 1, CHIP = 2, SPARK = 3, RIPPLE = 4, DROP = 5, RING = 6, SHADOW = 7, FLAME = 8, SKULL = 9, HEART = 10;
+const int PUFF = 0, LEAF = 1, CHIP = 2, SPARK = 3, RIPPLE = 4, DROP = 5, RING = 6, SHADOW = 7, FLAME = 8, SKULL = 9, HEART = 10, BLAZE = 12;
 
 float aa;  // one pixel in shape units
 float inside(float d) { return 1.0 - smoothstep(-aa, aa, d); }
@@ -92,6 +92,15 @@ void main() {
         a = inside(d);
         fill = mix(fill, vec3(0.95, 0.85, 0.7), inside(length(p - vec2(-0.36, 0.24)) - 0.11) * 0.6);
         ink = rim(d);
+    } else if (shape == BLAZE) {
+        float t = F.sunDir.w * (0.9 + 0.2 * vInfo.z) + seed, y = p.y * 0.5 + 0.5;
+        float x = p.x + (noise(vec2(y * 2.4 - t * 1.7, seed)) - 0.5) * y * 0.85 + (noise(vec2(y * 7.0 - t * 4.1, seed + 3.0)) - 0.5) * y * 0.22;
+        float body = 1.0 - abs(x) / mix(0.66, 0.16, pow(y, 0.7));
+        float heat = body * 1.05 + (fbm(vec2(x * 2.7 + seed, y * 1.9 - t * 1.9)) - 0.5) * 1.7 + (fbm(vec2(x * 7.0 - seed, y * 4.4 - t * 3.4)) - 0.5) * 0.9 - y * 0.92 + 0.10;
+        heat *= smoothstep(0.02, 0.12, y);
+        a = smoothstep(0.02, 0.30, heat);
+        fill = mix(vec3(0.42, 0.045, 0.006), vec3(1.25, 0.34, 0.040), smoothstep(0.10, 0.46, heat));
+        fill = mix(fill, vec3(2.1, 1.10, 0.34), smoothstep(0.46, 1.05, heat));
     } else {
         a = smoothstep(1.0, 0.45, r);
     }
@@ -100,6 +109,7 @@ void main() {
     vec3 light = shape == RING || shape == SHADOW ? vec3(1.0)
                : F.ambient.rgb + F.sunColor.rgb * 0.6 + pointLights(vWorld, vec3(0, 1, 0));
     vec3 c = glows ? fill * 2.8 : mix(fill, INK, ink) * light;
-    a *= vColor.a * smoothstep(0.35, 0.6, texture(AT(sightMap), vWorld.xz / F.screen.z).g);
-    oColor = vec4(c * a, a);
+    a *= vColor.a * (staged() ? 1.0 : smoothstep(0.35, 0.6, textureLod(AT(sightMap), vWorld.xz / F.screen.z, 0.0).g));
+    if (shape == BLAZE) c = fill;
+    oColor = vec4(c * a, shape == BLAZE ? a * 0.55 : a);
 }

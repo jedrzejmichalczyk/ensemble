@@ -1,3 +1,5 @@
+#include "engine/hands.h"
+#include "game/palette.h"
 #include "game/parts.h"
 #include <algorithm>
 #include <cmath>
@@ -9,10 +11,15 @@ using glm::mat4, glm::vec2, glm::vec3, glm::vec4;
 
 Models buildModels(bool portraits) {
     Models m;
-    sculptPeople(m, portraits);
-    sculptBeasts(m);
-    sculptNature(m);
+    m.figures = sculptFigures(portraits);
     sculptCamp(m);
+    constexpr void (*sculptors[])(Models&) = {sculptGear, sculptNature, sculptProps};
+    std::array<Models, std::size(sculptors)> made;
+    engine::manyHands(made.size(), [&](size_t i) { sculptors[i](made[i]); });
+    for (const Models& one : made) {
+        const uint32_t moved = m.builder.append(one.builder);
+        for (size_t i = 0; i < m.range.size(); ++i) if (one.range[i].count) m.range[i] = {one.range[i].first + moved, one.range[i].count};
+    }
     return m;
 }
 
@@ -99,6 +106,7 @@ struct Scene::Impl {
     Effects fx;
     float time = 0;
     float snow = 0, gloom = 0;
+    palette::Year year{};
 
     Part* owner(Type t) {
         for (auto& p : parts)
@@ -144,12 +152,12 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     out.people.clear();
     out.decals.clear();
     out.particles.clear();
+    out.stage = nullptr;
 
     // --- light of the hour
     const float hour = (static_cast<float>(w.dayTick()) + alpha) / kDayTicks;       // 0 midnight, 0.5 noon
     const float sunUp = std::sin((hour - 0.22f) / 0.56f * glm::pi<float>());        // > 0 between dawn and dusk
     const float day = smooth01(sunUp * 3.0f + 0.35f);
-    const float gold = smooth01(1 - std::abs(sunUp - 0.12f) * 3.2f);                // dawn and dusk glow
     s.snow += ((w.winter() ? 1.0f : 0.0f) - s.snow) * std::min(1.0f, dt * 0.05f);
     if (s.time < 1) s.snow = w.winter() ? 1.0f : 0.0f;
 
@@ -164,21 +172,23 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     const float turn = hour > 0.22f && hour < 0.78f ? glm::mix(-1.95f, -0.50f, (hour - 0.22f) / 0.56f) : glm::mix(-0.50f, -1.95f, smooth01(gone / 0.44f));
     const float rise = glm::mix(0.46f, glm::mix(0.32f, glm::mix(0.62f, 0.38f, s.snow), glm::clamp(sunUp, 0.0f, 1.0f)), day);
     f.sunDir = vec4((away * std::cos(turn) + across * std::sin(turn)) * std::sqrt(1 - rise * rise) + vec3(0, rise, 0), s.time);
-    const vec3 noon(1.45f, 1.27f, 1.02f), dusk(2.35f, 1.18f, 0.55f), moon(0.27f, 0.38f, 0.60f);
-    const vec3 cold = glm::mix(vec3(1), vec3(0.80f, 0.78f, 0.80f), s.snow);
-    f.sunColor = vec4(glm::mix(moon, glm::mix(noon, dusk, gold), day) * cold, 1 - day);
-    f.ambient = vec4(glm::mix(vec3(0.075f, 0.105f, 0.18f), glm::mix(vec3(0.35f, 0.395f, 0.475f), vec3(0.36f, 0.35f, 0.46f), gold), day), s.snow);
     const float storm = w.storm({Fixed(static_cast<int>(cam.target.x)), Fixed(static_cast<int>(cam.target.y))}).toFloat();
-    s.gloom += (storm - s.gloom) * (s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.8f));
-    f.sunColor = vec4(glm::mix(vec3(f.sunColor), vec3(0.26f, 0.31f, 0.40f) * day + vec3(0.05f), s.gloom * 0.8f), f.sunColor.w);        // no sun behind that
+    s.gloom += (storm - s.gloom) * (s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.8f));     // no sun behind that
+    const palette::Year year = palette::kYear[static_cast<size_t>(w.season())];
+    const float turned = s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.05f);
+    s.year.fresh += (year.fresh - s.year.fresh) * turned, s.year.fall += (year.fall - s.year.fall) * turned;
+    const palette::Mood mood = palette::weathered(palette::at(hour), day, s.snow, s.gloom);
+    f.sunColor = vec4(mood.sun, 1 - day);
+    f.ambient = vec4(mood.sky, s.snow);
     f.right = vec4(Camera::right(), cam.pixelsPerUnit());
     f.up = vec4(Camera::up(), std::floor(s.time * 5));
     f.screen = vec4(cam.screen, Map::N, 0);
-    // Mist gathers in the hollows before dawn, thins by noon, comes back with the evening, and is thick in snow and storm.
-    const float dawn = smooth01(1 - std::abs(hour - 0.27f) / 0.13f);
-    const float mist = 0.012f + 0.13f * dawn + 0.022f * gold + 0.035f * (1 - day) + 0.03f * s.snow + 0.16f * s.gloom;
-    f.air = vec4(vec3(f.ambient) * glm::mix(vec3(0.85f, 0.95f, 1.1f), vec3(1.0f), day) * glm::mix(1.0f, 0.75f, gold), std::max(cam.lift, 0.0f));
-    f.focus = vec4(cam.focus(), mist);
+    f.air = vec4(vec3(f.ambient) * glm::mix(vec3(0.85f, 0.95f, 1.1f), vec3(0.95f), day), std::max(cam.lift, 0.0f));
+    f.focus = vec4(cam.focus(), mood.mist);
+    f.lens = {0, s.gloom, s.year.fresh, s.year.fall};
+    f.reel = {1, 0, 1, 0};
+    f.low = vec4(mood.low, mood.cold);
+    f.high = vec4(mood.high, mood.contrast);
 
     // --- shadow camera: a box around the visible ground, snapped to texels so shadows do not crawl
     const ViewState::Portrait& pose = view.portrait;
@@ -189,7 +199,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
         const vec3 side = glm::normalize(glm::cross(vec3(0, 1, 0), back)), up = glm::cross(back, side);
         focus = vec3(cam.target.x, height(w, cam.target) + pose.lift, cam.target.y);
         const float half = pose.height / 2, wide = half * cam.screen.x / cam.screen.y;
-        f.viewProj = glm::ortho(-wide, wide, -half, half, 38.2f, 158.2f)      // nothing in front of the sitter
+        f.viewProj = glm::ortho(-wide, wide, -half, half, pose.height < 1.7f ? 38.2f : 35.0f, 158.2f)      // nothing in front of the sitter
                     * glm::lookAt(focus + back * 40.0f, focus, up);
         f.right = vec4(side, cam.screen.y / pose.height);
         f.up = vec4(up, f.up.w);
@@ -221,7 +231,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
 
     for (auto& p : s.parts) p->begin(ctx);
     for (const Entity& e : w.entities()) {
-        if (e.type == Type::None || e.within || view.lineUp) continue;
+        if (e.type == Type::None || e.within || view.lineUp || view.model >= 0 || (view.alone && e.id != view.alone)) continue;
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
         const vec3 at(p.x, e.airborne ? std::max(height(w, p), e.high.toFloat()) : height(w, p), p.y);
         // trees reach far into the picture with their shadows
@@ -233,6 +243,8 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
         }
         if (Part* part = s.owner(e.type)) part->draw(ctx, e, at, std::atan2(e.facing.x.toFloat(), e.facing.y.toFloat()));
     }
+
+    if (view.model >= 0) out.add(static_cast<M>(view.model), instance(glm::rotate(glm::translate(mat4(1), vec3(cam.target.x, height(w, cam.target), cam.target.y)), 0.7854f, vec3(0, 1, 0)), {0.62f, 0.25f, 0.12f, 1}));
 
     // --- markers
     auto ring = [&](const Entity& e, vec4 color, float grow) {

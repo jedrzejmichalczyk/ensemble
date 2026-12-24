@@ -8,6 +8,7 @@ namespace game {
 
 namespace {
 glm::vec2 flat(sim::Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
+constexpr int H = 98;       // in a phrase: hold it for one beat more. 99 is a breath
 enum Rest { RHorn = 40, RCrowd, RFreeze, RDenied, RHungry, RWildfire };
 }  // namespace
 
@@ -45,13 +46,26 @@ void Soundscape::at(const World& w, const Camera& cam, sim::Vec2 where, S s, flo
 
 void Soundscape::phrase(std::initializer_list<int> steps, float beat, float gain, float delay) {
     static constexpr int scale[] = {0, 3, 5, 7, 10};    // A minor pentatonic
-    for (int step : steps) {
-        if (step != 99) {                               // 99: take a breath
-            const int octave = (step + 50) / 5 - 10, degree = (step + 50) % 5;
+    if (const double wait = quietAt_ - time_ - delay; wait > 5) return;      // there is one flute, and somebody is playing it
+    else if (wait > 0) delay += static_cast<float>(wait);
+    for (const int* s = steps.begin(); s != steps.end(); ++s) {
+        if (*s < 90) {
+            float hold = beat * 1.05f;
+            for (const int* n = s + 1; n != steps.end() && *n == H; ++n) hold += beat;
+            const int octave = (*s + 50) / 5 - 10, degree = (*s + 50) % 5;
             const float semis = static_cast<float>(octave * 12 + scale[degree]);
-            play(S::Flute, gain * random(0.85f, 1.0f), -0.15f, std::pow(2.0f, semis / 12), 0.45f, delay);
+            mixer_.play(id_[static_cast<size_t>(S::LongFlute)], {gain * random(0.75f, 0.9f), -0.15f, std::pow(2.0f, semis / 12), 0.45f, delay, s + 1 == steps.end() ? hold * 1.8f : hold});
         }
         delay += beat * random(0.95f, 1.06f);
+    }
+    quietAt_ = time_ + delay + 0.4;
+}
+
+void Soundscape::hum(int step, float seconds, float gain, float delay) {
+    static constexpr int scale[] = {0, 3, 5, 7, 10};
+    for (const int s : {step, step + 3}) {              // a fifth, or what the scale has for one
+        const int octave = (s + 50) / 5 - 10, degree = (s + 50) % 5;
+        mixer_.play(id_[static_cast<size_t>(S::Men)], {gain * (s == step ? 1.0f : 0.75f), 0.2f, std::pow(2.0f, static_cast<float>(octave * 12 + scale[degree]) / 12), 0.5f, delay + random(0, 0.05f), seconds});
     }
 }
 
@@ -248,17 +262,22 @@ void Soundscape::update(const World& w, const Camera& cam, float dt, bool paused
 
     // --- music: seldom, so that it stays special
     if (known_ && night != night_) {
-        if (night) { phrase({4, 3, 99, 2, 0, 99, -1, 0}, 0.55f, 0.42f, 0.5f); beats("X.......X.......X", 0.55f, 0.35f, 0.5f); }
+        if (night) { phrase({4, 3, 99, 2, 0, 99, -1, 0}, 0.55f, 0.42f, 0.5f); hum(0, 3.4f, 0.16f, 0.5f); beats("X.......X.......X", 0.55f, 0.35f, 0.5f); }
         else phrase({0, 2, 4, 99, 5, 4, 5, 99, 7}, 0.42f, 0.42f, 0.5f);
         untilMusic_ = 45;
     }
     night_ = night;
     known_ = true;
-    if ((untilMusic_ -= dt) < 0) {
+    if ((untilMusic_ -= dt) < 0 && time_ > quietAt_) {
         untilMusic_ = random(45, 95);
-        const int tune = static_cast<int>(random(0, 3.99f));
+        const int tune = static_cast<int>(random(0, 5.99f));
         const float g = 0.32f, beat = night || winter ? 0.62f : 0.46f;
         if (w.player(me_).grief > 0) phrase({2, 1, 0, 99, 99, 1, 0, -2}, 0.75f, g);
+        else if (tune >= 4) {                       // the tune of the title, see score.cpp
+            if (tune == 4) phrase({0, H, 3, 4, 3, H, H, 99, 2, 3, 1, H, 0}, beat, g);
+            else phrase({0, H, 3, 5, 4, H, 3, 99, 2, 1, 2, H, 0}, beat, g);
+            hum(0, beat * 7, 0.13f), hum(-1, beat * 3.8f, 0.13f, beat * 8), hum(0, beat * 4, 0.13f, beat * 12);
+        }
         else if (tune == 0) phrase({0, 2, 3, 2, 99, 4, 3, 2, 0}, beat, g);
         else if (tune == 1) phrase({4, 5, 4, 3, 99, 2, 3, 99, 0}, beat, g);
         else if (tune == 2) phrase({0, 0, 1, 2, 99, 99, 2, 1, 0, -1, 0}, beat, g);

@@ -11,12 +11,22 @@
 
 namespace game {
 
+// The land of a tableau: one skin from the feet of the eye to the horizon, with its own trodden places and snow.
+struct Stage {
+    std::vector<StageVertex> vertices;
+    std::vector<uint32_t> indices;
+    std::vector<uint8_t> paint;         // Map::N squared, rgba: r trodden, a snow
+    uint32_t serial = 0;                // tells the renderer when it is another one
+};
+
 struct DrawList {
     std::array<std::vector<Instance>, static_cast<size_t>(M::Count)> meshes;
     std::vector<Particle> decals;       // on the ground, under everything that stands
     std::vector<Particle> particles;    // on top, soft
     std::vector<Person> people;
     FrameUniforms frame{};
+    const Stage* stage = nullptr;       // a tableau instead of the valley, under this sky
+    SkyUniforms sky{};
     void add(M m, const Instance& i) { meshes[static_cast<size_t>(m)].push_back(i); }
 };
 
@@ -37,7 +47,10 @@ struct ViewState {                      // what the player is doing, for markers
     struct Portrait { float yaw = 0, pitch = 0, height = 0, lift = 0; } portrait;  // studio: a free camera, low and close, when height > 0
     int lineUpOnly = -1;                // ... and which one of them alone, 0..7
     int lineUpWork = 0;                 // ... at work: 1, 2 or 3 for the first, second and third eight acts
+    int wardrobe = -1;                  // studio and stage: 0 hides for summer, 1 against the wind, 2 sewn, 3 coats of fur; -1 as the world has it
     int lineUp = 0;                     // studio: show a row of sample people, this number picks which
+    sim::Id alone;                      // studio: a single thing on bare ground, as in a museum
+    int model = -1;                     // ... or one shape out of models.h
     bool revealAll = false;             // draw as if there were no fog
 };
 

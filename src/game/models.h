@@ -5,6 +5,8 @@
 #include "game/figure.h"
 
 namespace game {
+constexpr float kRackBar = 1.2f;                         // height the food hangs from
+constexpr float kStumpTop = 0.35f, kPineTop = 3.55f;     // the pine's above its stump
 
 enum class M : int {
     // People themselves are in figure.h.
@@ -14,14 +16,12 @@ enum class M : int {
     Hammerstone, Basket /* origin at the handle, hangs down */, FishInHand /* mouth at origin, 0.3 long along +Y */,
     MeatHaunch, FlintLump, LogBundle /* logs along +Z, centred */, Torch, Flute,
     Strand /* of beads, hanging from the origin */, Pelts /* a rolled bundle, across X */,
-    // --- animals. Body: centre of the barrel at origin. Heads: neck joint at origin.
-    DeerBody, DeerHead, WolfBody, WolfHead, LionBody, LionHead, BearBody, BearHead, MammothBody, MammothHead /* with tusks, no trunk */,
-    ThinLeg, ThickLeg /* unit segments like limbs, hoof/paw at y=1 */, MammothLeg, Tail /* unit segment */, TrunkSegment /* unit segment */,
+    // Animals are in creature.h.
     Ribcage,        // what is left of a carcass, ~0.7 long along Z, resting on y=0
     // --- trees. Stump top is at y=0.35; everything else pivots there, so it can fall.
-    Stump,
-    PineTrunk, PineCrown,       // origin = top of stump; total ~3.9 tall. Ragged black-green tiers
-    BirchTrunk, BirchCrown,     // ~2.8 tall, pale bark, thin russet leaves
+    Stump, StumpFar,            // ...Far: for shadows, and from so high up that single twigs cannot be told apart
+    PineTrunk, PineTrunkFar, PineCrown, PineFar, // origin = top of stump; total ~3.9 tall. Ragged black-green tiers
+    BirchTrunk, BirchCrown, BirchFar, // ~2.8 tall, pale bark, thin russet leaves
     DeadTrunk,                  // bare crooked branches
     Notch,          // pale wedge of fresh wood, ~0.22 wide, facing +Z, origin at trunk axis
     Log,            // 1 long along +Z from the origin, radius 0.13
@@ -53,8 +53,14 @@ enum class M : int {
     BoneHouse,      // 3x3, dome of mammoth jaws, skulls and tusks, ~2.0 tall
     SpiritPole,     // 1x1, carved pole with a bear skull, furs and feathers, ~2.2 tall
     Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
+    // --- for tableaux only, see props.cpp
+    DomeFrame,      // a shelter begun: hoops of bent saplings, withies and the first skins; 2.4 wide, 1.7 tall
+    BareTreeA, BareTreeB,       // ~5 tall, leafless, leaning with the wind
+    // --- from here on nothing casts a shadow
+    TallReeds,      // ~1.6 tall, arching over, for the edge of the picture
+    Tussock, Heath, // ~0.4 tall; the leaves of the heath take the tint
     // --- ground cover
-    GrassA, GrassB, Fern, FlowerWhite, FlowerRed, Reeds, Pebbles, Mushroom, Bones,
+    GrassA, GrassB, GrassFar, Shrublet, Fern, FlowerWhite, FlowerRed, Reeds, Pebbles, Mushroom, Bones,
     Count
 };
 
@@ -65,9 +71,9 @@ struct Models {
 };
 Models buildModels(bool portraits);   // portraits: also the finest figures, see kPortraitPixels
 // One sculptor per subject; each fills its own entries of `range`.
-void sculptPeople(Models& m, bool portraits);
-void sculptBeasts(Models& m);
+void sculptGear(Models& m);
 void sculptNature(Models& m);
 void sculptCamp(Models& m);
+void sculptProps(Models& m);
 
 }  // namespace game

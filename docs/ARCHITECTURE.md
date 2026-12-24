@@ -68,15 +68,17 @@ Whatever has come to rest costs next to nothing until something wakes it.
 
 - `gpu` wraps SDL3's GPU API, which speaks Vulkan, Metal and, for browsers, WebGPU.
 - `host` is what differs between Windows, Mac, Linux and a browser: how fingers on a touchpad arrive, whether Cmd or Ctrl is held.
-- `mesh` is a small modelling kit. There are no model files: mammoths, trees and huts are put together in code.
-- `sculpt` is the finer kit, for people. Clay is a distance field: masses melt into each other, others are pressed
+- `mesh` is a small modelling kit. There are no model files: everything is put together in code. Each vertex knows what `Matter` it is
+  made of, and `shaders/matter.glsl` draws the grain of it: bark, hide, bone, flint, fur, plaited grass.
+- `sculpt` is the finer kit, for people, beasts, stones and skins stretched over poles. Clay is a distance field: masses melt into each other, others are pressed
   in or cut away. `cover` wraps it in one skin with bone weights, colour and the darkness of creases baked in, and
   can lay cloth over it at any distance. `addLock` and `scatter` grow hair and fur.
 - `ui` and `glyphs` draw panels, text and pictographs. The same pictographs serve as icons and as paintings
-  on the cave wall.
-
+  on the cave wall. `letters` are strokes of a finger dipped in paint, for the title and the names of great moments.
+- `hands` spreads work that does not depend on each other over all cores. In a browser there is only one.
 - `audio` is a mixer with positions, fades and echoes. There are no sound files either: `src/game/sounds` makes
-  every axe blow, howl and flute note at start-up, and `soundscape` decides when to play them.
+  every axe blow, howl and flute note at start-up, and `soundscape` decides when to play them. `score` is the music of the title and of the
+  great moments, written out note by note for those instruments.
 
 ### In a browser
 
@@ -105,12 +107,40 @@ freely, because nothing they do flows back into the simulation.
 
 ### People
 
-`figure.cpp` sculpts the anatomy of a man, a woman and a child, five faces, and everything they wear, each at three
-levels of detail, on all cores at start-up. `people.cpp` decides who wears what (always the same for the same
-person), strikes the pose and turns its joints into 19 bones. `person.vert` bends the skin; `person.frag` paints
-skin, hair, hide, eyes and war paint by the *rest* position, so that paint stays put when a muscle moves.
+`figure.cpp` sculpts the anatomy of a man, a woman and a child, seven faces (two of them old), and everything they wear, each at three
+levels of detail, on all cores at start-up. The finest is made only for screens that can show it, or with `--fine`. `people.cpp` decides
+who wears what, strikes the pose and turns its joints into 23 bones, fingers included. `person.vert` bends the skin; `person.frag` paints
+skin, wrinkles, hide, eyes and war paint by the *rest* position, so that paint stays put when a muscle moves.
 
-A new piece of clothing is an entry in `Wear`, a function in `figure.cpp` and a line in `People::figure`.
+Hair and fur are flat, tapered locks (`addLock`, and `fur` in `workshop.h`). Every vertex knows which way the hair runs and how far along and across its lock
+it is; the shader draws single hairs from that and lets them gleam along the strand. The scalp and the hide below carry the same grain.
+
+Face, hair and paint are always the same for the same person. Clothes are not: `People::clothes` looks at the season, the height above the snow
+line, the storm, and what the tribe has learned to sew. A garment is cut by a `Tailor`, who hangs a hull from the chest and the hips of a body, adds
+folds and binds it to the bones below. A new one is an entry in `Wear` (there is room for 64), a function in `figure.cpp` and a line in `People::figure`.
+
+### Beasts and things
+
+`creature.cpp` sculpts the five beasts the way `figure.cpp` does people: masses over a skeleton, a coat of clumps, horns and tusks. `beasts.cpp`
+moves their joints, and `person.vert` bends them. Things are made in `dwellings.cpp`, `gear.cpp`, `growth.cpp` (plants and stones) and
+`props.cpp`, out of what a camp had: see `carving.h` for bone, poles, lashings and hides. `palette.h` holds the colour script: light for every
+hour, and what the year does to the land. `meadow.glsl` decides what grows where, for the ground and for the grass that stands on it.
+
+### Great moments
+
+`Show` decides when one is due, from the events of the simulation, and lets the game wait while the curtain falls: a drawing on rock, then the living
+picture. `Theatre` has the pictures themselves. Each is a function that sets out a piece of land, an hour, people and beasts, and moves them by the
+seconds since the curtain rose. They go into the same `DrawList` as the game and through the same renderer, with four differences:
+
+- The eye is a real one, with perspective, and stands in the land. `F.eye.w` tells the shaders so.
+- `land.cpp` raises the mountains: noise worn by an imitation of ice and water, in rings that grow coarser with distance. `stage.frag` gives them rock, snow, grass, or the wall of a cave.
+- `sky.glsl` paints sun, moon, stars, clouds and northern lights behind them.
+- Distance is haze that takes the colour of the sky behind it, and mist lies on the plain (`air.frag`).
+
+A new one is an entry in `Tableau`, a function and its `Words` in `theatre.cpp`, a cue in `score.cpp` and a line in `Show::onEvents`. Look at it with
+`ensemble --tableau hunt --age 12 --shot hunt.png`, and listen with `--wav hunt.wav`. Without `--age` it is a drawing on the rock.
+
+`Exhibit` is the mode for museums: it asks `Show` for one after the other while nobody is there.
 
 One frame, in `renderer.cpp`:
 
@@ -128,8 +158,13 @@ Things to know when changing shaders:
   need it. Whatever draws a solid surface writes it; pipelines that blend leave it alone. Bare rock wall writes `NO_AIR`.
 - The sun travels during the day and sets behind the land, so evening shadows fall towards the eye. Where it stands, its
   colour and the thickness of the mist are all decided at the top of `Scene::build`.
+- Only what is in the picture is drawn, and into the shadow map only what may throw a shadow into it: `renderer.cpp` keeps a ball round
+  every shape and sorts what is left from near to far. Shadows and far trees come from simpler shapes.
+- Order matters. Tree crowns go first, because they hide much and are costly behind each other; the ground next; decals on it before anything
+  that stands there, or they would be painted over people's feet.
+- Varying location 7 is taken in browsers (`cover.glsl`).
 - Land too steep to walk is drawn by `crags.cpp`: buttresses, ledges and grain grown over the height map. The rules know
-  only the height map, and the rock comes back to it where the walkable ground begins.
+  only the height map, and the rock comes back to it where the walkable ground begins. `GroundVertex::foot` draws that line softer than the tiles are.
 - Unexplored land is painted with the cave wall by every world shader. The function is shared, so the seams
   do not show.
 - `Frame` in `shaders/common.glsl` mirrors `FrameUniforms` in `src/game/frame.h`. Change both.
@@ -144,6 +179,7 @@ For people there is a row to choose from, at rest or at every kind of work, and 
 
 ```
 ensemble --shot row.png  --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --acts 1 --zoom 9
+ensemble --shot cold.png --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --wardrobe 3 --zoom 9
 ensemble --shot face.png --focus Hearth --ticks 4300 --reveal --no-hud --lineup 3 --only 1 --zoom 6 --portrait 62,3 --frame 0.86,0.92 --size 1200x1500
 ```
 

@@ -26,6 +26,7 @@ public:
     void draw(std::vector<Particle>& out) const;
     glm::vec3 wind{0};          // tiles per second: what smoke drifts on ...
     glm::vec3 blown{0};         // ... and how far it has blown so far, for the snow
+    float forward = 2.5f;       // puffs are moved this much towards the eye: the same spot in the picture, but a broad one does not sink into the ground
     static float random();      // 0..1
     static float random(float lo, float hi) { return lo + (hi - lo) * random(); }
 
@@ -48,6 +49,7 @@ struct Ctx {                    // everything a specialist may need while drawin
     std::function<float(glm::vec2)> ground;                 // terrain height (below 0 under water)
     std::function<bool(glm::vec3, float)> onScreen;         // sphere test: position, radius
     std::function<bool(glm::vec2)> seen;                    // is this spot currently visible to the player?
+    float loom = 1;             // beasts are drawn this much larger than they are; in tableaux there are calves, and giants
 
     void light(glm::vec3 pos, float radius, glm::vec3 color) const {
         int n = static_cast<int>(out.frame.screen.w);
@@ -58,6 +60,10 @@ struct Ctx {                    // everything a specialist may need while drawin
     }
 };
 
+// What people can be seen doing. The rules decide in the game, the director in a tableau.
+enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace, Tell, Dance, Play, Paint, Offer, Thread,
+                           Sit, Gaze, Raise, Bow, March, Point };   // the last row is for tableaux only
+
 class Part {
 public:
     virtual ~Part() = default;
@@ -66,6 +72,8 @@ public:
     virtual void begin(Ctx&) {}                             // once per frame, before the entities
     // `at` is interpolated and stands on the ground (or on the lake bed); yaw 0 faces +Z.
     virtual void draw(Ctx&, const sim::Entity&, glm::vec3 at, float yaw) = 0;
+    // The same, doing `act` whatever the entity says. walked: how far they have come, which moves the legs.
+    virtual void strike(Ctx& c, const sim::Entity& e, glm::vec3 at, float yaw, Act, float walked) { (void)walked; draw(c, e, at, yaw); }
 };
 
 std::unique_ptr<Part> makePeople(const Models& m);     // people.cpp: gatherers, hunters, children, cairns

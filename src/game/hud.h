@@ -31,6 +31,8 @@ public:
     int pace() const;       // ... and how fast it really goes: a night all sleep through flies past
     bool quit = false;
     bool sound = true;
+    bool scenes = true;                                                     // whether the great moments are shown, see show.h
+    bool hush = false, onStage = false;                                     // a tableau is on: the last word has to wait for it, or is said in front of it
     enum class Wheel { Guess, Slide, Zoom } wheel = Wheel::Guess;            // what two fingers or a wheel do
     enum class Wish { None, Save, Load, Continue, NewValley, Crossing, Again, Morning };
     Wish takeWish() { return std::exchange(wish_, Wish::None); }            // what the menus asked main for
@@ -40,6 +42,8 @@ public:
     void showElders();                                                      // what the elders know, before a crossing
     void showTitle(bool canContinue);                                       // the opening screen, over a sleeping valley
     bool onTitle() const;
+    bool atEnd() const;                                                     // the last word on this game is being said
+    glm::vec3 onRock{0, 0, 1};                                              // what is painted on the wall of the cave moves with it: pixels aside and down, and scale
     void note(const sim::World& w, const char* text);
 
 private:

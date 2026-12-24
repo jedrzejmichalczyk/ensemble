@@ -18,9 +18,10 @@ struct Noise {
 
 // Resonant band-pass (state variable). Rings at `hz`; q sets how long.
 struct Band {
-    float low = 0, band = 0;
+    float low = 0, band = 0, g = 0, at = -1;
     float operator()(float in, float hz, float q) {
-        const float g = std::tan(3.14159265f * std::min(hz, kRate * 0.45f) / kRate), k = 1 / q;
+        if (std::abs(hz - at) > hz * 0.002f) at = hz, g = std::tan(3.14159265f * std::min(hz, kRate * 0.45f) / kRate);
+        const float k = 1 / q;
         const float a = 1 / (1 + g * (g + k)), v = (in - low - (k + g) * band) * a * g;
         const float b = band + v;
         const float l = low + b * g;
@@ -168,6 +169,21 @@ Wave bird(uint32_t seed) {
     return w;
 }
 
+// Several throats on one note, never quite together. Sung at half the rate: nothing in it lies above the seventh octave.
+Wave choir(uint32_t seed, int throats, float seconds, float hz, std::initializer_list<float> vowel, float breath) {
+    Noise n(seed);
+    const std::vector<float> f(vowel);
+    Wave half;
+    for (int i = 0; i < throats; ++i) {
+        const float own = hz * n.range(0.994f, 1.006f) * 2, scoop = n.range(0.94f, 0.98f), size = n.range(0.94f, 1.07f);
+        add(half, voice(seed + 1 + static_cast<uint32_t>(i), {seconds / 2, line({{0, own * scoop}, {0.035f, own}, {1, own * 0.998f}}), swell(n.range(0.05f, 0.11f), 0.22f),
+                                                              {f[0] * 2 * size, f[1] * 2 * size, f[2] * 2 * size}, 4.5f, 0.02f, breath, 0.0055f}), n.range(0, 0.05f), 1 / std::sqrt(static_cast<float>(throats)));
+    }
+    Wave w(half.size() * 2);
+    for (size_t i = 0; i < half.size(); ++i) w[i * 2] = half[i], w[i * 2 + 1] = (half[i] + half[std::min(i + 1, half.size() - 1)]) * 0.5f;
+    return w;
+}
+
 Wave together(std::initializer_list<Wave> parts) {
     Wave w;
     for (const Wave& p : parts) add(w, p, 0, 1);
@@ -302,6 +318,82 @@ std::array<int, static_cast<size_t>(S::Count)> buildSounds(engine::Mixer& mixer)
             at += len + 0.13f;
         }
         put(S::Owl, std::move(w), 0.35f);
+    }
+
+    // --- what only the score needs. Breath, skin, bone and stone: nothing they could not have had
+    {
+        Noise n(150);
+        Band air, chiff;
+        float phase = 0;
+        put(S::LongFlute, make(3.6f, [&](float t) {         // the same bone, blown long
+            const float wave = 1 + 0.0065f * std::sin(kTau * 4.6f * t) * std::clamp((t - 0.35f) * 1.6f, 0.0f, 1.0f) - 0.035f * std::exp(-t * 30) + 0.002f * std::sin(t * 2.3f);
+            phase += kFluteHz * wave / kRate;
+            const float env = std::min(1.0f, t * 13) * (0.80f + 0.20f * std::sin(t * 1.7f + 0.6f)) * std::min(1.0f, (3.6f - t) * 1.2f);
+            const float tone = std::sin(kTau * phase) + 0.26f * std::sin(kTau * 2 * phase) + 0.09f * std::sin(kTau * 3 * phase) + 0.04f * std::sin(kTau * 4 * phase);
+            return tone * env + air(n(), kFluteHz * 2.02f, 2.2f) * env * 1.1f + chiff(n(), 2900, 0.9f) * std::exp(-t * 32) * 0.9f;
+        }), 0.5f);
+    }
+    put(S::Men, choir(160, 5, 4.6f, 110, {430, 820, 2450}, 0.05f), 0.6f);
+    put(S::Women, choir(170, 4, 4.6f, 220, {520, 1020, 2750}, 0.09f), 0.5f);
+    {
+        Wave w;
+        Noise n(180);
+        for (uint32_t i = 0; i < 7; ++i) {
+            const float hz = n.range(118, 172);
+            add(w, voice(181 + i, {0.42f, line({{0, hz * 1.25f}, {0.2f, hz * 1.32f}, {1, hz * 0.8f}}), swell(0.04f, 0.6f), {720, 1180, 2600}, 3.5f, 0.12f, 0.22f, 0}), n.range(0, 0.035f), 0.5f);
+        }
+        put(S::Shout, std::move(w), 0.7f);
+    }
+    {
+        Wave w = drum(41, 2.6f, 190);                       // a mammoth's skin over a pit, beaten by three
+        add(w, drum(58, 5, 191), 0.012f, 0.55f);
+        add(w, drum(83, 8, 192), 0.021f, 0.35f);
+        w.resize(static_cast<size_t>(1.4f * kRate));
+        put(S::GreatDrum, std::move(w), 0.98f);
+    }
+    {
+        Noise n(195);
+        Wave w;
+        for (int i = 0; i < 9; ++i) add(w, strike(static_cast<uint32_t>(400 + i), 0.05f, {{n.range(1900, 4200), 95, 0.8f}, {n.range(4200, 6800), 130, 0.4f}}, 0.8f, 4200), n.range(0, 0.07f), n.range(0.3f, 1));
+        put(S::Rattle, std::move(w), 0.35f);
+    }
+    {
+        Noise n(196);
+        Band a, b;
+        float turn = 0, phase = 0;
+        put(S::Bullroarer, make(5.0f, [&](float t) {        // a blade of bone whirled on a cord: it climbs as it is swung faster, and beats once a turn
+            const float fast = std::sin(3.14159f * std::min(t / 5.0f, 1.0f));
+            turn += (1.3f + 2.4f * fast) / kRate;
+            const float near = 0.5f + 0.5f * std::sin(kTau * turn), hz = (52 + 46 * fast) * (0.95f + 0.10f * near);
+            phase += hz / kRate, phase -= std::floor(phase);
+            const float buzz = std::exp(-5 * phase) * 2 - 0.4f;
+            return (a(buzz, hz * 3.1f, 1.5f) + b(n(), hz * 6, 1.2f) * 0.5f) * (0.35f + 0.65f * near) * fast * fast;
+        }), 0.6f);
+    }
+    put(S::Ring, make(3.2f, [](float t) {
+        return 0.8f * std::sin(kTau * 440 * t) * std::exp(-t * 1.9f) + 0.42f * std::sin(kTau * 1212 * t) * std::exp(-t * 3.2f) + 0.20f * std::sin(kTau * 2371 * t) * std::exp(-t * 5.5f) + 0.12f * std::sin(kTau * 3920 * t) * std::exp(-t * 11);
+    }), 0.45f);
+    put(S::Drip, make(0.16f, [](float t) { return std::sin(kTau * (880 + 2600 * t) * t) * std::exp(-t * 34); }), 0.3f);
+    {
+        Noise n(198);
+        Band a, b;
+        put(S::Blow, make(0.75f, [&](float t) { const float e = bump(t, 0.07f, 0.45f, 0.75f); return (a(n(), 1500 + 600 * t, 0.8f) + b(n(), 5200, 0.9f) * 0.5f) * e * e * (0.85f + 0.15f * std::sin(t * 160)); }), 0.35f);
+    }
+    {
+        // One man humming so low and so long that a second voice wakes above his own.
+        Noise n(199);
+        Band chest, whistle, mouth;
+        float phase = 0;
+        Wave half = make(5.0f, [&](float t) {
+            const float u = t * 2;                          // at half the rate, like the choir
+            phase += 110 * (1 + 0.003f * std::sin(u * 3.1f)) / kRate, phase -= std::floor(phase);
+            const float folds = std::exp(-9 * phase) * 2 - 0.45f + n() * 0.05f;
+            const float over = 110 * (8 + 2.0f * std::sin(u * 0.62f) + 1.0f * std::sin(u * 1.31f));
+            return chest(folds, 330, 2) + whistle(folds, over, 14) * 0.55f + mouth(folds, 900, 2) * 0.25f;
+        });
+        Wave w(half.size() * 2);
+        for (size_t i = 0; i < half.size(); ++i) w[i * 2] = half[i], w[i * 2 + 1] = (half[i] + half[std::min(i + 1, half.size() - 1)]) * 0.5f;
+        put(S::DroneLoop, seamless(std::move(w), 1.2f), 0.5f, true);
     }
 
     // --- places

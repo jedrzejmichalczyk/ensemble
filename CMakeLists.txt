@@ -66,15 +66,16 @@ if(ENSEMBLE_GAME)
   include(cmake/Shaders.cmake)
 
   add_library(engine STATIC
-    src/engine/host.cpp src/engine/gpu.cpp src/engine/mesh.cpp src/engine/sculpt.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/audio.cpp
+    src/engine/host.cpp src/engine/gpu.cpp src/engine/mesh.cpp src/engine/sculpt.cpp src/engine/ui.cpp src/engine/letters.cpp src/engine/glyphs.cpp src/engine/audio.cpp
     src/engine/stb_impl.cpp)
   target_include_directories(engine PUBLIC src)
   target_link_libraries(engine PUBLIC SDL3::SDL3 glm::glm PRIVATE stb warnings)
   target_compile_definitions(engine PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL)
 
   add_executable(ensemble
-    src/game/main.cpp src/game/scene.cpp src/game/renderer.cpp src/game/crags.cpp src/game/hud.cpp src/game/hud_draw.cpp
-    src/game/people.cpp src/game/figure.cpp src/game/beasts.cpp src/game/nature.cpp src/game/loose.cpp src/game/camp.cpp
+    src/game/main.cpp src/game/scene.cpp src/game/score.cpp src/game/renderer.cpp src/game/crags.cpp src/game/hud.cpp src/game/hud_draw.cpp
+    src/game/people.cpp src/game/figure.cpp src/game/creature.cpp src/game/beasts.cpp src/game/nature.cpp src/game/growth.cpp src/game/carving.cpp src/game/dwellings.cpp src/game/gear.cpp src/game/loose.cpp src/game/camp.cpp src/game/props.cpp
+    src/game/land.cpp src/game/theatre.cpp src/game/show.cpp
     src/game/sounds.cpp src/game/soundscape.cpp)
   target_link_libraries(ensemble PRIVATE engine sim warnings Threads::Threads)
 

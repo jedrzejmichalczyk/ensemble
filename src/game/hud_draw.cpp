@@ -110,7 +110,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         ui.rect(lo, size, {kBone.r, kBone.g, kBone.b, 0.08f});
         ui.frame(lo, size, kBone, std::max(1.5f, 2 * st.s));
     }
-    if (st.title) { drawOverlay(ui, w); return; }
+    if (st.title || onStage) { drawOverlay(ui, w); return; }
     for (const State::Gain& g : st.gains) {
         if (g.age < 0) continue;
         const vec2 p = cam.toScreen({g.at.x.toFloat(), std::max(w.map().height(g.at).toFloat(), 0.0f) + 1.5f + g.age * 0.6f, g.at.y.toFloat()});
@@ -709,7 +709,7 @@ void Hud::drawWall(Ui& ui, const World& w) {
 
 void Hud::drawOverlay(Ui& ui, const World& w) {
     State& st = *state_;
-    if (!st.modal()) return;
+    if (!st.modal() || hush) return;
     const float s = st.s;
     const Player& pl = w.player(me_);
     auto chosen = [&](vec2 p, vec2 b, Act act) {   // under the mouse, or reached with the arrows
@@ -724,22 +724,35 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         centred(ui, label, {centre.x, p.y + 38 * s}, 28 * s, kBone, Font::Title);
         st.regions.push_back({p, b, act, arg});
     };
-    if (st.title) {
+    if (st.title && !st.help) {
         st.regions.push_back({{0, 0}, st.screen});
-        const float x = st.screen.x / 2, y = st.screen.y;
-        ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.42f});
-        ui.glyph(engine::GlMammoth, {x - 330 * s, y * 0.17f}, 130 * s, kOchre);
-        ui.glyph(engine::GlHunter, {x + 200 * s, y * 0.17f}, 130 * s, kOchre);
-        centred(ui, "Ensemble", {x, y * 0.30f}, 120 * s, kBone, Font::Title);
-        centred(ui, "Six people, one fire, and winter on its way", {x, y * 0.30f + 56 * s}, 30 * s, kBone);
-        float at = y * 0.55f;
-        if (st.canContinue) { choice("Continue", {x, at}, 300, Act::Newest); at += 72 * s; }
-        choice("The crossing", {x, at}, 300, Act::Crossing);
-        choice("New valley", {x, at + 72 * s}, 300, Act::NewValley);
-        choice("Quit", {x, at + 144 * s}, 300, Act::Quit);
+        // Painted on the wall of the cave, see Tableau::Cave. The places are those of a picture 1600 by 900, which the eye of the theatre keeps in the middle.
+        const float u = std::min(st.screen.y, st.screen.x / 1.62f) / 900;
+        auto wall = [&](float x, float y) { return st.screen * 0.5f + vec2(x - 800, y - 450) * u * onRock.z + vec2(onRock); };
+        const vec4 coal{0.050f, 0.034f, 0.028f, 0.95f}, ochre{0.42f, 0.085f, 0.030f, 0.97f};
+        ui.painted("Ensemble", wall(50, 306) + vec2(2.2f, 2.6f) * u, 95 * u, {0.95f, 0.74f, 0.44f, 0.30f}, 1.15f);
+        ui.painted("Ensemble", wall(50, 306), 95 * u, coal, 1.2f);
+        for (int i = 0; i < 23; ++i) {      // a row of dots, the oldest sign there is
+            const vec2 p = wall(58 + static_cast<float>(i) * 24.5f, 344 + 4 * std::sin(static_cast<float>(i) * 1.7f));
+            ui.stroke(p, p + vec2(1.5f, 0.5f) * u, 7.0f * u, 6.2f * u, ochre);
+        }
+        float y = 420;
+        auto item = [&](const char* label, Act act) {
+            const vec2 p = wall(56, y - 44), b = vec2(330, 60) * u;
+            const bool over = chosen(p, b, act);
+            if (over) ui.glyph(engine::GlHand, wall(46, y - 52), 66 * u, ochre);
+            ui.painted(label, wall(over ? 122 : 62, y), 33 * u, over ? ochre : coal, over ? 1.5f : 1.3f);
+            st.regions.push_back({p, b, act});
+            y += 62;
+        };
+        if (st.canContinue) item("Continue", Act::Newest);
+        item("The crossing", Act::Crossing);
+        item("New valley", Act::NewValley);
+        item("Quit", Act::Quit);
         return;
     }
-    ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
+    const bool ended = st.ending != Ending::None && !st.endingDismissed, bare = onStage && ended && !st.wall && !st.help;
+    if (!bare) ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
     st.regions.push_back({{0, 0}, st.screen});
     if (st.help) { drawKeys(ui); return; }
     if (st.wall) {
@@ -747,8 +760,36 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         choice("Back", {st.screen.x / 2 + 590 * s, st.screen.y / 2 + 362 * s}, 180, Act::Continue);
         return;
     }
-    const bool ended = st.ending != Ending::None && !st.endingDismissed;
-    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 542) * s, at = (st.screen - size) * 0.5f;
+    const bool won = st.ending != Ending::Defeat, crossing = w.map().kind == Land::Crossing;
+    const int days = w.day() - (crossing ? 1 : 0);
+    const std::string came = crossing ? (won ? std::to_string(pl.pop) + (pl.pop == 1 ? " has" : " have") + " come through, on day " + std::to_string(days)
+                                             : "They came " + std::to_string(pl.farthest) + "% of the way, and it ended on day " + std::to_string(days))
+                                      : std::to_string(days) + (days == 1 ? " day lived, " : " days lived, ") + std::to_string(pl.births) + (pl.births == 1 ? " child born" : " children born");
+    const size_t dawns = won ? 0 : std::min<size_t>(mornings.size(), 3);
+    if (bare) {     // the last picture needs no panel: it grows darker, and one name after the other is painted over it
+        if (st.saidAt < 0) st.saidAt = st.time;
+        auto shown = [&](float after) { const float k = std::clamp((st.time - st.saidAt - after) / 1.1f, 0.0f, 1.0f); return k * k * (3 - 2 * k); };
+        auto faint = [](vec4 c, float a) { return vec4(vec3(c), c.a * a); };
+        const float mid = st.screen.x / 2, top = st.screen.y * 0.125f, bottom = st.screen.y * 0.875f;       // the picture, see Show
+        ui.rect({0, 0}, st.screen, {0.020f, 0.012f, 0.008f, 0.60f * shown(0)});
+        centred(ui, came, {mid, top + 66 * s}, 32 * s, faint(kBone, shown(0.3f)));
+        const size_t n = std::min<size_t>(pl.fallen.size(), 20), across = n <= 5 ? n : n <= 8 ? 4 : 5, rows = across ? (n + across - 1) / across : 1;
+        centred(ui, n ? "We remember" : "Nobody was lost", {mid, top + 112 * s}, 26 * s, faint(kBone, 0.7f * shown(0.8f)));
+        const float low = bottom - (dawns ? 142 : 82) * s, step = std::min(112 * s, (low - top - 150 * s) / static_cast<float>(rows)), first = (top + 140 * s + low - step * static_cast<float>(rows)) / 2;
+        for (size_t i = 0; i < n; ++i) {
+            const size_t row = i / across, here = std::min(across, n - row * across);
+            const float x = mid + (static_cast<float>(i % across) - static_cast<float>(here - 1) / 2) * 290 * s, y = first + step * static_cast<float>(row) + 48 * s, a = shown(1.3f + 0.45f * static_cast<float>(i));
+            const char* name = kNames[pl.fallen[i]];
+            ui.painted(name, {x - ui.paintedWidth(name, 40 * s) / 2, y}, 40 * s, {0.86f, 0.45f, 0.18f, a}, 1.15f);
+            if (i < pl.ends.size()) centred(ui, fate(pl.ends[i]), {x, y + 29 * s}, 23 * s, faint(kBone, 0.75f * a));
+        }
+        for (size_t i = 0; i < dawns; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(dawns - 1) / 2) * 262 * s, bottom - 108 * s}, 250, Act::Morning, static_cast<uint32_t>(i));
+        choice(won ? "Stay a while" : "Begin again", {mid - 250 * s, bottom - 42 * s}, 220, won ? Act::Continue : Act::Again);
+        choice("Our story", {mid, bottom - 42 * s}, 220, Act::Wall);
+        choice("Quit", {mid + 250 * s, bottom - 42 * s}, 220, Act::Quit);
+        return;
+    }
+    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 614) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
     ui.slab(at, size);
     auto button = [&](const char* label, float cx, Act act) {
@@ -760,14 +801,9 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         st.regions.push_back({p, b, act});
     };
     if (ended) {
-        const bool won = st.ending != Ending::Defeat, crossing = w.map().kind == Land::Crossing;
-        const int days = w.day() - (crossing ? 1 : 0);
         ui.glyph(won ? engine::GlDance : engine::GlSkull, {mid - 70 * s, at.y + 20 * s}, 140 * s, won ? kOchre : kDim);
         centred(ui, st.ending == Ending::Arrived ? "The good land" : won ? "The valley is yours" : "The fire has gone cold", {mid, at.y + 215 * s}, 58 * s, won ? kOchre : kRed, Font::Title);
-        centred(ui, crossing ? (won ? std::to_string(pl.pop) + (pl.pop == 1 ? " has" : " have") + " come through, on day " + std::to_string(days)
-                                    : "They came " + std::to_string(pl.farthest) + "% of the way, and it ended on day " + std::to_string(days))
-                             : std::to_string(days) + (days == 1 ? " day lived, " : " days lived, ") + std::to_string(pl.births) + (pl.births == 1 ? " child born" : " children born"),
-                {mid, at.y + 262 * s}, 28 * s, kBone);
+        centred(ui, came, {mid, at.y + 262 * s}, 28 * s, kBone);
         float y = at.y + 318 * s;
         if (pl.fallen.empty()) centred(ui, "Nobody was lost.", {mid, y}, 28 * s, kMoss);
         else {
@@ -785,8 +821,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
             button("Quit", mid + 250 * s, Act::Quit);
         } else {
             const float low = at.y + size.y - 142 * s;
-            const size_t n = std::min<size_t>(mornings.size(), 3);
-            for (size_t i = 0; i < n; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(n - 1) / 2) * 262 * s, low}, 250, Act::Morning, static_cast<uint32_t>(i));
+            for (size_t i = 0; i < dawns; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(dawns - 1) / 2) * 262 * s, low}, 250, Act::Morning, static_cast<uint32_t>(i));
             button("Begin again", mid - 250 * s, Act::Again);
             button("Our story", mid, Act::Wall);
             button("Quit", mid + 250 * s, Act::Quit);
@@ -815,10 +850,11 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         choice(sound ? "Sound is on  (M)" : "Sound is off  (M)", {mid, at.y + 284 * s}, 440, Act::Sound);
         choice(wheel == Wheel::Guess ? "Wheel zooms, touchpad slides" : wheel == Wheel::Slide ? "Scrolling always slides" : "Scrolling always zooms",
                {mid, at.y + 356 * s}, 440, Act::Wheel);
-        choice("Begin again", {mid - 113 * s, at.y + 428 * s}, 214, Act::Again);
-        choice("Quit", {mid + 113 * s, at.y + 428 * s}, 214, Act::Quit);
+        choice(scenes ? "Great moments are shown" : "Great moments are not shown", {mid, at.y + 428 * s}, 440, Act::Scenes);
+        choice("Begin again", {mid - 113 * s, at.y + 500 * s}, 214, Act::Again);
+        choice("Quit", {mid + 113 * s, at.y + 500 * s}, 214, Act::Quit);
         centred(ui, engine::kBrowser ? "Saved every minute, in this browser.  / shows the keys" : "Saved every morning and when you quit.  / shows the keys",
-                {mid, at.y + 500 * s}, 21 * s, kDim);
+                {mid, at.y + 572 * s}, 21 * s, kDim);
     }
 }
 

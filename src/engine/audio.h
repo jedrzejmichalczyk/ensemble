@@ -25,16 +25,21 @@ public:
         float pitch = 1;                    // playback speed
         float echo = 0;                     // 0..1, how much of it rolls back from the hills
         float delay = 0;                    // seconds from now
+        float hold = 0;                     // let go after so many seconds; 0 lets it ring out
+        int bus = 0;                        // 0 the world, 1 the score, 2 what answers the player: each can be faded as a whole
     };
     void play(int wave, const Voice& v);
     void loop(int wave, float gain, float pan = 0);  // a wave has one loop; it glides to the new loudness
+
+    void fade(int bus, float to, float seconds);        // at 0 whatever still sounds there is forgotten; at once if there is no time
 
     void mix(float* stereo, int frames);    // interleaved, overwrites
     float volume = 0.8f;                    // read under the lock; change through setVolume
     void setVolume(float v);
 
 private:
-    struct Playing { int wave; Voice v; double at; };
+    struct Playing { int wave; Voice v; double at; float held = 0, left = 1; };
+    struct Bus { float gain = 1, want = 1, step = 1; };
     struct Loop { int wave; float gain, pan, wantGain, wantPan; double at; };
     struct Comb { std::vector<float> line; size_t at = 0; float low = 0; };
     std::vector<Wave> waves_;
@@ -42,6 +47,7 @@ private:
     std::vector<Loop> loops_;
     std::array<std::array<Comb, 4>, 2> combs_;
     std::vector<float> send_;
+    std::array<Bus, 3> bus_;
     float master_ = 0;
     std::mutex lock_;
 };

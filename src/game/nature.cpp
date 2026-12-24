@@ -1,5 +1,5 @@
 // Everything that grows or lies about: trees and how they come down, berries, flint,
-// fish under the water and the small cover that keeps the ground from looking bare.
+// fish under the water and the small cover that keeps the ground from looking bare. Their shapes are made in growth.cpp.
 #include "game/parts.h"
 #include <algorithm>
 #include <cmath>
@@ -12,313 +12,11 @@ using namespace sim;
 using engine::hash01;
 using glm::vec2, glm::vec3, glm::vec4, glm::mat4;
 
-// --- sculpting -------------------------------------------------------------------------------
-
-namespace {
-constexpr float kStumpTop = 0.35f;
-constexpr float kTau = glm::two_pi<float>();
-
-vec3 polar(float angle, float radius, float y) { return {std::cos(angle) * radius, y, std::sin(angle) * radius}; }
-
-// An old spruce: tier on tier of drooping boughs round a dark core.
-constexpr float kPineTop = 3.55f;
-void pine(engine::MeshBuilder& b) {
-    constexpr int kTiers = 11;
-    constexpr uint32_t greens[] = {0x2a3329, 0x343d2e, 0x232b25, 0x3e4431};
-    uint32_t seed = 11;
-    for (int t = 0; t < kTiers; ++t) {
-        const float v = static_cast<float>(t) / (kTiers - 1), y = glm::mix(0.62f, 3.12f, std::pow(v, 0.92f));
-        const float r = glm::mix(0.74f, 0.13f, std::pow(v, 0.85f)) * (0.88f + 0.24f * hash01(seed + 3)), x = 0.05f * std::sin(static_cast<float>(t) * 1.9f);
-        b.ink(0.5f).color(0x1b2620).wind(0.05f, y * 0.35f).transform(glm::translate(mat4(1), vec3(x, y, 0)));
-        b.lathe({{0.0f, 0.42f}, {r * 0.36f, 0.12f}, {r * 0.72f, -0.10f}}, 9, 0.12f, seed += 7);
-        const int boughs = 13 - t / 2;
-        for (int i = 0; i < boughs; ++i) {
-            const auto h = seed + static_cast<uint32_t>(i) * 5u;
-            const float a = kTau * (static_cast<float>(i) + 0.7f * hash01(h)) / static_cast<float>(boughs) + static_cast<float>(t) * 0.7f;
-            const float len = r * (0.82f + 0.38f * hash01(h + 1)), sag = 0.17f + 0.13f * hash01(h + 2), wide = 0.055f + 0.10f * r;
-            const vec3 root = polar(a, r * 0.12f, 0.20f), knee = polar(a, len * 0.62f, 0.06f), tip = polar(a, len, -sag);
-            const vec3 side = polar(a + kTau / 4, wide, 0);
-            b.color(greens[(h >> 2) % 4]).ink(0.35f);
-            for (float s : {-1.0f, 1.0f}) {  // two needled sides folded along the rib
-                const vec3 e = side * s + vec3(0, -0.055f, 0);
-                const vec3 mid = knee + e, out = glm::mix(knee, tip, 0.55f) + e * 0.7f;
-                if (s > 0) { b.tri(root, mid, knee); b.tri(knee, mid, out); b.tri(knee, out, tip); }
-                else { b.tri(root, knee, mid); b.tri(knee, out, mid); b.tri(knee, tip, out); }
-            }
-        }
-    }
-    b.transform(mat4(1)).ink(0.5f).color(0x2c3a30).tube({{0.03f, 3.1f, 0}, {0.05f, kPineTop, 0}}, {0.07f, 0.0f}, 5);
-    b.wind(0, 0).ink(1);
-}
-
-// Loose leaves scattered through a ball of air, each its own small blade.
-void foliageBall(engine::MeshBuilder& b, vec3 at, vec3 r, int n, float leaf, const uint32_t* tones, size_t count, uint32_t seed) {
-    for (int i = 0; i < n; ++i) {
-        const auto h = seed + static_cast<uint32_t>(i) * 7u;
-        const float a = static_cast<float>(i) * 2.39996f, y = 1 - 2 * (static_cast<float>(i) + 0.5f) / static_cast<float>(n);
-        const vec3 d = vec3(std::cos(a) * std::sqrt(1 - y * y), y, std::sin(a) * std::sqrt(1 - y * y)) * (0.72f + 0.34f * hash01(h));
-        const vec3 p = at + d * r, out = glm::normalize(d + vec3(hash01(h + 1) - 0.5f, hash01(h + 2) - 0.75f, hash01(h + 3) - 0.5f) * 1.1f);
-        b.color(tones[h % count]).leaf(p, p + out * leaf * (0.75f + 0.5f * hash01(h + 4)), leaf * 0.42f);
-    }
-}
-
-void birchCrown(engine::MeshBuilder& b) {
-    struct Clump { vec3 at; float r; };
-    const Clump clumps[] = {{{0.02f, 2.10f, 0.00f}, 0.36f}, {{-0.36f, 1.62f, 0.10f}, 0.30f}, {{0.36f, 1.76f, -0.08f}, 0.29f},
-                            {{-0.12f, 1.86f, -0.28f}, 0.27f}, {{0.18f, 2.46f, 0.06f}, 0.24f}, {{0.10f, 1.52f, 0.28f}, 0.22f}};
-    constexpr uint32_t rust[] = {0x74603a, 0x80693c, 0x5c4a30, 0x8c7440, 0x685234}, dusk[] = {0x4c3c28};
-    uint32_t seed = 31;
-    b.ink(0).wind(0.25f, 0.9f);
-    for (const Clump& c : clumps) {
-        b.color(dusk[0]).blob(c.at, vec3(c.r * 0.40f, c.r * 0.30f, c.r * 0.40f), 0.4f, 4, 7, seed += 5);
-        foliageBall(b, c.at, {c.r, c.r * 0.78f, c.r}, 46, 0.12f, rust, 5, seed * 13);
-    }
-    b.wind(0, 0).ink(1);
-}
-
-void sculptTrees(Models& m) {
-    auto& b = m.builder;
-    auto done = [&](M id) { m.range[static_cast<size_t>(id)] = b.finish(); };
-
-    b.color(0x4a3526).tube({{0, -0.12f, 0}, {0, 0.07f, 0}, {0, kStumpTop, 0}}, {0.21f, 0.165f, 0.148f}, 6);
-    for (int i = 0; i < 3; ++i) {
-        const float a = static_cast<float>(i) * 2.2f + 0.4f;
-        b.tube({polar(a, 0.1f, 0.13f), polar(a + 0.15f, 0.25f, 0.02f), polar(a, 0.36f, -0.06f)}, {0.075f, 0.045f, 0.0f}, 3);
-    }
-    b.color(0xc9a46c).lathe({{0.0f, 0.375f}, {0.135f, 0.353f}}, 7);
-    b.color(0x8a6840).lathe({{0.0f, 0.385f}, {0.055f, 0.368f}}, 5);
-    done(M::Stump);
-
-    b.color(0x46322a).tube({{0, 0, 0}, {0.03f, 0.6f, 0.01f}, {-0.02f, 1.4f, -0.02f}, {0.04f, 2.3f, 0}, {0.04f, 3.2f, 0}},
-                           {0.150f, 0.120f, 0.095f, 0.060f, 0.012f}, 7);
-    b.color(0x5a4232).tube({{0.02f, 0.3f, 0}, {0.2f, 0.34f, 0.08f}, {0.25f, 0.45f, 0.1f}}, {0.035f, 0.02f, 0.0f}, 3);
-    done(M::PineTrunk);
-    pine(b);
-    done(M::PineCrown);
-
-    const std::vector<vec3> birch{{0, 0, 0}, {0.06f, 0.45f, 0.02f}, {-0.04f, 0.95f, 0}, {0.03f, 1.6f, 0}, {0.10f, 2.35f, 0.03f}};
-    b.color(0xb9b2a2).tube(birch, {0.148f, 0.105f, 0.08f, 0.05f, 0.012f}, 7);
-    b.color(0x2e2824).ink(0.3f);  // bark scars
-    b.tube({{0.018f, 0.13f, 0.006f}, {0.024f, 0.175f, 0.008f}}, {0.141f, 0.138f}, 5);
-    b.tube({{0.052f, 0.51f, 0.018f}, {0.047f, 0.54f, 0.017f}}, {0.108f, 0.107f}, 5);
-    b.tube({{-0.02f, 0.82f, 0.005f}, {-0.028f, 0.88f, 0.004f}}, {0.092f, 0.089f}, 5);
-    b.ink(1).color(0x8f8674);
-    b.tube({{0.03f, 0.75f, 0.01f}, {-0.2f, 1.2f, 0.08f}, {-0.36f, 1.62f, 0.1f}}, {0.045f, 0.028f, 0.008f}, 3);
-    b.tube({{-0.03f, 0.98f, 0}, {0.18f, 1.35f, -0.05f}, {0.36f, 1.76f, -0.08f}}, {0.04f, 0.025f, 0.008f}, 3);
-    done(M::BirchTrunk);
-    birchCrown(b);
-    done(M::BirchCrown);
-
-    b.color(0x6c5c4e).tube({{0, 0, 0}, {0.09f, 0.42f, 0.02f}, {-0.07f, 0.85f, -0.03f}, {0.06f, 1.3f, 0.02f}, {-0.02f, 1.75f, 0}},
-                           {0.150f, 0.108f, 0.082f, 0.052f, 0.0f}, 6);
-    b.color(0x5c4e43);
-    b.tube({{0.06f, 0.55f, 0}, {0.38f, 0.82f, 0.05f}, {0.45f, 1.18f, 0.02f}}, {0.055f, 0.033f, 0.0f}, 4);
-    b.tube({{0.34f, 0.8f, 0.04f}, {0.62f, 0.86f, 0.1f}}, {0.026f, 0.0f}, 3);
-    b.tube({{-0.06f, 0.9f, -0.02f}, {-0.34f, 1.08f, 0.14f}, {-0.6f, 1.05f, 0.2f}}, {0.048f, 0.026f, 0.0f}, 4);
-    b.tube({{-0.3f, 1.06f, 0.12f}, {-0.36f, 1.45f, 0.12f}}, {0.024f, 0.0f}, 3);
-    b.tube({{0.04f, 1.2f, 0.01f}, {0.2f, 1.45f, -0.2f}, {0.16f, 1.72f, -0.28f}}, {0.033f, 0.018f, 0.0f}, 3);
-    done(M::DeadTrunk);
-
-    // The cut faces +Z: a shadowed upper face and a bright lower one, proud of the bark.
-    b.flat(true).ink(0.45f);
-    b.color(0xa87c48).tri({-0.12f, 0, 0.155f}, {0.12f, 0, 0.155f}, {0.015f, 0.105f, 0.168f});
-    b.color(0xf0d49a).tri({-0.12f, 0, 0.155f}, {-0.01f, -0.075f, 0.172f}, {0.12f, 0, 0.155f});
-    done(M::Notch);
-
-    b.color(0x503a2a).tube({{0, 0, 0}, {0.012f, 0.008f, 0.5f}, {0, 0, 1}}, {0.13f, 0.125f, 0.118f}, 7);
-    b.color(0xc9a46c).flat(true).ink(0);
-    for (int i = 0; i < 7; ++i) {
-        const float a = static_cast<float>(i) / 7 * kTau, c = static_cast<float>(i + 1) / 7 * kTau;
-        const vec3 p{std::cos(a) * 0.1f, std::sin(a) * 0.1f, 0}, q{std::cos(c) * 0.1f, std::sin(c) * 0.1f, 0};
-        b.tri({0, 0, 1.004f}, p + vec3(0, 0, 1.004f), q + vec3(0, 0, 1.004f));
-        b.tri({0, 0, -0.004f}, q - vec3(0, 0, 0.004f), p - vec3(0, 0, 0.004f));
-    }
-    done(M::Log);
-}
-
-void sculptResources(Models& m) {
-    auto& b = m.builder;
-    auto done = [&](M id) { m.range[static_cast<size_t>(id)] = b.finish(); };
-
-    struct Lump { vec3 at, r; uint32_t color; };
-    const Lump lumps[] = {{{0.00f, 0.25f, 0.00f}, {0.31f, 0.29f, 0.31f}, 0x4b5729}, {{0.23f, 0.17f, 0.10f}, {0.22f, 0.19f, 0.21f}, 0x3b4724},
-                          {{-0.21f, 0.19f, 0.13f}, {0.23f, 0.21f, 0.22f}, 0x647034}, {{-0.08f, 0.16f, -0.23f}, {0.24f, 0.19f, 0.22f}, 0x56602c},
-                          {{0.14f, 0.34f, -0.12f}, {0.19f, 0.18f, 0.19f}, 0x6a7236}};
-    uint32_t seed = 51;
-    constexpr uint32_t leaves[] = {0x46552c, 0x37452a, 0x586332, 0x4f5a2e, 0x5f4a2a};
-    b.ink(0);
-    for (const Lump& l : lumps) {
-        b.color(0x252f1c).wind(0, 0.3f).blob(l.at, l.r * 0.74f, 0.28f, 4, 7, seed += 3);
-        foliageBall(b, l.at, l.r, 54, 0.105f, leaves, 5, seed * 17);
-    }
-    b.color(0x6f7a3a);
-    for (int i = 0; i < 9; ++i) {
-        const float a = static_cast<float>(i) * 2.4f, y = 0.12f + hash01(static_cast<uint32_t>(i) + 70) * 0.3f;
-        b.leaf(polar(a, 0.28f, y), polar(a + 0.2f, 0.53f, y + 0.06f), 0.06f);
-    }
-    done(M::BushLeaves);
-
-    // One third of a full crop; turned copies make up the rest.
-    b.color(0xa3301f).wind(0.25f, 0.25f).ink(0.55f);
-    const vec3 berries[] = {{0.36f, 0.33f, 0.14f}, {0.14f, 0.53f, 0.14f}, {0.42f, 0.2f, -0.12f}, {0.02f, 0.39f, 0.34f},
-                            {0.3f, 0.43f, -0.17f}, {0.22f, 0.16f, 0.38f}};
-    for (const vec3 p : berries) b.blob(p, vec3(0.048f), 0.1f, 3, 5, seed += 3);
-    done(M::BushBerries);
-
-    // Hazel: a sheaf of thin stems from one root, broad leaves above, light falling through.
-    constexpr uint32_t hazel[] = {0x5f6a30, 0x74783a, 0x4e5a2c, 0x857c3a, 0x6b6a30};
-    const vec3 tops[] = {{0.34f, 1.12f, 0.1f}, {-0.3f, 1.2f, 0.16f}, {0.05f, 1.36f, -0.24f}, {-0.12f, 0.95f, 0.36f}, {0.2f, 0.92f, -0.36f}, {-0.36f, 0.9f, -0.2f}};
-    for (const vec3 t : tops)
-        b.color(0x5c4632).ink(0.5f).wind(0, 0.25f).tube({{t.x * 0.15f, -0.08f, t.z * 0.15f}, {t.x * 0.5f, t.y * 0.5f, t.z * 0.5f}, t}, {0.034f, 0.026f, 0.008f}, 4);
-    b.ink(0).wind(0.25f, 0.5f);
-    for (const vec3 t : tops) {
-        b.color(0x2f381e).blob(t - vec3(0, 0.08f, 0), {0.15f, 0.12f, 0.15f}, 0.35f, 3, 6, seed += 3);
-        foliageBall(b, t - vec3(0, 0.06f, 0), {0.3f, 0.24f, 0.3f}, 34, 0.15f, hazel, 5, seed * 17);
-    }
-    done(M::HazelLeaves);
-    b.wind(0.25f, 0.5f).ink(0.5f);
-    for (int i = 0; i < 14; ++i) {
-        const vec3 t = tops[i % 6];
-        const vec3 p = t + polar(static_cast<float>(i) * 2.1f, 0.27f, -0.1f - 0.12f * hash01(static_cast<uint32_t>(i) + 9));
-        b.color(0x9aa04a).blob(p + vec3(0, 0.03f, 0), {0.05f, 0.035f, 0.05f}, 0.2f, 3, 5, seed += 3);
-        b.color(0xb07a3e).blob(p, vec3(0.043f), 0.05f, 4, 6, seed += 3);
-    }
-    done(M::HazelNuts);
-
-    // Cattails: tall blades and brown velvet heads.
-    b.ink(0).flat(true);
-    for (int i = 0; i < 26; ++i) {
-        const auto h = static_cast<uint32_t>(i) * 5u + 700u;
-        const float a = static_cast<float>(i) * 2.4f, r = 0.34f * std::sqrt(hash01(h)), tall = 0.6f + 0.5f * hash01(h + 1);
-        const vec3 foot = polar(a, r, -0.3f), tip = polar(a + 0.4f, r + 0.05f + 0.2f * hash01(h + 2), tall);
-        b.color(i % 3 ? 0x6f7038 : 0x968a48).wind(0.1f, 0.6f).leaf(foot, tip, 0.04f);
-    }
-    b.flat(false).ink(0.4f);
-    for (int i = 0; i < 7; ++i) {
-        const float a = static_cast<float>(i) * 2.7f + 0.5f, r = 0.08f + 0.2f * hash01(static_cast<uint32_t>(i) + 730), tall = 0.8f + 0.32f * hash01(static_cast<uint32_t>(i) + 740);
-        const vec3 foot = polar(a, r, -0.3f), top = polar(a, r * 1.3f, tall);
-        b.color(0x7a7440).wind(0.2f, 0.5f).tube({foot, top}, {0.012f, 0.009f}, 3);
-        b.color(0x5a3620).tube({top - vec3(0, 0.21f, 0), top - vec3(0, 0.19f, 0), top - vec3(0, 0.04f, 0), top - vec3(0, 0.02f, 0)}, {0.01f, 0.04f, 0.04f, 0.01f}, 6);
-        b.color(0x9a8a50).tube({top - vec3(0, 0.02f, 0), top + vec3(0, 0.09f, 0)}, {0.012f, 0.003f}, 3);
-    }
-    b.wind(0, 0);
-    done(M::Cattail);
-
-    // Stone as it lies: about one unit across, sunk a little into the ground.
-    auto boulder = [&](vec3 at, vec3 r, uint32_t color, uint32_t s) { b.color(color).flat(true).ink(0.7f).blob(at, r, 0.20f, 6, 9, s); };
-    auto block = [&](vec3 at, vec3 half, float yaw, float tip, uint32_t color, uint32_t s) {
-        vec3 k[8];
-        const mat4 xf = glm::rotate(glm::rotate(glm::translate(mat4(1), at), yaw, vec3(0, 1, 0)), tip, vec3(1, 0, 0.3f));
-        for (uint32_t i = 0; i < 8; ++i) {
-            const vec3 c((i & 1) ? 1 : -1, (i & 2) ? 1 : -1, (i & 4) ? 1 : -1);
-            const vec3 j(hash01(s + i * 3) - 0.5f, hash01(s + i * 3 + 1) - 0.5f, hash01(s + i * 3 + 2) - 0.5f);
-            k[i] = vec3(xf * vec4(half * (c + j * 0.30f), 1));
-        }
-        b.color(color).flat(true).ink(0.7f);
-        b.quad(k[4], k[5], k[7], k[6]); b.quad(k[1], k[0], k[2], k[3]);
-        b.quad(k[5], k[1], k[3], k[7]); b.quad(k[0], k[4], k[6], k[2]);
-        b.quad(k[6], k[7], k[3], k[2]); b.quad(k[0], k[1], k[5], k[4]);
-    };
-    constexpr uint32_t kCliff = 0x7c766d, kCliffDark = 0x68635d, kNodule = 0x33363c, kChalk = 0xb0aa9c;
-    boulder({0, 0.24f, 0}, {0.48f, 0.42f, 0.44f}, 0x77726a, 5);
-    b.color(kNodule).blob({0.20f, 0.36f, 0.32f}, {0.13f, 0.10f, 0.10f}, 0.25f, 4, 6, 6);
-    done(M::FlintA);
-    block({0, 0.27f, 0}, {0.46f, 0.30f, 0.36f}, 0.3f, 0.10f, kCliff, 210);
-    b.color(kNodule).blob({0.16f, 0.30f, 0.36f}, {0.15f, 0.07f, 0.09f}, 0.25f, 4, 6, 8);
-    done(M::FlintB);
-    block({-0.12f, 0.13f, 0}, {0.34f, 0.16f, 0.27f}, 0.8f, -0.2f, kChalk, 230);
-    b.color(kNodule).blob({0.22f, 0.12f, 0.10f}, {0.22f, 0.16f, 0.18f}, 0.35f, 4, 6, 9);
-    done(M::FlintC);
-    block({0, 0.22f, 0}, {0.50f, 0.38f, 0.42f}, 0.15f, 0.06f, kCliff, 250);
-    block({0.10f, 0.72f, -0.05f}, {0.36f, 0.17f, 0.32f}, 0.45f, -0.05f, kCliffDark, 270);
-    done(M::BlockA);
-    block({0, 0.30f, 0}, {0.42f, 0.50f, 0.38f}, -0.2f, 0.10f, kCliffDark, 290);
-    block({0.42f, 0.05f, 0.30f}, {0.24f, 0.18f, 0.26f}, 0.7f, 0.3f, kCliff, 310);
-    done(M::BlockB);
-    boulder({0, 0.2f, 0}, {0.52f, 0.40f, 0.46f}, 0x6f6b64, 12);
-    boulder({0.42f, 0.08f, 0.26f}, {0.22f, 0.17f, 0.2f}, 0x7d786f, 13);
-    done(M::BoulderA);
-    b.color(0x5a5650).flat(true).ink(0.7f).blob({0, 0, 0}, {0.55f, 0.47f, 0.51f}, 0.30f, 7, 10, 12);
-    done(M::RoundStone);
-    b.flat(false);
-
-    b.color(0x0d1418).ink(0.45f);
-    b.tube({{0, 0, -0.13f}, {0, 0, -0.04f}, {0, 0, 0.09f}, {0, 0, 0.2f}}, {0.012f, 0.05f, 0.062f, 0.0f}, 6);
-    b.leaf({0, 0.004f, -0.11f}, {0.085f, 0.004f, -0.22f}, 0.028f);
-    b.leaf({0, 0.004f, -0.11f}, {-0.085f, 0.004f, -0.22f}, 0.028f);
-    b.leaf({0.04f, 0, 0.05f}, {0.12f, -0.01f, -0.01f}, 0.02f);
-    b.leaf({-0.04f, 0, 0.05f}, {-0.12f, -0.01f, -0.01f}, 0.02f);
-    done(M::Fish);
-}
-
-void sculptCover(Models& m) {
-    auto& b = m.builder;
-    auto done = [&](M id) { m.range[static_cast<size_t>(id)] = b.finish(); };
-    auto blades = [&](int n, float height, float spread, float width, uint32_t dark, uint32_t light, uint32_t seed) {
-        for (int i = 0; i < n; ++i) {
-            const float a = static_cast<float>(i) * 2.4f + hash01(seed + static_cast<uint32_t>(i));
-            const float h = height * (0.6f + 0.6f * hash01(seed + 20u + static_cast<uint32_t>(i)));
-            b.color(i & 1 ? light : dark).wind(0, 0.45f).leaf(polar(a, 0.025f, -0.01f), polar(a, spread, h), width);
-        }
-    };
-    b.ink(0).flat(true);
-    blades(6, 0.20f, 0.11f, 0.022f, 0x4a4a2c, 0x67633a, 1);
-    done(M::GrassA);
-    b.ink(0).flat(true);
-    blades(6, 0.30f, 0.14f, 0.018f, 0x665a38, 0x8a7c50, 40);
-    done(M::GrassB);
-
-    b.ink(0.25f).flat(true).wind(0, 0.25f);
-    for (int i = 0; i < 6; ++i) {
-        const float a = static_cast<float>(i) * 1.1f + 0.3f * hash01(static_cast<uint32_t>(i) + 3);
-        b.color(i & 1 ? 0x5f6c2e : 0x3f4c22).leaf(polar(a, 0.02f, 0.02f), polar(a, 0.33f, 0.13f + 0.08f * static_cast<float>(i % 3)), 0.075f);
-    }
-    done(M::Fern);
-
-    for (const auto& [id, petal] : {std::pair{M::FlowerWhite, 0xe4dcc0u}, std::pair{M::FlowerRed, 0xa84030u}}) {
-        b.ink(0.2f).flat(true);
-        const vec3 heads[] = {{0.07f, 0.17f, 0.02f}, {-0.08f, 0.13f, 0.06f}, {0.0f, 0.2f, -0.07f}};
-        for (const vec3 h : heads) {
-            b.color(0x55602a).wind(0, 0.3f).leaf({h.x * 0.3f, 0, h.z * 0.3f}, h, 0.016f);
-            b.color(petal).wind(0.3f, 0.3f).quad(h + vec3(-0.042f, 0, 0), h + vec3(0, 0.012f, 0.042f), h + vec3(0.042f, 0, 0), h + vec3(0, 0.012f, -0.042f));
-        }
-        done(id);
-    }
-
-    b.ink(0).flat(true);
-    blades(5, 0.55f, 0.13f, 0.022f, 0x6e6a30, 0xa08f48, 80);
-    b.color(0x50321f).wind(0.3f, 0.45f).leaf({0.02f, 0.4f, 0.01f}, {0.035f, 0.57f, 0.02f}, 0.035f);
-    done(M::Reeds);
-
-    b.ink(0.35f);
-    b.color(0x857a68).blob({0.02f, 0.01f, 0}, {0.075f, 0.045f, 0.062f}, 0.15f, 2, 6, 5);
-    b.color(0x6b6256).blob({-0.1f, 0.0f, 0.08f}, {0.046f, 0.03f, 0.042f}, 0.15f, 2, 6, 9);
-    done(M::Pebbles);
-
-    b.ink(0.35f);
-    for (const vec3 p : {vec3(0, 0.11f, 0), vec3(0.1f, 0.075f, 0.05f)}) {
-        b.color(0xd9ccaa).leaf({p.x, 0, p.z}, p, 0.022f);
-        b.color(0x9a4a2c).lathe({{0.0f, p.y + 0.05f}, {p.y * 0.7f, p.y - 0.005f}}, 5);
-    }
-    done(M::Mushroom);
-
-    b.ink(0.4f).flat(true);
-    b.color(0xd8cdb0).blob({0, 0.05f, 0}, {0.085f, 0.065f, 0.11f}, 0.15f, 3, 4, 21);
-    b.leaf({-0.05f, 0.04f, 0.04f}, {-0.2f, 0.13f, -0.02f}, 0.022f);
-    b.leaf({0.05f, 0.04f, 0.04f}, {0.22f, 0.1f, -0.04f}, 0.022f);
-    done(M::Bones);
-}
-}  // namespace
-
-void sculptNature(Models& m) {
-    sculptTrees(m);
-    sculptResources(m);
-    sculptCover(m);
-}
-
 // --- the living scene ------------------------------------------------------------------------
 
 namespace {
+constexpr float kTau = glm::two_pi<float>();
+constexpr float kFarCrowns = 26;        // from this height of the view single twigs cannot be told apart
 constexpr uint32_t kStumpTicks = 240 * kTicksPerSecond;
 constexpr uint32_t kStumpFade = 10 * kTicksPerSecond;
 constexpr size_t kMaxStumps = 400;
@@ -341,6 +39,7 @@ Look lookOf(const World& w, vec2 pos, uint32_t seed) {
             vec2(hash01(seed + 3) - 0.5f, hash01(seed + 4) - 0.5f) * 0.13f};
 }
 
+vec3 polar(float angle, float radius, float y) { return {std::cos(angle) * radius, y, std::sin(angle) * radius}; }
 vec3 flat3(vec2 v, float y = 0) { return {v.x, y, v.y}; }
 vec2 toVec(Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
 
@@ -361,6 +60,25 @@ float noise(vec2 p, uint32_t seed) {
         return hash01(seed + static_cast<uint32_t>(static_cast<int>(i.x) + dx) * 7349u + static_cast<uint32_t>(static_cast<int>(i.y) + dy) * 9151u);
     };
     return glm::mix(glm::mix(v(0, 0), v(1, 0), f.x), glm::mix(v(0, 1), v(1, 1), f.x), f.y);
+}
+
+// How much of the ground is under dwarf birch and crowberry here: as in shaders/meadow.glsl, so that the bushes stand in their own colour.
+float heathAt(vec2 xz) {
+    auto h = [](vec2 p) {
+        vec3 q = glm::fract(vec3(p.x, p.y, p.x) * 0.1031f);
+        q += glm::dot(q, vec3(q.y, q.z, q.x) + 33.33f);
+        return glm::fract((q.x + q.y) * q.z);
+    };
+    auto value = [&](vec2 p) {
+        const vec2 i = glm::floor(p), f = p - i, u = f * f * (3.0f - 2.0f * f);
+        return glm::mix(glm::mix(h(i), h(i + vec2(1, 0)), u.x), glm::mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y);
+    };
+    const vec2 warp = vec2(value(xz * 1.3f), value(xz * 1.3f + 5.2f)) - 0.5f;
+    const float small = value(xz * 2.1f + warp) * 0.6f + value(xz * 5.3f) * 0.4f;
+    float broad = 0, a = 0.5f;
+    vec2 p = xz * 0.31f + 57.0f;
+    for (int i = 0; i < 4; ++i) broad += a * value(p), p = p * 2.03f + 17.1f, a *= 0.5f;
+    return glm::smoothstep(0.565f, 0.630f, broad / 0.9375f * 0.72f + small * 0.28f);
 }
 
 class Nature : public Part {
@@ -432,7 +150,7 @@ class Nature : public Part {
         });
         while (!stumps_.empty() && c.w.now() > stumps_.front().at + kStumpTicks + kStumpFade) stumps_.pop_front();
         for (const Stump& s : stumps_) drawOldStump(c, s);
-        drawCover(c);
+        if (!c.view.alone) drawCover(c);
     }
 
     void drawOldStump(Ctx& c, const Stump& s) {
@@ -447,7 +165,7 @@ class Nature : public Part {
 
     static void stump(Ctx& c, vec3 at, const Look& l, float opacity = 1) {
         const float bright = l.species == Species::Birch ? 1.55f : l.species == Species::Dead ? 1.2f : 1.0f;
-        c.out.add(M::Stump, instance(moved(at) * turned(l.yaw) * scaled(vec3(l.size)), {1, 1, 1, opacity}, {0, 0, 1e6f, bright}));
+        c.out.add(c.cam.height > kFarCrowns ? M::StumpFar : M::Stump, instance(moved(at) * turned(l.yaw) * scaled(vec3(l.size)), {1, 1, 1, opacity}, {0, 0, 1e6f, bright}));
     }
 
     // --- entities --------------------------------------------------------------------------------
@@ -545,23 +263,24 @@ class Nature : public Part {
 
         const mat4 lean = moved(pivot) * tipped(tilt);
         const mat4 trunk = lean * turned(l.yaw) * scaled({girth, length, girth});
-        const Instance bole = instance(trunk, {1, 1, 1, 1}, {wind, 0, 1e6f, soot});
-        const M bare = l.species == Species::Pine ? M::PineTrunk : l.species == Species::Birch ? M::BirchTrunk : M::DeadTrunk;
+        // A tree that hides somebody thins out. The eye looks along (-1,-1).
+        const vec2 here = toVec(e.pos);
+        const bool hides = !e.felled() && std::any_of(mine_.begin(), mine_.end(), [&](vec2 p) {
+            const vec2 d = here - p;
+            const float ahead = (d.x + d.y) * 0.7071f, aside = std::abs(d.x - d.y) * 0.7071f;
+            return aside < 0.8f * s && ahead > 0.5f && ahead < 6.0f * l.tall;
+        });
+        const Instance bole = instance(trunk, {1, 1, 1, hides ? 0.45f : 1.0f}, {wind, 0, 1e6f, soot});
+        const bool far = c.cam.height > kFarCrowns;
+        const M bare = l.species == Species::Pine ? (far ? M::PineTrunkFar : M::PineTrunk) : l.species == Species::Birch ? M::BirchTrunk : M::DeadTrunk;
         c.out.add(bare, bole);
         if (l.species != Species::Dead && crown > 0.08f) {
             // The first blows clear the low boughs of a pine, which also lets the player see the axe bite.
             const float lop = l.species == Species::Pine ? 0.32f * smooth01(static_cast<float>(e.fell) / 4) : 0.0f;
-            // A crown that hides somebody thins out. The eye looks along (-1,-1).
-            const vec2 here = toVec(e.pos);
-            const bool hides = !e.felled() && std::any_of(mine_.begin(), mine_.end(), [&](vec2 p) {
-                const vec2 d = here - p;
-                const float ahead = (d.x + d.y) * 0.7071f, aside = std::abs(d.x - d.y) * 0.7071f;
-                return aside < 0.8f * s && ahead > 0.5f && ahead < 6.0f * l.tall;
-            });
             const mat4 trim = moved({0, kPineTop * lop, 0}) * scaled({1 - lop * 0.6f, 1 - lop, 1 - lop * 0.6f});
             const mat4 leaves = moved(pivot) * tipped(tilt) * press * turned(l.yaw) * scaled({crown, length, crown}) * trim;
             const float tone = 0.98f + 0.42f * hash01(e.seed + 31);     // no two of the same green
-            c.out.add(l.species == Species::Pine ? M::PineCrown : M::BirchCrown, instance(leaves, {1, 1, 1, hides ? 0.3f : 1.0f}, {wind, 0, 1e6f, tone}));
+            c.out.add(l.species == Species::Pine ? (far ? M::PineFar : M::PineCrown) : far ? M::BirchFar : M::BirchCrown, instance(leaves, {1, 1, 1, hides ? 0.38f : 1.0f}, {wind, 0, 1e6f, tone}));
         }
 
         if (e.fell > 0 && !e.felled()) {
@@ -808,7 +527,6 @@ class Nature : public Part {
                 const float slope = std::abs(c.ground(mid + vec2(0.5f, 0)) - c.ground(mid - vec2(0.5f, 0))) +
                                     std::abs(c.ground(mid + vec2(0, 0.5f)) - c.ground(mid - vec2(0, 0.5f)));
                 auto anywhere = [&] { const float px = r(); return corner + vec2(px, r()); };
-                auto near = [&](vec2 p, float d) { const float dx = r() - 0.5f; return p + vec2(dx, r() - 0.5f) * d; };
                 const float forest = static_cast<float>(map.forest[static_cast<size_t>(tile)]) / 255;
                 if (h < 0.12f) {
                     if (h > -0.28f) {
@@ -839,11 +557,13 @@ class Nature : public Part {
                     continue;
                 }
                 const float meadow = noise(mid * 0.17f, 1) + 0.35f * noise(mid * 0.6f, 2) - 0.17f;
-                const int tufts = meadow > 0.62f ? 3 : meadow > 0.42f ? 2 : r() < 0.45f ? 1 : 0;
-                const vec2 clump = anywhere();
-                const M grass = noise(mid * 0.09f, 4) > 0.55f ? M::GrassB : M::GrassA;
-                for (int i = 0; i < tufts; ++i)
-                    add(tile, i == 0 ? clump : near(clump, 0.7f), r() < 0.8f ? grass : M::GrassA, (0.75f + 0.55f * r()) * (1 - 0.35f * forest));
+                const int tufts = meadow > 0.62f ? 7 : meadow > 0.42f ? 5 : 3;
+                const M grass = noise(mid * 0.09f, 4) > 0.50f ? M::GrassB : M::GrassA;
+                for (int i = 0; i < tufts; ++i) {
+                    const vec2 p = anywhere();
+                    if (heathAt(p) > 0.5f) { if (forest < 0.5f || i == 0) add(tile, p, M::Shrublet, 0.75f + 0.6f * r()); }
+                    else if (forest < 0.45f || i < 2) add(tile, p, r() < 0.75f ? grass : M::GrassA, (0.70f + 0.55f * r()) * (1 - 0.35f * forest));
+                }
                 if (forest > 0.25f && r() < forest * 0.6f) add(tile, anywhere(), M::Fern, 0.7f + 0.6f * r());
                 if (const float bloom = noise(mid * 0.23f, 5); bloom > 0.74f && forest < 0.4f) {
                     const M flower = noise(mid * 0.07f, 6) > 0.5f ? M::FlowerRed : M::FlowerWhite;
@@ -880,7 +600,8 @@ class Nature : public Part {
         const int x0 = std::max(static_cast<int>(lo.x) - 1, 0), x1 = std::min(static_cast<int>(hi.x) + 1, Map::N - 1);
         const int y0 = std::max(static_cast<int>(lo.y) - 1, 0), y1 = std::min(static_cast<int>(hi.y) + 1, Map::N - 1);
         // Zoomed far out the small things cannot be seen anyway, so most of them are left out.
-        const float keep = std::min(1.0f, std::pow(19 / c.cam.height, 2.0f));
+        const float keep = std::min(1.0f, std::pow(20 / c.cam.height, 2.0f));
+        const bool far = c.cam.height > 13;
         const bool winter = c.snow > 0.4f, fireflies = c.night > 0.5f && c.snow < 0.3f;
         const float bright = 1 + 0.35f * c.snow;
 
@@ -900,12 +621,13 @@ class Nature : public Part {
                     float size = f.size;
                     if (winter) {
                         if (f.mesh == M::FlowerWhite || f.mesh == M::FlowerRed || f.mesh == M::Mushroom) continue;
-                        if (f.mesh == M::GrassA || f.mesh == M::GrassB || f.mesh == M::Fern) {
+                        if (f.mesh == M::GrassA || f.mesh == M::GrassB || f.mesh == M::Fern || f.mesh == M::Shrublet) {
                             if (f.rank < 0.6f * keep) continue;
                             size *= 0.75f;
                         }
                     }
-                    c.out.add(f.mesh, instance(place(f.pos, f.yaw, size), {1, 1, 1, 1}, {f.rank * kTau, 0, 1e6f, bright}));
+                    const M mesh = far && (f.mesh == M::GrassA || f.mesh == M::GrassB) ? M::GrassFar : f.mesh;
+                    c.out.add(mesh, instance(place(f.pos, f.yaw, size), {1, 1, 1, 1}, {f.rank * kTau, 0, 1e6f, bright}));
                 }
             }
     }

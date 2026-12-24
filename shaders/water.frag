@@ -18,51 +18,62 @@ void main() {
     if (depth < 0.0) discard;
     float t = F.sunDir.w, px = 1.0 / F.right.w;
     float d = depth + (noise(xz * 1.1) - 0.5) * 0.16 + (noise(xz * 3.7 + t * 0.07) - 0.5) * 0.05;
+    vec3 eye = toEye(), away = -normalize(vec3(eye.x, 0.0, eye.z));
 
-    vec3 c = mix(vec3(0.115, 0.165, 0.160), vec3(0.060, 0.110, 0.125), smoothstep(0.10, 0.42, d));
-    c = mix(c, vec3(0.022, 0.050, 0.070), smoothstep(0.40, 0.95, d));
-    c *= 0.75;
-    float a = mix(0.45, 0.93, smoothstep(0.0, 0.7, depth));
+    // Gusts run over it and ruffle it; between them lie calm lanes, dark and smooth.
+    float gust = smoothstep(0.34, 0.72, noise(xz * 0.21 + vec2(-t * 0.055, t * 0.030)) * 0.68 + noise(pl * vec2(0.55, 1.5) + vec2(-t * 0.10, t * 0.04)) * 0.32);
+    gust *= smoothstep(0.0, 0.45, depth);
+    vec2 w = pl + (vec2(noise(pl * 0.45), noise(pl * 0.45 + 31.0)) - 0.5) * 0.9 + (vec2(noise(pl * 2.7), noise(pl * 2.7 + 31.0)) - 0.5) * 0.10;
+    vec3 wa = noised(mat2(0.96, 0.28, -0.28, 0.96) * w * vec2(1.7, 4.2) + vec2(t * 0.20, -t * 0.42));
+    vec3 wb = noised(mat2(0.94, -0.34, 0.34, 0.94) * w * vec2(4.1, 10.5) + vec2(-t * 0.36, -t * 0.80));
+    vec3 wc = noised(mat2(0.98, 0.17, -0.17, 0.98) * w * vec2(9.5, 24.0) + vec2(t * 0.7, -t * 1.5));
+    vec2 tilt = wa.yz * 0.055 + wb.yz * (0.035 + 0.130 * gust) + wc.yz * (0.02 + 0.150 * gust) * smoothstep(0.55, 0.15, 24.0 * px);
+    vec3 facing = normalize(vec3(0.0, 1.0, 0.0) + F.right.xyz * tilt.x * 0.7 + away * tilt.y);
 
-    // the sky lies on it, broken by the wind
-    vec3 wa = noised(mat2(0.80, 0.60, -0.60, 0.80) * vec2(pl.x * 1.1 + t * 0.10, pl.y * 2.6 - t * 0.16) + noise(pl * 0.7) * 1.5);
-    vec3 wb = noised(mat2(0.70, -0.71, 0.71, 0.70) * vec2(pl.x * 3.1 - t * 0.14, pl.y * 6.2 + t * 0.30) + noise(pl * 1.9) * 1.2);
-    float swell = wa.z * 0.5 + wb.z * 0.5;
-    c += mix(vec3(0.020, 0.030, 0.040), vec3(0.095, 0.120, 0.140), smoothstep(-0.5, 0.9, swell)) * smoothstep(0.05, 0.5, depth);
-
-    // ripples drawn along the shore, creeping in
-    float u = d * 6.5 + t * 0.22 + noise(xz * 1.4) * 0.7;
-    float ripple = pen(fract(u) - 0.5, 1.2, fwidth(u)) * smoothstep(0.42, 0.62, noise(xz * 2.1 + vec2(t * 0.09, floor(u) * 5.0)))
-                   * smoothstep(0.75, 0.2, depth);
-    // and little wind strokes out on open water
-    vec2 cell = vec2(1.5, 0.8), slide = pl + vec2(t * 0.12, 0.0), id = floor(slide / cell);
-    vec2 q = slide - (id + 0.3 + hash2(id) * 0.4) * cell;
-    float life = sin(t * (0.6 + hash(id + 5.0)) + hash(id + 2.0) * 6.28);
-    float arc = abs(q.y - 0.05 + q.x * q.x * 1.3);
-    float wavelet = (1.0 - smoothstep(px * 0.4, px * 1.4, arc)) * step(abs(q.x), 0.24 * life) * smoothstep(0.3, 0.6, depth);
-    float lines = max(ripple, wavelet * 0.7);
-    c = mix(c, vec3(0.30, 0.36, 0.36), lines * 0.22);
-    a = mix(a, 0.9, lines * 0.2);
-
-    // foam scallops lapping at the edge, inked on the outside
-    float lap = 0.012 * sin(t * 1.6 + noise(xz * 0.7) * 9.0);
-    float bulge = abs(noise(xz * 4.6 + vec2(t * 0.13, -t * 0.09)) - 0.5) * 0.2;
-    float edge = depth - 0.035 - lap - bulge * 0.8;
-    float foam = 1.0 - smoothstep(-fwidth(edge), fwidth(edge), edge);
-    c = mix(c, vec3(0.50, 0.53, 0.51), foam * (0.35 + 0.3 * noise(xz * 12.0)));
-    a = mix(a, 0.6, foam);
-    float inked = pen(edge - 0.008, 1.0);
-    c = mix(c, vec3(0.05, 0.13, 0.15), inked * 0.2);
-    a = mix(a, 0.85, inked * 0.2);
-
-    vec3 lamps = pointLights(vWorld, vec3(0, 1, 0));
     float sun = shadow(vWorld) * (1.0 - 0.6 * clouds(vWorld));
-    c *= F.ambient.rgb + F.sunColor.rgb * 0.7 * sun + lamps;
+    vec3 lamps = pointLights(vWorld, vec3(0.0, 1.0, 0.0)), day = F.ambient.rgb + F.sunColor.rgb * 0.7 * sun + lamps;
 
-    // the sun itself, thrown back by the swell
-    vec3 facing = normalize(vec3(wa.y * 0.10 + wb.y * 0.16, 1.0, wa.z * 0.10 + wb.z * 0.16));
-    float glint = pow(max(dot(reflect(-F.sunDir.xyz, facing), toEye()), 0.0), 70.0) * sun * smoothstep(0.03, 0.3, depth);
-    c += F.sunColor.rgb * glint * 0.55;
+    // Down into it: clear at the edge, green over the shallows, and soon nothing but dark.
+    float clear = exp(-depth * 3.6);
+    vec3 body = mix(vec3(0.013, 0.043, 0.050), vec3(0.058, 0.110, 0.084), smoothstep(0.70, 0.06, d)) * day;
+
+    // What lies on it: the sky, or the bank behind if that is high enough.
+    vec3 r = reflect(-eye, facing);
+    vec3 sky = F.ambient.rgb * mix(vec3(1.60, 1.62, 1.66), vec3(0.42, 0.56, 0.78), smoothstep(0.20, 0.80, r.y)) + F.sunColor.rgb * 0.05;
+    float bank = 0.0, reach = 0.25;
+    for (int i = 0; i < 7; ++i) {
+        vec3 q = vWorld + r * reach;
+        bank = max(bank, smoothstep(0.0, 0.35, texture(AT(heightMap), (q.xz + 0.5) / (F.screen.z + 1.0)).r - q.y));
+        reach *= 1.62;
+    }
+    sky = mix(sky, vec3(0.070, 0.062, 0.042) * day, bank * 0.9);
+    float mirror = 0.02 + 0.98 * pow(1.0 - clamp(dot(facing, eye), 0.0, 1.0), 4.6);
+    mirror *= smoothstep(0.0, 0.12, depth);
+
+    float a = 1.0 - clear * (1.0 - mirror);
+    vec3 c = body * (1.0 - clear) * (1.0 - mirror) + sky * mirror * 1.5;
+
+    // Light gathered by the ripples wanders over the bed of the shallows.
+    vec2 k = xz * 3.1 + (vec2(noise(xz * 2.0 + t * 0.21), noise(xz * 2.0 - t * 0.17 + 9.0)) - 0.5) * 1.5;
+    float web = 1.0 - abs(noise(k + t * 0.13) - 0.5) * 2.0, web2 = 1.0 - abs(noise(k * 1.27 - t * 0.17 + 5.0) - 0.5) * 2.0;
+    c += F.sunColor.rgb * vec3(0.90, 1.0, 0.72) * pow(web * web2, 7.0) * 0.16 * sun * clear * smoothstep(0.02, 0.14, depth);
+
+    // rings creeping in towards the shore, no more than a breath
+    float u = d * 7.5 + t * 0.24 + noise(xz * 1.4) * 0.8, ring = smoothstep(0.62, 1.0, sin(u * 6.283) * 0.5 + 0.5) * smoothstep(0.42, 0.30, depth) * smoothstep(0.03, 0.10, depth);
+    c += sky * ring * 0.10 * smoothstep(0.40, 0.70, noise(xz * 1.7 + vec2(t * 0.07, 0.0)));
+
+    // a thin hem of foam and what it carries, lapping at the edge
+    float lap = 0.010 * sin(t * 1.3 + noise(xz * 0.7) * 9.0), bulge = abs(noise(xz * 4.6 + vec2(t * 0.10, -t * 0.07)) - 0.5) * 0.11;
+    float edge = depth - 0.018 - lap - bulge, foam = 1.0 - smoothstep(0.0, max(fwidth(edge) * 1.5, 0.012), edge);
+    foam *= 0.25 + 0.6 * smoothstep(0.35, 0.65, noise(xz * 13.0));
+    c = mix(c, vec3(0.34, 0.35, 0.31) * day, foam * 0.55);
+    a = mix(a, 0.75, foam * 0.55);
+
+    // the sun itself, thrown back by the ripples
+    float glint = pow(max(dot(r, F.sunDir.xyz), 0.0), 90.0) * sun * smoothstep(0.03, 0.3, depth);
+    c += F.sunColor.rgb * glint * (0.35 + 0.9 * gust);
+    a = max(a, min(glint, 1.0));
+    c /= max(a, 0.05);
 
     // glitter: short bright dashes that wink, a broad moon path by night
     vec2 g = vec2(pl.x * 3.2, pl.y * 8.0), gid = floor(g);

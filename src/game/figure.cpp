@@ -1,10 +1,10 @@
 #include "game/figure.h"
+#include "engine/hands.h"
+#include "game/workshop.h"
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include <thread>
 
 namespace game {
 using engine::Clay, engine::Skin, engine::Paint, engine::Lock, engine::hash01;
@@ -13,13 +13,7 @@ using glm::vec2, glm::vec3, glm::vec4, glm::mat4;
 namespace {
 constexpr float kPi = glm::pi<float>();
 const vec3 kChin(0, 0.932f, 0.022f);            // the point all faces are measured from
-constexpr float kTiny = 0.0150f, kFar = 0.0105f, kNear = 0.0052f;
-
-float step01(float a, float b, float x) { return glm::smoothstep(a, b, x); }
-float grit(vec3 p, float f) {                   // cheap smooth-ish noise for torn edges
-    return std::sin(p.x * f + 1.3f) * std::sin(p.y * f * 1.3f + 4.1f + p.x * f * 0.4f) * std::sin(p.z * f * 0.9f + 2.2f);
-}
-
+constexpr float kKnuckleBend = 0.16f;           // of a hand at rest
 struct Shapeliness {            // what makes one body unlike another
     float muscle, chest, waist, hips, limb, neck, bust;
 };
@@ -31,7 +25,7 @@ Shapeliness of(Build b) {
 
 // --- flesh -----------------------------------------------------------------------------------
 
-Clay body(Build build) {
+Clay body(Build build, bool arms = true) {
     const Shapeliness s = of(build);
     const Rest r = restOf(build);
     const float m = s.muscle, L = s.limb;
@@ -92,7 +86,7 @@ Clay body(Build build) {
     // arms
     const vec3 S = r.shoulder, E = r.elbow, P = r.palm, along = glm::normalize(P - E), wrist = P - along * 0.046f;
     const vec3 ua = E - S, out = glm::normalize(vec3(1, 0.35f, 0)), front(0, 0, 1);
-    c.both([&] {
+    if (arms) c.both([&] {
         c.bone(ArmL).melt(0.024f).ball(S + vec3(0.006f, -0.012f, 0), vec3(0.040f, 0.056f, 0.041f) * (L * glm::mix(0.86f, 1.06f, m)), {0, 0, 0.36f});
         if (m > 0.8f) {                                                        // three heads of the shoulder
             c.melt(0.0055f).ball(S + vec3(0.014f, -0.018f, 0.030f), {0.019f, 0.056f, 0.021f}, {-0.16f, 0, 0.40f});
@@ -111,21 +105,29 @@ Clay body(Build build) {
             c.limb(E - out * 0.010f + front * 0.006f + along * 0.02f, glm::mix(E, wrist, 0.60f) - out * 0.006f, 0.013f + 0.006f * m, 0.008f);
             c.limb(E - front * 0.010f + out * 0.008f + along * 0.02f, glm::mix(E, wrist, 0.66f) - front * 0.006f, 0.011f + 0.006f * m, 0.007f);
         }
-        // the hand, half closed around whatever it will hold
-        const vec3 D = along, Z = glm::normalize(front - D * glm::dot(front, D)), M = glm::cross(D, Z);
-        const float H = build == Build::Man ? 1.0f : build == Build::Woman ? 0.82f : 0.86f;
-        auto at = [&](float d, float md, float z) { return P + (D * d + M * md + Z * z) * H; };
-        c.bone(HandL).melt(0.007f);
+        // the hand as it hangs when nobody thinks of it; the animator closes and opens it
+        const HandRest hr = handOf(build);
+        const float H = hr.size;
+        auto at = [&](float d, float md, float z) { return P + (hr.along * d + hr.inward * md + hr.across * z) * H; };
+        const auto turned = [](float a) { return vec2(std::cos(a), std::sin(a)); };         // along, inward
         for (int i = 0; i < 4; ++i) {
-            const float k = static_cast<float>(i), z = 0.0245f - 0.0158f * k, shorter = i == 3 ? 0.86f : i == 1 ? 1.05f : 1.0f;
-            c.color(plain).melt(0.007f).limb(at(-0.044f, -0.006f, z * 0.62f), at(0.001f, -0.026f, z), 0.0132f * H, 0.0108f * H);
-            c.color(flush).melt(0.004f).ball(at(0.003f, -0.028f, z), vec3(0.0100f, 0.0100f, 0.0088f) * H);
-            c.color(plain).melt(0.0025f).limb(at(0.003f, -0.026f, z), at(0.026f * shorter, -0.019f, z * 0.96f), 0.0092f * H, 0.0088f * H);
-            c.limb(at(0.026f * shorter, -0.019f, z * 0.96f), at(0.033f * shorter, 0.004f, z * 0.94f), 0.0086f * H, 0.0080f * H);
-            c.color(flush).limb(at(0.033f * shorter, 0.004f, z * 0.94f), at(0.017f, 0.021f, z * 0.94f), 0.0078f * H, 0.0068f * H);
+            const float k = static_cast<float>(i), z = 0.0225f - 0.0148f * k, shorter = i == 3 ? 0.78f : i == 1 ? 1.08f : i == 2 ? 1.02f : 0.96f;
+            const float back = i == 3 ? -0.0045f : i == 0 ? -0.0015f : 0.0f;                // the row of the knuckles is an arch
+            const vec2 one = turned(kKnuckleBend) * (0.0250f * shorter), two = turned(kKnuckleBend + 0.60f) * (0.0190f * shorter), three = turned(kKnuckleBend + 1.02f) * (0.0150f * shorter);
+            vec2 p(0.003f + back, -0.0205f);
+            c.bone(HandL).color(plain).melt(0.009f).limb(at(-0.046f, -0.004f, z * 0.55f), at(p.x - 0.004f, p.y + 0.003f, z), 0.0128f * H, 0.0098f * H);
+            c.color(flush).melt(0.004f).ball(at(p.x, p.y - 0.0010f, z), vec3(0.0086f, 0.0086f, 0.0078f) * H);
+            c.bone(KnuckleL).color(plain).melt(0.0028f).limb(at(p.x, p.y, z), at(p.x + one.x, p.y + one.y, z * 0.96f), 0.0079f * H, 0.0070f * H);
+            p += one;
+            c.bone(FingerL).color(flush).ball(at(p.x, p.y - 0.0004f, z * 0.96f), vec3(0.0073f) * H);
+            c.color(plain).limb(at(p.x, p.y, z * 0.96f), at(p.x + two.x, p.y + two.y, z * 0.92f), 0.0069f * H, 0.0062f * H);
+            p += two;
+            c.color(flush).limb(at(p.x, p.y, z * 0.92f), at(p.x + three.x, p.y + three.y, z * 0.90f), 0.0062f * H, 0.0050f * H);
         }
-        c.color(plain).melt(0.008f).limb(at(-0.036f, -0.001f, 0.016f), at(-0.013f, 0.015f, 0.034f), 0.0150f * H, 0.0112f * H);
-        c.color(flush).melt(0.003f).limb(at(-0.013f, 0.015f, 0.034f), at(0.012f, 0.025f, 0.029f), 0.0102f * H, 0.0082f * H);
+        c.bone(HandL).color(plain).melt(0.010f).limb(at(-0.040f, 0.003f, 0.013f), at(-0.016f, 0.011f, 0.030f), 0.0135f * H, 0.0098f * H);      // ball of the thumb
+        c.melt(0.008f).ball(at(-0.024f, 0.004f, -0.012f), vec3(0.0130f, 0.0200f, 0.0130f) * H);
+        c.melt(0.0035f).limb(at(-0.016f, 0.011f, 0.030f), at(0.004f, 0.016f, 0.036f), 0.0086f * H, 0.0074f * H);
+        c.color(flush).limb(at(0.004f, 0.016f, 0.036f), at(0.020f, 0.017f, 0.033f), 0.0074f * H, 0.0054f * H);
         c.color(plain);
     });
 
@@ -153,162 +155,112 @@ Clay body(Build build) {
 // --- faces -----------------------------------------------------------------------------------
 
 struct Features {
-    float brow, jaw, cheek, noseLong, noseWide, noseHook, lips, chin, wide, age;
-    bool young = false;
+    float brow, jaw, cheek, noseLong, noseWide, noseHook, lips, chin, wide, full /* how much flesh is on the bones */, open /* the eyes */, slant, age /* 0 a child, 1 grown, 2.5 old */;
+    bool man = false;
+    bool young() const { return age < 0.5f; }
 };
 
+const vec3 kEye(0.0290f, 0.1003f, 0.0488f);     // the left one, from the chin
+
+// The slit between the lids, seen from the front: less than 0 inside. q is measured from the middle of the eye, outwards and up.
+struct Lids { float slit, above; };
+Lids lids(vec2 q, const Features& f) {
+    const float wide = q.x > 0 ? 0.0137f : 0.0133f, u = q.x / wide, y = q.y - f.slant * 0.09f * q.x, k = std::max(1 - u * u, 0.0f);
+    const float upper = 0.0051f * f.open * std::pow(k, 0.72f) * (1 - 0.16f * u), lower = -0.0040f * std::pow(k, 0.90f) * (1 + 0.22f * u);
+    return {std::abs(u) < 1 ? std::max(y - upper, lower - y) : std::max(glm::length(vec2(std::abs(q.x) - wide, y)), 0.0002f), y - upper};
+}
+
 Clay face(const Features& f) {
-    const vec3 plain(1), warm(1.07f, 0.86f, 0.80f), dark(0.62f, 0.50f, 0.46f), lip(0.98f, 0.72f, 0.66f), shade(0.90f, 0.86f, 0.86f);
-    const float w = f.wide;
+    const vec3 plain(1), warm(1.08f, 0.88f, 0.82f), dark(0.46f, 0.36f, 0.34f), lip(0.96f, 0.68f, 0.64f), shade(0.92f, 0.88f, 0.88f);
+    const float w = f.wide, old = std::max(f.age - 1, 0.0f), J = f.jaw;
     Clay c;
     auto at = [](float x, float y, float z) { return kChin + vec3(x, y, z); };
+    // the skull, and the middle of the face hanging from it
     c.bone(Head).color(plain).melt(0.030f);
     c.ball(at(0, 0.142f, -0.020f), {0.0700f, 0.0655f, 0.0850f});
-    c.ball(at(0, 0.148f, 0.022f), {0.0570f, 0.0430f, 0.0400f});
-    c.ball(at(0, 0.080f, 0.008f), {0.0470f * w, 0.0700f, 0.0560f});
+    c.ball(at(0, 0.150f, 0.020f), {0.0565f, 0.0440f, 0.0425f});
+    c.ball(at(0, 0.080f, 0.006f), {0.0495f * w, 0.0660f, 0.0575f});
+    c.melt(0.026f).ball(at(0, 0.0490f, 0.0375f), {0.0345f, 0.0280f, 0.0290f});
+    c.melt(0.024f).limb(at(0, 0.0250f, 0.0260f), at(0, 0.0340f, -0.0260f), 0.0235f, 0.0330f);                                 // the floor of the mouth, running back into the throat
     c.both([&] {
-        c.melt(0.013f).limb(at(0.0445f * w * f.jaw, 0.048f, -0.012f), at(0.0140f * f.chin, 0.0125f, 0.050f), 0.0135f * f.jaw, 0.0112f * f.jaw);              // jaw
-        c.melt(0.013f).limb(at(0.0310f * w, 0.0795f, 0.0535f), at(0.0530f * w, 0.0885f, 0.0170f), 0.0098f * f.cheek, 0.0080f * f.cheek);        // cheekbone
-        c.melt(0.016f).ball(at(0.0470f * w, 0.0640f, 0.0040f), {0.0100f, 0.0260f, 0.0200f}, {0, 0, 0.1f});
-        c.melt(0.010f).limb(at(0.0085f, 0.1155f, 0.0620f), at(0.0350f, 0.1235f, 0.0545f), 0.0078f * f.brow, 0.0084f * f.brow);      // brow
-        c.limb(at(0.0350f, 0.1235f, 0.0530f), at(0.0560f, 0.1140f, 0.0310f), 0.0082f * f.brow, 0.0060f * f.brow);
-        c.melt(0.018f).cutBall(at(0.0770f, 0.1300f, 0.0300f), {0.0140f, 0.0230f, 0.0240f});                                         // temple
-        if (!f.young) c.melt(0.009f).cutBall(at(0.0530f * w, 0.0520f, 0.0500f), {0.0110f, 0.0210f, 0.0150f}, {0, 0.6f, 0.35f});                    // hollow cheek
+        c.melt(0.023f).limb(at(0.0455f * w * J, 0.0450f, -0.0080f), at(0.0180f * f.chin, 0.0130f, 0.0440f), 0.0110f * J, 0.0100f * J);        // jaw
+        c.limb(at(0.0465f * w * J, 0.0450f, -0.0080f), at(0.0560f * w, 0.0880f, -0.0140f), 0.0122f * J, 0.0110f);
+        c.melt(0.017f).limb(at(0.0350f * w, 0.0795f, 0.0480f), at(0.0580f * w, 0.0875f, 0.0100f), 0.0104f * f.cheek, 0.0080f * f.cheek);      // cheekbone
+        c.melt(0.024f).ball(at(0.0355f * w, 0.0560f, 0.0335f), vec3(0.0180f, 0.0240f, 0.0190f) * f.full);                                       // cheek
+        c.melt(0.014f).limb(at(0.0090f, 0.1165f, 0.0590f), at(0.0350f, 0.1240f, 0.0520f), 0.0070f * f.brow, 0.0078f * f.brow);                 // brow
+        c.limb(at(0.0350f, 0.1240f, 0.0510f), at(0.0560f, 0.1140f, 0.0300f), 0.0076f * f.brow, 0.0060f * f.brow);
+        c.melt(0.020f).cutBall(at(0.0780f, 0.1300f, 0.0300f), {0.0130f, 0.0220f, 0.0230f});                                                     // temple
+        if (old > 0) c.melt(0.014f).cutBall(at(0.0540f * w, 0.0540f, 0.0480f), vec3(0.0100f, 0.0200f, 0.0140f) * (0.7f + 0.3f * old), {0, 0.6f, 0.35f});       // cheeks fall in
     });
-    c.melt(0.010f).color(plain).ball(at(0, 0.0120f, 0.0560f), vec3(0.0175f, 0.0125f, 0.0130f) * f.chin);
-    if (f.chin > 1.05f) c.melt(0.004f).cutLimb(at(0, 0.018f, 0.0755f), at(0, 0.006f, 0.0740f), 0.0030f, 0.0025f);
-    c.color(shade).both([&] { c.melt(0.011f).cutBall(at(0.0290f, 0.1010f, 0.0680f), {0.0185f, 0.0115f, 0.0145f}, {0, 0.25f, -0.10f}); });    // sockets
+    c.melt(0.013f).color(plain).ball(at(0, 0.0120f, 0.0530f), vec3(0.0185f, 0.0130f, 0.0135f) * f.chin);
+    c.color(shade).both([&] { c.melt(0.012f).cutBall(at(0.0285f, 0.1035f, 0.0715f), {0.0175f, 0.0110f, 0.0120f}, {0, 0.22f, -0.08f}); });      // sockets
 
-    // mouth
-    c.color(plain).melt(0.016f).ball(at(0, 0.0430f, 0.0530f), {0.0290f, 0.0220f, 0.0230f});
+    // mouth: an upper lip with its bow, a fuller lower one, and the line between them
     c.color(lip).both([&] {
-        c.melt(0.0035f).limb(at(0.0035f, 0.0452f, 0.0762f), at(0.0235f, 0.0400f, 0.0655f), 0.0046f * f.lips, 0.0018f);
-        c.limb(at(0.0000f, 0.0353f, 0.0750f), at(0.0195f, 0.0383f, 0.0670f), 0.0056f * f.lips, 0.0020f);
+        c.melt(0.0042f).limb(at(0.0045f, 0.0462f, 0.0732f), at(0.0238f, 0.0412f, 0.0622f), 0.0040f * f.lips, 0.0012f);
+        c.melt(0.0050f).limb(at(0.0000f, 0.0345f, 0.0715f), at(0.0195f, 0.0386f, 0.0635f), 0.0052f * f.lips, 0.0014f);
     });
-    c.color(vec3(0.34f, 0.18f, 0.16f)).melt(0.0022f).both([&] {
-        c.cutLimb(at(0, 0.0403f, 0.0812f), at(0.0130f, 0.0402f, 0.0770f), 0.0016f, 0.0015f);
-        c.cutLimb(at(0.0130f, 0.0402f, 0.0770f), at(0.0262f, 0.0378f + 0.0030f * std::max(0.0f, 1 - f.age), 0.0680f), 0.0015f, 0.0010f);
+    c.color(vec3(0.30f, 0.17f, 0.16f)).melt(0.0024f).both([&] {
+        c.cutLimb(at(0, 0.0404f, 0.0785f), at(0.0135f, 0.0408f, 0.0735f), 0.0012f, 0.0012f);
+        c.cutLimb(at(0.0135f, 0.0408f, 0.0735f), at(0.0255f, 0.0404f - 0.0016f * old + (f.young() ? 0.0012f : 0.0f), 0.0632f), 0.0012f, 0.0007f);
     });
     c.color(shade).both([&] {
-        if (!f.young) c.melt(0.007f).cutLimb(at(0.0155f, 0.0650f, 0.0745f), at(0.0310f, 0.0400f, 0.0640f), 0.0018f * f.age, 0.0022f * f.age);
-        c.melt(0.006f).cutLimb(at(0.0040f, 0.0520f, 0.0815f), at(0.0040f, 0.0570f, 0.0815f), 0.0008f, 0.0008f);
+        const float fold = f.young() ? 0.0f : (f.man ? 0.0007f : 0.0003f) + 0.0011f * old;
+        if (fold > 0) c.melt(0.010f).cutLimb(at(0.0185f, 0.0630f, 0.0700f), at(0.0315f, 0.0410f, 0.0600f), fold, fold);                          // from the nose down past the mouth
+        c.melt(0.005f).cutLimb(at(0.0028f, 0.0520f, 0.0775f), at(0.0030f, 0.0570f, 0.0765f), 0.0007f, 0.0007f);
+        if (old > 0.8f) c.melt(0.007f).cutLimb(at(0.0275f, 0.0370f, 0.0620f), at(0.0270f, 0.0240f, 0.0560f), 0.0014f, 0.0008f);
     });
-    c.melt(0.008f).cutBall(at(0, 0.0255f, 0.0790f), {0.0140f, 0.0045f, 0.0060f});
+    c.melt(0.010f).cutBall(at(0, 0.0245f, 0.0760f), {0.0150f, 0.0040f, 0.0050f});
 
     // nose
-    const float nz = 0.0815f + 0.014f * f.noseLong;
-    c.color(plain).melt(0.0075f).limb(at(0, 0.1140f, 0.0620f), at(0, 0.0900f, 0.0725f + 0.0055f * f.noseHook + 0.006f * f.noseLong), 0.0070f, 0.0076f * f.noseWide);
-    c.color(warm).melt(0.0060f).limb(at(0, 0.0900f, 0.0725f + 0.0055f * f.noseHook + 0.006f * f.noseLong), at(0, 0.0690f, nz), 0.0066f * f.noseWide, 0.0078f * f.noseWide);
+    const float nz = 0.0805f + 0.0135f * f.noseLong, W = f.noseWide, bz = 0.0690f + 0.0050f * f.noseHook + 0.0065f * f.noseLong;
+    c.color(plain).melt(0.0110f).limb(at(0, 0.1170f, 0.0580f), at(0, 0.0880f, bz - 0.0028f), 0.0058f, 0.0066f * W);
+    c.limb(at(0, 0.0960f, bz - 0.0115f), at(0, 0.0680f, nz - 0.0150f), 0.0066f, 0.0088f * W);             // what a hooked nose stands on
+    c.melt(0.0080f).limb(at(0, 0.0935f, bz - 0.0022f), at(0, 0.0705f, nz), 0.0060f * W, 0.0078f * W);
+    c.color(warm).melt(0.0060f).ball(at(0, 0.0705f, nz), vec3(0.0076f * W));
+    c.melt(0.0050f).limb(at(0, 0.0670f, nz - 0.0045f), at(0, 0.0595f, 0.0680f), 0.0040f, 0.0046f);
     c.both([&] {
-        c.melt(0.0040f).ball(at(0.0098f * f.noseWide, 0.0655f, nz - 0.0090f), {0.0060f, 0.0060f, 0.0088f}, {0, 0.2f, 0});
-        c.color(dark).melt(0.0020f).cutBall(at(0.0062f * f.noseWide, 0.0592f, nz - 0.0035f), {0.0036f, 0.0032f, 0.0050f});
-        c.color(warm);
+        c.color(warm).melt(0.0085f).ball(at(0.0108f * W, 0.0655f, nz - 0.0135f), {0.0052f, 0.0058f, 0.0090f}, {0, 0.25f, 0});
+        c.color(dark).melt(0.0020f).cutBall(at(0.0066f * W, 0.0588f, nz - 0.0085f), {0.0036f, 0.0030f, 0.0056f}, {0, 0.25f, 0});
     });
-
-    // eyes: lids drawn over the ball, a crease above, a bag below
-    c.color(vec3(0.94f, 0.84f, 0.80f)).both([&] {
-        c.melt(0.0050f).ball(at(0.0290f, 0.1005f, 0.0490f), vec3(0.0142f));
-        c.melt(0.0030f).limb(at(0.0170f, 0.1055f, 0.0615f), at(0.0410f, 0.1055f, 0.0545f), 0.0024f, 0.0026f);
-        if (!f.young) c.color(shade).melt(0.004f).cutLimb(at(0.0190f, 0.0885f, 0.0660f), at(0.0370f, 0.0880f, 0.0600f), 0.0012f * f.age, 0.0012f * f.age);
-        c.color(vec3(0.30f, 0.20f, 0.17f)).melt(0.0010f).cutBall(at(0.0290f, 0.1003f, 0.0640f), {0.0112f, f.young ? 0.0058f : 0.0043f, 0.0110f}, {0, 0.22f, -0.06f});
-        c.color(vec3(0.94f, 0.84f, 0.80f));
+    // lids over the balls of the eyes; the slit is cut in head()
+    c.color(vec3(0.96f, 0.88f, 0.85f)).both([&] {
+        c.melt(0.0075f).ball(kChin + kEye, vec3(0.0145f));
+        if (f.age > 0.8f) c.color(shade).melt(0.005f).cutLimb(at(0.0170f, 0.0890f, 0.0665f), at(0.0380f, 0.0880f, 0.0585f), 0.0005f + 0.0009f * old, 0.0005f + 0.0009f * old);
+        c.color(vec3(0.96f, 0.88f, 0.85f));
     });
-    if (f.age > 1.2f) c.color(shade).both([&] {     // frown and furrows
-        c.melt(0.005f).cutLimb(at(0.0045f, 0.1180f, 0.0725f), at(0.0060f, 0.1340f, 0.0690f), 0.0014f, 0.0008f);
-        c.melt(0.006f).cutLimb(at(0.0020f, 0.1470f, 0.0655f), at(0.0340f, 0.1490f, 0.0540f), 0.0010f, 0.0006f);
+    if (old > 0.5f) c.color(shade).both([&] {     // what the years wrote: frown, furrows, and the feet of the crow
+        c.melt(0.009f).cutLimb(at(0.0044f, 0.1170f, 0.0700f), at(0.0056f, 0.1290f, 0.0675f), 0.0004f, 0.0002f);
+        for (const float y : {0.1435f, 0.1530f}) c.melt(0.007f).cutLimb(at(0.0075f, y, 0.0650f), at(0.0360f, y + 0.0020f, 0.0525f), 0.0004f, 0.0002f);
+        for (const float k : {-1.0f, 0.0f, 1.0f}) c.melt(0.004f).cutLimb(at(0.0465f, 0.0990f + 0.0022f * k, 0.0470f), at(0.0560f, 0.0985f + 0.0072f * k, 0.0350f), 0.0008f, 0.0004f);
     });
 
     // ears
-    c.color(warm).both([&] {
-        c.melt(0.0050f).ball(at(0.0690f, 0.0940f, -0.0160f), {0.0066f, 0.0205f, 0.0130f}, {0.15f, -0.40f, -0.16f});
-        c.color(dark).melt(0.0030f).cutBall(at(0.0755f, 0.0955f, -0.0125f), {0.0062f, 0.0135f, 0.0080f}, {0.15f, -0.35f, -0.12f});
-        c.color(warm);
+    c.both([&] {
+        const float E = 1 + 0.12f * old;
+        c.color(warm).melt(0.0050f).ball(at(0.0690f, 0.0930f, -0.0170f), vec3(0.0060f, 0.0200f, 0.0128f) * E, {0.15f, -0.40f, -0.16f});
+        c.color(dark).melt(0.0035f).cutBall(at(0.0752f, 0.0955f, -0.0125f), {0.0055f, 0.0125f, 0.0075f}, {0.15f, -0.35f, -0.12f});
+        c.color(warm).melt(0.0030f).ball(at(0.0690f, 0.0930f, -0.0085f), {0.0030f, 0.0045f, 0.0032f});
     });
     return c;
 }
 
-const Features kHawk{1.10f, 1.02f, 1.10f, 1.05f, 0.95f, 1.2f, 0.85f, 1.10f, 0.96f, 1.5f};
-const Features kBroad{1.28f, 1.12f, 1.05f, 0.55f, 1.28f, 0.6f, 1.05f, 1.20f, 1.08f, 1.3f};
-const Features kSharp{0.52f, 0.76f, 1.04f, 0.42f, 0.76f, 0.4f, 0.98f, 0.70f, 0.90f, 0.5f};
-const Features kSoft{0.50f, 0.82f, 0.98f, 0.20f, 0.90f, 0.1f, 1.10f, 0.72f, 0.95f, 0.35f};
-const Features kKid{0.45f, 0.88f, 0.66f, -0.20f, 0.88f, -0.4f, 1.00f, 0.70f, 1.00f, 0.0f, true};
-
-// --- the workshop ------------------------------------------------------------------------------
-
-struct Work {
-    Skin s;
-    bool close;         // for portraits
-    bool tiny;          // for the usual height of the camera, where a person is an inch tall
-    float cell() const { return close ? kNear : tiny ? kTiny : kFar; }
-    size_t mark() const { return s.i.size(); }
-};
-
-engine::Painter matter(Stuff m, vec3 color = vec3(1), float ink = 1) {
-    return [=](vec3, vec3, Paint& p) { p.stuff = static_cast<int>(m), p.color *= color, p.ink = ink; };
-}
-
-void bind(Paint& p, int a, int b, float share) { p.bone[0] = a, p.bone[1] = b, p.share = share; }
-
-// Fur grows out of whatever lies between two marks: clumps that follow `comb`, dark at the root and pale at the tip.
-void fur(Work& w, size_t from, size_t count, float length, float width, uint32_t seed, const std::function<vec3(vec3, vec3)>& comb,
-         vec3 dark = vec3(0.50f), vec3 light = vec3(1.30f), Stuff stuff = Stuff::Fur) {
-    const float inked = w.close ? 0.35f : 0.0f;       // from afar the lines would drown the fur
-    if (w.tiny) count = count * 17 / 100, width *= 2.3f;
-    else if (!w.close) count = count * 3 / 10, width *= 1.8f;
-    for (const engine::Spot& at : engine::scatter(w.s, from, count, seed)) {
-        const auto h = static_cast<uint32_t>(&at - &at) + static_cast<uint32_t>(std::abs(at.p.x * 91000) + std::abs(at.p.y * 57000) + std::abs(at.p.z * 77000)) + seed;
-        const float a = hash01(h), b = hash01(h + 1), len = length * (0.65f + 0.7f * a);
-        const vec3 way = comb(at.p, at.n);
-        if (way == vec3(0)) continue;
-        vec3 dir = glm::normalize(way + (vec3(hash01(h + 2), hash01(h + 3), hash01(h + 4)) - 0.5f) * 0.55f);
-        dir = glm::normalize(dir - at.n * std::min(0.0f, glm::dot(dir, at.n)) + at.n * 0.12f);
-        Lock l;
-        l.spine = {at.p - at.n * 0.003f, at.p + dir * len * 0.45f + at.n * len * 0.16f, at.p + dir * len + at.n * len * 0.02f - vec3(0, len * 0.14f, 0)};
-        l.width = width * (0.7f + 0.6f * b), l.thick = 0.45f, l.lie = at.n, l.sides = w.close ? 4 : 3;
-        const float tone = 0.78f + 0.44f * hash01(h + 5);
-        l.root = dark * tone, l.tip = light * tone;
-        engine::addLock(w.s, l, [&](vec3, vec3, Paint& p) { bind(p, at.v.bone[0], at.v.bone[1], static_cast<float>(at.v.bone[2]) / 255), p.stuff = static_cast<int>(stuff), p.ink = inked; }, 0.55f);
-    }
-}
-
-void strand(Work& w, std::vector<vec3> pts, float width, float thick, vec3 lie, vec3 root, vec3 tip, const engine::Painter& paint, float blunt = 0, int sides = 5) {
-    // rounded through its points
-    std::vector<vec3> fine;
-    const int steps = w.close ? 4 : w.tiny ? 1 : 2;
-    if (w.tiny) sides = 3;
-    for (size_t i = 0; i + 1 < pts.size(); ++i) {
-        const vec3 a = pts[i ? i - 1 : 0], b = pts[i], c = pts[i + 1], d = pts[std::min(i + 2, pts.size() - 1)];
-        for (int k = 0; k < steps; ++k) {
-            const float t = static_cast<float>(k) / static_cast<float>(steps);
-            fine.push_back(0.5f * (2.0f * b + (c - a) * t + (2.0f * a - 5.0f * b + 4.0f * c - d) * t * t + (3.0f * b - a - 3.0f * c + d) * t * t * t));
-        }
-    }
-    fine.push_back(pts.back());
-    engine::addLock(w.s, {fine, width, thick, lie, root, tip, blunt, sides}, paint, 0.15f);
-}
-
-// A band wound along points: thongs, belts, lashings.
-void thong(Work& w, const std::vector<vec3>& pts, float r, const engine::Painter& paint, vec3 color, float flat = 0.6f, vec3 lie = {0, 0, 1}) {
-    strand(w, pts, r, flat, lie, color, color, paint, 1, 6);
-}
-
-void bead(Work& w, vec3 c, vec3 r, const engine::Painter& paint, vec3 turn = {0, 0, 0}) {
-    Clay k;
-    k.ball(c, r, turn);
-    const float cell = std::max(std::min({r.x, r.y, r.z}) * (w.close ? 0.42f : w.tiny ? 1.0f : 0.8f), 0.0014f);
-    engine::cover(w.s, k, c - glm::max(r.x, glm::max(r.y, r.z)) - cell * 2, c + glm::max(r.x, glm::max(r.y, r.z)) + cell * 2, cell, {}, paint);
-}
-
-engine::Painter on(int a, int b, float share, Stuff m, float ink = 0.6f) {
-    return [=](vec3, vec3, Paint& p) { bind(p, a, b, share), p.stuff = static_cast<int>(m), p.ink = ink; };
-}
+//                    brow   jaw    cheek  long   wide   hook   lips   chin   wide   full   open   slant  age
+const Features kHawk{ 1.10f, 1.05f, 1.08f, 0.95f, 1.02f, 1.0f,  0.92f, 1.06f, 1.00f, 0.94f, 0.92f,  0.2f, 1.25f, true};
+const Features kBroad{1.18f, 1.08f, 1.06f, 0.45f, 1.30f, 0.3f,  1.12f, 1.10f, 1.03f, 1.05f, 0.95f,  0.0f, 1.15f, true};
+const Features kSharp{0.70f, 0.86f, 1.06f, 0.30f, 0.90f, 0.3f,  0.92f, 0.86f, 0.95f, 1.06f, 1.10f,  0.9f, 0.95f};
+const Features kSoft{ 0.66f, 0.90f, 1.00f, 0.08f, 1.04f, 0.0f,  1.04f, 0.88f, 0.99f, 1.18f, 1.12f,  0.4f, 0.90f};
+const Features kKid{  0.55f, 0.88f, 0.72f, -0.35f, 0.96f, -0.6f, 1.05f, 0.74f, 1.02f, 1.14f, 1.32f, 0.3f, 0.0f};
+const Features kSage{ 1.12f, 0.98f, 1.12f, 1.15f, 1.12f, 1.1f,  0.74f, 1.08f, 0.96f, 0.80f, 0.80f, -0.6f, 2.6f, true};
+const Features kCrone{0.80f, 0.90f, 1.10f, 0.70f, 1.04f, 0.8f,  0.78f, 0.96f, 0.95f, 0.84f, 0.86f, -0.4f, 2.6f};
 
 // --- clothes -----------------------------------------------------------------------------------
 
 
-void boots(Work& w, Build build, const Clay& flesh) {
+// Tall ones, bound up the shin, with fur inside; or a piece of hide tied round the foot.
+void boots(Work& w, Build build, bool tall) {
     const Rest r = restOf(build);
-    const float L = of(build).limb, top = r.ankle.y + (build == Build::Child ? 0.085f : 0.125f);
+    const float L = of(build).limb, top = r.ankle.y + (!tall ? 0.026f : build == Build::Child ? 0.085f : 0.125f);
     Clay c;
     c.pairedFrom(ArmR);
     const vec3 A = r.ankle;
@@ -320,13 +272,24 @@ void boots(Work& w, Build build, const Clay& flesh) {
         c.ball({x + 0.011f, 0.022f, A.z + 0.082f}, {0.032f, 0.020f, 0.034f});
     });
     const float cell = w.cell();
-    const size_t from = w.mark();
     engine::cover(w.s, c, {-0.16f, -0.02f, -0.10f}, {0.16f, top + 0.03f, 0.15f}, cell,
         [&](vec3 p, float d) {
             const float wrap = 0.0016f * std::sin((p.y + std::abs(p.x) * 0.3f) * 210.0f);
             return std::max({d + wrap, p.y - top - 0.008f * grit(p, 120), 0.002f - p.y});
         },
         [&](vec3 p, vec3, Paint& a) { a.stuff = static_cast<int>(Stuff::Hide), a.color = vec3(0.62f, 0.52f, 0.46f) * (p.y < 0.012f ? 0.55f : 1.0f); });
+    if (!tall) {        // gathered round the ankle
+        for (float side : {-1.0f, 1.0f})
+            for (const float y : {0.006f, 0.014f}) {
+                std::vector<vec3> pts;
+                for (int i = 0; i <= 12; ++i) {
+                    const float a = 2 * kPi * static_cast<float>(i) / 12;
+                    pts.push_back(vec3(A.x * side, A.y + y + 0.006f * std::sin(a), A.z - 0.004f) + vec3(std::cos(a), 0, std::sin(a)) * 0.0345f * L);
+                }
+                thong(w, pts, 0.0034f, on(side > 0 ? ShinL : ShinR, side > 0 ? FootL : FootR, 0.7f, Stuff::Hide), vec3(0.34f, 0.26f, 0.22f), 0.8f);
+            }
+        return;
+    }
     // a cuff of fur, and thongs crossed up the shin
     const size_t cuff = w.mark();
     engine::cover(w.s, c, {-0.16f, top - 0.05f, -0.10f}, {0.16f, top + 0.04f, 0.10f}, cell,
@@ -343,10 +306,20 @@ void boots(Work& w, Build build, const Clay& flesh) {
             }
             thong(w, pts, 0.0036f, on(side > 0 ? ShinL : ShinR, side > 0 ? ShinL : ShinR, 1, Stuff::Hide), vec3(0.34f, 0.26f, 0.22f), 0.8f);
         }
-    (void)from, (void)flesh;
 }
 
 void inside(vec3 p, vec3 n, Paint& a) { if (p.x * n.x + p.z * n.z < 0) a.ink = 0, a.color *= 0.5f; }     // the lining casts no outline
+
+// The side of the chest stays with the chest when the arm is raised; only what lies beyond the armpit goes with it.
+float armpit(float y, const Rest& r, float limb) { return glm::mix(r.shoulder.x, r.elbow.x, std::clamp((r.shoulder.y - y) / (r.shoulder.y - r.elbow.y), 0.0f, 1.0f)) - 0.040f * limb; }
+void ribs(vec3 p, Paint& a, const Rest& r, float limb, float soft = 0.012f) {
+    if (p.y > 0.845f || p.y < 0.56f) return;
+    const float edge = armpit(p.y, r, limb), x = std::abs(p.x);
+    const auto moves = [](int b) { return b == ArmR || b == ArmL || b == ForeR || b == ForeL || b == HandR || b == HandL; };
+    if (x > edge + soft || (!moves(a.bone[0]) && !moves(a.bone[1]))) return;
+    const float was = moves(a.bone[0]) && moves(a.bone[1]) ? 1.0f : moves(a.bone[0]) ? a.share : 1 - a.share, now = std::min(was, step01(edge - soft, edge + soft, x));
+    bind(a, p.x > 0 ? ArmL : ArmR, Chest, glm::mix(was, now, step01(0.845f, 0.800f, p.y)));
+}
 
 void skirtBones(vec3 p, Paint& a, float top, float hem) {     // cloth over the thighs goes with the thighs
     bind(a, p.x > 0 ? ThighL : ThighR, Pelvis, 0.86f * step01(top, hem, p.y) * step01(0.0f, 0.065f, std::abs(p.x)));
@@ -357,8 +330,6 @@ void garbMan(Work& w) {
     const Clay flesh = body(Build::Man);
     const Rest r = restOf(Build::Man);
     const float cell = w.cell(), thick = std::max(0.0098f, cell * 1.5f);
-    boots(w, Build::Man, flesh);
-
     // kilt: a hide wrapped once round, long in front and behind, open over the thighs
     Clay none;
     none.ball({0, 0.4f, 0}, vec3(0.3f));
@@ -442,9 +413,8 @@ void garbMan(Work& w) {
 
 void garbWoman(Work& w, bool child) {
     const Build build = child ? Build::Child : Build::Woman;
-    const Clay flesh = body(build);
+    const Clay flesh = body(build, false);
     const float cell = w.cell(), thick = std::max(0.0098f, cell * 1.5f);
-    boots(w, build, flesh);
     const float hips = child ? 0.088f : 0.103f;
     // a tunic of two hides laced over one shoulder, belted, ragged at the thigh
     engine::cover(w.s, flesh, {-0.22f, 0.24f, -0.18f}, {0.22f, 0.93f, 0.18f}, cell,
@@ -505,6 +475,278 @@ void garbWoman(Work& w, bool child) {
     for (int i = 1; i < 10; ++i) bead(w, pts[static_cast<size_t>(i)] + vec3(0, -0.006f, 0.004f), vec3(0.0058f, 0.0078f, 0.0048f) * (i == 5 ? 1.5f : 1.0f), on(Chest, Neck, 0.8f, i % 3 ? Stuff::Bone : Stuff::Pigment));
 }
 
+// --- cut and sewn: what the needle brought. Everything follows the body, a little away from it.
+struct Tailor {
+    Build build;
+    Rest r;
+    Clay flesh, torso;                          // with arms, and without
+    float ease, hem, flare, hips, waist;        // room inside; where it ends; how much wider it is there
+    static constexpr int kRows = 22;
+    float wide[kRows], front[kRows], back[kRows];          // of the trunk, from the waist to the collarbones: hide hangs from its highest points
+    Tailor(Build b, float ease_, float hem_, float flare_, float waist_) : build(b), r(restOf(b)), flesh(body(b)), torso(body(b, false)), ease(ease_), hem(hem_), flare(flare_), hips(b == Build::Man ? 0.107f : b == Build::Woman ? 0.103f : 0.090f), waist(waist_) {
+        const auto from = [&](vec3 p, vec3 way) { for (int k = 0; k < 24; ++k) p += way * torso.dist(p) * 0.9f; return p; };
+        float raw[3][kRows];
+        for (int i = 0; i < kRows; ++i) {
+            const float y = rowY(i);
+            raw[0][i] = std::min(std::abs(from({0.30f * step01(0.70f, 0.60f, y) + 0.10f, y, 0}, {-1, 0, 0}).x), r.shoulder.x - 0.030f), raw[1][i] = raw[2][i] = 0;
+            if (y > 0.66f) raw[0][i] = std::max(raw[0][i], r.shoulder.x - 0.036f);
+            for (const float x : {0.0f, 0.03f, 0.055f, 0.075f, 0.09f}) {
+                const float side = x / (raw[0][i] + 0.0025f), round = side < 0.92f ? std::cbrt(1 - side * side * side) : 9.0f;      // so that no rib shows through
+                raw[1][i] = std::max(raw[1][i], from({x, y, 0.25f}, {0, 0, -1}).z / round), raw[2][i] = std::max(raw[2][i], -from({x, y, -0.25f}, {0, 0, 1}).z / round);
+            }
+        }
+        float* out[3] = {wide, front, back};
+        for (int k = 0; k < 3; ++k) {
+            for (int i = kRows - 2; i >= 0; --i) raw[k][i] = std::max(raw[k][i], raw[k][i + 1] - 0.0034f);          // it falls from the chest to the belt, and does not follow the waist
+            float over = 0;
+            for (int i = 0; i < kRows; ++i) {
+                float sum = 0, all = 0;
+                for (int j = 0; j < kRows; ++j) { const float f = std::exp(-static_cast<float>((i - j) * (i - j)) / 9.0f); sum += raw[k][j] * f, all += f; }
+                out[k][i] = sum / all, over = std::max(over, raw[k][i] - out[k][i]);
+            }
+            for (int i = 0; i < kRows; ++i) out[k][i] += std::min(over, 0.006f) + 0.0015f;
+        }
+    }
+    static float rowY(int i) { return 0.55f + 0.32f * static_cast<float>(i) / (kRows - 1); }
+    float trunk(vec3 p) const {
+        const float f = std::clamp((p.y - 0.55f) / 0.32f * (kRows - 1), 0.0f, kRows - 1.001f);
+        const auto i = static_cast<size_t>(f);
+        const float k = f - static_cast<float>(i), x = glm::mix(wide[i], wide[i + 1], k), z = p.z > 0 ? glm::mix(front[i], front[i + 1], k) : glm::mix(back[i], back[i + 1], k);
+        const vec2 q(std::abs(p.x) / x, std::abs(p.z) / z);
+        return (std::cbrt(q.x * q.x * q.x + q.y * q.y * q.y) - 1) * std::min(x, z) * 0.9f + 0.06f * step01(0.83f, 0.89f, p.y);
+    }
+    bool sleeve(vec3 p) const { return std::abs(p.x) > (p.y < 0.60f ? hips + 0.075f : r.shoulder.x + 0.030f); }
+    // along the forearm: 0 at the elbow, 1 in the palm
+    float reach(vec3 p) const {
+        const vec3 q(std::abs(p.x), p.y, p.z), dir = r.palm - r.elbow;
+        return glm::dot(q - r.elbow, dir) / glm::dot(dir, dir);
+    }
+    float fall(vec3 p) const { return std::clamp((0.57f - p.y) / (0.57f - hem), 0.0f, 1.0f); }      // below the waist
+    float hemAt(vec3 p) const { return hem + 0.010f * std::sin(std::atan2(p.z, p.x) * 2 + 0.6f) - (p.z < 0 ? 0.020f : 0.0f) * std::min(1.0f, -p.z * 14); }     // longer behind
+    // How far outside of the garment p is, if it had no openings.
+    float form(vec3 p, float d, bool armless = false) const {
+        const float t = fall(p), a = std::atan2(p.z, p.x);
+        if (!armless && sleeve(p)) return d - ease - 0.0019f * std::sin(p.y * 105 + p.x * 60 + 2.2f * std::sin(p.x * 44 + p.z * 31));
+        const vec2 pit(std::abs(p.x) - armpit(0.79f, r, of(build).limb), p.y - 0.79f);          // it is drawn together at the armpits, and gathered above the belt
+        const float creases = 0.0017f * std::sin(std::atan2(pit.y, pit.x) * 9 + 1.5f * std::sin(p.x * 31)) * std::exp(-glm::dot(pit, pit) / 0.0060f) * step01(0.012f, 0.055f, glm::length(pit))
+                            + 0.0026f * std::sin(a * 15 + 1.3f * std::sin(a * 4 + p.y * 20)) * std::exp(-(p.y - 0.605f) * (p.y - 0.605f) / 0.0016f);
+        const float folds = 0.0060f * std::sin(a * 9 + p.y * 12 + 0.5f) * t + 0.0035f * std::sin(a * 17 + 2) * t;
+        const vec2 rad(glm::mix(hips, hips + flare, std::sqrt(t)) + ease, glm::mix(0.080f, 0.080f + flare * 0.9f, std::sqrt(t)) + ease);
+        const float skirt = (glm::length(vec2(p.x, p.z) / rad) - 1) * rad.y, chest = std::min(d, trunk(p)) - ease - creases * (1 - t) - waist * std::exp(-(p.y - 0.60f) * (p.y - 0.60f) / 0.004f);
+        return glm::mix(std::min(skirt - folds, d - ease), chest, step01(0.52f, 0.62f, p.y));
+    }
+    // Between the sleeve and the side, or they would grow together: more than 0 inside the gap.
+    float slit(vec3 p, float cell) const { return std::min(std::max(cell * 0.55f, 0.0035f) - std::abs(std::abs(p.x) - armpit(p.y, r, of(build).limb)), std::min(0.785f - p.y, p.y - 0.58f)); }
+    float round(vec3 p) const { return glm::length(vec2(p.x * 0.94f, p.z + 0.014f)); }                    // how far from the neck
+    float neck(vec3 p) const { return std::min(kNeck * (build == Build::Child ? 0.80f : 1.0f) - round(p), p.y - 0.825f); }
+    static constexpr float kNeck = 0.066f;
+    void bones(vec3 p, Paint& a, bool armless = false) const {
+        if ((!armless && sleeve(p)) || p.y > 0.62f) {                             // as the flesh under it
+            ribs(p, a, r, of(build).limb, 0.004f);
+            return;
+        }
+        if (p.y < 0.54f) skirtBones(p, a, 0.54f, hem + 0.05f);
+        else bind(a, Chest, Pelvis, step01(0.52f, 0.64f, p.y));
+    }
+    vec3 lo() const { return {-r.palm.x - 0.05f, hem - 0.05f, -0.20f}; }
+    vec3 hi() const { return {r.palm.x + 0.05f, 0.965f, 0.20f}; }
+};
+
+// Bands round the body or an arm, laid on top of the garment.
+void band(Work& w, const Tailor& t, bool arms, const std::function<float(vec3)>& where /* distance from its middle */, float half, float proud, Stuff stuff, vec3 color, vec3 lo, vec3 hi) {
+    const float thick = std::max(proud, w.cell() * 0.55f);
+    engine::cover(w.s, arms ? t.flesh : t.torso, lo, hi, w.cell(),
+        [&](vec3 p, float d) { return std::max(std::abs(t.form(p, d, !arms) - proud * 0.3f) - thick, (std::abs(where(p)) - half) * 0.9f); },
+        [&](vec3 p, vec3 n, Paint& a) { t.bones(p, a, !arms), a.stuff = static_cast<int>(stuff), a.color = color, a.ink = 0.4f, inside(p, n, a); });
+}
+
+// A string hanging from a hem or a seam.
+void fringe(Work& w, vec3 from, vec3 way, float length, uint32_t h, const engine::Painter& paint, vec3 color) {
+    const vec3 stray = (vec3(hash01(h), 0, hash01(h + 1)) - 0.5f) * length * 0.35f;
+    strand(w, {from, from + way * length * 0.5f + stray * 0.4f, from + way * length + stray}, w.close ? 0.0021f : 0.0036f, 0.6f, {0.3f, 0.2f, 1}, color, color * 0.8f, paint, 0.6f, 4);
+}
+
+void leggings(Work& w, Build build) {
+    const Rest r = restOf(build);
+    const Clay flesh = body(build);
+    engine::cover(w.s, flesh, {-0.18f, r.ankle.y, -0.14f}, {0.18f, 0.58f, 0.15f}, w.cell(),
+        [&](vec3 p, float d) {
+            const float ax = std::abs(p.x), knee = std::exp(-(p.y - r.knee.y) * (p.y - r.knee.y) / 0.0030f), foot = step01(0.16f, 0.09f, p.y);
+            const float crease = 0.0022f * std::sin(p.y * 170 + ax * 60 + p.z * 40) * (0.35f + knee + foot);
+            const float seam = 0.0022f * std::exp(-p.z * p.z / 0.000016f) * (ax > r.knee.x ? 1.0f : 0.0f);
+            return std::max({d - 0.0068f - crease - seam - 0.004f * foot, p.y - 0.560f, r.ankle.y + 0.006f - p.y});
+        },
+        [&](vec3 p, vec3, Paint& a) {
+            a.stuff = static_cast<int>(Stuff::Hide), a.color = vec3(0.70f, 0.60f, 0.52f) * (1 - 0.25f * step01(0.20f, 0.08f, p.y));
+        });
+    for (float side : {-1.0f, 1.0f}) {          // tied under the knee, and a fringe down the outer seam
+        const int shin = side > 0 ? ShinL : ShinR, thigh = side > 0 ? ThighL : ThighR;
+        const float L = of(build).limb;
+        std::vector<vec3> pts;
+        for (int i = 0; i <= 14; ++i) {
+            const float a = 2 * kPi * static_cast<float>(i) / 14;
+            pts.push_back(vec3(glm::mix(r.knee.x, r.ankle.x, 0.16f) * side, r.knee.y - 0.034f + 0.004f * std::sin(a), r.knee.z - 0.008f) + vec3(std::cos(a) * 0.0455f, 0, std::sin(a) * 0.0470f) * L);
+        }
+        thong(w, pts, 0.0042f, on(shin, thigh, 0.8f, Stuff::Hide), vec3(0.36f, 0.27f, 0.22f), 0.8f);
+        if (w.tiny) continue;
+        const int many = w.close ? 26 : 9;
+        for (int i = 0; i < many; ++i) {
+            const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(many), y = glm::mix(0.500f, 0.120f, t);
+            const vec3 mid = y > r.knee.y ? glm::mix(r.knee, r.hip, (y - r.knee.y) / (r.hip.y - r.knee.y)) : glm::mix(r.ankle, r.knee, (y - r.ankle.y) / (r.knee.y - r.ankle.y));
+            vec3 p(mid.x + 0.10f, y, mid.z);
+            for (int k = 0; k < 8; ++k) p.x -= flesh.dist(p) - 0.0066f;
+            fringe(w, vec3(p.x * side, p.y, p.z), glm::normalize(vec3(side * 0.55f, -1, 0)), 0.026f, static_cast<uint32_t>(i) * 7 + 300, on(y > r.knee.y ? thigh : shin, y > r.knee.y ? thigh : shin, 1, Stuff::Hide, 0.2f), vec3(0.62f, 0.52f, 0.45f));
+        }
+    }
+}
+
+Tailor shirtFor(Build b) { return {b, 0.0080f, b == Build::Child ? 0.350f : b == Build::Woman ? 0.300f : 0.365f, b == Build::Woman ? 0.040f : 0.034f, -0.004f}; }
+
+void shirt(Work& w, Build build) {
+    const Tailor t = shirtFor(build);
+    const float cell = w.cell(), roomy = w.tiny ? 0.003f : 0.0f;
+    engine::cover(w.s, t.flesh, t.lo(), t.hi(), cell,
+        [&](vec3 p, float d) {
+            const bool arm = t.sleeve(p);
+            const float ax = std::abs(p.x), over_ = std::abs(ax - t.r.shoulder.x + 0.012f - 0.10f * (p.y - 0.80f)), side = std::abs(p.z + 0.004f);
+            float seam = p.y > 0.76f && !arm ? 0.0016f * std::exp(-over_ * over_ / 0.000012f) : 0.0f;         // where the sleeve is set in
+            if (!arm && p.y < 0.76f) seam = std::max(seam, 0.0016f * std::exp(-side * side / 0.000012f));    // and down the side
+            const float end = arm ? (t.reach(p) - 0.80f) * 0.19f : std::max(t.hemAt(p) - p.y, t.neck(p));
+            return std::max({t.form(p, d) - roomy - seam, end, t.slit(p, cell)});
+        },
+        [&](vec3 p, vec3 n, Paint& a) {
+            t.bones(p, a), a.stuff = static_cast<int>(Stuff::Hide), a.ink = 0.8f;
+            const float low = t.sleeve(p) ? step01(0.2f, 0.9f, t.reach(p)) * 0.7f : t.fall(p);
+            a.color = glm::mix(vec3(1.06f, 1.04f, 1.0f), vec3(0.76f, 0.68f, 0.61f), low * low) * (n.y < -0.85f ? 0.35f : 1.0f);
+        });
+    // a yoke, cuffs and a border at the hem rubbed with the tribe's ochre
+    const vec3 lo = t.lo(), hi = t.hi();
+    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.030f; }, 0.0125f, 0.0042f, Stuff::Pigment, vec3(0.92f), {-0.20f, lo.y, -0.20f}, {0.20f, t.hem + 0.08f, 0.20f});
+    band(w, t, true, [&](vec3 p) { return t.sleeve(p) || p.y > 0.60f ? (t.reach(p) - 0.71f) * 0.19f : 1.0f; }, 0.0085f, 0.0042f, Stuff::Pigment, vec3(0.92f), {lo.x, 0.48f, -0.08f}, {hi.x, 0.62f, 0.10f});
+    band(w, t, false, [&](vec3 p) { return std::max(std::abs(t.round(p) - t.kNeck * (build == Build::Child ? 0.80f : 1.0f) - 0.0150f) + 0.6f * std::max(0.0f, 0.850f - p.y), p.y < 0.815f ? 1.0f : 0.0f); }, 0.0095f, 0.0062f, Stuff::Pigment, vec3(0.95f), {-0.10f, 0.80f, -0.12f}, {0.10f, hi.y, 0.10f});
+    // belt, pouch and knife
+    band(w, t, false, [&](vec3 p) { return p.y - 0.572f - 0.05f * p.z; }, 0.0130f, 0.0060f, Stuff::Hide, vec3(0.42f, 0.32f, 0.26f), {-0.19f, 0.53f, -0.17f}, {0.19f, 0.62f, 0.17f});
+    if (build != Build::Child) {
+        const float x = t.hips + 0.012f;
+        bead(w, {0.012f, 0.574f, 0.099f}, {0.020f, 0.0070f, 0.0065f}, on(Pelvis, Chest, 0.7f, Stuff::Bone));
+        bead(w, {x - 0.004f, 0.520f, 0.052f}, {0.021f, 0.027f, 0.014f}, on(Pelvis, ThighL, 0.6f, Stuff::Hide), {0, 0.9f, 0});
+        strand(w, {{-x - 0.012f, 0.585f, 0.026f}, {-x - 0.022f, 0.52f, 0.024f}, {-x - 0.034f, 0.44f, 0.016f}}, 0.0125f, 0.45f, {-1, 0, 0}, vec3(0.45f, 0.34f, 0.28f), vec3(0.38f, 0.28f, 0.23f), on(Pelvis, ThighR, 0.5f, Stuff::Hide));
+        strand(w, {{-x - 0.010f, 0.620f, 0.028f}, {-x - 0.012f, 0.580f, 0.026f}}, 0.0080f, 0.9f, {-1, 0, 0}, vec3(1), vec3(0.8f), on(Pelvis, ThighR, 0.6f, Stuff::Bone), 1);
+    }
+    if (w.tiny) return;
+    for (int i = 0, many = w.close ? 120 : 44; i < many; ++i) {
+        const float a = 2 * kPi * (static_cast<float>(i) + 0.5f) / static_cast<float>(many);
+        vec3 p(std::cos(a) * 0.24f, 0, std::sin(a) * 0.24f);
+        p.y = t.hemAt(p) + 0.004f;
+        for (int k = 0; k < 12; ++k) p -= vec3(std::cos(a), 0, std::sin(a)) * t.form(p, t.torso.dist(p), true);
+        fringe(w, p - vec3(std::cos(a), 0, std::sin(a)) * 0.003f, {std::cos(a) * 0.12f, -1, std::sin(a) * 0.12f}, 0.034f, static_cast<uint32_t>(i) * 11 + 900, [&](vec3 q, vec3, Paint& p_) { skirtBones(q, p_, 0.54f, t.hem + 0.05f), p_.stuff = static_cast<int>(Stuff::Hide), p_.ink = 0.2f; }, vec3(0.74f, 0.64f, 0.56f));
+    }
+}
+
+// As on the man of Sungir: strings of ivory beads across the breast and round the arms, thousands of them, years of work.
+void ivory(Work& w, Build build) {
+    const Tailor t = shirtFor(build);
+    const float step = w.close ? 0.0092f : w.tiny ? 0.040f : 0.0170f;
+    const auto string = [&](const std::function<vec3(float)>& ray, vec3 toward, int bone, int other, float share, bool arm) {   // points outside, each let down onto the cloth
+        vec3 last(9);
+        std::vector<vec3> line;
+        for (float a = 0; a < 1; a += w.close ? 0.004f : 0.010f) {
+            vec3 p = ray(a);
+            const vec3 middle(arm ? toward.x : 0.0f, p.y, arm ? toward.z : 0.0f), in = glm::normalize(middle - p);
+            for (int k = 0; k < 14; ++k) p += in * std::min(t.form(p, (arm ? t.flesh : t.torso).dist(p), !arm) * 0.95f, 0.05f);
+            if (glm::distance(p, last) < step || std::abs(t.form(p, (arm ? t.flesh : t.torso).dist(p), !arm)) > 0.003f || (arm && (p.x * toward.x < 0 || std::abs(p.x) < armpit(p.y, t.r, of(build).limb) + 0.012f || t.flesh.dist(p) > t.ease + 0.004f))) continue;
+            last = p, line.push_back(p - in * 0.0016f);
+        }
+        if (w.tiny) { if (line.size() > 1) thong(w, line, 0.0062f, on(bone, other, share, Stuff::Bone, 0), vec3(0.95f), 0.7f, {0, 1, 0}); return; }
+        for (const vec3& p : line) {
+            const vec3 out = glm::normalize(p - vec3(arm ? toward.x : 0.0f, p.y, arm ? toward.z : 0.0f));
+            strand(w, {p - vec3(0, 0.0042f, 0), p + out * 0.0008f, p + vec3(0, 0.0042f, 0)}, w.close ? 0.0036f : 0.0066f, 0.8f, out, vec3(1.0f), vec3(1.0f), on(bone, other, share, Stuff::Bone, 0.25f), 0.80f, w.close ? 6 : 4);
+        }
+    };
+    for (int i = 0; i < 4; ++i) {
+        const float y = 0.800f - 0.040f * static_cast<float>(i);
+        string([&](float a) { const float k = 2 * kPi * a; return vec3(std::cos(k) * 0.128f, y + 0.012f * std::cos(2 * k), std::sin(k) * 0.20f); }, {}, Chest, Pelvis, step01(0.52f, 0.64f, y), false);
+    }
+    for (int side = 0; side < 2; ++side)
+        for (int i = 0; i < 3; ++i) {
+            const float s = side ? 1.0f : -1.0f, k = i == 0 ? 0.42f : i == 1 ? 0.54f : 0.22f;
+            const vec3 mid = (i < 2 ? glm::mix(t.r.shoulder, t.r.elbow, k) : glm::mix(t.r.elbow, t.r.palm, k)) * vec3(s, 1, 1);
+            string([&](float a) { const float q = 2 * kPi * a; return mid + vec3(std::cos(q) * 0.065f, 0, std::sin(q) * 0.065f); }, mid, (i < 2 ? ArmR : ForeR) + side, (i < 2 ? ArmR : ForeR) + side, 1, true);
+        }
+}
+
+// The hair outside, a second skin with the hair inside under it: the warmest thing people ever made before houses.
+void coat(Work& w, Build build) {
+    const Tailor t{build, build == Build::Child ? 0.016f : 0.0185f, build == Build::Child ? 0.330f : build == Build::Woman ? 0.300f : 0.330f, 0.040f, -0.002f};
+    const size_t from = w.mark();
+    const auto down = [&](vec3 p, vec3 n) { return t.sleeve(p) ? n * 0.10f + glm::normalize(t.r.palm - t.r.elbow) * vec3(p.x > 0 ? 1 : -1, 1, 1) : n * 0.12f + vec3(p.x * 0.7f, -1, p.z * 0.4f); };
+    engine::cover(w.s, t.flesh, t.lo(), t.hi() + vec3(0.02f), w.cell(),
+        [&](vec3 p, float d) {
+            const float end = t.sleeve(p) ? (t.reach(p) - 0.82f) * 0.19f : std::max(t.hemAt(p) - p.y, t.neck(p));
+            return std::max({t.form(p, d), end, t.slit(p, w.cell())});
+        },
+        [&](vec3 p, vec3 n, Paint& a) {
+            t.bones(p, a), a.stuff = static_cast<int>(Stuff::Fur), a.ink = 0.7f;
+            const float low = t.sleeve(p) ? 0.5f * step01(0.0f, 0.9f, t.reach(p)) : t.fall(p);
+            a.color = glm::mix(vec3(1.0f), vec3(0.74f, 0.68f, 0.63f), low) * (n.y < -0.85f ? 0.35f : 1.0f);
+        });
+    fur(w, from, build == Build::Child ? 1100 : 1900, 0.030f, 0.0070f, 71, down, vec3(0.70f), vec3(1.10f));
+    // inlaid bands of dyed skin, and long wolf hair at the cuffs and the hem
+    const vec3 lo = t.lo(), hi = t.hi();
+    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.052f; }, 0.0130f, 0.0095f, Stuff::Pigment, vec3(0.95f), {-0.22f, lo.y, -0.22f}, {0.22f, t.hem + 0.10f, 0.22f});
+    band(w, t, true, [&](vec3 p) { return p.y > 0.60f && std::abs(p.x) > std::max(t.r.shoulder.x - 0.01f, armpit(p.y, t.r, of(build).limb) + std::max(0.004f, w.cell() * 0.6f)) ? glm::dot(vec3(std::abs(p.x), p.y, p.z) - glm::mix(t.r.shoulder, t.r.elbow, 0.46f), glm::normalize(t.r.elbow - t.r.shoulder)) : 1.0f; }, 0.0135f, 0.0095f, Stuff::Pigment, vec3(0.95f), {lo.x, 0.68f, -0.10f}, {hi.x, 0.84f, 0.10f});
+    const size_t trim = w.mark();
+    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.016f; }, 0.0100f, 0.0060f, Stuff::Fur, vec3(0.55f), {-0.22f, lo.y, -0.22f}, {0.22f, t.hem + 0.06f, 0.22f});
+    band(w, t, true, [&](vec3 p) { return t.sleeve(p) || p.y > 0.60f ? (t.reach(p) - 0.77f) * 0.19f : 1.0f; }, 0.0080f, 0.0060f, Stuff::Fur, vec3(0.55f), {lo.x, 0.48f, -0.10f}, {hi.x, 0.60f, 0.12f});
+    fur(w, trim, 620, 0.040f, 0.0066f, 77, [&](vec3 p, vec3 n) { return down(p, n) + n * 0.40f; }, vec3(0.42f), vec3(0.95f));
+    // a belt over it all, and a toggle at the throat
+    band(w, t, false, [&](vec3 p) { return p.y - 0.585f - 0.05f * p.z; }, 0.0105f, 0.0110f, Stuff::Hide, vec3(0.42f, 0.32f, 0.26f), {-0.20f, 0.54f, -0.18f}, {0.20f, 0.63f, 0.18f});
+    if (build == Build::Child) return;
+    bead(w, {0.010f, 0.588f, 0.118f}, {0.022f, 0.0075f, 0.0070f}, on(Pelvis, Chest, 0.6f, Stuff::Bone));
+    strand(w, {{-t.hips - 0.036f, 0.590f, 0.026f}, {-t.hips - 0.050f, 0.52f, 0.024f}, {-t.hips - 0.064f, 0.44f, 0.016f}}, 0.0130f, 0.45f, {-1, 0, 0}, vec3(0.45f, 0.34f, 0.28f), vec3(0.38f, 0.28f, 0.23f), on(Pelvis, ThighR, 0.5f, Stuff::Hide));
+    strand(w, {{-t.hips - 0.032f, 0.630f, 0.028f}, {-t.hips - 0.036f, 0.586f, 0.026f}}, 0.0085f, 0.9f, {-1, 0, 0}, vec3(1), vec3(0.8f), on(Pelvis, ThighR, 0.6f, Stuff::Bone), 1);
+}
+
+// The hood of the coat: up, a tunnel of long wolf hair with a face at its end; or down, heaped on the neck.
+void hood(Work& w, bool up) {
+    const auto at = [](float x, float y, float z) { return kChin + vec3(x, y, z); };
+    Clay c;
+    c.bone(Head).melt(0.030f);
+    const auto paint = [&](vec3 p, vec3, Paint& a) { bind(a, Head, Chest, up ? 0.10f + 0.90f * step01(0.885f, 0.985f, p.y) : 0.10f), a.stuff = static_cast<int>(Stuff::Fur), a.color = vec3(0.95f), a.ink = 0.7f; };
+    if (up) {
+        c.ball(at(0, 0.128f, -0.030f), {0.0960f, 0.0960f, 0.1040f});
+        c.ball(at(0, 0.075f, -0.010f), {0.0900f, 0.0950f, 0.0900f});
+        c.melt(0.04f).limb(at(0, 0.020f, -0.040f), at(0, -0.040f, -0.040f), 0.082f, 0.100f);
+        const vec3 mouth = at(0, 0.094f, 0.052f);                   // the rim round the face
+        const auto rim = [&](vec3 p) { const vec2 q((p.x - mouth.x) / 0.0850f, (p.y - mouth.y) / 0.1040f); return glm::length(q) - 1; };
+        const size_t from = w.mark();
+        engine::cover(w.s, c, at(-0.13f, -0.10f, -0.17f), at(0.13f, 0.25f, 0.10f), w.close ? 0.0042f : w.tiny ? 0.0130f : 0.0085f,
+            [&](vec3 p, float d) {
+                const vec3 q = p - kChin;
+                const float in = glm::length((q - vec3(0, 0.092f, 0.024f)) / vec3(0.0760f, 0.0950f, 0.1000f)) - 1;
+                return std::max({d, -in * 0.076f, (p.z - mouth.z) * 0.9f + 0.10f * (p.y - mouth.y)});
+            }, paint);
+        fur(w, from, 900, 0.026f, 0.0068f, 81, [&](vec3 p, vec3 n) { return p.z > 0.045f + kChin.z || glm::dot(n, p - at(0, 0.092f, 0.024f)) < 0 ? vec3(0) : n * 0.15f + vec3(p.x * 1.5f, -0.75f, -0.55f); }, vec3(0.70f), vec3(1.10f));
+        const size_t ruff = w.mark();
+        engine::cover(w.s, c, at(-0.13f, -0.05f, 0.0f), at(0.13f, 0.24f, 0.10f), w.close ? 0.0050f : w.tiny ? 0.0130f : 0.0085f,
+            [&](vec3 p, float) { return glm::length(vec2(rim(p) * 0.086f, p.z - mouth.z + 0.10f * (p.y - mouth.y))) - 0.0150f; }, [&](vec3 p, vec3 n, Paint& a) { paint(p, n, a), a.color = vec3(0.46f), a.ink = 0; });
+        fur(w, ruff, 760, 0.052f, 0.0066f, 83, [&](vec3 p, vec3 n) {
+            const vec2 out = glm::normalize(vec2(p.x - mouth.x, p.y - mouth.y) + vec2(1e-4f));
+            if (n.x * out.x + n.y * out.y < -0.25f) return vec3(0);          // none into the face
+            return vec3(out.x, out.y * 0.85f - 0.10f, 0.34f) + n * 0.10f;
+        }, vec3(0.50f), vec3(1.25f));
+    } else {
+        c.both([&] {
+            c.limb(at(0.076f, -0.040f, 0.030f), at(0.074f, 0.000f, -0.050f), 0.021f, 0.032f);
+            c.limb(at(0.074f, 0.000f, -0.050f), at(0, 0.004f, -0.105f), 0.032f, 0.044f);
+            c.limb(at(0, 0.004f, -0.105f), at(0, -0.060f, -0.128f), 0.042f, 0.026f);
+        });
+        const size_t from = w.mark();
+        engine::cover(w.s, c, at(-0.14f, -0.13f, -0.20f), at(0.14f, 0.08f, 0.08f), w.cell(), {}, paint);
+        fur(w, from, 620, 0.048f, 0.0072f, 87, [](vec3 p, vec3 n) { return n * 0.45f + vec3(p.x, -0.35f, -0.25f); }, vec3(0.55f), vec3(1.15f));
+    }
+}
+
 // The pelt down the back.
 void cape(Work& w) {
     constexpr int kCols = 18, kRows = 16;
@@ -552,8 +794,8 @@ void cape(Work& w) {
     quads(base);
     fur(w, from, 2600, 0.055f, 0.0085f, 31, [](vec3 p, vec3 n) {       // long hair is left on along the edges only
         const float edge = std::max(step01(0.36f, 0.31f, p.y), step01(-0.095f, -0.055f, p.z - 0.10f * (0.888f - p.y) + 0.06f * p.y - 0.03f));
-        return edge > 0.5f ? n * 0.42f + vec3(p.x * 0.8f, -1, 0) : vec3(0);
-    }, vec3(0.42f), vec3(1.35f));
+        return edge > 0.5f ? n * 0.30f + vec3(p.x * 0.8f, -1, 0) : vec3(0);
+    }, vec3(0.50f), vec3(1.12f));
     quads(base + sheet);
 }
 
@@ -572,7 +814,7 @@ void mantle(Work& w) {
         const float reach = step01(0.115f, 0.19f, std::abs(p.x)) * 0.45f;
         bind(a, Chest, p.x > 0 ? ArmL : ArmR, 1 - reach), a.stuff = static_cast<int>(Stuff::Fur), a.color = vec3(0.55f);
     });
-    fur(w, from, 1500, 0.070f, 0.0082f, 41, [](vec3 p, vec3 n) { return n * 0.55f + vec3(p.x * 2.2f, -0.72f, p.z > 0 ? 0.15f : -0.35f); }, vec3(0.42f), vec3(1.45f));
+    fur(w, from, 1500, 0.066f, 0.0080f, 41, [](vec3 p, vec3 n) { return n * 0.30f + vec3(p.x * 2.4f, -0.80f, p.z > 0 ? 0.22f : -0.32f); }, vec3(0.50f), vec3(1.18f));
 }
 
 // The hunter wears the face of the wolf that taught them.
@@ -609,8 +851,8 @@ void wolfHood(Work& w) {
     fur(w, from, 1250, 0.034f, 0.0052f, 51, [](vec3 p, vec3 n) {
         const vec3 q = p - kChin;
         const float snout = step01(0.03f, 0.09f, q.z), ear = step01(0.205f, 0.23f, q.y) * step01(0.02f, 0.04f, std::abs(q.x));
-        return glm::mix(glm::mix(vec3(q.x * 3, -0.35f, -0.9f), vec3(0, 0.05f, -1), snout), vec3(q.x, 1, -0.3f), ear) * (snout > 0.5f ? 0.8f : 1.0f) + n * (snout > 0.5f ? 0.02f : 0.22f);
-    }, vec3(0.44f), vec3(1.35f));
+        return glm::mix(glm::mix(vec3(q.x * 3, -0.35f, -0.9f), vec3(0, 0.05f, -1), snout), vec3(q.x, 1, -0.3f), ear) * (snout > 0.5f ? 0.8f : 1.0f) + n * (snout > 0.5f ? 0.02f : 0.14f);
+    }, vec3(0.52f), vec3(1.12f));
     for (float s : {-1.0f, 1.0f})
         for (int i = 0; i < 5; ++i) {       // its teeth over the hunter's brow
             const float t = static_cast<float>(i) / 4, len = i == 3 ? 0.024f : 0.0105f;
@@ -674,27 +916,40 @@ void feathers(Work& w) {
 
 // Hair near the skull goes with the head, what hangs lower rests on the back.
 engine::Painter hairy(Stuff m = Stuff::Hair) {
-    return [m](vec3 p, vec3, Paint& a) { bind(a, Head, Chest, 0.12f + 0.88f * step01(0.86f, 0.965f, p.y)), a.stuff = static_cast<int>(m), a.ink = 0.5f; };
+    return [m](vec3 p, vec3, Paint& a) { bind(a, Head, Chest, 0.12f + 0.88f * step01(0.86f, 0.965f, p.y)), a.stuff = static_cast<int>(m), a.ink = m == Stuff::Hair ? 0.18f : 0.5f; };
 }
 
-// The scalp, down to a hairline.
-void scalp(Work& w, float line, float lift, float sides = 0, float recede = 0.012f, float temple = 0) {
+// The scalp, down to a hairline where the hair thins out. Combed towards `to`.
+// The skull as hair sees it.
+Clay cranium() {
     Clay c;
     c.bone(Head).melt(0.03f);
     c.ball(kChin + vec3(0, 0.142f, -0.020f), {0.0700f, 0.0655f, 0.0850f});
-    c.ball(kChin + vec3(0, 0.148f, 0.022f), {0.0570f, 0.0430f, 0.0400f});
+    c.ball(kChin + vec3(0, 0.150f, 0.020f), {0.0565f, 0.0440f, 0.0425f});
     c.ball(kChin + vec3(0, 0.080f, -0.050f), {0.0560f, 0.0500f, 0.0500f});
+    return c;
+}
+
+void scalp(Work& w, float line, float lift, float sides = 0, float recede = 0.012f, float temple = 0, vec3 to = {0, 0.150f, -0.112f}, float shaved = 0) {
+    const Clay c = cranium();
+    // the hairline: across the brow, down before the ear, round behind it to the nape
+    const auto edge = [=](vec3 q) {
+        const float ahead = step01(0.005f, 0.042f, q.z), ax = std::abs(q.x);
+        const float brow = line + recede * step01(0.008f, 0.036f, ax) - temple * step01(temple > 0.06f ? 0.002f : 0.022f, 0.058f, ax) - 0.33f * recede * step01(0.012f, 0.0f, ax), ear = 0.066f + sides, back = 0.034f + sides;
+        return glm::mix(glm::mix(back, ear, step01(-0.045f, -0.012f, q.z)), brow, ahead) - q.y;
+    };
     engine::cover(w.s, c, kChin + vec3(-0.10f, 0.0f, -0.13f), kChin + vec3(0.10f, 0.24f, 0.09f), w.close ? 0.0036f : w.tiny ? 0.0120f : 0.0082f,
         [=](vec3 p, float d) {
             const vec3 q = p - kChin;
-            const float ahead = step01(0.005f, 0.042f, q.z), ax = std::abs(q.x);
-            // the hairline: across the brow, down before the ear, round behind it to the nape
-            const float brow = line + recede * step01(0.008f, 0.036f, ax) - temple * step01(0.022f, 0.056f, ax) - 0.33f * recede * step01(0.012f, 0.0f, ax), ear = 0.066f + sides, back = 0.034f + sides;
-            const float edge = glm::mix(glm::mix(back, ear, step01(-0.045f, -0.012f, q.z)), brow, ahead) - q.y + 0.0016f * std::sin(q.x * 310);
-            const float groove = 0.0005f * std::sin(std::atan2(q.x, 0.05f + std::abs(q.z + 0.02f)) * 46 + q.z * 40);
-            return std::max(d - lift + groove, edge * 0.7f);
+            const float over_ = edge(q), groove = 0.0005f * std::sin(std::atan2(q.x, 0.05f + std::abs(q.z + 0.02f)) * 46 + q.z * 40);
+            return std::max(d - lift * step01(0.004f, -0.016f, over_) - 0.0010f + groove, over_ * 0.7f - 0.004f);
         },
-        [](vec3, vec3, Paint& a) { bind(a, Head, Head, 1), a.stuff = static_cast<int>(Stuff::Hair), a.color = vec3(0.66f), a.ink = 0.6f; });
+        [=](vec3 p, vec3 n, Paint& a) {
+            const vec3 q = p - kChin, way = to - q;
+            bind(a, Head, Head, 1), a.stuff = static_cast<int>(Stuff::Hair), a.color = vec3(0.66f), a.ink = 0.35f;
+            a.comb = way - n * glm::dot(way, n) + vec3(0, -0.004f, 0);
+            a.bald = std::max(step01(-0.012f, 0.005f, edge(q)), shaved * step01(0.030f, 0.050f, std::abs(q.x)) * step01(0.200f, 0.172f, q.y));
+        });
 }
 
 vec3 onSkull(float around, float up, float lift = 0.004f) {      // around: 0 front, +-pi back; up: 0 ear level, pi/2 crown
@@ -708,27 +963,31 @@ vec3 over(vec3 p, float lift) {
     return c + glm::normalize(d) * (r + lift);
 }
 
-void lockFrom(Work& w, vec3 root, vec3 flow, float length, float drop, float width, uint32_t h, float thick = 0.55f) {
+// Many fine locks near by, few broad ones from afar.
+int locks(const Work& w, int n) { return w.close ? n * 5 / 2 : w.tiny ? n / 3 : n * 3 / 4; }
+float broad(const Work& w, float width) { return width * (w.close ? 0.62f : w.tiny ? 1.9f : 1.15f); }
+
+void lockFrom(Work& w, vec3 root, vec3 flow, float length, float drop, float width, uint32_t h, float thick = 0.38f) {
     const vec3 n = glm::normalize(root - kChin - vec3(0, 0.12f, -0.02f)), wave = (vec3(hash01(h), hash01(h + 1), hash01(h + 2)) - 0.5f) * 0.024f;
-    const float tone = 0.74f + 0.5f * hash01(h + 3);
+    const float tone = 0.82f + 0.34f * hash01(h + 3);
     strand(w, {root - n * 0.006f, root + flow * length * 0.30f + n * 0.007f, root + flow * length * 0.62f + n * 0.004f - vec3(0, drop * 0.35f, 0) + wave,
-               root + flow * length * 0.85f - vec3(0, drop, 0) - wave * 0.6f}, width, thick, n, vec3(0.62f) * tone, vec3(1.18f) * tone, hairy());
+               root + flow * length * 0.85f - vec3(0, drop, 0) - wave * 0.6f}, width, thick, n, vec3(0.70f) * tone, vec3(1.04f) * tone, hairy(), 0.3f);
 }
 
 // Hair combed from the hairline over the skull towards `to`, close to the head, falling free after that when `fall` > 0.
 void swept(Work& w, int count, float line, vec3 to, float fall, uint32_t seed, float spread = 1) {
-    if (!w.close) count = count * 9 / 20;
+    count = locks(w, count);
     for (int i = 0; i < count; ++i) {
         const auto h = static_cast<uint32_t>(i) * 43 + seed;
         const float a = (static_cast<float>(i) + hash01(h)) / static_cast<float>(count) * 2 * spread - spread, ax = std::abs(a), layer = hash01(h + 1);
-        const float x = std::sin(a * 1.45f) * 0.066f, y = glm::mix(line - 0.004f + 0.012f * step01(0.15f, 0.6f, ax), 0.085f, step01(0.72f, 1.0f, ax)) + 0.030f * layer * (1 - ax);
+        const float x = std::sin(a * 1.45f) * 0.066f, y = glm::mix(line - 0.004f - 0.005f * step01(0.16f, 0.0f, ax) + 0.012f * step01(0.15f, 0.6f, ax), 0.085f, step01(0.72f, 1.0f, ax)) + 0.030f * layer * (1 - ax);
         const vec3 root = over(kChin + vec3(x, y, glm::mix(0.050f, 0.004f, ax * ax) - 0.03f * layer * (1 - ax)), 0.005f), n = glm::normalize(root - kChin - vec3(0, 0.12f, -0.02f));
-        const float tone = 0.72f + 0.5f * hash01(h + 2), high = (fall > 0 ? 0.0085f : 0.0040f) + 0.005f * hash01(h + 3);
+        const float tone = 0.82f + 0.32f * hash01(h + 2), high = (fall > 0 ? 0.0085f : 0.0040f) + 0.005f * hash01(h + 3);
         std::vector<vec3> pts{root - n * 0.004f};
         for (int k = 1; k < 7; ++k) pts.push_back(over(glm::mix(root, to, static_cast<float>(k) / 7), high + 0.0007f * static_cast<float>(k)));
         pts.push_back(to + vec3(root.x * 0.35f, 0, 0) + n * 0.003f);
         if (fall > 0) pts.push_back(to + vec3(root.x * 0.7f + (hash01(h + 4) - 0.5f) * 0.04f, -fall * (0.6f + 0.6f * hash01(h + 5)), -0.028f - 0.02f * hash01(h + 6)));
-        strand(w, pts, w.close ? 0.0095f : 0.0135f, 0.5f, n, vec3(0.66f) * tone, vec3(1.12f) * tone, hairy(), fall > 0 ? 0.25f : 0.5f);
+        strand(w, pts, broad(w, 0.0095f), 0.34f, n, vec3(0.78f) * tone, vec3(1.02f) * tone, hairy(), fall > 0 ? 0.25f : 0.5f);
     }
 }
 
@@ -752,36 +1011,36 @@ void braid(Work& w, const std::vector<vec3>& path, float width, float tone) {   
 void mane(Work& w) {        // swept back from the brow, down between the shoulders
     scalp(w, 0.170f, 0.004f);
     swept(w, 90, 0.170f, kChin + vec3(0, 0.150f, -0.112f), 0.15f, 5000);
-    for (int i = 0; i < (w.close ? 190 : 80); ++i) {
+    for (int i = 0; i < locks(w, 190); ++i) {
         const auto h = static_cast<uint32_t>(i) * 11 + 700;
         const float around = (hash01(h) * 2 - 1) * kPi, up = 0.02f + 1.45f * std::pow(hash01(h + 1), 0.8f);
         if (std::abs(around) < 1.7f || up > 0.85f) continue;
         const vec3 root = onSkull(around, up), back(root.x * 5.0f, -0.10f - 0.5f * step01(0.8f, 2.4f, std::abs(around)), -1.0f);
         const float len = 0.10f + 0.075f * hash01(h + 2);
-        lockFrom(w, root, glm::normalize(back), len, 0.055f + 0.09f * hash01(h + 4), w.close ? 0.0085f : 0.0135f, h + 5);
+        lockFrom(w, root, glm::normalize(back), len, 0.055f + 0.09f * hash01(h + 4), broad(w, 0.0088f), h + 5);
     }
     braid(w, {onSkull(1.45f, 0.10f, 0.006f), kChin + vec3(0.086f, 0.060f, 0.004f), kChin + vec3(0.090f, 0.000f, 0.020f), kChin + vec3(0.082f, -0.055f, 0.050f)}, 0.0078f, 0.95f);
 }
 
 void topknot(Work& w) {     // shaved at the sides, the rest bound high with a bone through it
-    scalp(w, 0.170f, 0.0012f, 0.02f);
+    scalp(w, 0.170f, 0.0006f, 0, 0.012f, 0, {0, 0.226f, -0.052f}, 0.72f);
     swept(w, 70, 0.170f, kChin + vec3(0, 0.226f, -0.052f), 0, 5200, 0.62f);
-    for (int i = 0; i < (w.close ? 50 : 24); ++i) {
+    for (int i = 0; i < locks(w, 50); ++i) {
         const auto h = static_cast<uint32_t>(i) * 13 + 900;
         const float around = (hash01(h) * 2 - 1) * kPi, up = 0.86f + 0.45f * hash01(h + 1);
         const vec3 root = onSkull(around, up, 0.003f), knot = kChin + vec3(0, 0.226f, -0.052f);
         const float tone = 0.72f + 0.45f * hash01(h + 2);
         const vec3 n = glm::normalize(root - kChin - vec3(0, 0.12f, -0.02f));
-        strand(w, {root - n * 0.004f, over(glm::mix(root, knot, 0.35f), 0.006f), over(glm::mix(root, knot, 0.7f), 0.009f), knot}, w.close ? 0.0085f : 0.012f, 0.6f, n, vec3(0.70f) * tone, vec3(0.95f) * tone, hairy(), 0.4f);
+        strand(w, {root - n * 0.004f, over(glm::mix(root, knot, 0.35f), 0.006f), over(glm::mix(root, knot, 0.7f), 0.009f), knot}, broad(w, 0.0085f), 0.36f, n, vec3(0.80f) * tone, vec3(0.96f) * tone, hairy(), 0.4f);
     }
     const vec3 knot = kChin + vec3(0, 0.226f, -0.052f);
     bead(w, knot, {0.0165f, 0.012f, 0.0165f}, on(Head, Head, 1, Stuff::Hide));
-    for (int i = 0; i < (w.close ? 46 : 24); ++i) {
+    for (int i = 0; i < locks(w, 46); ++i) {
         const auto h = static_cast<uint32_t>(i) * 17 + 1200;
         const float a = hash01(h) * 2 * kPi, r = hash01(h + 1);
         const vec3 out(std::cos(a) * r, 0.9f, std::sin(a) * r - 0.55f);
         const float tone = 0.75f + 0.5f * hash01(h + 2), len = 0.055f + 0.05f * hash01(h + 3);
-        strand(w, {knot, knot + out * len * 0.5f + vec3(0, 0.006f, 0), knot + out * len + vec3(0, -0.022f, -0.028f), knot + out * len * 1.15f + vec3(0, -0.062f, -0.045f)}, 0.0085f, 0.6f, {0, 0.3f, 1}, vec3(0.7f) * tone, vec3(1.2f) * tone, hairy());
+        strand(w, {knot, knot + out * len * 0.5f + vec3(0, 0.006f, 0), knot + out * len + vec3(0, -0.022f, -0.028f), knot + out * len * 1.15f + vec3(0, -0.062f, -0.045f)}, broad(w, 0.0085f), 0.36f, {0, 0.3f, 1}, vec3(0.76f) * tone, vec3(1.05f) * tone, hairy(), 0.2f);
     }
     strand(w, {knot + vec3(-0.052f, -0.004f, 0.004f), knot, knot + vec3(0.056f, 0.012f, -0.002f)}, 0.0046f, 1, {0, 1, 0}, vec3(0.9f), vec3(1.1f), on(Head, Head, 1, Stuff::Bone), 0.7f);
 }
@@ -797,26 +1056,30 @@ void ropes(Work& w) {       // long matted ropes, some ringed with bone
         vec3 swing(out.x * 0.035f, 0, std::min(out.z, 0.0f) * 0.045f - 0.03f);
         if (std::abs(around) < 1.4f) swing.z -= 0.075f, swing.x += root.x > 0 ? 0.028f : -0.028f;
         const vec3 a = root + swing * 0.6f + vec3(0, 0.010f, 0), b = root + swing * 1.2f - vec3(0, len * 0.48f, 0), c = root + swing * 1.35f - vec3(0, len, 0) + (vec3(hash01(h + 2), 0, hash01(h + 3)) - 0.5f) * 0.025f;
-        strand(w, {root, a, b, c}, 0.0092f, 0.95f, out, vec3(0.62f) * tone, vec3(1.10f) * tone, hairy(), 0.62f, 6);
+        strand(w, {root, a, b, c}, 0.0086f, 0.95f, out, vec3(0.74f) * tone, vec3(1.02f) * tone, hairy(), 0.62f, 6);
         if (i % 4 == 1) bead(w, glm::mix(b, c, 0.35f), {0.0105f, 0.0075f, 0.0105f}, hairy(i % 8 == 1 ? Stuff::Bone : Stuff::Pigment));
     }
 }
 
 // One half of the hair, combed from the parting down over the ear and gathered behind it.
 void parted(Work& w, float s) {
-    for (int i = 0; i < (w.close ? 46 : 22); ++i) {
+    const Clay bone = cranium();
+    const int n = locks(w, 46);
+    for (int i = 0; i < n; ++i) {
         const auto h = static_cast<uint32_t>(i) * 23 + 1800;
-        const float t = (static_cast<float>(i) + hash01(h)) / (w.close ? 46.0f : 22.0f), tone = 0.72f + 0.45f * hash01(h + 1);
+        const float t = (static_cast<float>(i) + hash01(h)) / static_cast<float>(n), tone = 0.82f + 0.32f * hash01(h + 1);
         const vec3 part = onSkull(glm::mix(0.0f, kPi, t), glm::mix(0.72f, 1.5f, std::sin(t * kPi)) * (t > 0.6f ? 1.4f - 0.9f * t : 1.0f)) + vec3(s * 0.003f, 0.002f, 0), gather = kChin + vec3(s * 0.066f, 0.052f, -0.026f);
         std::vector<vec3> pts{part};
-        for (int k = 1; k < 7; ++k) pts.push_back(over(glm::mix(part, gather, static_cast<float>(k) / 7), 0.0145f + 0.002f * hash01(h + 2)));
+        for (int k = 1; k < 7; ++k) pts.push_back(over(glm::mix(part, gather, static_cast<float>(k) / 7), (w.close ? 0.0095f : 0.0130f) + 0.0035f * hash01(h + 2)));
+        for (int k = 0; k < 6; ++k)          // or the temples show through
+            for (vec3& p : pts) p += glm::normalize(p - kChin - vec3(0, 0.12f, -0.02f)) * std::max(0.0f, (w.close ? 0.0085f : 0.0115f) - bone.dist(p)) * step01(0.060f, 0.100f, p.y - kChin.y);
         pts.push_back(gather);
-        strand(w, pts, w.close ? 0.0105f : 0.016f, 0.45f, glm::normalize(pts[3] - kChin - vec3(0, 0.12f, -0.02f)), vec3(0.70f) * tone, vec3(1.05f) * tone, hairy(), 0.6f);
+        strand(w, pts, broad(w, 0.0110f), 0.34f, glm::normalize(pts[3] - kChin - vec3(0, 0.12f, -0.02f)), vec3(0.80f) * tone, vec3(0.98f) * tone, hairy(), 0.6f);
     }
 }
 
 void braids(Work& w) {      // parted in the middle, two heavy plaits over the breast
-    scalp(w, 0.164f, 0.004f, 0, 0.0f, 0.055f);
+    scalp(w, 0.187f, 0.003f, 0, 0.0f, 0.088f, {0, 0.040f, -0.090f});
     for (float s : {-1.0f, 1.0f}) {
         parted(w, s);
         braid(w, {kChin + vec3(s * 0.066f, 0.050f, -0.024f), kChin + vec3(s * 0.070f, -0.010f, 0.000f), kChin + vec3(s * 0.068f, -0.060f, 0.044f), kChin + vec3(s * 0.064f, -0.095f, 0.060f), kChin + vec3(s * 0.066f, -0.140f, 0.066f)}, 0.0125f, 1.0f);
@@ -825,15 +1088,15 @@ void braids(Work& w) {      // parted in the middle, two heavy plaits over the b
 }
 
 void loose(Work& w) {       // a wild fall of hair to the ribs, one side held by a comb of bone
-    scalp(w, 0.164f, 0.004f, 0, 0.0f, 0.055f);
+    scalp(w, 0.187f, 0.003f, 0, 0.0f, 0.088f, {0, 0.040f, -0.090f});
     for (float s : {-1.0f, 1.0f}) parted(w, s);
-    for (int i = 0; i < (w.close ? 190 : 80); ++i) {
+    for (int i = 0; i < locks(w, 190); ++i) {
         const auto h = static_cast<uint32_t>(i) * 29 + 2100;
-        const float around = (hash01(h) * 2 - 1) * kPi, up = 0.02f + 1.45f * hash01(h + 1);
-        if (std::abs(around) < 1.0f && up < 0.70f) continue;
+        const float n = static_cast<float>(i), around = (glm::fract(n * 0.7549f) * 2 - 1) * kPi, up = 0.02f + 1.45f * glm::fract(n * 0.5698f + 0.1f * hash01(h));      // spread evenly, or the scalp shows
+        if (std::abs(around) < 0.62f && up < 0.80f) continue;
         const vec3 root = onSkull(around, up);
         const float side = root.x > 0.004f ? 1.0f : -1.0f, ahead = step01(1.9f, 0.9f, std::abs(around));
-        lockFrom(w, root, glm::normalize(vec3(side * (0.55f + 0.5f * ahead) + root.x * 5, -0.55f, -0.62f - 0.3f * ahead)), 0.085f + 0.03f * hash01(h + 2), 0.10f + 0.11f * hash01(h + 4), w.close ? 0.0092f : 0.0145f, h + 5);
+        lockFrom(w, root, glm::normalize(vec3(side * (0.55f + 0.5f * ahead) + root.x * 5, -0.55f, -0.62f - 0.3f * ahead)), 0.085f + 0.03f * hash01(h + 2), 0.10f + 0.11f * hash01(h + 4), broad(w, 0.0095f), h + 5);
     }
     for (int i = 0; i < 6; ++i) {
         const vec3 p = onSkull(1.25f + 0.07f * static_cast<float>(i), 0.62f, 0.010f);
@@ -843,73 +1106,132 @@ void loose(Work& w) {       // a wild fall of hair to the ribs, one side held by
 
 void mop(Work& w) {
     scalp(w, 0.150f, 0.008f, 0, 0.0f, 0.045f);
-    for (int i = 0; i < (w.close ? 230 : 56); ++i) {
+    for (int i = 0; i < locks(w, w.close ? 190 : 120); ++i) {
         const auto h = static_cast<uint32_t>(i) * 31 + 2500;
         const float around = (hash01(h) * 2 - 1) * kPi, up = 0.02f + 1.45f * hash01(h + 1);
         const bool fringe = std::abs(around) < 1.0f;
         if (fringe && up < 0.62f) continue;
         const vec3 root = onSkull(around, up), out = glm::normalize(root - kChin - vec3(0, 0.12f, -0.02f));
-        lockFrom(w, root, glm::normalize(out * 0.7f + vec3(hash01(h + 2) - 0.5f, fringe ? 0.0f : -0.5f, hash01(h + 3) - 0.5f)), 0.045f + 0.035f * hash01(h + 4), 0.018f, w.close ? 0.0095f : 0.0145f, h + 5);
+        lockFrom(w, root, glm::normalize(out * 0.7f + vec3(hash01(h + 2) - 0.5f, fringe ? 0.0f : -0.5f, hash01(h + 3) - 0.5f)), 0.045f + 0.035f * hash01(h + 4), 0.018f, broad(w, 0.0095f), h + 5);
     }
 }
 
-void beard(Work& w, bool full) {
-    const auto paint = [](vec3 p, vec3, Paint& a) { bind(a, Head, Head, 1), a.stuff = static_cast<int>(Stuff::Hair), a.ink = 0.4f; (void)p; };
-    auto at = [](float x, float y, float z) { return kChin + vec3(x, y, z); };
-    auto jaw = [&](float t) {       // from ear to ear, under the chin
-        const float a = (t - 0.5f) * 2, s = std::abs(a);
-        return at(a * 0.0555f * (1.06f - 0.12f * s) + a * 0.004f, 0.006f + 0.072f * s * s, 0.0640f - 0.080f * s * s);
-    };
-    const int rows = full ? 4 : 3, cols = w.close ? 78 : 22;
-    for (int r = 0; r < rows; ++r)
-        for (int i = 0; i <= cols; ++i) {
-            const auto h = static_cast<uint32_t>(r * 100 + i) * 37 + 3000;
-            const float t = (static_cast<float>(i) + 0.6f * (hash01(h) - 0.5f)) / static_cast<float>(cols), s = std::abs(t - 0.5f) * 2, k = static_cast<float>(r) / static_cast<float>(rows - 1);
-            vec3 root = jaw(std::clamp(t, 0.0f, 1.0f)) + vec3(0, glm::mix(-0.004f, 0.024f * (1 - 0.2f * s), k), glm::mix(-0.014f, 0.006f, k));
-            if (k > 0.6f && s < 0.42f) root.y = std::min(root.y, kChin.y + 0.0245f);
-            const float len = (full ? glm::mix(0.092f, 0.026f, s) : glm::mix(0.038f, 0.022f, s)) * (0.8f + 0.4f * hash01(h + 1)) * (1 - 0.35f * k), tone = 0.70f + 0.5f * hash01(h + 2);
-            const vec3 out = glm::normalize(vec3(root.x * 1.3f, 0, root.z - kChin.z + 0.03f)), flow = glm::normalize(vec3(-root.x * (full ? 3.5f : 1.0f), -1, 0.12f));
-            strand(w, {root - out * 0.004f, root + out * 0.007f + flow * len * 0.35f, root + out * 0.007f + flow * len * 0.72f + (vec3(hash01(h + 3), 0, hash01(h + 4)) - 0.5f) * 0.012f, root + out * 0.001f + flow * len},
-                   w.close ? 0.0046f : 0.0110f, 0.6f, out, vec3(0.44f) * tone, vec3(1.18f) * tone, paint);
-        }
-    for (float s : {-1.0f, 1.0f})       // moustache
-        for (int i = 0; i < (w.close ? 15 : 5); ++i) {
-            const auto h = static_cast<uint32_t>(i) * 41 + 3700;
-            const float t = static_cast<float>(i) / (w.close ? 14.0f : 4.0f), tone = 0.74f + 0.45f * hash01(h);
-            const vec3 root = at(s * glm::mix(0.0015f, 0.0170f, t), 0.0565f - 0.003f * t, 0.0790f - 0.006f * t);
-            strand(w, {root - vec3(0, 0, 0.004f), root + vec3(s * 0.008f, -0.006f, 0.0045f), at(s * (0.0265f + 0.004f * t), 0.0400f - 0.003f * t, 0.0735f), at(s * (full ? 0.0330f : 0.0360f), full ? 0.0080f : 0.0260f, 0.0600f)},
-                   w.close ? 0.0036f : 0.0080f, 0.6f, {s * 0.3f, 0, 1}, vec3(0.66f) * tone, vec3(1.12f) * tone, paint);
-        }
-    if (full) braid(w, {at(0, -0.050f, 0.064f), at(0, -0.090f, 0.070f), at(0, -0.128f, 0.066f)}, 0.0098f, 1.0f);
+// The point of this clay nearest to p, lifted off it.
+vec3 onto(const Clay& c, vec3 p, float lift, vec3* normal = nullptr) {
+    vec3 n(0, 0, 1);
+    for (int i = 0; i < 4; ++i) {
+        constexpr float h = 0.0012f;
+        const float d = c.dist(p);
+        n = vec3(c.dist(p + vec3(h, 0, 0)) - d, c.dist(p + vec3(0, h, 0)) - d, c.dist(p + vec3(0, 0, h)) - d);
+        n = glm::length(n) > 1e-7f ? glm::normalize(n) : vec3(0, 0, 1);
+        p -= n * (d - lift);
+    }
+    if (normal) *normal = n;
+    return p;
 }
 
-void eyebrows(Work& w, float heavy) {
+// It grows from the ears down over the jaw and round the mouth: a dark ground that thins out towards the cheek, and locks over that.
+void beard(Work& w, bool full) {
+    const Clay flesh = face(kBroad);
+    const auto edge = [](vec3 q) {          // more than 0 where it grows
+        const float ax = std::abs(q.x), cheek = ax < 0.0245f ? 0.0290f : 0.0400f + (ax - 0.0245f) * 1.30f - 0.004f * std::sin((ax - 0.0245f) * 90.0f);
+        const float below = cheek - q.y, lip = std::min(q.y - 0.0480f, 0.0590f - q.y - 0.10f * ax) + (ax < 0.029f ? 0.0f : -0.02f), beside = std::min({0.0320f - ax, ax - 0.0245f, 0.0560f - q.y});
+        return std::min(std::max({below, lip, beside}), (q.z + 0.018f + 0.25f * (q.y - 0.03f)) * 0.8f);
+    };
+    const auto ground = [](Paint& a) { bind(a, Head, Head, 1), a.stuff = static_cast<int>(Stuff::Hair), a.ink = 0.25f; };
+    engine::cover(w.s, flesh, kChin + vec3(-0.080f, -0.030f, -0.040f), kChin + vec3(0.080f, 0.100f, 0.100f), w.close ? 0.0030f : w.tiny ? 0.0100f : 0.0062f,
+        [&](vec3 p, float d) {
+            const vec3 q = p - kChin;
+            const float in = edge(q);
+            return std::max(d - (full ? 0.0026f : 0.0020f) * step01(0.0f, 0.020f, in), -in - 0.001f);
+        },
+        [&](vec3 p, vec3 n, Paint& a) {
+            const vec3 q = p - kChin, way(q.x * 2.0f, -1, 0.10f);
+            ground(a), a.color = vec3(0.74f), a.comb = way - n * glm::dot(way, n), a.bald = step01(0.013f, 0.0005f, edge(q));
+        });
+    const auto paint = [](vec3, vec3, Paint& a) { bind(a, Head, Head, 1), a.stuff = static_cast<int>(Stuff::Hair), a.ink = 0.25f; };
+    const int many = (full ? 420 : 330) * (w.close ? 260 : w.tiny ? 10 : 45) / 100;
+    for (int i = 0; i < many; ++i) {
+        const auto h = static_cast<uint32_t>(i) * 37 + 3000;
+        const float a = (hash01(h) * 2 - 1), s = std::abs(a);           // from ear to ear
+        const vec3 guess = kChin + vec3(a * 0.066f, glm::mix(-0.008f, 0.052f, hash01(h + 1)) + 0.040f * s * s, 0.075f - 0.085f * s * s);
+        vec3 n;
+        const vec3 root = onto(flesh, guess, 0.0015f, &n), q = root - kChin;
+        const float in = edge(q);
+        if (in < 0.0035f) continue;
+        const float len = (full ? glm::mix(0.066f, 0.024f, s) : glm::mix(0.024f, 0.017f, s)) * (0.75f + 0.5f * hash01(h + 2)) * step01(0.0f, 0.016f, in), tone = 0.82f + 0.36f * hash01(h + 3);
+        const vec3 flow = glm::normalize(vec3(-q.x * (full ? 4.0f : 1.0f), -1, full ? 0.05f : 0.10f) + n * 0.45f + (vec3(hash01(h + 4), hash01(h + 5), hash01(h + 6)) - 0.5f) * 0.70f);
+        const vec3 low = glm::normalize(vec3(-q.x * (full ? 7.0f : 3.0f), -1, -0.05f));
+        strand(w, {root - n * 0.002f, root + flow * len * 0.34f + n * 0.0035f, root + flow * len * 0.55f + low * len * 0.22f, root + flow * len * 0.62f + low * len * 0.50f},
+               w.close ? 0.0025f : w.tiny ? 0.0115f : 0.0066f, 0.34f, n, vec3(0.74f) * tone, vec3(0.98f) * tone, paint, 0.04f, 3);
+    }
+    for (float s : {-1.0f, 1.0f})       // moustache
+        for (int i = 0; i < (w.close ? 60 : w.tiny ? 2 : 9); ++i) {
+            const auto h = static_cast<uint32_t>(i) * 41 + 3700;
+            const float t = (static_cast<float>(i) + 0.5f) / (w.close ? 60.0f : w.tiny ? 2.0f : 9.0f), tone = 0.80f + 0.35f * hash01(h), x = glm::mix(0.0010f, 0.0240f, t);
+            vec3 n;
+            const vec3 root = onto(flesh, kChin + vec3(s * x, 0.0560f - 0.0045f * t + 0.0030f * (hash01(h + 1) - 0.5f), 0.080f), 0.0010f, &n);
+            const vec3 mid = onto(flesh, kChin + vec3(s * (x + 0.0070f), 0.0480f - 0.0030f * t, 0.078f), 0.0035f), end = onto(flesh, kChin + vec3(s * (x * 0.6f + 0.0200f), (full ? 0.0330f : 0.0420f) - 0.0060f * t, 0.070f), 0.0030f);
+            strand(w, {root - n * 0.001f, mid, end}, w.close ? 0.0016f : w.tiny ? 0.0090f : 0.0048f, 0.36f, n, vec3(0.78f) * tone, vec3(0.98f) * tone, paint, 0.2f, 4);
+        }
+    if (full && !w.tiny) braid(w, {kChin + vec3(0, -0.034f, 0.056f), kChin + vec3(0, -0.066f, 0.060f), kChin + vec3(0, -0.096f, 0.058f)}, 0.0085f, 0.95f);
+}
+
+// Brows of single hairs, rising from the nose and laid over towards the temple.
+void eyebrows(Work& w, const Features& f, const Clay& c) {
     const auto paint = [](vec3, vec3, Paint& a) { bind(a, Head, Head, 1), a.stuff = static_cast<int>(Stuff::Hair), a.ink = 0; };
+    const float heavy = f.young() ? 0.62f : 0.35f + 0.62f * f.brow, lift = f.man ? 0.0f : 0.0022f;
+    const int n = w.close ? 64 : w.tiny ? 3 : 8;
     for (float s : {-1.0f, 1.0f})
-        for (int i = 0; i < 3; ++i) {      // three locks laid over each other, swept out to the temple
-            const float k = static_cast<float>(i);
-            std::vector<vec3> pts;
-            for (int j = 0; j < 4; ++j) {
-                const float t = 0.12f * k + (0.62f + 0.12f * k) * static_cast<float>(j) / 3;
-                pts.push_back(kChin + vec3(s * glm::mix(0.0085f, 0.0530f, t), 0.1165f + 0.0055f * std::max(0.0f, 1.05f - heavy) * (1 - t) + 0.0130f * std::sin(t * 2.3f) * std::min(1.0f, 0.55f + 0.45f * heavy) + 0.0012f * k, glm::mix(0.0735f, 0.0440f, t * t) + 0.0006f * heavy));
-            }
-            const float tone = 0.8f + 0.15f * k;
-            strand(w, pts, 0.0040f * heavy, 0.42f, {s * 0.35f, 0.25f, 1}, vec3(0.62f) * tone, vec3(0.95f) * tone, paint);
+        for (int i = 0; i < n; ++i) {
+            const auto h = static_cast<uint32_t>(i) * 53 + 4100;
+            const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(n), row = w.close ? (hash01(h) - 0.5f) * 0.0050f * (1 - 0.7f * t) * heavy : 0.0f;
+            const auto along = [&](float k) {
+                k = std::min(k, 1.12f);
+                return kChin + vec3(s * glm::mix(0.0095f, 0.0510f, k), 0.1168f + lift + 0.0105f * std::sin(k * 2.25f) - 0.0040f * f.slant * -0.2f * k + 0.0012f, glm::mix(0.0705f, 0.0415f, k * k * (0.55f + 0.45f * k)) + 0.0028f * f.brow);
+            };
+            const float len = w.close ? 0.23f : 1.15f / static_cast<float>(n);
+            const vec3 a = onto(c, along(t) + vec3(0, row - 0.0008f, 0), 0.0002f), b = onto(c, along(t + len * 0.55f) + vec3(0, row * 0.7f + 0.0010f * (1 - t), 0), 0.0012f), e = onto(c, along(t + len) + vec3(0, row * 0.4f, 0), 0.0005f);
+            const float tone = 0.80f + 0.3f * hash01(h + 1);
+            strand(w, {a, b, e}, (w.close ? 0.0009f : w.tiny ? 0.0042f : 0.0032f) * heavy, 0.30f, {s * (0.2f + 0.5f * t), 0.25f, 1}, vec3(0.72f) * tone, vec3(0.86f) * tone, paint, 0.1f, 3);
         }
 }
 
 void head(Work& w, const Features& f) {
     const Clay c = face(f);
-    engine::cover(w.s, c, kChin + vec3(-0.095f, -0.025f, -0.12f), kChin + vec3(0.095f, 0.225f, 0.115f), w.close ? 0.00175f : w.tiny ? 0.0088f : 0.0060f, {}, [](vec3, vec3, Paint& p) { bind(p, Head, Head, 1), p.ink = 0.8f; });
-    for (float s : {-1.0f, 1.0f}) bead(w, kChin + vec3(s * 0.0290f, 0.1005f, 0.0490f), vec3(0.0124f), on(Head, Head, 1, Stuff::Eye, 0));
-    if (!f.young) eyebrows(w, f.brow);
-    else eyebrows(w, 0.6f);
+    const auto near = [](vec3 p) { const vec3 q = p - kChin; return vec3(std::abs(q.x), q.y, q.z) - kEye; };       // from the middle of the nearer eye
+    engine::cover(w.s, c, kChin + vec3(-0.095f, -0.030f, -0.12f), kChin + vec3(0.095f, 0.225f, 0.115f), w.close ? 0.0020f : w.tiny ? 0.0088f : 0.0054f,
+        [&](vec3 p, float d) {
+            const vec3 e = near(p);
+            if (e.z < 0 || std::abs(e.x) > 0.024f || std::abs(e.y) > 0.018f) return d;
+            const Lids l = lids(vec2(e), f);
+            const float fold = (l.above - 0.0040f) / 0.0012f;
+            d += (f.young() ? 0.0005f : 0.0011f) * std::exp(-fold * fold) * step01(0.0175f, 0.010f, std::abs(e.x));         // the crease above
+            return std::max(d, -std::max(l.slit, 0.0112f - glm::length(e)));
+        },
+        [&](vec3 p, vec3, Paint& a) {
+            const vec3 q = p - kChin, e = near(p);
+            bind(a, Head, Head, 1), a.ink = 0.45f * step01(0.070f, 0.050f, q.z);           // no line round the nose
+            const float ax = std::abs(q.x), blood = std::exp(-glm::dot(vec3(ax, q.y, q.z) - vec3(0.038f, 0.066f, 0.046f), vec3(ax, q.y, q.z) - vec3(0.038f, 0.066f, 0.046f)) / 0.00034f);
+            a.color *= glm::mix(vec3(1), vec3(1.10f, 0.88f, 0.84f), blood * (f.man ? 0.55f : 0.85f));
+            const float hollow = std::exp(-glm::dot(e, e) / 0.00042f);
+            a.color *= glm::mix(vec3(1), vec3(0.84f, 0.76f, 0.75f), hollow * (0.55f + 0.25f * std::max(f.age - 1, 0.0f)));
+            if (f.man) a.color *= glm::mix(vec3(1), vec3(0.84f, 0.84f, 0.88f), step01(0.062f, 0.046f, q.y - 0.35f * std::max(ax - 0.030f, 0.0f)) * step01(-0.03f, 0.0f, q.z) * 0.75f);     // where the beard comes through
+            if (e.z > 0 && std::abs(e.x) < 0.020f && std::abs(e.y) < 0.016f) {                  // lashes, and the wet rims
+                const Lids l = lids(vec2(e), f);
+                const float rim = step01(0.0021f, 0.0004f, l.slit);
+                a.color = glm::mix(a.color, e.y > 0.0005f ? vec3(0.10f, 0.07f, 0.06f) : vec3(0.62f, 0.40f, 0.36f), rim * (e.y > 0.0005f ? 0.80f : 0.55f));
+            }
+        });
+    for (float s : {-1.0f, 1.0f}) bead(w, kChin + kEye * vec3(s, 1, 1), vec3(0.0123f), on(Head, Head, 1, Stuff::Eye, 0));
+    eyebrows(w, f, c);
 }
 
 void flesh(Work& w, Build b) {
     const Clay c = body(b);
     const float cell = w.close ? 0.0046f : w.tiny ? 0.0145f : 0.0100f;
-    engine::cover(w.s, c, {-0.40f, 0.04f, -0.16f}, {0.40f, 0.99f, 0.16f}, cell);
+    const Rest r = restOf(b);
+    engine::cover(w.s, c, {-0.40f, 0.04f, -0.16f}, {0.40f, 0.99f, 0.16f}, cell, {}, [&](vec3 p, vec3, Paint& a) { ribs(p, a, r, of(b).limb); });
 }
 
 void sculpt(Work& w, Wear id) {
@@ -922,9 +1244,30 @@ void sculpt(Work& w, Wear id) {
         case Wear::FaceSharp: head(w, kSharp); break;
         case Wear::FaceSoft: head(w, kSoft); break;
         case Wear::FaceChild: head(w, kKid); break;
+        case Wear::FaceSage: head(w, kSage); break;
+        case Wear::FaceCrone: head(w, kCrone); break;
         case Wear::ManGarb: garbMan(w); break;
         case Wear::WomanGarb: garbWoman(w, false); break;
         case Wear::ChildGarb: garbWoman(w, true); break;
+        case Wear::ManShoes: boots(w, Build::Man, false); break;
+        case Wear::WomanShoes: boots(w, Build::Woman, false); break;
+        case Wear::ChildShoes: boots(w, Build::Child, false); break;
+        case Wear::ManBoots: boots(w, Build::Man, true); break;
+        case Wear::WomanBoots: boots(w, Build::Woman, true); break;
+        case Wear::ChildBoots: boots(w, Build::Child, true); break;
+        case Wear::ManLegs: leggings(w, Build::Man); break;
+        case Wear::WomanLegs: leggings(w, Build::Woman); break;
+        case Wear::ChildLegs: leggings(w, Build::Child); break;
+        case Wear::ManShirt: shirt(w, Build::Man); break;
+        case Wear::WomanShirt: shirt(w, Build::Woman); break;
+        case Wear::ChildShirt: shirt(w, Build::Child); break;
+        case Wear::ManCoat: coat(w, Build::Man); break;
+        case Wear::WomanCoat: coat(w, Build::Woman); break;
+        case Wear::ChildCoat: coat(w, Build::Child); break;
+        case Wear::Hood: hood(w, true); break;
+        case Wear::Cowl: hood(w, false); break;
+        case Wear::ManIvory: ivory(w, Build::Man); break;
+        case Wear::WomanIvory: ivory(w, Build::Woman); break;
         case Wear::Cape: cape(w); break;
         case Wear::Mantle: mantle(w); break;
         case Wear::WolfHood: wolfHood(w); break;
@@ -939,7 +1282,7 @@ void sculpt(Work& w, Wear id) {
         case Wear::Mop: mop(w); break;
         case Wear::BeardLong: beard(w, true); break;
         case Wear::BeardShort: beard(w, false); break;
-        case Wear::Count: break;
+        default: sculptBeast(w, id); break;
     }
     // every face looks outwards, whichever way it was wound
     for (size_t i = 0; i + 2 < w.s.i.size(); i += 3) {
@@ -960,6 +1303,18 @@ Rest restOf(Build b) {
     r.knee = {0.082f, 0.278f, 0.010f};
     r.ankle = {0.088f, 0.070f, -0.008f};
     return r;
+}
+
+HandRest handOf(Build b) {
+    const Rest r = restOf(b);
+    HandRest h;
+    h.size = b == Build::Man ? 1.0f : b == Build::Woman ? 0.84f : 0.88f;
+    h.along = glm::normalize(r.palm - r.elbow);
+    h.across = glm::normalize(vec3(0, 0, 1) - h.along * h.along.z);
+    h.inward = glm::cross(h.along, h.across);
+    h.knuckle = r.palm + (h.along * 0.003f - h.inward * 0.0205f) * h.size;
+    h.middle = h.knuckle + (h.along * std::cos(kKnuckleBend) + h.inward * std::sin(kKnuckleBend)) * 0.0250f * h.size;
+    return h;
 }
 
 mat4 boneFrame(vec3 from, vec3 y, vec3 front, float length) {
@@ -987,6 +1342,10 @@ std::array<mat4, BoneCount> restFrames(Build b) {
         m[static_cast<size_t>(ArmR + side)] = boneFrame(S, E - S, front, glm::distance(S, E));
         m[static_cast<size_t>(ForeR + side)] = boneFrame(E, P - E, front, glm::distance(E, P));
         m[static_cast<size_t>(HandR + side)] = boneFrame(P, P - E, front);
+        const HandRest hand = handOf(b);
+        const vec3 mirror(side ? 1 : -1, 1, 1);
+        m[static_cast<size_t>(KnuckleR + side)] = boneFrame(hand.knuckle * mirror, P - E, front);
+        m[static_cast<size_t>(FingerR + side)] = boneFrame(hand.middle * mirror, P - E, front);
         m[static_cast<size_t>(ThighR + side)] = boneFrame(H, K - H, front, glm::distance(H, K));
         m[static_cast<size_t>(ShinR + side)] = boneFrame(K, A - K, front, glm::distance(K, A));
         m[static_cast<size_t>(FootR + side)] = glm::translate(one, A);
@@ -997,17 +1356,10 @@ std::array<mat4, BoneCount> restFrames(Build b) {
 Figures sculptFigures(bool portraits) {
     constexpr size_t N = static_cast<size_t>(Wear::Count);
     std::vector<Work> parts(N * (portraits ? Figures::kLevels : Figures::kLevels - 1));
-    std::atomic<size_t> next{0};
-    auto work = [&] {
-        for (size_t i; (i = next++) < parts.size();) {
-            parts[i].tiny = i < N, parts[i].close = i >= N * 2;
-            sculpt(parts[i], static_cast<Wear>(i % N));
-        }
-    };
-    std::vector<std::thread> hands;
-    for (unsigned i = 1; i < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); ++i) hands.emplace_back(work);
-    work();
-    for (auto& t : hands) t.join();
+    engine::manyHands(parts.size(), [&](size_t i) {
+        parts[i].tiny = i < N, parts[i].close = i >= N * 2;
+        sculpt(parts[i], static_cast<Wear>(i % N));
+    });
 
     Figures f;
     for (size_t i = 0; i < parts.size(); ++i) {
