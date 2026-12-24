@@ -168,5 +168,5 @@ void main() {
     c += (sun * (0.08 + 0.30 * even) + F.ambient.rgb * 0.30 + lamps * 0.25) * edge * rim * mix(1.8, 1.0, close) * open * (0.10 + matter * 1.6);
     if (vStuff == EYE) c += vec3(0.55, 0.60, 0.62) * smoothstep(0.0017, 0.0008, length(vec2(r.x - (r.x > 0.0 ? 0.029 : -0.029) + 0.0022, r.y - CHIN.y - 0.1024))) * (0.35 + 0.65 * (1.0 - night));
 
-    oColor = vec4(fogOfWar(c, vec3(P.origin.x, vWorld.y, P.origin.z), 1.0) * smoothstep(0.1, 0.65, knowledge(P.origin.xyz)), 1.0);
+    oColor = vec4(fogOfWar(c, vec3(P.origin.x, vWorld.y, P.origin.z), 1.0) * smoothstep(0.1, 0.65, knowledge(P.origin.xyz)), nearness(vWorld));
 }

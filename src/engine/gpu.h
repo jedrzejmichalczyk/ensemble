@@ -26,7 +26,7 @@ struct PipelineDesc {
     SDL_GPUTextureFormat depth = SDL_GPU_TEXTUREFORMAT_INVALID;
     SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1;
     SDL_GPUCullMode cull = SDL_GPU_CULLMODE_BACK;
-    bool blend = false, depthTest = true, depthWrite = true;
+    bool blend = false, depthTest = true, depthWrite = true, keepAlpha = false;
     float depthBias = 0, slopeBias = 0;
 };
 

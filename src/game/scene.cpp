@@ -156,19 +156,29 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     FrameUniforms& f = out.frame;
     f = {};
     f.viewProj = cam.viewProj();
-    // The light always falls from the upper left of the picture, as an illustrator would have it.
-    const float low = glm::mix(0.42f, 0.86f, glm::clamp(sunUp, 0.0f, 1.0f));
-    f.sunDir = vec4(glm::normalize(vec3(-0.25f, low, 0.75f)), s.time);
-    const vec3 noon(1.06f, 0.96f, 0.82f), dusk(1.45f, 0.72f, 0.32f), moon(0.24f, 0.33f, 0.52f);
-    const vec3 cold = glm::mix(vec3(1), vec3(0.90f, 0.97f, 1.08f), s.snow);
+    // The sun travels: up on the left at dawn, behind the left shoulder of the picture at noon, down behind the land at dusk,
+    // so that evening shadows reach towards the eye. It never stands high: this is the north in an ice age, and in winter it
+    // hardly clears the hills. By night the moon drifts back the same way, so the light never jumps.
+    const vec3 across = Camera::right(), away = glm::normalize(vec3(Camera::forward().x, 0, Camera::forward().z));
+    const float gone = hour < 0.22f ? hour + 0.22f : hour - 0.78f;                  // since dusk
+    const float turn = hour > 0.22f && hour < 0.78f ? glm::mix(-1.95f, -0.50f, (hour - 0.22f) / 0.56f) : glm::mix(-0.50f, -1.95f, smooth01(gone / 0.44f));
+    const float rise = glm::mix(0.46f, glm::mix(0.32f, glm::mix(0.62f, 0.38f, s.snow), glm::clamp(sunUp, 0.0f, 1.0f)), day);
+    f.sunDir = vec4((away * std::cos(turn) + across * std::sin(turn)) * std::sqrt(1 - rise * rise) + vec3(0, rise, 0), s.time);
+    const vec3 noon(1.45f, 1.27f, 1.02f), dusk(2.35f, 1.18f, 0.55f), moon(0.27f, 0.38f, 0.60f);
+    const vec3 cold = glm::mix(vec3(1), vec3(0.80f, 0.78f, 0.80f), s.snow);
     f.sunColor = vec4(glm::mix(moon, glm::mix(noon, dusk, gold), day) * cold, 1 - day);
-    f.ambient = vec4(glm::mix(vec3(0.10f, 0.13f, 0.21f), glm::mix(vec3(0.27f, 0.30f, 0.36f), vec3(0.27f, 0.26f, 0.35f), gold), day), s.snow);
+    f.ambient = vec4(glm::mix(vec3(0.075f, 0.105f, 0.18f), glm::mix(vec3(0.35f, 0.395f, 0.475f), vec3(0.36f, 0.35f, 0.46f), gold), day), s.snow);
     const float storm = w.storm({Fixed(static_cast<int>(cam.target.x)), Fixed(static_cast<int>(cam.target.y))}).toFloat();
     s.gloom += (storm - s.gloom) * (s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.8f));
     f.sunColor = vec4(glm::mix(vec3(f.sunColor), vec3(0.26f, 0.31f, 0.40f) * day + vec3(0.05f), s.gloom * 0.8f), f.sunColor.w);        // no sun behind that
     f.right = vec4(Camera::right(), cam.pixelsPerUnit());
     f.up = vec4(Camera::up(), std::floor(s.time * 5));
     f.screen = vec4(cam.screen, Map::N, 0);
+    // Mist gathers in the hollows before dawn, thins by noon, comes back with the evening, and is thick in snow and storm.
+    const float dawn = smooth01(1 - std::abs(hour - 0.27f) / 0.13f);
+    const float mist = 0.012f + 0.13f * dawn + 0.022f * gold + 0.035f * (1 - day) + 0.03f * s.snow + 0.16f * s.gloom;
+    f.air = vec4(vec3(f.ambient) * glm::mix(vec3(0.85f, 0.95f, 1.1f), vec3(1.0f), day) * glm::mix(1.0f, 0.75f, gold), std::max(cam.lift, 0.0f));
+    f.focus = vec4(cam.focus(), mist);
 
     // --- shadow camera: a box around the visible ground, snapped to texels so shadows do not crawl
     const ViewState::Portrait& pose = view.portrait;
@@ -183,6 +193,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
                     * glm::lookAt(focus + back * 40.0f, focus, up);
         f.right = vec4(side, cam.screen.y / pose.height);
         f.up = vec4(up, f.up.w);
+        f.focus = vec4(focus, -1.0f);       // no mist between the eye and a face
         f.sunDir = vec4(glm::normalize(-side * 0.80f + vec3(0, 0.62f, 0) + back * 0.42f), s.time);
     }
     const vec3 L(f.sunDir);
@@ -191,7 +202,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     const float texel = 2 * r / 2048;
     c.x = std::floor(c.x / texel) * texel;
     c.y = std::floor(c.y / texel) * texel;
-    f.shadowProj = glm::ortho(c.x - r, c.x + r, c.y - r, c.y + r, -c.z - r * 1.6f, -c.z + r * 1.6f) * lv;
+    f.shadowProj = glm::ortho(c.x - r, c.x + r, c.y - r, c.y + r, -c.z - r * 1.6f - 30, -c.z + r * 1.6f) * lv;
 
     const vec2 blow(w.wind().x.toFloat(), w.wind().y.toFloat());
     s.fx.wind += (vec3(blow.x, 0, blow.y) * 0.9f - s.fx.wind) * std::min(1.0f, dt);
@@ -213,7 +224,8 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
         if (e.type == Type::None || e.within || view.lineUp) continue;
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
         const vec3 at(p.x, e.airborne ? std::max(height(w, p), e.high.toFloat()) : height(w, p), p.y);
-        if (!ctx.onScreen(at, isBuilding(e.type) ? 5.0f : e.type == Type::Tree ? 3.0f + 3.6f * treeSize(e.seed) * treeTall(e.seed) : 3.0f)) continue;
+        // trees reach far into the picture with their shadows
+        if (!ctx.onScreen(at, isBuilding(e.type) ? 5.0f : e.type == Type::Tree ? 9.0f + 3.6f * treeSize(e.seed) * treeTall(e.seed) : 3.0f)) continue;
         if (!view.revealAll) {
             const Tile t = tileOf(e.pos);
             const bool moves = isMobile(e.type) || e.type == Type::Carcass;

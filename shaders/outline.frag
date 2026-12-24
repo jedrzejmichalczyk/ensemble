@@ -13,5 +13,5 @@ void main() {
         gl_SampleMask[0] = (((1 << some) - 1) * 17) >> (int(gl_FragCoord.x + gl_FragCoord.y * 2.0) & 3);
     } else gl_SampleMask[0] = ~0;
     if (vWorld.y > vInfo.y || vInfo.z > 0.5) discard;
-    oColor = vec4(fogOfWar(INK * 0.55 * (0.4 + F.ambient.rgb), vWorld, 1.0), 1.0);
+    oColor = vec4(fogOfWar(INK * 0.55 * (0.4 + F.ambient.rgb), vWorld, 1.0), nearness(vWorld));
 }

@@ -79,6 +79,10 @@ SDL_GPUGraphicsPipeline* Gpu::pipeline(const PipelineDesc& d) {
         color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        if (d.keepAlpha) {
+            color.blend_state.enable_color_write_mask = true;
+            color.blend_state.color_write_mask = SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G | SDL_GPU_COLORCOMPONENT_B;
+        }
     }
     const bool depth = d.depth != SDL_GPU_TEXTUREFORMAT_INVALID;
     SDL_GPUGraphicsPipelineCreateInfo info{};

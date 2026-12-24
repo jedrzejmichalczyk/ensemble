@@ -52,6 +52,9 @@ void main() {
     grass = mix(grass, vec3(0.270, 0.218, 0.132), smoothstep(0.50, 0.70, patch_));
     float blade = noise(vec2(pl.x * 26.0, pl.y * 9.0)) * 0.6 + noise(vec2(pl.x * 47.0 + 3.0, pl.y * 15.0)) * 0.4;  // standing grass, seen from afar
     grass *= 0.62 + 0.80 * blade;
+    float t = F.sunDir.w;       // the wind runs over the meadow in long bands of light
+    float gust = noise(vec2(dot(xz, vec2(0.8, 0.6)) * 0.55 - t * 1.1, dot(xz, vec2(-0.6, 0.8)) * 0.16 + noise(xz * 0.3) * 0.8));
+    grass *= 0.90 + 0.42 * smoothstep(0.52, 0.86, gust) * (0.6 + 0.8 * blade);
 
     float wood = smoothstep(0.40, 0.52, paint.g + tuft * 0.5 + warp.x * 0.25);
     vec3 litter = mix(vec3(0.090, 0.090, 0.058), vec3(0.165, 0.120, 0.070), smoothstep(0.40, 0.62, noise(xz * 2.4) + brush * 0.4));
@@ -67,16 +70,19 @@ void main() {
     float steep = 1.0 - flatN.y + (noise(xz * 2.6) - 0.5) * 0.09 + tuft * 0.06;
     float rock = smoothstep(0.155, 0.175, steep);
     vec3 stone = mix(vec3(0.190, 0.175, 0.165), vec3(0.330, 0.300, 0.265), smoothstep(0.35, 0.62, noise(xz * 1.4 + 8.0) + brush * 0.4));
-    // beds and joints: courses of squared stone, no two alike
-    vec2 face = vec2((xz.x - xz.y) * 0.7071 + (noise(xz * 0.8) - 0.5) * 0.5, vWorld.y + (xz.x - xz.y) * 0.05 + (noise(xz * 0.5 + 3.0) - 0.5) * 0.35);
-    float course = face.y / 0.62, row = floor(course), wide_ = 0.7 + 1.9 * hash(vec2(row, 3.0));
-    float along = face.x / wide_ + hash(vec2(row, 7.0)) * 5.0;
-    vec2 block = vec2(floor(along), row), in_ = vec2(fract(along), fract(course));
-    float joint = min(min(in_.x, 1.0 - in_.x) * wide_, min(in_.y, 1.0 - in_.y) * 0.62) + (noise(face * 7.0) - 0.5) * 0.05 + 0.12 * smoothstep(0.40, 0.65, noise(face * 0.9 + 11.0));  // some joints have closed
-    float standing = smoothstep(0.30, 0.55, 1.0 - flatN.y);
-    stone *= mix(1.0, (0.72 + 0.5 * hash(block)) * (0.58 + 0.42 * smoothstep(0.0, 0.085, joint)), standing);
-    stone *= 1.0 + 0.35 * standing * smoothstep(0.16, 0.05, in_.y < 0.5 ? 1.0 : (1.0 - in_.y)) * smoothstep(0.02, 0.06, joint);  // worn upper edges catch light
-    stone = mix(stone, stone * vec3(0.72, 0.60, 0.50), smoothstep(0.55, 0.8, noise(face * vec2(1.6, 0.35))) * standing * 0.6);        // water stains
+    // beds of the rock, dark seams under the ledges, water stains and lichen
+    float standing = smoothstep(0.30, 0.60, 1.0 - flatN.y);
+    vec2 face = vec2((xz.x - xz.y) * 0.7071, vWorld.y);
+    float layer = vWorld.y * 1.05 + noise(xz * 0.35) * 1.4 + (noise(face * vec2(0.7, 1.6)) - 0.5) * 0.5;
+    stone *= 0.78 + 0.34 * hash(vec2(floor(layer), 3.0)) + 0.22 * (noise(vec2(face.x * 0.5, layer * 5.0)) - 0.5);
+    float seam = 1.0 - smoothstep(0.0, 0.16, fract(layer));
+    stone *= 1.0 - 0.38 * seam * standing * smoothstep(0.30, 0.6, noise(face * vec2(0.8, 0.5) + floor(layer) * 5.0));
+    float joints = 1.0 - smoothstep(0.0, 0.055, abs(noise(vec2(face.x * 1.7 + floor(layer) * 9.0, vWorld.y * 0.35)) - 0.5));
+    stone *= 1.0 - 0.32 * joints * standing;
+    stone = mix(stone, stone * vec3(0.50, 0.44, 0.42), smoothstep(0.50, 0.78, noise(vec2(face.x * 1.1, vWorld.y * 0.12 + 3.0)) * 0.7 + noise(vec2(face.x * 4.0, vWorld.y * 0.3)) * 0.3) * standing * 0.75);
+    stone = mix(stone, vec3(0.33, 0.22, 0.12), smoothstep(0.62, 0.82, noise(face * vec2(0.45, 0.9) + 21.0)) * 0.30);                     // iron in it
+    stone = mix(stone, vec3(0.15, 0.155, 0.085), (1.0 - standing) * smoothstep(0.42, 0.62, noise(xz * 0.9 + 5.0) + tuft * 0.3) * smoothstep(7.5, 4.0, vWorld.y) * 0.85);  // moss on the ledges
+    stone *= 1.12;
     c = mix(c, stone, rock);
     grassy *= 1.0 - rock;
 
@@ -94,13 +100,6 @@ void main() {
     c = mix(c, mix(vec3(0.035, 0.031, 0.029), vec3(0.17, 0.16, 0.15), smoothstep(0.62, 0.86, noise(xz * 6.0) * 0.6 + noise(xz * 14.0) * 0.4)), burn * 0.93);
     grassy *= 1.0 - burn;
     c = mix(c, c * 0.45, pebbles(pl, px) * (1.0 - grassy) * step(0.02, h) * 0.5);
-
-    // contour strokes wrap the slopes
-    float slope = smoothstep(0.075, 0.17, 1.0 - flatN.y);
-    float u = vWorld.y * 3.4 + noise(xz * 2.0) * 0.5;
-    float contour = 1.0 - smoothstep(0.4, 1.3, abs(fract(u) - 0.5) / max(fwidth(u), 1e-4));
-    float drawn = smoothstep(0.55, 0.65, noise(xz * 3.0 + floor(u) * 3.1));  // short strokes, never whole rings
-    c = mix(c, INK, contour * drawn * slope * 0.16);
 
     // wet rim and the dim lake bed; the shallows lap raggedly up the sand, hiding the straight edges of the tiles
     float shore = vWorld.y - (noise(xz * 2.3) * 0.7 + noise(xz * 7.0) * 0.3) * 0.085;
@@ -123,6 +122,7 @@ void main() {
     float cover = 1.0 - 0.6 * max(wood, under) - 0.45 * bare;
     // trodden snow is packed, grey and full of footprints; deep snow swallows the tufts
     float lying = smoothstep(0.0, 1.0, paint.a * 6.0 - noise(xz * 2.7) * 0.6 - noise(xz * 9.0) * 0.3), deep = smoothstep(0.10, 0.45, paint.a + (noise(xz * 3.3) - 0.5) * 0.16);
+    float slope = smoothstep(0.075, 0.17, 1.0 - flatN.y);
     c = snowOn(c, flatN.y - rock * 0.1 + slope * 0.05 + deep * 0.08, xz, cover, lying);
     c = mix(c, c * vec3(0.80, 0.79, 0.80), lying * (1.0 - deep));
     c *= 1.0 - 0.22 * footprints(xz) * lying * (1.0 - deep) * step(0.05, h);
@@ -134,5 +134,6 @@ void main() {
     vec2 bumpA = noised(xz * 1.1).yz, bumpB = noised(xz * 3.3 + 3.0).yz;
     vec3 n = normalize(flatN + vec3(bumpA.x + bumpB.x * 0.35, 0.0, bumpA.y + bumpB.y * 0.35) * (0.17 + rock * 0.40));
     c = shade(c, n, vWorld, pl, occlusion, 0.45);
-    oColor = vec4(fogOfWar(c, vWorld), 1.0);
+    float known = knowledge(vWorld);
+    oColor = vec4(fogOfWar(c, vWorld, known), known > 0.5 ? nearness(vWorld) : NO_AIR);
 }

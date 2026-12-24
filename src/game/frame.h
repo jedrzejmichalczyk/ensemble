@@ -17,6 +17,8 @@ struct FrameUniforms {              // std140
     glm::vec4 right;                // xyz camera right, w = pixels per world unit
     glm::vec4 up;                   // xyz camera up, w = "boil" frame (integer, ~5 per second)
     glm::vec4 screen;               // width, height, map size in tiles, number of lights
+    glm::vec4 focus;                // xyz the point in the middle of the picture, w = how thick the mist is, below 0 no air at all
+    glm::vec4 air;                  // rgb what the mist scatters of the sky, w = the level it lies on
     glm::vec4 lightPos[kMaxLights]; // xyz, w = radius
     glm::vec4 lightCol[kMaxLights]; // rgb (already flickering)
 };
