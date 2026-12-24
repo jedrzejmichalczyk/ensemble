@@ -51,8 +51,9 @@ void main() {
 
     vec3 n = normalize(vNormal), view = normalize(cross(F.right.xyz, F.up.xyz)), r = vRest;
     float close = smoothstep(120.0, 420.0, F.right.w);       // fine detail only where there are pixels for it
-    float open = vColor.a, night = F.sunColor.w;
-    vec3 albedo = vColor.rgb * P.dye[vStuff == PELT || vStuff == SHAG ? FUR : clamp(vStuff, 0, 7)].rgb;
+    vec4 dyed = clamp(vColor, 0.0, 1.0);      // the middle of a pixel may lie beside a sliver of fur, and what is guessed there can be anything
+    float open = dyed.a, night = F.sunColor.w;
+    vec3 albedo = dyed.rgb * P.dye[vStuff == PELT || vStuff == SHAG ? FUR : clamp(vStuff, 0, 7)].rgb;
     vec2 flat_ = abs(n.y) > 0.75 ? r.xz : r.xy + vec2(r.z * 0.8, r.z * 0.3);
     float rough = 0.6, gloss = 0.06, power = 18.0, soft = 0.0, rim = 0.35;
 
