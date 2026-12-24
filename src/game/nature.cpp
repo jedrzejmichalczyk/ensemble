@@ -24,7 +24,7 @@ vec3 polar(float angle, float radius, float y) { return {std::cos(angle) * radiu
 constexpr float kPineTop = 3.55f;
 void pine(engine::MeshBuilder& b) {
     constexpr int kTiers = 11;
-    constexpr uint32_t greens[] = {0x2b3a30, 0x34453a, 0x26332c, 0x3c4a36};
+    constexpr uint32_t greens[] = {0x2a3329, 0x343d2e, 0x232b25, 0x3e4431};
     uint32_t seed = 11;
     for (int t = 0; t < kTiers; ++t) {
         const float v = static_cast<float>(t) / (kTiers - 1), y = glm::mix(0.62f, 3.12f, std::pow(v, 0.92f));
@@ -66,7 +66,7 @@ void birchCrown(engine::MeshBuilder& b) {
     struct Clump { vec3 at; float r; };
     const Clump clumps[] = {{{0.02f, 2.10f, 0.00f}, 0.36f}, {{-0.36f, 1.62f, 0.10f}, 0.30f}, {{0.36f, 1.76f, -0.08f}, 0.29f},
                             {{-0.12f, 1.86f, -0.28f}, 0.27f}, {{0.18f, 2.46f, 0.06f}, 0.24f}, {{0.10f, 1.52f, 0.28f}, 0.22f}};
-    constexpr uint32_t rust[] = {0x8a5a26, 0x9c6b2c, 0x6f4420, 0xab7a34, 0x7c4c22}, dusk[] = {0x6a4320};
+    constexpr uint32_t rust[] = {0x74603a, 0x80693c, 0x5c4a30, 0x8c7440, 0x685234}, dusk[] = {0x4c3c28};
     uint32_t seed = 31;
     b.ink(0).wind(0.25f, 0.9f);
     for (const Clump& c : clumps) {
@@ -262,10 +262,10 @@ void sculptCover(Models& m) {
         }
     };
     b.ink(0).flat(true);
-    blades(6, 0.20f, 0.11f, 0.022f, 0x625f27, 0x8f8237, 1);
+    blades(6, 0.20f, 0.11f, 0.022f, 0x4a4a2c, 0x67633a, 1);
     done(M::GrassA);
     b.ink(0).flat(true);
-    blades(6, 0.30f, 0.14f, 0.018f, 0x8a6f30, 0xc0a453, 40);
+    blades(6, 0.30f, 0.14f, 0.018f, 0x665a38, 0x8a7c50, 40);
     done(M::GrassB);
 
     b.ink(0.25f).flat(true).wind(0, 0.25f);
@@ -560,7 +560,8 @@ class Nature : public Part {
             });
             const mat4 trim = moved({0, kPineTop * lop, 0}) * scaled({1 - lop * 0.6f, 1 - lop, 1 - lop * 0.6f});
             const mat4 leaves = moved(pivot) * tipped(tilt) * press * turned(l.yaw) * scaled({crown, length, crown}) * trim;
-            c.out.add(l.species == Species::Pine ? M::PineCrown : M::BirchCrown, instance(leaves, {1, 1, 1, hides ? 0.3f : 1.0f}, {wind, 0, 1e6f, 1}));
+            const float tone = 0.98f + 0.42f * hash01(e.seed + 31);     // no two of the same green
+            c.out.add(l.species == Species::Pine ? M::PineCrown : M::BirchCrown, instance(leaves, {1, 1, 1, hides ? 0.3f : 1.0f}, {wind, 0, 1e6f, tone}));
         }
 
         if (e.fell > 0 && !e.felled()) {
@@ -819,22 +820,19 @@ class Nature : public Part {
                     }
                     continue;
                 }
-                // Broken rock: great blocks where the cliff stands, rubble under it, a lone boulder on the plain.
+                // Broken rock: hardly any on the cliff itself, which has a shape of its own; rubble under it, a lone boulder on the plain.
                 const bool crag = !map.passableGround({x, y});
                 bool under = false;
                 for (int j = -2; j <= 0 && !crag; ++j)
                     for (int i = -2; i <= 0; ++i) under |= Map::inside({x + i, y + j}) && !map.passableGround({x + i, y + j}) && map.height(Tile{x + i, y + j}).toFloat() > h + 0.7f;
-                if (crag && slope > 0.9f) {
-                    if (r() < 0.34f) {  // still lying in its bed, square to the cliff
-                        const float size = 0.7f + 0.8f * r();
-                        add(tile, anywhere(), r() < 0.5f ? M::BlockA : M::BlockB, size);
-                        all.back().second.yaw = glm::quarter_pi<float>() + (r() - 0.5f) * 0.35f + (r() < 0.5f ? glm::half_pi<float>() : 0.0f);
-                        all.back().second.pos.y -= 0.28f * size;
-                    }
-                } else if (crag && r() < 0.10f) add(tile, anywhere(), M::BoulderA, 0.6f + 0.8f * r());
+                if (crag && r() < (slope > 0.9f ? 0.05f : 0.03f)) {
+                    const float size = 0.5f + 0.8f * r();
+                    add(tile, anywhere(), M::BoulderA, size);
+                    all.back().second.pos.y -= 0.28f * size;
+                }
                 if (under)
                     for (int i = 0; i < 3; ++i)
-                        if (r() < 0.55f) add(tile, anywhere(), r() < 0.6f ? M::BlockA : M::BoulderA, 0.10f + 0.20f * r() * r());
+                        if (r() < 0.55f) add(tile, anywhere(), r() < 0.25f ? M::BlockA : M::BoulderA, 0.10f + 0.34f * r() * r() * r());
                 if (!crag && !under && r() < 0.018f) add(tile, anywhere(), M::BoulderA, 0.14f + 0.22f * r());
                 if (slope > 0.45f || h > 3.4f) {
                     if (r() < 0.22f) add(tile, anywhere(), M::Pebbles, 0.9f + 1.1f * r());

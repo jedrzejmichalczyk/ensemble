@@ -21,13 +21,14 @@ void main() {
 
     vec3 c = mix(vec3(0.115, 0.165, 0.160), vec3(0.060, 0.110, 0.125), smoothstep(0.10, 0.42, d));
     c = mix(c, vec3(0.022, 0.050, 0.070), smoothstep(0.40, 0.95, d));
-    c *= 0.93 + 0.14 * noise(vec2(pl.x * 0.8, pl.y * 4.0) + vec2(t * 0.08, 0.0));
+    c *= 0.75;
     float a = mix(0.45, 0.93, smoothstep(0.0, 0.7, depth));
 
     // the sky lies on it, broken by the wind
-    vec3 wa = noised(vec2(pl.x * 1.3 + t * 0.10, pl.y * 4.2 - t * 0.16)), wb = noised(vec2(pl.x * 3.4 - t * 0.14, pl.y * 11.0 + t * 0.30));
+    vec3 wa = noised(mat2(0.80, 0.60, -0.60, 0.80) * vec2(pl.x * 1.1 + t * 0.10, pl.y * 2.6 - t * 0.16) + noise(pl * 0.7) * 1.5);
+    vec3 wb = noised(mat2(0.70, -0.71, 0.71, 0.70) * vec2(pl.x * 3.1 - t * 0.14, pl.y * 6.2 + t * 0.30) + noise(pl * 1.9) * 1.2);
     float swell = wa.z * 0.5 + wb.z * 0.5;
-    c += mix(vec3(0.045, 0.060, 0.072), vec3(0.150, 0.175, 0.190), smoothstep(-0.5, 0.9, swell)) * smoothstep(0.05, 0.5, depth);
+    c += mix(vec3(0.020, 0.030, 0.040), vec3(0.095, 0.120, 0.140), smoothstep(-0.5, 0.9, swell)) * smoothstep(0.05, 0.5, depth);
 
     // ripples drawn along the shore, creeping in
     float u = d * 6.5 + t * 0.22 + noise(xz * 1.4) * 0.7;
@@ -57,6 +58,11 @@ void main() {
     vec3 lamps = pointLights(vWorld, vec3(0, 1, 0));
     float sun = shadow(vWorld) * (1.0 - 0.6 * clouds(vWorld));
     c *= F.ambient.rgb + F.sunColor.rgb * 0.7 * sun + lamps;
+
+    // the sun itself, thrown back by the swell
+    vec3 facing = normalize(vec3(wa.y * 0.10 + wb.y * 0.16, 1.0, wa.z * 0.10 + wb.z * 0.16));
+    float glint = pow(max(dot(reflect(-F.sunDir.xyz, facing), toEye()), 0.0), 70.0) * sun * smoothstep(0.03, 0.3, depth);
+    c += F.sunColor.rgb * glint * 0.55;
 
     // glitter: short bright dashes that wink, a broad moon path by night
     vec2 g = vec2(pl.x * 3.2, pl.y * 8.0), gid = floor(g);

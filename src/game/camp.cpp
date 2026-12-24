@@ -836,13 +836,15 @@ void splinters(Effects& fx, vec3 at, float radius, int n) {
 }
 
 void smoke(Effects& fx, vec3 at, float size, float alpha, float grey, float rise) {
-    const float g = grey * Effects::random(0.85f, 1.15f), life = Effects::random(2.8f, 4.2f);
-    const vec3 p = at + vec3(Effects::random(-0.08f, 0.08f), 0, Effects::random(-0.08f, 0.08f));
+    const float g = grey * Effects::random(0.85f, 1.15f), life = Effects::random(6.5f, 9.5f);
+    // moved towards the eye: the same spot in the picture, but a broad puff does not sink into the ground
+    const vec3 p = at + vec3(Effects::random(-0.08f, 0.08f), 0, Effects::random(-0.08f, 0.08f)) - Camera::forward() * 2.5f;
     const vec3 v = fx.wind * Effects::random(0.6f, 1.3f) + vec3(Effects::random(-0.1f, 0.1f), rise, Effects::random(-0.1f, 0.1f));
-    const vec3 rgb(g * 1.08f, g, g * 0.92f);
-    fx.spawn({.look = {p, size * 1.6f, vec4(rgb, alpha), Shadow, 0, Effects::random(), 0}, .velocity = v, .drag = 0.12f, .life = life, .grow = size});
-    // a small hard-edged curl inside, like a brush dab
-    fx.spawn({.look = {p, size * 0.75f, vec4(rgb, alpha * 0.55f), Puff, 0, Effects::random(), 0}, .velocity = v, .drag = 0.12f, .life = life * 0.7f, .grow = size * 0.3f});
+    const vec3 rgb = vec3(1.08f, 1.0f, 0.92f) * g;
+    fx.spawn({.look = {p, size * 1.5f, vec4(rgb * 0.70f, alpha * 0.60f), Puff, Effects::random(0, 6.28f), Effects::random(), 0},
+              .velocity = v, .drag = 0.05f, .life = life, .grow = size * 0.95f, .spin = Effects::random(-0.25f, 0.25f)});
+    // and a denser curl at its root
+    fx.spawn({.look = {p, size * 0.75f, vec4(rgb * 0.62f, alpha * 0.45f), Puff, 0, Effects::random(), 0}, .velocity = v, .drag = 0.05f, .life = life * 0.4f, .grow = size * 0.6f});
 }
 
 class Camp : public Part {

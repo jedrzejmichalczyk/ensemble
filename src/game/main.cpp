@@ -153,8 +153,9 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     const int frames = std::max(1, static_cast<int>(args.number("--frames", 1)));
     const std::string file = args.text("--shot");
     DrawList list;
+    if (!saved) for (int i = 0; i < 140; ++i) scene.build(world, cam, view, 1, 0.05f, list);  // smoke takes a while to rise; the world waits
+    for (int i = 0; i < (saved ? 2 : 40); ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }
     for (int i = 0; i < 30; ++i) renderer.updateMaps(world, 1, view.revealAll);
-    for (int i = 0; i < (saved ? 2 : 40); ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }  // let smoke and fire settle
     const bool film = args.has("--film");
     std::vector<float> track;
     cam.lift = scene.level(world, cam.target);
