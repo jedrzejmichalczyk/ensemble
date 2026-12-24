@@ -67,6 +67,8 @@ Studio mode renders pictures without opening a window:
   --title          the opening screen
   --tableau NAME   one of the great moments: cave, morning, leaving, winter, strangers, hunt, hands, goodland, coldhearth
   --age S          ... S seconds after the curtain rose; it begins as a drawing on the rock
+  --wav FILE.wav   ... and its music, --seconds long
+  --load GAME      ... as the last picture of this game, which has to be about to end; --said S seconds after the last word began
   --elders         with --crossing: what is said before it begins
 )";
 
@@ -99,7 +101,9 @@ sim::Land landOf(const Args& args) { return args.has("--crossing") ? sim::Land::
 // Pictures of a tableau. The valley stands by, for the sake of whoever needs one.
 int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
     engine::Gpu gpu(nullptr, false);
-    const sim::World world(seed);
+    std::optional<sim::Saved> saved;
+    if (args.has("--load")) saved = sim::readSave(args.text("--load"));
+    sim::World world = saved ? std::move(saved->world) : sim::World(seed);
     const Models models = buildModels(false);
     Renderer renderer(gpu, world, models);
     engine::Ui ui(gpu);
@@ -108,6 +112,14 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
     Camera cam;
     cam.screen = size;
     if (args.has("--title")) hud.showTitle(true);
+    if (saved) {                                // a game about to end: what is said in front of its last picture
+        for (int i = 0; i < 1200 && !hud.atEnd(); ++i) { world.clearEvents(); world.tick(); hud.onTick(world); }
+        const Scene scene(world, models);
+        ui.begin(size, static_cast<float>(size.y) / 1080);
+        hud.onStage = true;
+        hud.draw(ui, world, cam);
+        hud.update(world, scene, cam, static_cast<float>(args.number("--said", 15)));
+    }
     const Uint64 before = SDL_GetPerformanceCounter();
     show.rehearse(which, static_cast<float>(args.number("--age", 9)));
     SDL_Log("%s: %.2f s", nameOf(which), static_cast<double>(SDL_GetPerformanceCounter() - before) / static_cast<double>(SDL_GetPerformanceFrequency()));
@@ -134,7 +146,7 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
         show.build(size, dt, list);
         ui.begin(size, static_cast<float>(size.y) / 1080);
         hud.onRock = show.onRock();
-        if (args.has("--title")) hud.draw(ui, world, cam);
+        if (args.has("--title") || hud.atEnd()) hud.draw(ui, world, cam);
         show.draw(ui, size);
         char tail[16];
         SDL_snprintf(tail, sizeof tail, "-%03d.png", i);

@@ -192,6 +192,7 @@ struct Hud::State {
     Type placing = Type::None;
     Ending ending = Ending::None;
     bool endingDismissed = false;
+    float saidAt = -1;                                  // when the last word began, on the clock below
     uint32_t dream = 0, quiet = 0;  // ticks the whole tribe has slept; after bad news no night flies past before `quiet`
     // input
     bool mouseInside = false, shift = false, panning = false, mapDrag = false;

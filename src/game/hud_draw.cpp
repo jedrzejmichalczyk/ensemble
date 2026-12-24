@@ -751,7 +751,8 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         item("Quit", Act::Quit);
         return;
     }
-    ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, onStage && !st.wall ? 0.15f : 0.6f});
+    const bool ended = st.ending != Ending::None && !st.endingDismissed, bare = onStage && ended && !st.wall && !st.help;
+    if (!bare) ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
     st.regions.push_back({{0, 0}, st.screen});
     if (st.help) { drawKeys(ui); return; }
     if (st.wall) {
@@ -759,7 +760,35 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         choice("Back", {st.screen.x / 2 + 590 * s, st.screen.y / 2 + 362 * s}, 180, Act::Continue);
         return;
     }
-    const bool ended = st.ending != Ending::None && !st.endingDismissed;
+    const bool won = st.ending != Ending::Defeat, crossing = w.map().kind == Land::Crossing;
+    const int days = w.day() - (crossing ? 1 : 0);
+    const std::string came = crossing ? (won ? std::to_string(pl.pop) + (pl.pop == 1 ? " has" : " have") + " come through, on day " + std::to_string(days)
+                                             : "They came " + std::to_string(pl.farthest) + "% of the way, and it ended on day " + std::to_string(days))
+                                      : std::to_string(days) + (days == 1 ? " day lived, " : " days lived, ") + std::to_string(pl.births) + (pl.births == 1 ? " child born" : " children born");
+    const size_t dawns = won ? 0 : std::min<size_t>(mornings.size(), 3);
+    if (bare) {     // the last picture needs no panel: it grows darker, and one name after the other is painted over it
+        if (st.saidAt < 0) st.saidAt = st.time;
+        auto shown = [&](float after) { const float k = std::clamp((st.time - st.saidAt - after) / 1.1f, 0.0f, 1.0f); return k * k * (3 - 2 * k); };
+        auto faint = [](vec4 c, float a) { return vec4(vec3(c), c.a * a); };
+        const float mid = st.screen.x / 2, top = st.screen.y * 0.125f, bottom = st.screen.y * 0.875f;       // the picture, see Show
+        ui.rect({0, 0}, st.screen, {0.020f, 0.012f, 0.008f, 0.60f * shown(0)});
+        centred(ui, came, {mid, top + 66 * s}, 32 * s, faint(kBone, shown(0.3f)));
+        const size_t n = std::min<size_t>(pl.fallen.size(), 20), across = n <= 5 ? n : n <= 8 ? 4 : 5, rows = across ? (n + across - 1) / across : 1;
+        centred(ui, n ? "We remember" : "Nobody was lost", {mid, top + 112 * s}, 26 * s, faint(kBone, 0.7f * shown(0.8f)));
+        const float low = bottom - (dawns ? 142 : 82) * s, step = std::min(112 * s, (low - top - 150 * s) / static_cast<float>(rows)), first = (top + 140 * s + low - step * static_cast<float>(rows)) / 2;
+        for (size_t i = 0; i < n; ++i) {
+            const size_t row = i / across, here = std::min(across, n - row * across);
+            const float x = mid + (static_cast<float>(i % across) - static_cast<float>(here - 1) / 2) * 290 * s, y = first + step * static_cast<float>(row) + 48 * s, a = shown(1.3f + 0.45f * static_cast<float>(i));
+            const char* name = kNames[pl.fallen[i]];
+            ui.painted(name, {x - ui.paintedWidth(name, 40 * s) / 2, y}, 40 * s, {0.86f, 0.45f, 0.18f, a}, 1.15f);
+            if (i < pl.ends.size()) centred(ui, fate(pl.ends[i]), {x, y + 29 * s}, 23 * s, faint(kBone, 0.75f * a));
+        }
+        for (size_t i = 0; i < dawns; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(dawns - 1) / 2) * 262 * s, bottom - 108 * s}, 250, Act::Morning, static_cast<uint32_t>(i));
+        choice(won ? "Stay a while" : "Begin again", {mid - 250 * s, bottom - 42 * s}, 220, won ? Act::Continue : Act::Again);
+        choice("Our story", {mid, bottom - 42 * s}, 220, Act::Wall);
+        choice("Quit", {mid + 250 * s, bottom - 42 * s}, 220, Act::Quit);
+        return;
+    }
     const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 614) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
     ui.slab(at, size);
@@ -772,14 +801,9 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         st.regions.push_back({p, b, act});
     };
     if (ended) {
-        const bool won = st.ending != Ending::Defeat, crossing = w.map().kind == Land::Crossing;
-        const int days = w.day() - (crossing ? 1 : 0);
         ui.glyph(won ? engine::GlDance : engine::GlSkull, {mid - 70 * s, at.y + 20 * s}, 140 * s, won ? kOchre : kDim);
         centred(ui, st.ending == Ending::Arrived ? "The good land" : won ? "The valley is yours" : "The fire has gone cold", {mid, at.y + 215 * s}, 58 * s, won ? kOchre : kRed, Font::Title);
-        centred(ui, crossing ? (won ? std::to_string(pl.pop) + (pl.pop == 1 ? " has" : " have") + " come through, on day " + std::to_string(days)
-                                    : "They came " + std::to_string(pl.farthest) + "% of the way, and it ended on day " + std::to_string(days))
-                             : std::to_string(days) + (days == 1 ? " day lived, " : " days lived, ") + std::to_string(pl.births) + (pl.births == 1 ? " child born" : " children born"),
-                {mid, at.y + 262 * s}, 28 * s, kBone);
+        centred(ui, came, {mid, at.y + 262 * s}, 28 * s, kBone);
         float y = at.y + 318 * s;
         if (pl.fallen.empty()) centred(ui, "Nobody was lost.", {mid, y}, 28 * s, kMoss);
         else {
@@ -797,8 +821,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
             button("Quit", mid + 250 * s, Act::Quit);
         } else {
             const float low = at.y + size.y - 142 * s;
-            const size_t n = std::min<size_t>(mornings.size(), 3);
-            for (size_t i = 0; i < n; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(n - 1) / 2) * 262 * s, low}, 250, Act::Morning, static_cast<uint32_t>(i));
+            for (size_t i = 0; i < dawns; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(dawns - 1) / 2) * 262 * s, low}, 250, Act::Morning, static_cast<uint32_t>(i));
             button("Begin again", mid - 250 * s, Act::Again);
             button("Our story", mid, Act::Wall);
             button("Quit", mid + 250 * s, Act::Quit);
