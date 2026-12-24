@@ -440,6 +440,11 @@ void Theatre::Impl::play(Tableau t) {
             person({.id = 41, .hunter = true}, {-1.85f, 6.6f}, {0.2f, 1}, Act::Gaze);
             person({.id = 42, .looks = 2}, {2.05f, 7.2f}, {-0.15f, 1}, Act::Stand);
             person({.id = 43, .child = true}, {2.55f, 6.9f}, {-0.2f, 1}, Act::Stand);
+            glow({0.2f, 5.2f}, 0.5f, 5.5f, {0.95f, 0.34f, 0.08f}, 4);         // our own fire, just out of the picture, and the smoke that they have seen
+            if (c->dt > 0)
+                for (int n = static_cast<int>(11 * c->dt + Effects::random()); n > 0; --n)
+                    fx.spawn({.look = {at({0.05f, 7.4f}) + vec3(Effects::random(-0.05f, 0.05f), -0.35f, 0), 0.07f, {0.050f, 0.014f, 0.012f, 0.30f}, Puff, Effects::random(0, 6.28f), Effects::random(), 0},
+                              .velocity = vec3(Effects::random(-0.04f, 0.04f) - 0.10f, Effects::random(0.52f, 0.62f), 0), .drag = 0.02f, .life = Effects::random(6.0f, 9.0f), .grow = 0.055f, .spin = Effects::random(-0.3f, 0.3f)});
             c->out.add(M::BareTreeB, instance(place(at({-5.4f, 13}), 2.2f, 0.95f), {1, 1, 1, 1}, {1, 0, 1e6f, 1}));
             for (int i = 0; i < 30; ++i) {
                 const auto h = static_cast<uint32_t>(i) * 71 + 45;

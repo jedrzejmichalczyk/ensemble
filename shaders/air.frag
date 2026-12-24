@@ -26,6 +26,7 @@ void stageAir(float d) {
     float through = 1.0, jitter = hash(gl_FragCoord.xy + 3.7);
     const int STEPS = 26;
     float before = 0.0;
+    vec3 blur = F.right.xyz * (hash(gl_FragCoord.yx + 9.1) + hash(gl_FragCoord.xy + 5.3) - 1.0) * 0.55;      // the edge of a shadow in mist is soft, and all the more the nearer it passes
     for (int i = 0; i < STEPS; ++i) {       // short steps near the eye, long ones far away
         float u = (float(i) + 1.0) / float(STEPS), after = way * u * u, at = mix(before, after, jitter), ds = after - before;
         before = after;
@@ -34,7 +35,7 @@ void stageAir(float d) {
         float drift = noise(q.xz * 0.16 + vec2(-t * 0.06, t * 0.03)) * 0.65 + noise(q.xz * 0.45 + vec2(-t * 0.12, 0.0) + q.y * 0.5) * 0.35;
         float thick = F.focus.w * exp(-high / 0.85) * smoothstep(0.25, 0.80, drift) * smoothstep(1.5, 9.0, at);
         float some = 1.0 - exp(-thick * ds);
-        glow += through * some * (F.air.rgb + sun * (at < 60.0 ? sunAt(q) : 1.0));
+        glow += through * some * (F.air.rgb + sun * (at < 60.0 ? sunAt(q + blur) : 1.0));
         through *= 1.0 - some;
     }
     for (int i = 0; i < int(F.screen.w); ++i) {
