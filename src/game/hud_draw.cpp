@@ -93,12 +93,6 @@ vec4 stateTint(const Entity& e, float time) {
     return e.hp * 5 < def(e.type).hp * 2 ? kRed : kOchre;
 }
 
-#ifdef __APPLE__   // F keys are out of reach on a Mac without fn
-constexpr const char *kSaveLabel = "Save  (Cmd S)", *kLoadLabel = "Load  (Cmd O)";
-#else
-constexpr const char *kSaveLabel = "Save  (F5)", *kLoadLabel = "Load  (F9)";
-#endif
-
 }  // namespace
 
 void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
@@ -636,16 +630,13 @@ void Hud::drawMessages(Ui& ui, const World& w) {
 void Hud::drawKeys(Ui& ui) {
     const State& st = *state_;
     const float s = st.s;
-#ifdef __APPLE__
-    const char *save = "Cmd S, Cmd O", *group = "Cmd 1-9, 1-9", *full = "Cmd F";
-#else
-    const char *save = "F5, F9", *group = "Ctrl 1-9, 1-9", *full = "F11";
-#endif
+    const bool mac = engine::macKeys();
+    const char *save = mac ? "Cmd S, Cmd O" : "F5, F9", *group = mac ? "Cmd 1-9, 1-9" : "Ctrl 1-9, 1-9", *full = mac ? "Cmd F" : "F11";
     const std::pair<const char*, const char*> left[] = {
         {"Arrows", "carry the ring over the land"}, {"Shift + arrows", "faster"}, {"[  ]", "further away, closer"},
         {"Space", "choose what the ring is on"}, {"Space twice", "everyone of that kind in view"}, {"Shift + Space", "add to those chosen, or take out"},
         {"Return", "go, gather, hunt, help, attack"}, {"Tab", "next person"}, {"Q  W  E", "all gatherers, all hunters, everyone"},
-        {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}};
+        {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}, {"Esc, F10", "cancel, menu"}};
     const std::pair<const char*, const char*> right[] = {
         {"N", "point to plants, snares, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
         {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  F  G  S  R", "attack, set fire, stand together, stop, rest"},
@@ -745,7 +736,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         return;
     }
     const bool ended = st.ending != Ending::None && !st.endingDismissed;
-    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 470) * s, at = (st.screen - size) * 0.5f;
+    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 542) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
     ui.slab(at, size);
     auto button = [&](const char* label, float cx, Act act) {
@@ -807,12 +798,15 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
     } else {
         centred(ui, "Paused", {mid, at.y + 80 * s}, 52 * s, kBone, Font::Title);
         choice("Resume", {mid, at.y + 140 * s}, 440, Act::Resume);
-        choice(kSaveLabel, {mid - 113 * s, at.y + 212 * s}, 214, Act::Save);
-        choice(kLoadLabel, {mid + 113 * s, at.y + 212 * s}, 214, Act::Load);
+        choice(engine::macKeys() ? "Save  (Cmd S)" : "Save  (F5)", {mid - 113 * s, at.y + 212 * s}, 214, Act::Save);
+        choice(engine::macKeys() ? "Load  (Cmd O)" : "Load  (F9)", {mid + 113 * s, at.y + 212 * s}, 214, Act::Load);
         choice(sound ? "Sound is on  (M)" : "Sound is off  (M)", {mid, at.y + 284 * s}, 440, Act::Sound);
-        choice("Begin again", {mid - 113 * s, at.y + 356 * s}, 214, Act::Again);
-        choice("Quit", {mid + 113 * s, at.y + 356 * s}, 214, Act::Quit);
-        centred(ui, "Saved every morning and when you quit.  / shows the keys", {mid, at.y + 428 * s}, 21 * s, kDim);
+        choice(wheel == Wheel::Guess ? "Wheel zooms, touchpad slides" : wheel == Wheel::Slide ? "Scrolling always slides" : "Scrolling always zooms",
+               {mid, at.y + 356 * s}, 440, Act::Wheel);
+        choice("Begin again", {mid - 113 * s, at.y + 428 * s}, 214, Act::Again);
+        choice("Quit", {mid + 113 * s, at.y + 428 * s}, 214, Act::Quit);
+        centred(ui, engine::kBrowser ? "Saved every minute, in this browser.  / shows the keys" : "Saved every morning and when you quit.  / shows the keys",
+                {mid, at.y + 500 * s}, 21 * s, kDim);
     }
 }
 

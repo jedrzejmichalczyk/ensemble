@@ -994,9 +994,9 @@ std::array<mat4, BoneCount> restFrames(Build b) {
     return m;
 }
 
-Figures sculptFigures() {
+Figures sculptFigures(bool portraits) {
     constexpr size_t N = static_cast<size_t>(Wear::Count);
-    std::vector<Work> parts(N * Figures::kLevels);
+    std::vector<Work> parts(N * (portraits ? Figures::kLevels : Figures::kLevels - 1));
     std::atomic<size_t> next{0};
     auto work = [&] {
         for (size_t i; (i = next++) < parts.size();) {
@@ -1017,6 +1017,7 @@ Figures sculptFigures() {
         f.vertices.insert(f.vertices.end(), s.v.begin(), s.v.end());
         for (uint32_t k : s.i) f.indices.push_back(base + k);
     }
+    if (!portraits) f.levels[2] = f.levels[1];
     for (int b = 0; b < static_cast<int>(Build::Count); ++b) {
         const auto rest = restFrames(static_cast<Build>(b));
         for (size_t k = 0; k < rest.size(); ++k) f.unrest[b][k] = glm::inverse(rest[k]);

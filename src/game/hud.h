@@ -31,6 +31,7 @@ public:
     int pace() const;       // ... and how fast it really goes: a night all sleep through flies past
     bool quit = false;
     bool sound = true;
+    enum class Wheel { Guess, Slide, Zoom } wheel = Wheel::Guess;            // what two fingers or a wheel do
     enum class Wish { None, Save, Load, Continue, NewValley, Crossing, Again, Morning };
     Wish takeWish() { return std::exchange(wish_, Wish::None); }            // what the menus asked main for
     size_t morning = 0;                                                     // which one, for Wish::Morning

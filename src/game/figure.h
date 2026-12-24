@@ -34,6 +34,9 @@ Rest restOf(Build b);
 glm::mat4 boneFrame(glm::vec3 from, glm::vec3 y, glm::vec3 front, float length = 1);   // y along the bone, stretched to length
 std::array<glm::mat4, BoneCount> restFrames(Build b);
 
+// The figures for portraits take most of the time it takes to start. They are worth it from this many pixels per tile.
+constexpr float kPortraitPixels = 260;
+
 struct Figures {
     std::vector<engine::SkinVertex> vertices;
     std::vector<uint32_t> indices;
@@ -42,7 +45,7 @@ struct Figures {
     Level levels[kLevels];                                  // for the usual distance, for leaning in, and for portraits
     std::array<glm::mat4, BoneCount> unrest[static_cast<size_t>(Build::Count)];     // inverse rest frames
 };
-Figures sculptFigures();
+Figures sculptFigures(bool portraits);
 
 struct Person {                 // one figure to draw
     glm::vec4 bone[BoneCount * 3];

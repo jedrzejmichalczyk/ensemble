@@ -1147,7 +1147,7 @@ private:
         dye(Stuff::Plain) = vec4(1);
         p.params = {static_cast<float>(e.seed % 64), 1, 0, 0};
         p.origin = {vec3(stand[3]), roll(71)};
-        p.level = c.out.frame.right.w > 260 ? 2 : c.out.frame.right.w > 105 ? 1 : 0;
+        p.level = c.out.frame.right.w > kPortraitPixels ? 2 : c.out.frame.right.w > 105 ? 1 : 0;
 
         const float style = roll(17), other = roll(18);
         p.wear(child ? Wear::ChildBody : she ? Wear::WomanBody : Wear::ManBody);
@@ -1254,9 +1254,9 @@ private:
 };
 }  // namespace
 
-void sculptPeople(Models& m) {
+void sculptPeople(Models& m, bool portraits) {
     const std::function<void(M)> done = [&m](M id) { m.range[static_cast<size_t>(id)] = m.builder.finish(); };
-    m.figures = sculptFigures();
+    m.figures = sculptFigures(portraits);
     sculptGear(m.builder, done);
 }
 

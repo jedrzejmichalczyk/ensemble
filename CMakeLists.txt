@@ -59,7 +59,7 @@ if(ENSEMBLE_GAME)
   include(cmake/Shaders.cmake)
 
   add_library(engine STATIC
-    src/engine/gpu.cpp src/engine/mesh.cpp src/engine/sculpt.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/audio.cpp
+    src/engine/host.cpp src/engine/gpu.cpp src/engine/mesh.cpp src/engine/sculpt.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/audio.cpp
     src/engine/stb_impl.cpp)
   target_include_directories(engine PUBLIC src)
   target_link_libraries(engine PUBLIC SDL3::SDL3 glm::glm PRIVATE stb warnings)

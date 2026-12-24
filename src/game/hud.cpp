@@ -451,6 +451,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Load: wish_ = Wish::Load; break;
             case Act::Newest: wish_ = Wish::Continue; break;
             case Act::Sound: sound = !sound; break;
+            case Act::Wheel: wheel = wheel == Wheel::Guess ? Wheel::Slide : wheel == Wheel::Slide ? Wheel::Zoom : Wheel::Guess; break;
             case Act::NewValley:
                 if (st.title) st.title = paused = false;     // it is already waiting behind the title
                 else wish_ = Wish::NewValley;
@@ -563,7 +564,7 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     if (st.wall) return;
     if (c == SDLK_Y && !st.title && !st.elders) { showWall(); return; }
     if (st.title || st.elders || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
-    if (c == SDLK_ESCAPE) {
+    if (c == SDLK_ESCAPE || c == SDLK_F10) {        // in full screen some browsers keep Escape for themselves
         if (st.pauseMenu) st.pauseMenu = paused = false;
         else if (st.placing != Type::None || attackMove_) { st.placing = Type::None; attackMove_ = false; }
         else if (st.buildMenu) st.buildMenu = false;
@@ -739,8 +740,8 @@ void Hud::steer(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, 
         case SDLK_W: everyone([](const Entity& e) { return e.type == Type::Hunter; }); break;
         case SDLK_E: everyone([](const Entity&) { return true; }); break;
         case SDLK_N: leapTo(w, cam, shift); st.keys = true; break;
-        case SDLK_LEFTBRACKET: case SDLK_PAGEDOWN: cam.height = std::min(cam.height * 1.15f, 34.0f); break;
-        case SDLK_RIGHTBRACKET: case SDLK_PAGEUP: cam.height = std::max(cam.height / 1.15f, 9.0f); break;
+        case SDLK_LEFTBRACKET: case SDLK_PAGEDOWN: cam.height = std::min(cam.height * 1.15f, Camera::kFar); break;
+        case SDLK_RIGHTBRACKET: case SDLK_PAGEUP: cam.height = std::max(cam.height / 1.15f, Camera::kNear); break;
         default: break;
     }
 }
@@ -753,7 +754,7 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
         return vec2(x, y) * (win ? SDL_GetWindowPixelDensity(win) : 1.0f);
     };
     switch (e.type) {
-        case SDL_EVENT_QUIT: quit = true; break;
+        case SDL_EVENT_QUIT: quit |= !engine::kBrowser; break;      // there it comes before the player has said yes
         case SDL_EVENT_WINDOW_MOUSE_ENTER: st.mouseInside = true; break;
         case SDL_EVENT_WINDOW_MOUSE_LEAVE: st.mouseInside = false; break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
@@ -794,9 +795,10 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
             st.mouseInside = true;
             st.keys = false;
             layoutButtons(w);
-            if (e.button.button == SDL_BUTTON_LEFT) leftDown(e.button, w, scene, cam);
-            else if (e.button.button == SDL_BUTTON_MIDDLE) st.panning = !st.modal();
-            else if (e.button.button == SDL_BUTTON_RIGHT && !st.modal()) rightDown(w, scene, cam);
+            if (e.button.button == SDL_BUTTON_MIDDLE) st.panning = !st.modal();
+            else if (e.button.button == SDL_BUTTON_RIGHT || (e.button.button == SDL_BUTTON_LEFT && engine::ctrlClicks())) {
+                if (!st.modal()) rightDown(w, scene, cam);
+            } else if (e.button.button == SDL_BUTTON_LEFT) leftDown(e.button, w, scene, cam);
             break;
         case SDL_EVENT_MOUSE_BUTTON_UP:
             mouse_ = pixels(e.button.x, e.button.y);
@@ -810,24 +812,22 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
             break;
         case SDL_EVENT_MOUSE_WHEEL: {
             if (st.modal()) break;
-#ifdef __APPLE__
-            // Two fingers on a trackpad slide the land, as in every Mac map; a wheel clicks in whole steps and zooms.
-            // With command or option held the fingers zoom, and so does a pinch.
-            const bool fingers = e.wheel.x != 0 || e.wheel.y != std::floor(e.wheel.y);
-            if (fingers) st.trackpad = st.time;
-            if ((fingers || st.time - st.trackpad < 1.5f) && !(SDL_GetModState() & (SDL_KMOD_GUI | SDL_KMOD_ALT))) {
-                const vec2 d = vec2(e.wheel.x, -e.wheel.y) * cam.height * 0.045f;
+            // Two fingers on a touchpad slide the land, as in every map; a wheel zooms. With Cmd, Ctrl or Alt held
+            // the fingers zoom, and so does a pinch. Where the guess is wrong, the menu has the last word.
+            if (engine::fingers(e.wheel)) st.trackpad = st.time;
+            const bool slide = wheel == Wheel::Slide || (wheel == Wheel::Guess && (e.wheel.x != 0 || st.time - st.trackpad < 1.5f));
+            if (slide && !engine::zoomHeld()) {
+                const vec2 d = glm::clamp(vec2(e.wheel.x, -e.wheel.y) * engine::kSlide, -engine::kSlideMost, engine::kSlideMost) * cam.height;
                 cam.target += d.x * vec2(0.7071f, -0.7071f) + d.y * 2.0f * vec2(0.7071f);
                 break;
             }
-#endif
             const vec2 before = groundAt(w, scene, cam, mouse_);
-            cam.height = std::clamp(cam.height * std::pow(0.88f, e.wheel.y), 9.0f, 34.0f);
+            cam.height = std::clamp(cam.height * std::pow(0.88f, e.wheel.y), Camera::kNear, Camera::kFar);
             cam.target += before - groundAt(w, scene, cam, mouse_);
             break;
         }
         case SDL_EVENT_PINCH_UPDATE:
-            if (!st.modal() && e.pinch.scale > 0.01f) cam.height = std::clamp(cam.height / e.pinch.scale, 9.0f, 34.0f);
+            if (!st.modal() && e.pinch.scale > 0.01f) cam.height = std::clamp(cam.height / e.pinch.scale, Camera::kNear, Camera::kFar);
             break;
         default: break;
     }
