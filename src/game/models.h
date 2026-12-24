@@ -53,6 +53,13 @@ enum class M : int {
     BoneHouse,      // 3x3, dome of mammoth jaws, skulls and tusks, ~2.0 tall
     SpiritPole,     // 1x1, carved pole with a bear skull, furs and feathers, ~2.2 tall
     Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
+    // --- for tableaux only, see props.cpp
+    Dome,           // a shelter of bent saplings and dry grass, 2.4 wide, 1.9 tall, door towards +Z
+    DomeFrame,      // the same, begun: hoops, withies and the first grass
+    BareTreeA, BareTreeB,       // ~5 tall, leafless, leaning with the wind
+    // --- from here on nothing casts a shadow
+    TallReeds,      // ~1.6 tall, arching over, for the edge of the picture
+    Tussock, Heath, // ~0.4 tall; the leaves of the heath take the tint
     // --- ground cover
     GrassA, GrassB, Fern, FlowerWhite, FlowerRed, Reeds, Pebbles, Mushroom, Bones,
     Count
@@ -69,5 +76,6 @@ void sculptPeople(Models& m, bool portraits);
 void sculptBeasts(Models& m);
 void sculptNature(Models& m);
 void sculptCamp(Models& m);
+void sculptProps(Models& m);
 
 }  // namespace game

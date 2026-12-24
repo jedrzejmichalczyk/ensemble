@@ -837,8 +837,7 @@ void splinters(Effects& fx, vec3 at, float radius, int n) {
 
 void smoke(Effects& fx, vec3 at, float size, float alpha, float grey, float rise) {
     const float g = grey * Effects::random(0.85f, 1.15f), life = Effects::random(6.5f, 9.5f);
-    // moved towards the eye: the same spot in the picture, but a broad puff does not sink into the ground
-    const vec3 p = at + vec3(Effects::random(-0.08f, 0.08f), 0, Effects::random(-0.08f, 0.08f)) - Camera::forward() * 2.5f;
+    const vec3 p = at + vec3(Effects::random(-0.08f, 0.08f), 0, Effects::random(-0.08f, 0.08f)) - Camera::forward() * fx.forward;
     const vec3 v = fx.wind * Effects::random(0.6f, 1.3f) + vec3(Effects::random(-0.1f, 0.1f), rise, Effects::random(-0.1f, 0.1f));
     const vec3 rgb = vec3(1.08f, 1.0f, 0.92f) * g;
     fx.spawn({.look = {p, size * 1.5f, vec4(rgb * 0.70f, alpha * 0.60f), Puff, Effects::random(0, 6.28f), Effects::random(), 0},

@@ -14,7 +14,7 @@ constexpr auto kHdr = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
 constexpr auto kDepth = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 constexpr uint32_t kShadowSize = 2048;
 
-bool castsShadow(size_t m) { return m < static_cast<size_t>(M::GrassA) && m != static_cast<size_t>(M::Flame) && m != static_cast<size_t>(M::Fish); }
+bool castsShadow(size_t m) { return m < static_cast<size_t>(M::TallReeds) && m != static_cast<size_t>(M::Flame) && m != static_cast<size_t>(M::Fish); }
 uint8_t byte(float v) { return static_cast<uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); }
 }  // namespace
 
@@ -22,13 +22,14 @@ struct Renderer::Impl {
     Gpu& gpu;
     const Models& models;
     SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_4;
-    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline, *groundShadow, *air;
+    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline, *groundShadow, *air, *sky, *stage;
     SDL_GPUSampler *linear, *compare;
     SDL_GPUBuffer *meshVerts, *groundVerts, *figureVerts, *figureIndices;
-    uint32_t groundCount = 0;
+    SDL_GPUBuffer *stageVerts = nullptr, *stageIndices = nullptr;
+    uint32_t groundCount = 0, stageCount = 0, stageSerial = 0;
     StreamBuffer instances, particles, uiVerts;
     Texture shadowMap, colorMs, depth, scene, bloomA, bloomB, wideA, wideB, haze, final;
-    Texture sight, paint, heights, minimap;
+    Texture sight, paint, heights, minimap, stagePaint;
     std::vector<float> sightNow;
 
     Impl(Gpu& g, const sim::World& w, const Models& m) : gpu(g), models(m), instances(g), particles(g), uiVerts(g) {
@@ -48,9 +49,20 @@ struct Renderer::Impl {
         sightNow.assign(static_cast<size_t>(Map::N) * Map::N * 2, 0);
     }
     ~Impl() {
-        for (Texture* t : {&shadowMap, &colorMs, &depth, &scene, &bloomA, &bloomB, &wideA, &wideB, &haze, &final, &sight, &paint, &heights, &minimap}) gpu.release(*t);
+        for (Texture* t : {&shadowMap, &colorMs, &depth, &scene, &bloomA, &bloomB, &wideA, &wideB, &haze, &final, &sight, &paint, &heights, &minimap, &stagePaint}) gpu.release(*t);
         SDL_ReleaseGPUBuffer(gpu.device(), meshVerts);
-        for (SDL_GPUBuffer* b : {groundVerts, figureVerts, figureIndices}) SDL_ReleaseGPUBuffer(gpu.device(), b);
+        for (SDL_GPUBuffer* b : {groundVerts, figureVerts, figureIndices, stageVerts, stageIndices}) if (b) SDL_ReleaseGPUBuffer(gpu.device(), b);
+    }
+
+    void setStage(const Stage& s) {
+        if (s.serial == stageSerial) return;
+        for (SDL_GPUBuffer* b : {stageVerts, stageIndices}) if (b) SDL_ReleaseGPUBuffer(gpu.device(), b);     // once the pictures that use it are done
+        stageVerts = gpu.vertexBuffer(s.vertices.data(), static_cast<uint32_t>(s.vertices.size() * sizeof(StageVertex)));
+        stageIndices = gpu.vertexBuffer(s.indices.data(), static_cast<uint32_t>(s.indices.size() * sizeof(uint32_t)), true);
+        stageCount = static_cast<uint32_t>(s.indices.size());
+        if (!stagePaint.handle) stagePaint = gpu.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, Map::N, Map::N, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+        gpu.upload(stagePaint, s.paint.data(), 4);
+        stageSerial = s.serial;
     }
 
     SDL_GPUTextureFormat outputFormat() const {
@@ -101,6 +113,15 @@ struct Renderer::Impl {
         };
         backdrop = world({.vert = "screen.vert", .frag = "backdrop.frag", .fragSamplers = 3, .vertUniforms = 0, .fragUniforms = 2,
                           .cull = SDL_GPU_CULLMODE_NONE, .depthTest = false, .depthWrite = false});
+        sky = world({.vert = "screen.vert", .frag = "sky.frag", .fragSamplers = 0, .vertUniforms = 0, .fragUniforms = 2,
+                     .cull = SDL_GPU_CULLMODE_NONE, .depthTest = false, .depthWrite = false});
+        const SDL_GPUVertexBufferDescription stageBuffers[] = {{0, sizeof(StageVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0}};
+        const SDL_GPUVertexAttribute stageAttrs[] = {
+            {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(StageVertex, pos)},
+            {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(StageVertex, normal)},
+            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, offsetof(StageVertex, lit)}};
+        stage = world({.vert = "stage.vert", .frag = "stage.frag", .fragSamplers = 4, .fragUniforms = 2, .buffers = stageBuffers, .attributes = stageAttrs,
+                       .cull = SDL_GPU_CULLMODE_NONE});
         ground = world({.vert = "ground.vert", .frag = "ground.frag", .fragSamplers = 4, .buffers = groundBuffers, .attributes = groundAttrs});
         mesh = world({.vert = "mesh.vert", .frag = "mesh.frag", .fragSamplers = 3, .buffers = meshBuffers, .attributes = meshAttrs});
         const SDL_GPUVertexBufferDescription skinBuffers[] = {{0, sizeof(engine::SkinVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0}};
@@ -238,6 +259,7 @@ void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
 
 void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const std::string& png) {
     Impl& r = *impl_;
+    if (list.stage) r.setStage(*list.stage);
     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(r.gpu.device());
     if (!cmd) fail("command buffer");
 
@@ -268,6 +290,7 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
     }
     r.resize(size);
     if (!output) output = r.final.handle;
+    const bool staged = list.stage != nullptr;
 
     SDL_PushGPUVertexUniformData(cmd, 0, &list.frame, sizeof list.frame);
     SDL_PushGPUFragmentUniformData(cmd, 0, &list.frame, sizeof list.frame);
@@ -308,10 +331,12 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         d.load_op = SDL_GPU_LOADOP_CLEAR;
         d.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, nullptr, 0, &d);
-        const SDL_GPUBufferBinding land{r.groundVerts, 0};
-        SDL_BindGPUGraphicsPipeline(pass, r.groundShadow);
-        SDL_BindGPUVertexBuffers(pass, 0, &land, 1);
-        SDL_DrawGPUPrimitives(pass, r.groundCount, 1, 0, 0);
+        if (!staged) {
+            const SDL_GPUBufferBinding land{r.groundVerts, 0};
+            SDL_BindGPUGraphicsPipeline(pass, r.groundShadow);
+            SDL_BindGPUVertexBuffers(pass, 0, &land, 1);
+            SDL_DrawGPUPrimitives(pass, r.groundCount, 1, 0, 0);
+        }
         SDL_BindGPUGraphicsPipeline(pass, r.shadow);
         drawMeshes(pass, true);
         SDL_BindGPUGraphicsPipeline(pass, r.personShadow);
@@ -336,20 +361,35 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         SDL_GPUTextureSamplerBinding tex[4] = {
             {r.shadowMap.handle, r.compare}, {r.sight.handle, r.linear}, {ui.glyphs().handle, r.linear}, {r.paint.handle, r.linear}};
 
-        const glm::vec3 right(list.frame.right), up(list.frame.up);
-        // Centre of the picture on the plane, recovered from the view matrix.
-        const glm::vec4 probe = glm::inverse(list.frame.viewProj) * glm::vec4(0, 0, 0.5f, 1);
-        const glm::vec4 center(glm::dot(glm::vec3(probe), right), glm::dot(glm::vec3(probe), up), 0, 0);
-        SDL_PushGPUFragmentUniformData(cmd, 1, &center, sizeof center);
-        SDL_BindGPUGraphicsPipeline(pass, r.backdrop);
-        SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
-        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        SDL_GPUBufferBinding b{};
+        if (staged) {
+            SDL_PushGPUFragmentUniformData(cmd, 1, &list.sky, sizeof list.sky);
+            SDL_BindGPUGraphicsPipeline(pass, r.sky);
+            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+            tex[3].texture = r.stagePaint.handle;
+            b = {r.stageVerts, 0};
+            const SDL_GPUBufferBinding i{r.stageIndices, 0};
+            SDL_BindGPUGraphicsPipeline(pass, r.stage);
+            SDL_BindGPUVertexBuffers(pass, 0, &b, 1);
+            SDL_BindGPUIndexBuffer(pass, &i, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
+            SDL_DrawGPUIndexedPrimitives(pass, r.stageCount, 1, 0, 0, 0);
+        } else {
+            const glm::vec3 right(list.frame.right), up(list.frame.up);
+            // Centre of the picture on the plane, recovered from the view matrix.
+            const glm::vec4 probe = glm::inverse(list.frame.viewProj) * glm::vec4(0, 0, 0.5f, 1);
+            const glm::vec4 center(glm::dot(glm::vec3(probe), right), glm::dot(glm::vec3(probe), up), 0, 0);
+            SDL_PushGPUFragmentUniformData(cmd, 1, &center, sizeof center);
+            SDL_BindGPUGraphicsPipeline(pass, r.backdrop);
+            SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
+            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
 
-        SDL_GPUBufferBinding b{r.groundVerts, 0};
-        SDL_BindGPUGraphicsPipeline(pass, r.ground);
-        SDL_BindGPUVertexBuffers(pass, 0, &b, 1);
-        SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
-        SDL_DrawGPUPrimitives(pass, r.groundCount, 1, 0, 0);
+            b = {r.groundVerts, 0};
+            SDL_BindGPUGraphicsPipeline(pass, r.ground);
+            SDL_BindGPUVertexBuffers(pass, 0, &b, 1);
+            SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
+            SDL_DrawGPUPrimitives(pass, r.groundCount, 1, 0, 0);
+        }
 
         b = {r.particles.handle(), 0};
         const auto decals = static_cast<uint32_t>(list.decals.size()), soft = static_cast<uint32_t>(list.particles.size());
@@ -367,10 +407,12 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
             drawPeople(pass, false);
         }
-        tex[3] = {r.heights.handle, r.linear};
-        SDL_BindGPUGraphicsPipeline(pass, r.water);
-        SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
-        SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
+        if (!staged) {
+            tex[3] = {r.heights.handle, r.linear};
+            SDL_BindGPUGraphicsPipeline(pass, r.water);
+            SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
+            SDL_DrawGPUPrimitives(pass, 6, 1, 0, 0);
+        }
         if (soft) {
             SDL_BindGPUGraphicsPipeline(pass, r.particle);
             SDL_BindGPUVertexBuffers(pass, 0, &b, 1);

@@ -13,6 +13,7 @@ Models buildModels(bool portraits) {
     sculptBeasts(m);
     sculptNature(m);
     sculptCamp(m);
+    sculptProps(m);
     return m;
 }
 
@@ -144,6 +145,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     out.people.clear();
     out.decals.clear();
     out.particles.clear();
+    out.stage = nullptr;
 
     // --- light of the hour
     const float hour = (static_cast<float>(w.dayTick()) + alpha) / kDayTicks;       // 0 midnight, 0.5 noon
@@ -179,6 +181,9 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     const float mist = 0.012f + 0.13f * dawn + 0.022f * gold + 0.035f * (1 - day) + 0.03f * s.snow + 0.16f * s.gloom;
     f.air = vec4(vec3(f.ambient) * glm::mix(vec3(0.85f, 0.95f, 1.1f), vec3(1.0f), day) * glm::mix(1.0f, 0.75f, gold), std::max(cam.lift, 0.0f));
     f.focus = vec4(cam.focus(), mist);
+    f.low = {0.88f, 0.98f, 1.12f, 0.74f};
+    f.high = {1.06f, 1.0f, 0.90f, 0.35f};
+    f.reel = {1, 0, 1, 0};
 
     // --- shadow camera: a box around the visible ground, snapped to texels so shadows do not crawl
     const ViewState::Portrait& pose = view.portrait;

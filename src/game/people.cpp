@@ -547,6 +547,61 @@ Pose plant(float breathe) {
     return p;
 }
 
+// --- for tableaux
+
+// On the ground by the fire, arms round the knees; `own` tells one sitter from the next.
+Pose sit(float t, float own) {
+    Pose p;
+    p.hips = {0, 0.105f, -0.06f};
+    p.foot[R] = {-0.10f, 0.05f, 0.27f + 0.05f * own}, p.foot[L] = {0.09f, 0.05f, 0.31f - 0.06f * own};
+    p.lean = 0.30f + 0.02f * std::sin(t * 1.1f + own * 9), p.nod = 0.02f + 0.10f * own, p.look = 0.22f * std::sin(t * 0.23f + own * 17), p.roll = 0.04f * (own - 0.5f);
+    p.hand[R] = {-0.07f, 0.30f, 0.27f}, p.hand[L] = {0.06f, 0.27f + 0.03f * own, 0.29f};
+    return p;
+}
+
+// Upright beside the planted spear, looking far away.
+Pose gaze(float t, float own) {
+    Pose p;
+    const float breathe = std::sin(t * 1.7f + own * 11);
+    p.hips = {0.022f, 0.392f, 0};
+    p.foot[R] = {-0.10f, 0.05f, 0.035f}, p.foot[L] = {0.10f, 0.05f, -0.03f};
+    p.lean = -0.01f + 0.012f * breathe, p.roll = -0.035f, p.nod = -0.06f, p.look = 0.10f * std::sin(t * 0.17f + own * 7);
+    p.grip = {-0.27f, 0.52f, 0.09f}, p.shaft = glm::normalize(vec3(-0.03f, 1, 0.02f));
+    p.hand[R] = p.grip;
+    p.hand[L] = {0.20f, 0.37f, 0.01f};
+    return p;
+}
+
+// The spear thrust at the sky, again and again.
+Pose raise(float t, float own) {
+    Pose p;
+    const float beat = std::pow(0.5f + 0.5f * std::sin(t * 4.6f + own * 0.9f), 0.6f);
+    squat(p, 0.365f + 0.02f * beat, 0.145f, 0.05f);
+    p.lean = -0.10f - 0.08f * beat, p.nod = -0.30f, p.twist = -0.22f + 0.12f * beat;
+    p.grip = {-0.215f, 0.80f + 0.17f * beat, 0.05f}, p.shaft = glm::normalize(vec3(-0.10f + 0.12f * own, 1, 0.10f));
+    p.hand[R] = p.grip;
+    p.hand[L] = {0.25f, 0.42f + 0.05f * beat, 0.12f};
+    return p;
+}
+
+Pose bow(float t, float own) {
+    Pose p;
+    p.hips = {0, 0.382f, 0};
+    p.lean = 0.17f + 0.012f * std::sin(t * 1.3f + own * 9), p.nod = 0.52f, p.look = 0.10f * (own - 0.5f), p.roll = 0.03f * (own - 0.5f);
+    p.hand[R] = {-0.025f, 0.39f, 0.15f}, p.hand[L] = {0.03f, 0.375f, 0.155f};
+    return p;
+}
+
+Pose point(float t) {
+    Pose p;
+    squat(p, 0.385f, 0.11f, 0.07f);
+    p.lean = 0.05f, p.nod = -0.08f, p.twist = 0.18f, p.look = -0.12f;
+    p.hand[L] = {0.10f, 0.66f + 0.008f * std::sin(t * 1.9f), 0.44f};
+    p.hand[R] = {-0.19f, 0.38f, 0.05f};
+    p.grip = {-0.25f, 0.50f, 0.07f}, p.shaft = glm::normalize(vec3(-0.05f, 1, 0.03f));
+    return p;
+}
+
 // 18 ticks: cock the arm, whip through, let go on tick 9, follow through.
 Pose throwSpear(float u) {
     Pose stand;
@@ -575,7 +630,6 @@ Pose throwSpear(float u) {
 
 // --- the specialist --------------------------------------------------------------------------
 
-enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace, Tell, Dance, Play, Paint, Offer, Thread };
 enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
 
 struct Memory {
@@ -616,7 +670,7 @@ class People : public Part {
     int torchLights_ = 0;
     float swept_ = 0;
     static inline bool dead_ = false;                     // drawing one of the dead
-    int posing_ = -1;                       // studio: the act to strike, whatever the world says
+    int posing_ = -1;                       // studio and tableaux: the act to strike, whatever the world says
     static inline const Figures* figures_ = nullptr;
 
 public:
@@ -788,6 +842,13 @@ private:
         if (cover > 0) c.out.add(M::Mound, instance(glm::scale(place(at - vec3(0, 0.3f * (1 - cover), 0), 0), vec3(1)), pigment));
     }
 
+    void strike(Ctx& c, const Entity& e, vec3 at, float yaw, Act act, float walked) override {
+        posing_ = static_cast<int>(act);
+        if (Memory& m = mem_[e.id.v]; act == Act::Walk || act == Act::March) m.odometer = walked - (m.fresh ? 0 : std::min(glm::distance(vec2(at.x, at.z), m.last), 1.0f));
+        draw(c, e, at, yaw);
+        posing_ = -1;
+    }
+
     void draw(Ctx& c, const Entity& e, vec3 at, float yaw) override {
         const vec4 pigment(tribeColor(e.owner), 1);
         if (e.type == Type::Grave) {
@@ -930,6 +991,20 @@ private:
             case Act::Offer: p = offer(static_cast<float>(e.workTick) / kTicksPerSecond); break;
             case Act::Thread: p = thread(c.time + static_cast<float>(e.seed % 7)); break;
             case Act::Brace: p = plant(breathe); held = Held::Spear; break;
+            case Act::Sit: p = sit(c.time, engine::hash01(e.seed + 5)); break;
+            case Act::Gaze: p = gaze(c.time, engine::hash01(e.seed + 5)); held = hunter ? Held::Spear : Held::None; break;
+            case Act::Raise: p = raise(c.time, engine::hash01(e.seed + 5)); held = Held::Spear; break;
+            case Act::Bow: p = bow(c.time, engine::hash01(e.seed + 5)); break;
+            case Act::Point: p = point(c.time); held = hunter ? Held::Spear : Held::None; break;
+            case Act::March: {                      // bent into the wind, the spear for a staff, the other hand holding the furs shut
+                gait(p, m.odometer / scale, false, false, child);
+                const float reach_ = std::sin(m.odometer / scale / 0.71f * kTau * 0.5f);
+                p.lean += 0.16f, p.nod += 0.12f;
+                p.hand[L] = {-0.01f, 0.50f, 0.17f};
+                p.grip = {-0.24f, 0.55f + 0.02f * reach_, 0.17f + 0.05f * reach_}, p.shaft = glm::normalize(vec3(-0.04f, 1, 0.16f - 0.10f * reach_));
+                if (hunter) p.hand[R] = p.grip, held = Held::Spear;
+                break;
+            }
             case Act::Tend: {
                 step = glm::clamp(reach - 0.45f, -0.1f, 0.3f);
                 kneel(p);
@@ -989,7 +1064,7 @@ private:
         const int load = e.cargo > 0 && (afoot) ? e.cargo : 0;
         const Type goods = !e.hasLoot() ? e.cargoFrom : e.cargoRes == Res::Food ? Type::Carcass : e.cargoRes == Res::Wood ? Type::Tree : Type::Flint;
         const bool logs = load && goods == Type::Tree, haunch = e.cargo > 0 && goods == Type::Carcass && (afoot || act == Act::Throw);  // stays slung while they throw
-        const bool torch = afoot && !child && !wading && c.night > 0.6f && !load && farFromFire(e);
+        const bool torch = afoot && !child && !wading && (posing_ < 0 ? c.night > 0.6f && !load && farFromFire(e) : e.rushing != 0);     // in a tableau the director hands them out
         if (afoot) {
             if (logs) {
                 p.lean += 0.12f, p.roll += 0.07f, p.nod += 0.12f;
@@ -1182,7 +1257,7 @@ private:
             b[static_cast<size_t>(FootR + h)] = at(A) * euler(x * 0.22f, std::max(lifted, knelt), 0);
         }
 
-        const float sway = std::sin(c.time * 1.3f + static_cast<float>(e.seed % 31)) * 0.03f, trail = std::min(speed, 3.0f) * 0.13f, crouch = std::max(0.0f, 0.385f - q.hips.y);
+        const float sway = std::sin(c.time * 1.3f + static_cast<float>(e.seed % 31)) * 0.03f, trail = std::min(speed, 3.0f) * 0.13f, crouch = q.hips.y < 0.2f ? 0.03f : std::max(0.0f, 0.385f - q.hips.y);
         float kicked = 0;       // a leg stretched back lifts the cape
         for (const int t : {ThighR, ThighL}) kicked = std::max(kicked, std::atan2(-b[static_cast<size_t>(t)][1].z, -b[static_cast<size_t>(t)][1].y));
         const vec3 top(0, 0.87f, -0.06f), tail(0, 0.58f, -0.13f);

@@ -14,8 +14,40 @@ float sunAt(vec3 p) {
     return lightAt(vec3(uv, c.z - 0.001));
 }
 
+// A tableau: mist that lies on the plain, the shafts that people and beasts cut out of it, and the glow of fires.
+// Haze over the distance is laid on by the surfaces themselves (throughAir).
+void stageAir(float d) {
+    vec2 px = (vUv - 0.5) * vec2(2.0, -2.0) * F.lens.x * vec2(F.screen.x / F.screen.y, 1.0);
+    vec3 from = eyeAt(), ray = F.right.xyz * px.x + F.up.xyz * px.y - toEye();
+    float deep = F.lens.y - d, stretch = length(ray);
+    ray /= stretch;
+    float way = min(deep * stretch, 95.0), t = F.sunDir.w, towards = max(dot(ray, F.sunDir.xyz), 0.0);
+    vec3 sun = F.sunColor.rgb * (0.22 + 1.6 * pow(towards, 4.0)), glow = vec3(0.0);
+    float through = 1.0, jitter = hash(gl_FragCoord.xy + 3.7);
+    const int STEPS = 26;
+    float before = 0.0;
+    for (int i = 0; i < STEPS; ++i) {       // short steps near the eye, long ones far away
+        float u = (float(i) + 1.0) / float(STEPS), after = way * u * u, at = mix(before, after, jitter), ds = after - before;
+        before = after;
+        vec3 q = from + ray * at;
+        float high = max(q.y - F.air.w, 0.0);
+        float drift = noise(q.xz * 0.16 + vec2(-t * 0.06, t * 0.03)) * 0.65 + noise(q.xz * 0.45 + vec2(-t * 0.12, 0.0) + q.y * 0.5) * 0.35;
+        float thick = F.focus.w * exp(-high / 0.85) * smoothstep(0.25, 0.80, drift) * smoothstep(1.5, 9.0, at);
+        float some = 1.0 - exp(-thick * ds);
+        glow += through * some * (F.air.rgb + sun * (at < 60.0 ? sunAt(q) : 1.0));
+        through *= 1.0 - some;
+    }
+    for (int i = 0; i < int(F.screen.w); ++i) {
+        vec3 to = F.lightPos[i].xyz - from;
+        float along = clamp(dot(to, ray), 0.0, way), aside = length(to - ray * along) / F.lightPos[i].w;
+        glow += F.lightCol[i].rgb * exp(-aside * aside * 9.0) * 0.040;
+    }
+    oColor = vec4(glow, through);
+}
+
 void main() {
     float d = textureLod(AT(scene), vUv, 0.0).a;
+    if (staged()) { stageAir(d); return; }
     if (d < -60.0 || F.focus.w < 0.0) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
     vec3 eye = toEye();
     vec2 px = (vUv - 0.5) * F.screen.xy * vec2(1.0, -1.0) / F.right.w;

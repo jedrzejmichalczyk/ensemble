@@ -11,12 +11,22 @@
 
 namespace game {
 
+// The land of a tableau: one skin from the feet of the eye to the horizon, with its own trodden places and snow.
+struct Stage {
+    std::vector<StageVertex> vertices;
+    std::vector<uint32_t> indices;
+    std::vector<uint8_t> paint;         // Map::N squared, rgba: r trodden, a snow
+    uint32_t serial = 0;                // tells the renderer when it is another one
+};
+
 struct DrawList {
     std::array<std::vector<Instance>, static_cast<size_t>(M::Count)> meshes;
     std::vector<Particle> decals;       // on the ground, under everything that stands
     std::vector<Particle> particles;    // on top, soft
     std::vector<Person> people;
     FrameUniforms frame{};
+    const Stage* stage = nullptr;       // a tableau instead of the valley, under this sky
+    SkyUniforms sky{};
     void add(M m, const Instance& i) { meshes[static_cast<size_t>(m)].push_back(i); }
 };
 

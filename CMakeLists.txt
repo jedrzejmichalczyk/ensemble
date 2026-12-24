@@ -74,7 +74,8 @@ if(ENSEMBLE_GAME)
 
   add_executable(ensemble
     src/game/main.cpp src/game/scene.cpp src/game/renderer.cpp src/game/crags.cpp src/game/hud.cpp src/game/hud_draw.cpp
-    src/game/people.cpp src/game/figure.cpp src/game/beasts.cpp src/game/nature.cpp src/game/loose.cpp src/game/camp.cpp
+    src/game/people.cpp src/game/figure.cpp src/game/beasts.cpp src/game/nature.cpp src/game/loose.cpp src/game/camp.cpp src/game/props.cpp
+    src/game/land.cpp src/game/theatre.cpp
     src/game/sounds.cpp src/game/soundscape.cpp)
   target_link_libraries(ensemble PRIVATE engine sim warnings Threads::Threads)
 

@@ -503,7 +503,7 @@ class Beasts : public Part {
         const Species& s = speciesOf(e.type);
         const bool deer = e.type == Type::Deer, mammoth = e.type == Type::Mammoth, wolf = e.type == Type::Wolf;
         const bool predator = wolf || e.type == Type::Lion || e.type == Type::Bear;
-        const float size = sizeOf(e);
+        const float size = sizeOf(e) * c.loom;
         const float now = static_cast<float>(c.w.now()) + c.alpha;
         const float t = c.time + vary(e, 2) * 40;
 

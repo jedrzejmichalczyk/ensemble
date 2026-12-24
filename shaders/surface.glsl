@@ -18,6 +18,7 @@ PICTURE(1, sightMap);    // r visible, g explored, b ashes; one texel per tile
 PICTURE(2, glyphMap);    // 8x8 cave paintings
 
 float shadow(vec3 p) {
+    if (staged() && p.y < F.reel.w) return 0.0;
     vec4 c = F.shadowProj * vec4(p, 1.0);
     vec2 uv = c.xy * vec2(0.5, -0.5) + 0.5;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 1.0;
@@ -101,6 +102,7 @@ vec3 caveWall(vec2 p) {
 
 // How far the world has been painted onto the wall here: ragged like a brush edge, crosses 0.5.
 float knowledge(vec3 world) {
+    if (staged()) return 1.0;
     vec2 xz = world.xz, pl = plane(world);
     vec2 warp = vec2(noise(xz * 0.8), noise(xz * 0.8 + 7.7)) - 0.5;
     float g = texture(AT(sightMap), (xz + warp * 1.6) / F.screen.z).g;
@@ -110,8 +112,20 @@ float knowledge(vec3 world) {
     return min(g, (margin + (warp.x + bristle) * 1.2) * 0.45);
 }
 
+// The further away, the more air lies before a thing, and the air is brightest round the sun.
+vec3 throughAir(vec3 color, vec3 world) {
+    vec3 ray = world - eyeAt();
+    float far = length(ray);
+    ray /= far;
+    float thick = F.lens.z * (0.35 + 0.65 * exp(-max(world.y, 0.0) / 90.0));
+    float towards = max(dot(ray, F.sunDir.xyz), 0.0);
+    vec3 air = F.air.rgb + F.sunColor.rgb * F.lens.w * (0.10 * towards + 0.9 * pow(towards, 14.0));
+    return mix(air, color, exp(-far * thick));
+}
+
 // What the player does not know yet is still bare rock; what they remember is a faded drawing.
 vec3 fogOfWar(vec3 color, vec3 world, float known) {
+    if (staged()) return throughAir(color, world);
     vec2 xz = world.xz;
     float visible = texture(AT(sightMap), xz / F.screen.z).r;
     visible = smoothstep(0.2, 0.8, visible + (noise(xz * 2.1) - 0.5) * 0.4 * (1.0 - visible));

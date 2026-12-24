@@ -16,6 +16,7 @@
 #include "game/renderer.h"
 #include "game/scene.h"
 #include "game/soundscape.h"
+#include "game/theatre.h"
 #include "sim/journal.h"
 #include "sim/savefile.h"
 
@@ -58,6 +59,9 @@ Studio mode renders pictures without opening a window:
   --wall           what the tribe remembers
   --select         select what the picture is centred on
   --title          the opening screen
+  --tableau NAME   one of the great moments: cave, morning, leaving, winter, strangers, hunt, hands, goodland, coldhearth
+  --age S          ... S seconds after it began
+  --alive F        ... still partly a drawing on the rock, 0..1
   --elders         with --crossing: what is said before it begins
 )";
 
@@ -87,7 +91,39 @@ glm::vec2 campOf(const sim::World& w, int p) {
 
 sim::Land landOf(const Args& args) { return args.has("--crossing") ? sim::Land::Crossing : sim::Land::Valley; }
 
+// Pictures of a tableau. The valley stands by, for the sake of whoever needs one.
+int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
+    engine::Gpu gpu(nullptr, false);
+    const sim::World world(seed);
+    const Models models = buildModels(false);
+    Renderer renderer(gpu, world, models);
+    engine::Ui ui(gpu);
+    Theatre theatre(models);
+    const Uint64 before = SDL_GetPerformanceCounter();
+    theatre.open(which);
+    SDL_Log("%s: raised in %.2f s", nameOf(which), static_cast<double>(SDL_GetPerformanceCounter() - before) / static_cast<double>(SDL_GetPerformanceFrequency()));
+    DrawList list;
+    const float alive = static_cast<float>(args.number("--alive", 1)), bars = static_cast<float>(args.number("--bars", 0));
+    const int frames = std::max(1, static_cast<int>(args.number("--frames", 1)));
+    for (float age = static_cast<float>(args.number("--age", 8)); theatre.age() < age;) theatre.build(size, 0.05f, alive, bars, 1, list);
+    const std::string file = args.text("--shot");
+    for (int i = 0; i < frames; ++i) {
+        theatre.build(size, frames > 1 ? 1 / 30.0f : 0, alive, bars, 1, list);
+        ui.begin(size, static_cast<float>(size.y) / 1080);
+        char tail[16];
+        SDL_snprintf(tail, sizeof tail, "-%03d.png", i);
+        renderer.draw(list, ui, size, frames > 1 ? file.substr(0, file.rfind(".png")) + tail : file);
+    }
+    return 0;
+}
+
 int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
+    if (args.has("--tableau")) {
+        for (int i = 0; i < static_cast<int>(Tableau::Count); ++i)
+            if (args.text("--tableau") == nameOf(static_cast<Tableau>(i))) return rehearse(args, seed, size, static_cast<Tableau>(i));
+        SDL_Log("no such tableau: %s", args.text("--tableau").c_str());
+        return 2;
+    }
     engine::Gpu gpu(nullptr, false);
     std::optional<sim::Saved> saved;
     if (args.has("--load")) {
