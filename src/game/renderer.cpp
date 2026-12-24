@@ -166,7 +166,9 @@ struct Renderer::Impl {
             {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(engine::SkinVertex, pos)},
             {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(engine::SkinVertex, normal)},
             {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(engine::SkinVertex, color)},
-            {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(engine::SkinVertex, bone)}};
+            {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(engine::SkinVertex, bone)},
+            {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(engine::SkinVertex, along)},
+            {5, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(engine::SkinVertex, strand)}};
         person = world({.vert = "person.vert", .frag = "person.frag", .fragSamplers = 3, .vertUniforms = 2, .fragUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs});
         personOutline = world({.vert = "person_outline.vert", .frag = "outline.frag", .fragSamplers = 3, .vertUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs,
                                .cull = SDL_GPU_CULLMODE_FRONT});

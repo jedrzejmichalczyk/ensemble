@@ -13,8 +13,10 @@ struct SkinVertex {
     int8_t normal[4];   // w = outline width
     uint8_t color[4];   // a = open to the sky: 0 deep in a crease, 1 out in the open
     uint8_t bone[4];    // two bones, the share of the first (0..255), and what it is made of
+    int8_t along[4];    // the way hair runs here (nothing where there is none); w = across the lock, -1 to 1
+    uint8_t strand[4];  // of a lock: from root to tip, which one it is; how thin the hair grows here; free
 };
-static_assert(sizeof(SkinVertex) == 24);
+static_assert(sizeof(SkinVertex) == 32);
 
 struct Skin {
     std::vector<SkinVertex> v;
@@ -27,6 +29,8 @@ struct Paint {                  // what one spot of a skin is like
     float share = 1;            // of the first bone
     int stuff = 0;
     float ink = 1;
+    glm::vec3 comb{0};          // the way its hair lies, if it has any
+    float bald = 0;             // how thin that hair grows here: at the hairline single ones stand on the skin
 };
 
 class Clay {
@@ -51,6 +55,7 @@ public:
 private:
     struct Mass {
         glm::vec3 a, b;             // ends of a limb; centre and radii of a ball
+        glm::vec3 per{0};           // worked out beforehand: one over the radii, or what takes a point to its share of the limb
         float ra = 0, rb = 0, melt = 0;
         glm::mat3 turn{1};
         glm::vec3 color{1};
@@ -80,6 +85,7 @@ struct Lock {
     glm::vec3 root{1}, tip{1};
     float blunt = 0;                // 0 a point, 1 no taper
     int sides = 5;
+    uint32_t which = 0;             // tells one lock from the next; 0: by where it grows
     std::vector<float> widths;      // a horn or a tusk: as thick as this at every point, smooth and evenly coloured
 };
 void addLock(Skin& out, const Lock& l, const Painter& paint, float soft = 0);     // soft: shaded like what it lies on

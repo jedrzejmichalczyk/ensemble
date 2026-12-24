@@ -57,7 +57,7 @@ struct Who {
     bool hunter = false, child = false;
     int tribe = 1;
     bool torch = false;
-    uint32_t looks = 0;                 // changes the person, not the part they play
+    uint32_t looks = 0;                 // changes the person, not the part they play: man or woman, young or old
 };
 }  // namespace
 
@@ -178,6 +178,10 @@ struct Theatre::Impl {
 // --- the stages ------------------------------------------------------------------------------
 
 void Theatre::Impl::design(Tableau t) {
+    // what they have on: hides before anybody could sew, then whatever the weather asks for
+    constexpr int worn[] = {1, 1, 3, 3, 1, 1, 1, 0, 3};
+    static_assert(std::size(worn) == static_cast<size_t>(Tableau::Count));
+    view.wardrobe = worn[static_cast<size_t>(t)];
     set = {};
     Land& l = set.land;
     SkyUniforms& s = set.sky;
@@ -339,7 +343,7 @@ void Theatre::Impl::play(Tableau t) {
             glow({-3.6f, 5.4f}, 1.6f, 7.0f, {0.66f, 0.37f, 0.165f}, 2);          // a lamp of stone and fat, for whoever paints
             glow({4.4f, 6.4f}, 1.4f, 5.5f, {0.40f, 0.20f, 0.075f}, 1);
             person({.id = 2, .looks = 3}, hearth + vec2(-1.05f, 0.35f), {1, -0.25f}, Act::Sit);
-            person({.id = 3, .looks = 1}, hearth + vec2(-0.62f, 0.95f), {0.6f, -0.8f}, Act::Tell);
+            person({.id = 3, .looks = 9}, hearth + vec2(-0.62f, 0.95f), {0.6f, -0.8f}, Act::Tell);
             person({.id = 4, .child = true}, hearth + vec2(0.62f, 0.85f), {-0.6f, -0.8f}, Act::Sit);
             person({.id = 5, .looks = 6}, hearth + vec2(1.12f, 0.30f), {-1, -0.2f}, Act::Sit);
             person({.id = 1, .hunter = true}, {3.15f, 10.3f}, {-0.25f, 1}, Act::Gaze);
@@ -366,7 +370,7 @@ void Theatre::Impl::play(Tableau t) {
             person({.id = 12, .looks = 2}, {-0.55f, 8.2f}, {0.25f, 1}, Act::Stand);
             person({.id = 13, .child = true}, {-0.20f, 7.7f}, {0.35f, 1}, Act::Stand);
             person({.id = 14, .looks = 4}, {0.75f, 8.0f}, {0.3f, 1}, Act::Point);
-            person({.id = 15, .looks = 1}, {1.75f, 8.4f}, {-0.05f, 1}, Act::Stand);
+            person({.id = 15, .looks = 9}, {1.75f, 8.4f}, {-0.05f, 1}, Act::Stand);
             person({.id = 16, .hunter = true, .looks = 5}, {-3.1f, 8.6f}, {0.35f, 1}, Act::Gaze);
             prop(M::BoulderA, {-3.9f, 8.0f}, 0.5f, 1.2f), prop(M::BlockA, {3.6f, 7.4f}, 1.8f, 0.8f), prop(M::Pelts, {1.2f, 7.4f}, 0.8f, 1.2f, 1, {1, 1, 1, 1}, -0.10f);
             sward(2.8f, 13, 10, 1.0f, 1.1f, 0.5f);
@@ -415,7 +419,7 @@ void Theatre::Impl::play(Tableau t) {
             const vec2 hearth(0.35f, 9.3f);
             fire(hearth, 0.7f);
             glow(hearth, 0.7f, 6.0f, {0.50f, 0.21f, 0.065f}, 7);
-            person({.id = 31, .looks = 3}, hearth + vec2(-0.95f, 0.20f), {1, -0.1f}, Act::Sit);
+            person({.id = 31, .looks = 4}, hearth + vec2(-0.95f, 0.20f), {1, -0.1f}, Act::Sit);
             person({.id = 32, .hunter = true}, {1.75f, 9.0f}, {0.8f, 0.6f}, Act::Gaze);
             prop(M::LogBundle, hearth + vec2(0.9f, 0.7f), 0.6f, 1.0f, 1, {1, 1, 1, 1}, -0.08f);
             for (int i = 0; i < 5; ++i) beast(150 + static_cast<uint32_t>(i), Type::Wolf, {8.5f + 1.5f * static_cast<float>(i), 21 + 2.5f * hash01(static_cast<uint32_t>(i) + 3)}, {-1, -0.4f}, false, 1.5f);
@@ -476,13 +480,13 @@ void Theatre::Impl::play(Tableau t) {
             glow({-2.6f, 5.2f}, 1.75f, 6.2f, {1.05f, 0.56f, 0.22f}, 3);
             glow({-3.6f, 6.6f}, 0.5f, 3.4f, {0.55f, 0.27f, 0.10f}, 5);
             person({.id = 61, .looks = 2}, {-2.95f, 7.10f}, {-0.45f, 1}, Act::Paint);
-            person({.id = 62, .looks = 5}, {-1.70f, 7.0f}, {-0.75f, 1}, Act::Gaze);
+            person({.id = 62, .looks = 15}, {-1.70f, 7.0f}, {-0.75f, 1}, Act::Gaze);
             person({.id = 63, .child = true}, {-2.30f, 6.9f}, {-0.45f, 1}, Act::Stand);
             break;
         }
         case Tableau::GoodLand: {
             person({.id = 71, .hunter = true}, {-1.5f, 7.6f}, {0.2f, 1}, Act::Raise);
-            person({.id = 72, .looks = 2}, {-0.35f, 8.3f}, {0.8f, 0.5f}, Act::Dance);
+            person({.id = 72, .looks = 1}, {-0.35f, 8.3f}, {0.8f, 0.5f}, Act::Dance);
             person({.id = 73, .child = true}, {0.55f, 8.9f}, {0.4f, 1}, Act::Dance);
             person({.id = 74, .looks = 4}, {1.55f, 8.0f}, {-0.1f, 1}, Act::Stand);
             person({.id = 75, .hunter = true, .looks = 3}, {2.75f, 8.7f}, {-0.2f, 1}, Act::Raise);

@@ -12,7 +12,8 @@ namespace joint {
 enum : int {            // paired: right, then left
     Loins, Breast, Throat, Crown, TailA, TailB,
     UpperHindR, UpperHindL, LowerHindR, LowerHindL, HindFootR, HindFootL,
-    UpperForeR, UpperForeL, LowerForeR, LowerForeL, ForeFootR, ForeFootL, Jaw, Count,
+    UpperForeR, UpperForeL, LowerForeR, LowerForeL, ForeFootR, ForeFootL,
+    ToeA, ToeB, ToeC, ToeD /* nobody uses these: people have fingers there */, Jaw, Count,
     // A mammoth stands on pillars and never bares its teeth: those bones are in its trunk.
     TrunkA = HindFootR, TrunkB = HindFootL, TrunkC = ForeFootR, TrunkD = ForeFootL, TrunkE = Jaw
 };

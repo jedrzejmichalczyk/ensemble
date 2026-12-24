@@ -10,7 +10,8 @@ namespace game {
 
 enum Bone : int {       // paired bones: right, then left
     Pelvis, Chest, Neck, Head, CapeTop, CapeTail,
-    ArmR, ArmL, ForeR, ForeL, HandR, HandL, ThighR, ThighL, ShinR, ShinL, FootR, FootL, Apron, BoneCount
+    ArmR, ArmL, ForeR, ForeL, HandR, HandL, ThighR, ThighL, ShinR, ShinL, FootR, FootL,
+    KnuckleR, KnuckleL, FingerR, FingerL /* from the middle joint on */, Apron, BoneCount
 };
 enum class Build : int { Man, Woman, Child, Count };
 enum class Stuff : int { Skin, Hair, Fur, Hide, Bone, Eye, Pigment, Plain, Count,       // up to here each has a dye of its own
@@ -18,8 +19,13 @@ enum class Stuff : int { Skin, Hair, Fur, Hide, Bone, Eye, Pigment, Plain, Count
 
 enum class Wear : int {  // everything a figure can be put together from
     ManBody, WomanBody, ChildBody,
-    FaceHawk, FaceBroad, FaceSharp, FaceSoft, FaceChild,
-    ManGarb, WomanGarb, ChildGarb,
+    FaceHawk, FaceBroad, FaceSharp, FaceSoft, FaceChild, FaceSage, FaceCrone,
+    ManGarb, WomanGarb, ChildGarb,                  // hides, wrapped and tied
+    ManShoes, WomanShoes, ChildShoes, ManBoots, WomanBoots, ChildBoots,
+    ManLegs, WomanLegs, ChildLegs,                  // leggings
+    ManShirt, WomanShirt, ChildShirt,               // cut and sewn
+    ManCoat, WomanCoat, ChildCoat, Hood, Cowl,      // of fur, the hood up or down
+    ManIvory, WomanIvory,                           // rows of beads sewn on the shirt
     Cape, Mantle, WolfHood, Teeth, Beads, Feathers,
     Mane, Topknot, Ropes, Braids, Loose, Mop,
     BeardLong, BeardShort,
@@ -33,6 +39,11 @@ struct Rest {
     glm::vec3 shoulder, elbow, palm, hip, knee, ankle;     // the left ones
 };
 Rest restOf(Build b);
+struct HandRest {               // the left hand: which way it reaches, across the knuckles, towards the palm; and where the fingers bend
+    glm::vec3 along, across, inward, knuckle, middle;
+    float size;
+};
+HandRest handOf(Build b);
 glm::mat4 boneFrame(glm::vec3 from, glm::vec3 y, glm::vec3 front, float length = 1);   // y along the bone, stretched to length
 std::array<glm::mat4, BoneCount> restFrames(Build b);
 
@@ -55,9 +66,9 @@ struct Person {                 // one figure to draw, on two legs or on four
     glm::vec4 dye[static_cast<size_t>(Stuff::Count)];
     glm::vec4 look;             // x how the face is painted, y how the body is, z grime, w brightness
     glm::vec4 origin;           // where it stands; w = seed 0..1
-    uint32_t wears = 0;         // bits of Wear
+    uint64_t wears = 0;         // bits of Wear
     uint8_t level = 0;          // of detail
-    void wear(Wear w) { wears |= 1u << static_cast<int>(w); }
+    void wear(Wear w) { wears |= 1ull << static_cast<int>(w); }
 };
 
 }  // namespace game

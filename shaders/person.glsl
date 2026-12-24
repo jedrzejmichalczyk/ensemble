@@ -3,8 +3,10 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec4 aNormal;   // w = outline width
 layout(location = 2) in vec4 aColor;    // a = how open to the sky
 layout(location = 3) in uvec4 aBone;    // two bones, share of the first, stuff
+layout(location = 4) in vec4 aAlong;    // the way hair runs, w = across the lock
+layout(location = 5) in vec4 aStrand;   // x from root to tip, y which lock, z how thin the hair grows
 layout(std140, set = 1, binding = 1) uniform Person {
-    vec4 bone[57];                      // three rows each
+    vec4 bone[69];                      // three rows each
     vec4 params;                        // x wind phase, y opacity
 } P;
 

@@ -104,7 +104,7 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
     std::optional<sim::Saved> saved;
     if (args.has("--load")) saved = sim::readSave(args.text("--load"));
     sim::World world = saved ? std::move(saved->world) : sim::World(seed);
-    const Models models = buildModels(false);
+    const Models models = buildModels(args.has("--fine"));
     Renderer renderer(gpu, world, models);
     engine::Ui ui(gpu);
     Show show(models);
@@ -226,6 +226,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     view.lineUp = static_cast<int>(args.number("--lineup", 0));
     view.lineUpOnly = static_cast<int>(args.number("--only", -1));
     view.lineUpWork = static_cast<int>(args.number("--acts", 0));
+    view.wardrobe = static_cast<int>(args.number("--wardrobe", -1));
     if (args.has("--alone")) view.alone = star;
     view.model = static_cast<int>(args.number("--model", -1));
     if (view.model >= static_cast<int>(M::Count)) { SDL_Log("there are only %d shapes", static_cast<int>(M::Count)); return 2; }

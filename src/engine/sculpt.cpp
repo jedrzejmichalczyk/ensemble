@@ -19,35 +19,41 @@ float join(float a, float b, float k) {
 }
 
 SkinVertex pack(vec3 p, vec3 n, const Paint& a, float open) {
-    SkinVertex v;
+    SkinVertex v{};
     v.pos = p;
     v.normal[0] = sn(n.x), v.normal[1] = sn(n.y), v.normal[2] = sn(n.z), v.normal[3] = sn(a.ink);
     v.color[0] = un(a.color.r), v.color[1] = un(a.color.g), v.color[2] = un(a.color.b), v.color[3] = un(open);
     v.bone[0] = static_cast<uint8_t>(a.bone[0]), v.bone[1] = static_cast<uint8_t>(a.bone[1]), v.bone[2] = un(a.share), v.bone[3] = static_cast<uint8_t>(a.stuff);
+    if (glm::dot(a.comb, a.comb) > 1e-8f) {
+        const vec3 way = glm::normalize(a.comb);
+        v.along[0] = sn(way.x), v.along[1] = sn(way.y), v.along[2] = sn(way.z);
+    }
+    v.strand[2] = un(a.bald);
     return v;
 }
 }  // namespace
 
 float Clay::Mass::dist(vec3 p) const {
     if (isBall) {
-        const vec3 q = turn * (p - a);
-        const float k0 = glm::length(q / b), k1 = glm::length(q / (b * b));
-        return k1 < 1e-6f ? -std::min({b.x, b.y, b.z}) : k0 * (k0 - 1) / k1;
+        const vec3 q = turn * (p - a) * per, r = q * per;
+        const float k0 = glm::dot(q, q), k1 = glm::dot(r, r);
+        return k1 < 1e-12f ? -std::min({b.x, b.y, b.z}) : (k0 - std::sqrt(k0)) / std::sqrt(k1);
     }
-    const vec3 ab = b - a;
-    const float t = std::clamp(glm::dot(p - a, ab) / std::max(glm::dot(ab, ab), 1e-9f), 0.0f, 1.0f);
-    return glm::length(p - a - ab * t) - glm::mix(ra, rb, t);
+    const vec3 pa = p - a;
+    const float t = std::clamp(glm::dot(pa, per), 0.0f, 1.0f);
+    return glm::length(pa - (b - a) * t) - glm::mix(ra, rb, t);
 }
 
 void Clay::add(Mass m) {
     m.melt = melt_, m.color = color_, m.bone = bone_;
+    m.per = m.isBall ? 1.0f / m.b : (m.b - m.a) / std::max(glm::dot(m.b - m.a, m.b - m.a), 1e-9f);
     all_.push_back(m);
     if (!mirror_) return;
     m.a.x = -m.a.x;
     if (m.isBall) {
         const mat3 flip(vec3(-1, 0, 0), vec3(0, 1, 0), vec3(0, 0, 1));
         m.turn = flip * m.turn * flip;
-    } else m.b.x = -m.b.x;
+    } else m.b.x = -m.b.x, m.per.x = -m.per.x;
     if (m.bone >= paired_) --m.bone;
     all_.push_back(m);
 }
@@ -125,12 +131,12 @@ Clay Clay::near(vec3 c, float radius) const {
     for (const Mass& m : all_) if (!m.cut) least = std::min(least, m.dist(c));
     out.all_.clear();
     for (const Mass& m : all_)
-        if (m.dist(c) - radius * 2 < (m.cut ? 0.05f : std::max(least, 0.0f) + 0.09f)) out.all_.push_back(m);
+        if (m.dist(c) - radius * 2 < (m.cut ? 0.05f : std::max(least, 0.0f) + 0.06f)) out.all_.push_back(m);
     return out;
 }
 
 void cover(Skin& out, const Clay& clay, vec3 lo, vec3 hi, float cell, const Shape& shape, const Painter& paint) {
-    constexpr int B = 8;
+    const int B = cell > 0.007f ? 4 : 8;        // small blocks know fewer masses, but there are more of them
     const ivec3 blocks = ivec3(glm::ceil((hi - lo) / (cell * B))), n = blocks * B + 1;
     std::vector<float> grid(static_cast<size_t>(n.x) * static_cast<size_t>(n.y) * static_cast<size_t>(n.z), 1.0f);
     std::vector<uint8_t> known(grid.size(), 0);
@@ -150,7 +156,7 @@ void cover(Skin& out, const Clay& clay, vec3 lo, vec3 hi, float cell, const Shap
                 Clay part;
                 if (busy) part = clay.near(c, reach);
                 auto value = [&](vec3 p) { const float e = part.dist(p); return shape ? shape(p, e) : e; };
-                constexpr int H = B / 2;
+                const int H = B / 2;
                 for (int half = 0; half < 8; ++half) {      // and of those only the eighths that are near it too
                     const ivec3 from(bx * B + (half & 1) * H, by * B + (half >> 1 & 1) * H, bz * B + (half >> 2) * H);
                     float all = -1;
@@ -245,6 +251,8 @@ void addLock(Skin& out, const Lock& l, const Painter& paint, float soft) {
     const auto S = static_cast<uint32_t>(l.sides), base = static_cast<uint32_t>(out.v.size());
     const vec3 flat = glm::normalize(l.lie);
     vec3 last(0);
+    const vec3 r0 = l.spine[0];
+    const uint32_t which = l.which ? l.which : static_cast<uint32_t>(std::abs(r0.x * 91000)) + static_cast<uint32_t>(std::abs(r0.y * 57000)) * 3 + static_cast<uint32_t>(std::abs(r0.z * 77000)) * 7;
     for (size_t i = 0; i < n; ++i) {
         const float t = static_cast<float>(i) / static_cast<float>(n - 1);
         const vec3 dir = glm::normalize(l.spine[std::min(i + 1, n - 1)] - l.spine[i ? i - 1 : 0]);
@@ -253,17 +261,20 @@ void addLock(Skin& out, const Lock& l, const Painter& paint, float soft) {
         if (glm::length(side) < 1e-3f) side = glm::cross(dir, vec3(0.3f, 1, 0.2f));
         last = side = glm::normalize(side);
         const vec3 up = glm::cross(side, dir);
-        const float w = !l.widths.empty() ? l.widths[i] : l.width * glm::mix(std::pow(std::max(1 - t, 0.0f), 0.80f) * (0.72f + 1.1f * t) * std::min(1.0f, 0.35f + 5 * t), 1.0f, l.blunt);
+        const float w = !l.widths.empty() ? l.widths[i] : l.width * glm::mix(std::pow(std::max(1 - t, 0.0f), 0.80f) * (0.72f + 1.1f * t), 1.0f, l.blunt) * (l.blunt < 1 ? std::min(1.0f, 0.30f + 5 * t) : 1.0f);
         for (uint32_t s = 0; s < S; ++s) {
             const float a = 6.2831853f * static_cast<float>(s) / static_cast<float>(S) + 1.5707963f;
             const vec3 out_ = side * std::cos(a) + up * std::sin(a) * l.thick;
             const vec3 own = glm::normalize(side * std::cos(a) * l.thick + up * std::sin(a));
             Paint p;
-            p.color = glm::mix(l.root, l.tip, t) * (!l.widths.empty() ? 1.0f : std::sin(a) > 0.9f ? 1.18f : std::sin(a) < -0.2f ? 0.50f : s % 2 ? 0.74f : 0.96f);
+            p.color = glm::mix(l.root, l.tip, t) * (!l.widths.empty() ? 1.0f : std::sin(a) > 0.9f ? 1.12f : std::sin(a) < -0.2f ? 0.55f : s % 2 ? 0.84f : 0.96f);
             const vec3 at = l.spine[i] + out_ * w;
             p.ink = 0.5f;
             if (paint) paint(at, own, p);
-            out.v.push_back(pack(at, glm::normalize(glm::mix(own, flat, soft)), p, !l.widths.empty() ? 1.0f : glm::mix(0.45f, 1.0f, std::min(1.0f, t * 1.8f))));
+            if (l.widths.empty()) p.comb = dir;
+            SkinVertex v = pack(at, glm::normalize(glm::mix(own, flat, soft)), p, !l.widths.empty() ? 1.0f : glm::mix(0.45f, 1.0f, std::min(1.0f, t * 1.8f)));
+            v.along[3] = sn(std::cos(a)), v.strand[0] = un(t), v.strand[1] = un(hash01(which));
+            out.v.push_back(v);
         }
     }
     for (uint32_t i = 0; i + 1 < n; ++i)

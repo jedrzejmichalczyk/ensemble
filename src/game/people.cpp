@@ -18,11 +18,13 @@ constexpr uint32_t kHideDark = 0x6e4a30, kFur = 0x60442f, kBone = 0xe6dabb, kWoo
 
 // Parts painted pure "dye" take the instance's colour: each person's own skin, hide, hair or tribe pigment.
 constexpr uint32_t kDye = 0xffffff;
-constexpr uint32_t kSkinTones[] = {0x9c6a46, 0x865535, 0xa67550, 0x6c4229, 0x8f5e3d, 0x784b31};
+// Dark skin, dark hair and brown eyes: so the oldest genomes of our kind in Europe have it, see docs/HISTORY.md. What is red in the hair is ochre.
+constexpr uint32_t kSkinTones[] = {0x633c27, 0x563321, 0x684129, 0x46291a, 0x5e3a26, 0x4e3022};
 constexpr uint32_t kHideTones[] = {0x8f7350, 0xa3906c, 0x7c5238, 0x86694a};
 constexpr uint32_t kPeltTones[] = {0x5b4634, 0x463a31, 0x6d5338, 0x3b322d, 0x77644e};
-constexpr uint32_t kHairTones[] = {0x4a3324, 0x6b3a1e, 0x8a847a, 0x30261f, 0x6b5236, 0x3c2a20};
-constexpr uint32_t kEyeTones[] = {0x6a4320, 0x4e6a78, 0x7a6a34, 0x3c2616};
+constexpr uint32_t kHairTones[] = {0x33241b, 0x2a1d17, 0x3d2a1e, 0x241b18, 0x50281a, 0x30221b};
+constexpr uint32_t kGreyTones[] = {0x77726b, 0x8b867e, 0x5c5751};
+constexpr uint32_t kEyeTones[] = {0x452811, 0x38200e, 0x523318, 0x2c190c};
 constexpr float kBigness = 1.04f;  // people are drawn a little larger than life so they read first
 constexpr float kTall = 1.22f;     // poses are struck in a stocky frame, then drawn out to a grown body's height
 
@@ -42,6 +44,7 @@ struct Pose {
     vec3 foot[2] = {{-0.085f, 0.05f, 0}, {0.085f, 0.05f, 0}};
     vec3 grip{0}, shaft{0, 1, 0}, edge{0, 0, 1};        // where the tool is held and how
     vec3 root{0};                                       // the whole body stepped towards its work
+    float curl[2] = {0.12f, 0.12f};                     // the fingers: -1 a flat hand, 0 at rest, 1 a fist
 };
 
 Pose blendPose(const Pose& a, const Pose& b, float t) {
@@ -51,7 +54,7 @@ Pose blendPose(const Pose& a, const Pose& b, float t) {
     p.hips = v(a.hips, b.hips);
     p.lean = f(a.lean, b.lean), p.twist = f(a.twist, b.twist), p.roll = f(a.roll, b.roll);
     p.nod = f(a.nod, b.nod), p.look = f(a.look, b.look), p.tilt = f(a.tilt, b.tilt);
-    for (int s = 0; s < 2; ++s) p.hand[s] = v(a.hand[s], b.hand[s]), p.foot[s] = v(a.foot[s], b.foot[s]);
+    for (int s = 0; s < 2; ++s) p.hand[s] = v(a.hand[s], b.hand[s]), p.foot[s] = v(a.foot[s], b.foot[s]), p.curl[s] = f(a.curl[s], b.curl[s]);
     p.grip = v(a.grip, b.grip), p.shaft = v(a.shaft, b.shaft), p.edge = v(a.edge, b.edge);
     p.root = v(a.root, b.root);
     return p;
@@ -373,6 +376,40 @@ Pose dab(float t) {
     p.lean = 0.1f, p.nod = -0.12f, p.look = 0.15f * std::sin(t * 0.8f);
     p.hand[L] = {0.17f, 0.6f, 0.3f};
     p.hand[R] = {-0.08f + 0.14f * std::sin(t * 1.1f), 0.62f + 0.12f * std::sin(t * 1.7f) + 0.01f * std::sin(t * 13), 0.32f};
+    return p;
+}
+
+// Ways of standing about, none of them at attention. The weight is on one leg, the other is only parked.
+Pose idle(int way, float side, float breathe) {
+    Pose p;
+    const int free = side > 0 ? L : R, on = 1 - free;          // the leg that rests
+    const float f = side > 0 ? 1.0f : -1.0f;
+    p.hips = {-0.026f * f, 0.385f + breathe * 0.003f, 0.004f};
+    p.roll = 0.055f * f, p.twist = 0.10f * f, p.lean = 0.02f + breathe * 0.012f;
+    p.foot[on] = {-0.070f * f, 0.05f, -0.012f};
+    p.foot[free] = {0.135f * f, 0.05f, 0.060f};
+    for (int h = 0; h < 2; ++h) p.hand[h] = {(h == R ? -1.0f : 1.0f) * 0.190f + p.hips.x * 0.5f, 0.378f + breathe * 0.005f, 0.045f + (h == free ? 0.02f : -0.01f)};
+    switch (way) {
+        case 1:         // a fist on the hip
+            p.hand[on] = {-0.150f * f, 0.468f, 0.035f}, p.curl[on] = 0.75f, p.roll *= 1.3f;
+            break;
+        case 2:         // arms folded
+            p.hand[R] = {0.118f, 0.590f + breathe * 0.004f, 0.098f}, p.hand[L] = {-0.112f, 0.560f + breathe * 0.004f, 0.128f};
+            p.curl[R] = 0.35f, p.curl[L] = 0.30f, p.lean = -0.03f, p.nod = 0.04f;
+            break;
+        case 3:         // one hand holding the other wrist, low in front
+            p.hand[R] = {0.004f, 0.462f, 0.150f}, p.hand[L] = {-0.026f, 0.484f, 0.148f};
+            p.curl[R] = 0.1f, p.curl[L] = 0.6f, p.lean = 0.05f, p.nod = 0.06f;
+            break;
+        case 4:         // looking out from under a hand
+            p.hand[free] = {0.055f * f, 0.875f, 0.160f}, p.curl[free] = -0.7f, p.lean = -0.02f, p.nod = -0.06f;
+            break;
+        case 5:         // the hand at the chin, the other under the elbow
+            p.hand[free] = {0.034f * f, 0.808f, 0.118f}, p.hand[on] = {0.095f * f, 0.555f, 0.125f};
+            p.curl[free] = 0.55f, p.curl[on] = 0.4f, p.nod = 0.12f, p.tilt = 0.06f * f;
+            break;
+        default: break;
+    }
     return p;
 }
 
@@ -883,13 +920,16 @@ private:
                 break;
             case Act::Stand: {
                 const float t = c.time * 0.28f + static_cast<float>(e.seed % 1000) * 0.13f;
-                const float shift = noise1(t * 0.8f, e.seed + 1);
-                p.hips = {shift * 0.035f, 0.385f + breathe * 0.004f, 0};
-                p.roll = -shift * 0.07f;
-                p.lean = 0.07f + breathe * 0.018f;
-                p.look = noise1(t, e.seed) * 0.85f, p.tilt = noise1(t * 0.7f, e.seed + 2) * 0.16f;
-                p.nod = noise1(t * 0.6f, e.seed + 3) * 0.14f;
-                for (int h = 0; h < 2; ++h) p.hand[h].y += breathe * 0.008f, p.hand[h].x += p.hips.x * 0.6f;
+                const float turns = c.time * 0.085f + engine::hash01(e.seed + 9) * 40, since = turns - std::floor(turns);
+                const auto spell = [&](int back) {              // now one way of standing, after a while another
+                    const uint32_t k = e.seed * 13u + static_cast<uint32_t>(static_cast<int>(turns) + back) * 7u;
+                    const float r = engine::hash01(k), side = engine::hash01(k + 1) < 0.5f ? -1.0f : 1.0f;
+                    if (hunter || child) return idle(r < 0.35f ? 1 : 0, 1, breathe);        // the spear is in the other hand
+                    return idle(r < 0.30f ? 0 : r < 0.50f ? 1 : r < 0.66f ? 2 : r < 0.82f ? 3 : r < 0.90f ? 4 : 5, side, breathe);
+                };
+                p = blendPose(spell(0), spell(1), smooth01(std::clamp((since - 0.88f) / 0.12f, 0.0f, 1.0f)));
+                p.look += noise1(t, e.seed) * 0.70f, p.tilt += noise1(t * 0.7f, e.seed + 2) * 0.12f;
+                p.nod += noise1(t * 0.6f, e.seed + 3) * 0.12f;
                 if (grieving || e.task == Task::Mourn) p.nod = 0.6f, p.look *= 0.15f, p.lean = 0.2f;
                 if (cold) p.hand[R] = {0.07f, 0.52f, 0.14f}, p.hand[L] = {-0.07f, 0.49f, 0.15f}, p.lean = 0.22f;
                 break;
@@ -922,7 +962,7 @@ private:
                 p.hand[R] = {-0.07f, 0.44f, 0.22f}, p.hand[L] = {0.07f, 0.44f, 0.22f}, p.lean += 0.06f;
             if (hunter && !bears) {  // the spear never leaves a hunter's hand
                 const int h = load ? L : R;
-                if (!load) p.hand[R] = glm::mix(p.hand[R], vec3(-0.22f, 0.47f, 0.09f), 0.65f);
+                if (!load) p.hand[R] = act == Act::Stand ? vec3(-0.235f, 0.560f + 0.10f * engine::hash01(e.seed + 12), 0.115f) : glm::mix(p.hand[R], vec3(-0.22f, 0.47f, 0.09f), 0.65f);
                 p.grip = p.hand[h];
                 p.shaft = glm::normalize(vec3(h == R ? -0.06f : 0.06f, 1, speed > 1.85f && moving ? 0.55f : 0.08f));
                 held = Held::Spear;
@@ -932,6 +972,27 @@ private:
                 if (!hunter) p.grip = p.hand[L];
             }
         }
+        // --- what the fingers do
+        if (held == Held::Axe) p.curl[R] = p.curl[L] = 1;
+        else if (held == Held::Spear) p.curl[R] = std::max(p.curl[R], act == Act::Walk || act == Act::Wade ? 0.9f : 1.0f);
+        else if (held == Held::Hammerstone) p.curl[R] = 0.55f;
+        else if (held == Held::Basket) p.curl[L] = 0.9f;
+        switch (act) {
+            case Act::Warm: if (!cold) p.curl[R] = p.curl[L] = -0.75f; else p.curl[R] = p.curl[L] = 0.5f; break;
+            case Act::Paint: p.curl[L] = -1, p.curl[R] = 0.35f; break;
+            case Act::Heave: p.curl[R] = p.curl[L] = -0.9f; break;
+            case Act::Watch: p.curl[R] = p.curl[L] = -0.8f; break;
+            case Act::Tell: case Act::Dance: p.curl[R] = p.curl[L] = -0.55f; break;
+            case Act::Offer: p.curl[R] = p.curl[L] = -0.4f; break;
+            case Act::Knap: case Act::Butcher: case Act::Thread: case Act::Play: p.curl[R] = p.curl[L] = 0.6f; break;
+            case Act::Sit: p.curl[R] = 0.3f, p.curl[L] = 0.5f; break;
+            case Act::Point: p.curl[L] = -0.7f; break;
+            case Act::Raise: p.curl[L] = 1; break;
+            case Act::Walk: if (moving && speed > 1.85f) p.curl[L] = 0.6f; break;
+            default: break;
+        }
+        if (torch) p.curl[L] = 1;
+        if (afoot && (load || e.gift != Gift::None)) p.curl[R] = std::max(p.curl[R], 0.6f), p.curl[L] = std::max(p.curl[L], 0.6f);
         if (cold && act != Act::Warm && act != Act::Down) p.hips.x += std::sin(c.time * 41) * 0.007f, p.tilt += std::sin(c.time * 37) * 0.04f;
 
         // --- ease from one action into the next
@@ -1030,6 +1091,28 @@ private:
     }
 
     // The strands a tribe keeps are worn, the oldest first.
+    // What the season asks for and what the tribe knows how to make. Not everybody changes on the same morning.
+    struct Clothes { int chill = 0; bool legs = false, shirt = false, coat = false, boots = false; };
+    static Clothes clothes(const Ctx& c, const Entity& e) {
+        Clothes k;
+        const auto learned = [&](Tech t) { return c.view.wardrobe < 0 && c.w.player(e.owner).has(t); };
+        bool sewn = learned(Tech::Furs), coats = learned(Tech::FurCoats);
+        const float who = engine::hash01(e.seed + 83);
+        k.boots = learned(Tech::Boots);
+        if (c.view.wardrobe >= 0) {
+            k.chill = std::min(c.view.wardrobe, 2), sewn = c.view.wardrobe >= 2, coats = c.view.wardrobe >= 3, k.boots = c.view.wardrobe >= 1;
+            if (c.view.wardrobe == 2) k.chill = 1;
+        } else {
+            constexpr int cold[] = {1, 0, 0, 1, 2, 2};
+            k.chill = cold[static_cast<size_t>((c.w.now() + kDayTicks * 6 - static_cast<int>(who * 0.12f * kDayTicks)) / kDayTicks % 6)];
+        }
+        k.legs = k.chill > 0;
+        k.coat = coats && k.chill == 2;
+        k.shirt = sewn && !k.coat && (k.chill > 0 || who < 0.25f);
+        k.boots |= k.chill == 2;
+        return k;
+    }
+
     static bool adorned(const World& w, const Entity& e) {
         int left = e.owner ? w.player(e.owner).beads : 0;
         if (!left) return false;
@@ -1037,6 +1120,9 @@ private:
             if (o.type != Type::None && o.owner == e.owner && isHuman(o.type) && !w.child(o) && (o.born < e.born || (o.born == e.born && o.id.v < e.id.v)) && !--left) return false;
         return true;
     }
+
+    // One gatherer in six has grey hair. It changes nothing but how they look: the world does not know about it.
+    static bool elder(const Entity& e, bool child) { return !child && e.type == Type::Gatherer && engine::hash01(e.seed + 77) < 0.17f; }
 
     static bool woman(const Entity& e) {
         static const std::array<bool, kNameCount> table = [] {
@@ -1055,14 +1141,16 @@ private:
         const bool she = woman(e);
         const Build build = child ? Build::Child : she ? Build::Woman : Build::Man;
         const Rest rest = restOf(build);
+        const HandRest hand = handOf(build);
+        const float legs = child ? 1.0f : 1.075f;           // drawn out a little: grown people are half legs
         const auto up = [tall](vec3 p) { return vec3(p.x, p.y * tall, p.z); };
         vec3 hips = up(q.hips);
         const vec3 ahead(0, 0, 1);
         // Stand as tall as the legs allow: the poses were struck by someone with shorter ones.
-        float room = 0.035f;
+        float room = 0.035f + 0.40f * (legs - 1);
         for (int h = 0; h < 2; ++h) {
             const vec3 H = hips + (rest.hip * vec3(h == R ? -1 : 1, 1, 1) - rest.hips), A = up(q.foot[h]);
-            const float leg = (glm::distance(rest.hip, rest.knee) + glm::distance(rest.knee, rest.ankle)) * 0.985f, away = glm::length(vec2(H.x - A.x, H.z - A.z));
+            const float leg = (glm::distance(rest.hip, rest.knee) + glm::distance(rest.knee, rest.ankle)) * legs * 0.985f, away = glm::length(vec2(H.x - A.x, H.z - A.z));
             room = std::min(room, std::sqrt(std::max(leg * leg - away * away, 0.0f)) + A.y - H.y);
         }
         hips.y += std::max(room, 0.0f);
@@ -1086,10 +1174,16 @@ private:
             const vec3 off = P - grip, along = P - E;
             const bool holds = armed && glm::length(off - shaft * glm::dot(off, shaft)) < 0.05f;
             const vec3 cross = along - shaft * glm::dot(along, shaft);
-            b[static_cast<size_t>(HandR + h)] = holds && glm::length(cross) > 0.02f ? boneFrame(P, cross, shaft) : boneFrame(P, along, inner + forward * 0.4f);
+            const mat4 palm = holds && glm::length(cross) > 0.02f ? boneFrame(P, cross, shaft) : boneFrame(P, along, inner + forward * 0.4f);
+            b[static_cast<size_t>(HandR + h)] = palm;
+            const float curl = holds ? 1.0f : q.curl[h], at_ = curl > 0 ? 0.32f * curl : 0.26f * curl, on = 0.95f * curl;      // knuckles, and the joints beyond
+            const mat4 toHand = glm::inverse(boneFrame(hand.knuckle, hand.along, ahead));
+            const vec3 middle = apply(toHand, hand.middle) * vec3(x, 1, 1), knuckle = apply(glm::inverse(boneFrame(rest.palm, hand.along, ahead)), hand.knuckle) * vec3(x, 1, 1);
+            b[static_cast<size_t>(KnuckleR + h)] = palm * at(knuckle) * glm::rotate(mat4(1), -x * at_, ahead);
+            b[static_cast<size_t>(FingerR + h)] = b[static_cast<size_t>(KnuckleR + h)] * at(middle) * glm::rotate(mat4(1), -x * on, ahead);
 
             const vec3 H = apply(b[Pelvis], rest.hip * side - rest.hips), A = up(q.foot[h]);
-            const float th = glm::distance(rest.hip, rest.knee), sh = glm::distance(rest.knee, rest.ankle);
+            const float th = glm::distance(rest.hip, rest.knee) * legs, sh = glm::distance(rest.knee, rest.ankle) * legs;
             const vec3 K = bend(H, A, th, sh, {x * 0.35f, 0, 1}), shin = (H + A) * 0.5f - K;
             const vec3 knees = glm::normalize(shin * -8.0f + vec3(x * 0.1f, 0, 0.30f));
             b[static_cast<size_t>(ThighR + h)] = boneFrame(H, K - H, knees, glm::distance(H, K));
@@ -1117,40 +1211,52 @@ private:
             for (size_t k = 0; k < 3; ++k) p.bone[i * 3 + k] = m[static_cast<glm::length_t>(k)];
         }
         const auto roll = [&](uint32_t salt) { return engine::hash01(e.seed + salt); };
-        const vec4 pigment(tribeColor(e.owner), 1), skin = pick(kSkinTones, e.seed + 41), hair = pick(kHairTones, e.seed + 23);
+        const bool old = elder(e, child);
+        const vec4 pigment(tribeColor(e.owner), 1), skin = pick(kSkinTones, e.seed + 41), hair = old ? pick(kGreyTones, e.seed + 23) : pick(kHairTones, e.seed + 23);
         const auto dye = [&p](Stuff s) -> vec4& { return p.dye[static_cast<size_t>(s)]; };
         dye(Stuff::Skin) = sick ? glm::mix(skin, vec4(0.62f, 0.62f, 0.50f, 1), 0.5f) : skin;
         dye(Stuff::Hair) = hair;
         dye(Stuff::Fur) = pick(kPeltTones, e.seed + 47) * 1.15f;
         dye(Stuff::Hide) = pick(kHideTones, e.seed + 43);
-        if (she || child) dye(Stuff::Hide) = glm::mix(dye(Stuff::Hide), vec4(0.74f, 0.69f, 0.58f, 1), 0.35f + 0.5f * roll(44));      // well-scraped, pale
+        if (she || child) dye(Stuff::Hide) = glm::mix(dye(Stuff::Hide), vec4(0.64f, 0.57f, 0.45f, 1), 0.35f + 0.5f * roll(44));      // well-scraped, pale
         dye(Stuff::Bone) = ::game::dye(0xd8c9a6);
         dye(Stuff::Eye) = pick(kEyeTones, e.seed + 61);
         dye(Stuff::Pigment) = pigment * 1.12f;
         dye(Stuff::Plain) = vec4(1);
-        p.params = {static_cast<float>(e.seed % 64), 1, 0, 0};
+        p.params = {static_cast<float>(e.seed % 64), 1, old ? 1 : 0, 0};
         p.origin = {vec3(stand[3]), roll(71)};
         p.level = c.out.frame.right.w > kPortraitPixels ? 2 : c.out.frame.right.w > 105 ? 1 : 0;
 
         const float style = roll(17), other = roll(18);
         p.wear(child ? Wear::ChildBody : she ? Wear::WomanBody : Wear::ManBody);
-        p.wear(child ? Wear::ChildGarb : she ? Wear::WomanGarb : Wear::ManGarb);
+        const Clothes has = clothes(c, e);
+        p.params.w = has.coat ? 1 : 0;
+        const auto fit = [&](Wear man) { p.wear(static_cast<Wear>(static_cast<int>(man) + static_cast<int>(build))); };
+        fit(has.coat ? Wear::ManCoat : has.shirt ? Wear::ManShirt : Wear::ManGarb);
+        fit(has.boots ? Wear::ManBoots : Wear::ManShoes);
+        if (has.legs) fit(Wear::ManLegs);
         if (child) {
             p.wear(Wear::FaceChild);
-            p.wear(Wear::Mop);
+            p.wear(has.coat ? Wear::Hood : Wear::Mop);
         } else {
-            p.wear(she ? (other < 0.5f ? Wear::FaceSharp : Wear::FaceSoft) : other < 0.5f ? Wear::FaceHawk : Wear::FaceBroad);
+            if (old) p.wear(she ? Wear::FaceCrone : Wear::FaceSage);
+            else p.wear(she ? (other < 0.5f ? Wear::FaceSharp : Wear::FaceSoft) : other < 0.5f ? Wear::FaceHawk : Wear::FaceBroad);
             const bool hood = hunter && style < 0.55f;
+            const bool strand = adorned(c.w, e) || (c.view.lineUp && roll(87) < 0.35f), hooded = has.coat && !hood && roll(26) < 0.72f;
             if (hood) p.wear(Wear::WolfHood);
+            else if (hooded) p.wear(Wear::Hood);
             else if (she) p.wear(style < 0.75f ? Wear::Braids : Wear::Loose);
             else p.wear(roll(19) < 0.36f ? Wear::Mane : roll(19) < 0.68f ? Wear::Topknot : Wear::Ropes);
             if (!she && roll(20) < 0.80f) p.wear(roll(20) < 0.45f ? Wear::BeardLong : Wear::BeardShort);
-            const bool strand = adorned(c.w, e);
-            if (strand) p.wear(Wear::Beads);
-            if (hunter) p.wear(Wear::Mantle), p.wear(strand ? Wear::Beads : Wear::Teeth), p.wear(Wear::Cape);
-            else if (roll(21) < 0.62f) p.wear(Wear::Cape), p.wear(Wear::Mantle);
-            else if (!she && !strand) p.wear(Wear::Teeth);
-            if (!hood && (hunter || roll(22) < 0.3f)) p.wear(Wear::Feathers);
+            if (has.coat) {
+                if (!hooded) p.wear(Wear::Cowl);
+            } else {
+                if (strand) p.wear(has.shirt ? she ? Wear::WomanIvory : Wear::ManIvory : Wear::Beads);
+                if (hunter) p.wear(Wear::Mantle), p.wear(Wear::Cape);
+                else if (roll(21) < (has.chill == 0 ? 0.0f : has.chill == 1 ? has.shirt ? 0.35f : 0.80f : 1.0f)) p.wear(Wear::Cape), p.wear(Wear::Mantle);
+                if (!strand && !has.shirt && !she) p.wear(Wear::Teeth);
+            }
+            if (!hood && !hooded && (hunter || roll(22) < 0.3f)) p.wear(Wear::Feathers);
         }
         const int warlike[] = {1, 2, 5, 3}, peaceful[] = {0, 3, 4, 1, 0, 4};
         p.look = {child ? 0.0f : static_cast<float>(hunter ? warlike[static_cast<size_t>(roll(29) * 4)] : peaceful[static_cast<size_t>(roll(29) * 6)]),

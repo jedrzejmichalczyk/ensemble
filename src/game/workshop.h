@@ -32,23 +32,41 @@ inline void bind(Paint& p, int a, int b, float share) { p.bone[0] = a, p.bone[1]
 
 // Fur grows out of whatever lies between two marks: clumps that follow `comb`, dark at the root and pale at the tip.
 inline void fur(Work& w, size_t from, size_t count, float length, float width, uint32_t seed, const std::function<vec3(vec3, vec3)>& comb,
-         vec3 dark = vec3(0.50f), vec3 light = vec3(1.30f), Stuff stuff = Stuff::Fur) {
+         vec3 dark = vec3(0.62f), vec3 light = vec3(1.08f), Stuff stuff = Stuff::Fur) {
     const float inked = w.close ? 0.35f : 0.0f;       // from afar the lines would drown the fur
-    if (w.tiny) count = count * 17 / 100, width *= 2.3f;
-    else if (!w.close) count = count * 3 / 10, width *= 1.8f;
-    for (const engine::Spot& at : engine::scatter(w.s, from, count, seed)) {
+    if (w.tiny) count = count * 17 / 100, width *= 2.3f, dark = glm::mix(dark, light, 0.35f), light = glm::mix(light, dark, 0.30f);        // or it would glitter
+    else if (!w.close) count = count * 42 / 100, width *= 1.45f;
+    else count = count * 13 / 5, width *= 0.74f;
+    const size_t until = w.s.i.size();
+    const std::vector<engine::Spot> spots = engine::scatter(w.s, from, count, seed);
+    for (size_t k = from; k < until; ++k) {             // the skin it grows from is covered in the same hair, lying flat
+        engine::SkinVertex& v = w.s.v[w.s.i[k]];
+        if (v.along[0] || v.along[1] || v.along[2] || v.bone[3] != static_cast<uint8_t>(stuff)) continue;
+        const vec3 n = glm::normalize(vec3(v.normal[0], v.normal[1], v.normal[2])), way = comb(v.pos, n), flat = way - n * glm::dot(way, n);
+        if (glm::dot(flat, flat) < 1e-6f) continue;
+        const vec3 a = glm::normalize(flat) * 127.0f;
+        v.along[0] = static_cast<int8_t>(a.x), v.along[1] = static_cast<int8_t>(a.y), v.along[2] = static_cast<int8_t>(a.z);
+        for (int c = 0; c < 3; ++c) v.color[c] = static_cast<uint8_t>(static_cast<float>(v.color[c]) * 0.80f);
+    }
+    for (const engine::Spot& at : spots) {
         const auto h = static_cast<uint32_t>(&at - &at) + static_cast<uint32_t>(std::abs(at.p.x * 91000) + std::abs(at.p.y * 57000) + std::abs(at.p.z * 77000)) + seed;
-        const float a = hash01(h), b = hash01(h + 1), len = length * (0.65f + 0.7f * a);
+        const float a = hash01(h), b = hash01(h + 1), len = length * (0.55f + 0.8f * a);
         const vec3 way = comb(at.p, at.n);
         if (way == vec3(0)) continue;
         vec3 dir = glm::normalize(way + (vec3(hash01(h + 2), hash01(h + 3), hash01(h + 4)) - 0.5f) * 0.55f);
         dir = glm::normalize(dir - at.n * std::min(0.0f, glm::dot(dir, at.n)) + at.n * 0.12f);
         Lock l;
-        l.spine = {at.p - at.n * 0.003f, at.p + dir * len * 0.45f + at.n * len * 0.16f, at.p + dir * len + at.n * len * 0.02f - vec3(0, len * 0.14f, 0)};
-        l.width = width * (0.7f + 0.6f * b), l.thick = 0.45f, l.lie = at.n, l.sides = w.close ? 4 : 3;
-        const float tone = 0.78f + 0.44f * hash01(h + 5);
+        const vec3 stray = (vec3(hash01(h + 6), hash01(h + 7), hash01(h + 8)) - 0.5f) * len * 0.22f;
+        const vec3 rise = at.p + dir * len * 0.52f + at.n * len * 0.24f, end = at.p + dir * len - at.n * len * 0.02f - vec3(0, len * 0.18f, 0) + stray;
+        const int bits = w.close ? (length > 0.045f ? 5 : 3) : w.tiny ? 2 : 3;
+        for (int k = 0; k <= bits; ++k) {
+            const float t = static_cast<float>(k) / static_cast<float>(bits);
+            l.spine.push_back(glm::mix(glm::mix(at.p - at.n * 0.003f, rise, t), glm::mix(rise, end, t), t));
+        }
+        l.width = width * (0.7f + 0.6f * b), l.thick = 0.26f, l.lie = at.n, l.sides = 3, l.blunt = 0.05f;
+        const float tone = 0.84f + 0.32f * hash01(h + 5);
         l.root = dark * tone, l.tip = light * tone;
-        engine::addLock(w.s, l, [&](vec3, vec3, Paint& p) { bind(p, at.v.bone[0], at.v.bone[1], static_cast<float>(at.v.bone[2]) / 255), p.stuff = static_cast<int>(stuff), p.ink = inked; }, 0.55f);
+        engine::addLock(w.s, l, [&](vec3, vec3, Paint& p) { bind(p, at.v.bone[0], at.v.bone[1], static_cast<float>(at.v.bone[2]) / 255), p.stuff = static_cast<int>(stuff), p.ink = inked; }, 0.78f);
     }
 }
 
@@ -65,7 +83,9 @@ inline void strand(Work& w, std::vector<vec3> pts, float width, float thick, vec
         }
     }
     fine.push_back(pts.back());
-    engine::addLock(w.s, {fine, width, thick, lie, root, tip, blunt, sides}, paint, 0.15f);
+    Paint probe;            // locks of hair share the light of the head they lie on, or each would shine like a cord
+    if (paint) paint(pts[0], lie, probe);
+    engine::addLock(w.s, {fine, width, thick, lie, root, tip, blunt, sides}, paint, probe.stuff == static_cast<int>(Stuff::Hair) && thick < 0.6f ? 0.62f : 0.15f);
 }
 
 // A band wound along points: thongs, belts, lashings.

@@ -306,6 +306,7 @@ class Beasts : public Part {
         const Anatomy& r = anatomyOf(s.beast);
         std::array<mat4, BoneCount> b;
         b.fill(mat4(1));
+        b.fill(mat4(1));
 
         // --- the back: hips and chest swing about the middle of it
         const vec3 mid = glm::mix(r.loins, r.withers, 0.5f), hips(0, r.hind[0].y, r.hind[0].z);
