@@ -196,7 +196,7 @@ struct Hud::State {
     bool mouseInside = false, shift = false, panning = false, mapDrag = false;
     bool arrows[4] = {};            // left, right, up, down
     int lastGroup = -1;
-    float trackpad = -99;             // when fingers last slid over one
+    Uint64 fingersAt = 0;             // when they last slid over a touchpad
     Uint64 lastGroupAt = 0;
     uint32_t nextIdle = 0;
     // playing without a mouse: a ring in the middle of the picture points, the arrows carry it over the land

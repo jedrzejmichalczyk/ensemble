@@ -755,8 +755,7 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
     };
     switch (e.type) {
         case SDL_EVENT_QUIT: quit |= !engine::kBrowser; break;      // there it comes before the player has said yes
-        case SDL_EVENT_WINDOW_MOUSE_ENTER: st.mouseInside = true; break;
-        case SDL_EVENT_WINDOW_MOUSE_LEAVE: st.mouseInside = false; break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE: st.mouseInside = false; break;     // it is inside again once it moves: before that nobody knows where
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             std::fill(std::begin(st.arrows), std::end(st.arrows), false);
             st.shift = st.panning = st.mapDrag = dragging_ = false;
@@ -814,8 +813,8 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
             if (st.modal()) break;
             // Two fingers on a touchpad slide the land, as in every map; a wheel zooms. With Cmd, Ctrl or Alt held
             // the fingers zoom, and so does a pinch. Where the guess is wrong, the menu has the last word.
-            if (engine::fingers(e.wheel)) st.trackpad = st.time;
-            const bool slide = wheel == Wheel::Slide || (wheel == Wheel::Guess && (e.wheel.x != 0 || st.time - st.trackpad < 1.5f));
+            if (engine::fingers(e.wheel)) st.fingersAt = e.wheel.timestamp;
+            const bool slide = wheel == Wheel::Slide || (wheel == Wheel::Guess && (e.wheel.x != 0 || (st.fingersAt && e.wheel.timestamp - st.fingersAt < 1'500'000'000)));
             if (slide && !engine::zoomHeld()) {
                 const vec2 d = glm::clamp(vec2(e.wheel.x, -e.wheel.y) * engine::kSlide, -engine::kSlideMost, engine::kSlideMost) * cam.height;
                 cam.target += d.x * vec2(0.7071f, -0.7071f) + d.y * 2.0f * vec2(0.7071f);
