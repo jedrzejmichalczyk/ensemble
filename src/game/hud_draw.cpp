@@ -66,6 +66,8 @@ std::string doing(const World& w, const Entity& e) {
             return std::string(t->built() ? "Mending the " : "Building the ") + lower(def(t->type).name);
         case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
         case Task::Flee: return e.scared(w.now()) ? "Has lost heart, running" : "Running for it";
+        case Task::Bury: return t && t->rite == Rite::Carried ? "Carrying " + std::string(kNames[t->name]) + " to the grave" : t && t->rite == Rite::Open ? "Digging a grave for " + std::string(kNames[t->name]) : "Going to fetch the dead";
+        case Task::Mourn: return "Standing by the grave";
         case Task::Beads: return walking ? "Off to string beads" : "Stringing beads";
         case Task::Visit: return walking ? "Carrying a gift to the neighbours" : "Handing over the gift";
         case Task::Paint: return walking ? "Carrying ochre to the wall" : "Painting what has happened";
@@ -406,8 +408,18 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         return;
     }
     if (e->type == Type::Grave) {
-        title("Here lies " + std::string(kNames[e->name]));
-        line("The tribe remembers.", kDim);
+        const std::string who(kNames[e->name]);
+        if (e->unburied()) {
+            title(who + " is dead");
+            line(e->rite == Rite::Lying ? "By daylight somebody will carry them to a grave near the fire." : e->rite == Rite::Carried ? "On the way to the grave." : "The grave is being dug.", kDim);
+            if (e->owner == me_) {
+                line(e->goods ? std::string("Goes with them: ") + (e->goods == 3 ? "beads and a spear" : e->goods & kWithBeads ? "beads" : "a spear") : "What goes with them lightens the grief.", kOchre);
+                if (e->rite == Rite::Lying) line("Nobody goes by themselves far from camp or where a beast prowls: select people and right click the body.", kDim);
+            }
+            return;
+        }
+        title(e->rite == Rite::Left ? "What is left of " + who : "Here lies " + who);
+        line(e->rite == Rite::Left ? "Nobody came for them." : e->rite == Rite::Cairn ? "A few stones on the way." : e->goods ? "Laid in ochre, with gifts." : "Laid in ochre. The tribe remembers.", kDim);
         return;
     }
     title(d.name);

@@ -34,6 +34,8 @@ enum class M : int {
     BlockA, BlockB, BoulderA,   // what cliffs shed, ~1 unit across
     RoundStone,     // a boulder that has rolled before, 1 across, origin in its middle
     Fish,           // ~0.4 long along +Z, for shoals
+    Mound,          // a closed grave, 1.5 long along X: earth, a rim of stones, ochre, the slab at its head
+    Earth,          // what was dug out of it, a heap ~0.9 long along X
     Cairn,          // pile of stones with a painted hand on a slab, ~0.6 tall
     // --- buildings, centred on their footprint, ground at y=0 with skirts down to y=-0.5
     HearthStones, HearthLogs, HearthTotem,   // fire ring r~0.75; logs in it; standing stone between two planted tusks at the back corner (-1.1,-1.1)

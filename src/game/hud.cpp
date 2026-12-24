@@ -96,7 +96,7 @@ void Hud::onTick(const World& w) {
             case Event::Death:
                 if (isHuman(e.type)) {
                     alarm(e);
-                    say(w, std::string(kNames[e.value]) + " is dead. The tribe mourns.", kBone, &e.at, true);
+                    say(w, std::string(kNames[e.value]) + (w.player(me_).marching ? " is dead. We pile stones over them." : " is dead. Click them to choose what goes into the grave."), kBone, &e.at, true);
                 } else if (isBuilding(e.type)) {
                     alarm(e);
                     say(w, "The " + lower(def(e.type).name) + (e.type == Type::Cave ? " is lost" : " is destroyed"), kRed, &e.at);
@@ -132,6 +132,8 @@ void Hud::onTick(const World& w) {
                 if (e.value < static_cast<int>(w.player(me_).deeds.size())) say(w, nameOf(w, e.who) + " has painted it: " + told(w.player(me_).deeds[static_cast<size_t>(e.value)]) + " (Y to look)", kOchre, &e.at);
                 break;
             case Event::Smoke: say(w, "In the clear morning we see smoke to the " + std::string(bearing(home, e.at)) + ". Other people live there. A gift would show that we mean well.", kOchre, nullptr, true); break;
+            case Event::Buried: say(w, nameOf(w, e.who) + " has laid " + std::string(kNames[e.value]) + " in the earth", kBone, &e.at); break;
+            case Event::Unburied: say(w, "Nobody buried " + std::string(kNames[e.value]) + ". It weighs on everybody.", kRed, &e.at, true); break;
             case Event::Beaded: say(w, nameOf(w, e.who) + " has strung a strand of beads", kOchre, &e.at); break;
             case Event::Gave: say(w, nameOf(w, e.who) + " has given the neighbours " + present(e.type) + ". " + (w.player(3 - me_).friends ? "We are friends." : e.value >= 14 ? "It pleased them." : "They took it."), kMoss, &e.at); break;
             case Event::Given: say(w, nameOf(w, e.who) + " of the other tribe brings us " + present(e.type) + "." + (w.player(me_).owes ? " A gift asks for a gift." : ""), kMoss, &e.at, true); break;
@@ -963,6 +965,19 @@ void Hud::layoutButtons(const World& w) {
     }
     if (view_.selected.size() != 1) return;
     const Entity* e = w.find(view_.selected[0]);
+    if (e && e->owner == me_ && e->type == Type::Grave && e->unburied()) {
+        auto with = [&](int at, Type what, int glyph, const char* title, const char* body, SDL_Keycode hotkey) {
+            Button& b = add(at, glyph, title, body, hotkey);
+            if (what == Type::Hunter) b.cost = kGraveSpear;
+            b.command.kind = Command::Lay;
+            b.command.units = {e->id};
+            b.command.type = what;
+            b.state = w.canLay(me_, *e, what);
+        };
+        with(0, Type::None, engine::GlBeads, "Beads into the grave", "A strand of beads goes into the ground with them. Grief passes sooner, and whoever stands by the grave is braver for a day: here nobody is forgotten.", SDLK_Z);
+        with(1, Type::Hunter, engine::GlHunter, "A spear into the grave", "A good spear goes into the ground with them. Grief passes sooner, and whoever stands by the grave is braver for a day.", SDLK_U);
+        return;
+    }
     if (!e || e->owner != me_ || !isBuilding(e->type) || !e->built()) return;
     int slot = 0;
     auto train = [&](Type unit, int glyph, const char* title, const char* body, SDL_Keycode hotkey) {

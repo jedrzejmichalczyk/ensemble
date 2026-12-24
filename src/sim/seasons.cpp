@@ -93,7 +93,7 @@ void World::mourn() {
         Player& pl = players_[p];
         // Whoever has a cave wall or a pole to paint the dead on mourns half as long. Music helps too.
         const bool wall = std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return (ents_[s].type == Type::Cave || ents_[s].type == Type::SpiritPole) && ents_[s].built() && ents_[s].owner && &players_[ents_[s].owner] == &pl; });
-        if (pl.grief > 0) pl.grief = std::max(0, pl.grief - (wall ? 2 : 1) * (pl.has(Tech::Flute) ? 2 : 1));
+        if (pl.grief > 0 && !pl.unburied) pl.grief = std::max(0, pl.grief - (wall ? 2 : 1) * (pl.has(Tech::Flute) ? 2 : 1));
     }
 }
 

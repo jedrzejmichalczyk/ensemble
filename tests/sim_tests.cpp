@@ -757,6 +757,8 @@ static void giftsMakeFriends() {
         while (w.day() < 12) {
             one.think(w);
             two.think(w);
+            if (w.dayTick() == kDayTicks * 40 / 100)                // the computer mostly gives furs: ask for a strand every day
+                if (const Entity* floor = first(w, Type::Workshop, 1)) w.apply({.kind = Command::Beads, .player = 1, .units = {floor->id}});
             w.tick();
             const std::vector<Event> news = w.events();
             w.clearEvents();
@@ -791,7 +793,74 @@ static void giftsMakeFriends() {
         over += !w.player(2).friends;
     }
     std::printf("  %d strands strung, befriended %d times, %d gifts returned, robbed %d times, %d friendships ended by a spear\n", strung, befriended, returned, robbed, over);
-    CHECK(strung > 0 && met == 3 && befriended >= 2 && returned >= 2 && over);
+    CHECK(strung >= 3 && met == 3 && befriended >= 2 && returned >= 2 && over);
+}
+
+// The dead are carried home and buried, with what the living give them; whoever lies too far away is left.
+static void theDeadAreBuried() {
+    for (const int far : {0, 1}) {
+        World w(4);
+        Bot one(1, false), two(2, false);
+        while (w.day() < 2 || w.dayTick() < kDayTicks * 30 / 100) { one.think(w); two.think(w); w.tick(); w.clearEvents(); }
+        Entity* e = const_cast<Entity*>(first(w, Type::Gatherer, 1));
+        const Vec2 camp = first(w, Type::Hearth, 1)->pos;
+        const uint16_t name = e->name;
+        if (far) for (int r = 48; r < 75; ++r) if (const Tile t = tileOf(camp + Vec2{r, 0}); Map::inside(t) && w.walkable(t)) { e->pos = center(t); break; }
+        e->task = Task::Down;
+        e->downedAt = 1;
+        const_cast<Player&>(w.player(1)).beads = 1;
+        w.tick();
+        const Entity* g = first(w, Type::Grave, 1);
+        CHECK(g && g->name == name && g->rite == Rite::Lying);
+        const Id grave = g->id;
+        w.apply({.kind = Command::Lay, .player = 1, .units = {grave}});
+        w.apply({.kind = Command::Lay, .player = 1, .units = {grave}});     // one strand is all there is
+        w.apply({.kind = Command::Lay, .player = 1, .units = {grave}, .type = Type::Hunter});
+        CHECK(w.player(1).beads == 0 && w.find(grave)->goods == (kWithBeads | kWithSpear));
+        bool buried = false, left = false, carried = false;
+        int mourners = 0, waited = 0;
+        const int grief = w.player(1).grief;
+        while (!buried && !left && ++waited < kDayTicks * 2) {
+            w.clearEvents();
+            w.tick();
+            if (far) for (const Entity& p : w.entities()) CHECK(p.type == Type::None || p.owner != 1 || p.task != Task::Bury);
+            carried |= w.find(grave)->rite == Rite::Carried;
+            if (waited == 40) CHECK(w.player(1).unburied == 1);
+            if (waited == 200) { const std::optional<World> again = World::load(w.save()); CHECK(again && again->checksum() == w.checksum()); }
+            int now = 0;
+            for (const Entity& p : w.entities()) now += p.type != Type::None && p.task == Task::Mourn;
+            mourners = std::max(mourners, now);
+            for (const Event& v : w.events()) { buried |= v.kind == Event::Buried && v.player == 1; left |= v.kind == Event::Unburied && v.player == 1; }
+        }
+        std::printf("  %s: %s after %d s, %d stood by, grief %d -> %d s\n", far ? "far away" : "near", buried ? "buried" : "left", waited / kTicksPerSecond, mourners, grief / kTicksPerSecond, w.player(1).grief / kTicksPerSecond);
+        CHECK(buried == !far && left == far);
+        for (int i = 0; i < 40; ++i) w.tick();
+        CHECK(w.player(1).unburied == 0);
+        if (far) { CHECK(w.player(1).beads == 1 && w.player(1).grief > grief / 2); continue; }
+        CHECK(carried && mourners > 0 && distance(w.find(grave)->pos, camp) < 13 && w.player(1).grief < grief / 2);
+        CHECK(std::any_of(w.player(1).deeds.begin(), w.player(1).deeds.end(), [&](const Deed& d) { return d.kind == Deed::Buried && d.who == name; }));
+    }
+}
+
+// Whoever dies with an enemy beside them is a grave from that moment on, and not a person who weighs up a fight.
+static void dyingBesideAnEnemy() {
+    World w(2);
+    while (w.now() < 2400) w.tick();                                // later than anybody can lie waiting for help
+    Entity* e = const_cast<Entity*>(first(w, Type::Gatherer, 1));
+    const Id foe = first(w, Type::Hunter, 2)->id;
+    for (int i = 0; i < 40; ++i) {                                  // whatever tick the reckoning falls on
+        w.tick();
+        CHECK(w.find(foe));
+        if (!w.find(foe)) break;
+        if (!isHuman(e->type)) e = const_cast<Entity*>(first(w, Type::Gatherer, 1));
+        if (!e) break;
+        const_cast<Entity*>(w.find(foe))->pos = e->pos + Vec2{1, 0};
+        const_cast<Entity*>(w.find(foe))->aggressive = true;
+        e->task = Task::Down;
+        e->downedAt = 1;
+    }
+    CHECK(w.player(1).fallen.size() > 2);
+    std::printf("  %d died\n", static_cast<int>(w.player(1).fallen.size()));
 }
 
 // Four foragers and a cave bear: those who go for it are lost, those who stand together are not; and who backs off is left alone.
@@ -1070,7 +1139,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

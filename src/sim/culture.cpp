@@ -15,7 +15,7 @@ int weight(const Deed& d) {
         case Deed::Death: return 10;
         case Deed::ToolAge: return 10;
         case Deed::Famine: return 7;
-        case Deed::Cave: case Deed::Caught: case Deed::Friends: return 7;
+        case Deed::Cave: case Deed::Caught: case Deed::Friends: case Deed::Buried: return 7;
         default: return 5;
     }
 }
@@ -43,6 +43,7 @@ std::string told(const Deed& d) {
         case Deed::Cave: return "we found the cave";
         case Deed::Joined: return who + " came to our fire and stayed";
         case Deed::Friends: return "the neighbours became our friends";
+        case Deed::Buried: return "we laid " + who + " in the earth with gifts";
         case Deed::Born: return who + " was the first child born here";
     }
     return "";

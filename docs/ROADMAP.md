@@ -79,7 +79,7 @@ end; the rival uses neither boulders nor fire.
 ## Ideas kept for later
 
 - **Bonds.** Couples, parents and children, elders who teach. Losing someone should be felt by particular people.
-- **Burial and memory.** The tribe's own cave wall is done. Still open: carrying the dead and giving them ochre, beads or a spear.
+- **Burial and memory** are done: a cave wall, graves with ochre, beads and spears. Still open: scavengers that come for the unburied, giving the fallen back to the neighbours.
 - **A ring of mammoth bones**, as at Kostenki: the great work of a tribe, raised over several winters, where neighbours meet.
 - **Ornaments and gifts** are done. Still open: marriages between the tribes, trade, neighbours who come to help against beasts or strangers.
 - **Seasons that move animals.** Done in part: plants have their seasons and herds pass in autumn. Still open: rivers that

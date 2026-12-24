@@ -24,12 +24,17 @@ struct Id {
 };
 
 enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle, Supper, Paint, Beads, Visit,
+    Bury, Mourn,               // carry a body to its grave and close it; stand by
     Hold,                      // people: stand together, spears planted
     Menace };                  // beasts: circle, creep or warn before they strike;
 enum class Work : uint8_t { None, Swing, Throw, Eat, Brace };  // what the body is doing right now
 
 enum class Cause : uint8_t { None, Spear, Claws, Cold, Hunger, Illness, Trunk, Rock, Fire, Fall };   // of harm
 
+enum class Rite : uint8_t {   // how far the living have come with one of the dead
+    Lying, Carried, Open, Buried,
+    Cairn,                     // a few stones, on the march
+    Left };                    // nobody came
 enum class Gift : uint8_t { None, Beads, Furs, Food };
 Cost giftCost(Gift g);                                                // beads are counted apart
 constexpr Type signOf(Gift g) { return g == Gift::Furs ? Type::Wolf : g == Gift::Food ? Type::BerryBush : Type::None; }
@@ -95,6 +100,9 @@ struct Entity {
     int darts = 1;             // spears to throw at people; one more never leaves the hand
     uint32_t spell = 0;        // people: stand together until then; beasts: how long they weigh it up
     uint32_t heart = 0;        // has heard a good story: braver until then
+    Rite rite{};               // the dead, see burial.cpp; `was` tells what they were, `progress` how far the grave is
+    uint8_t goods = 0;         // ... kWithBeads, kWithSpear
+    bool unburied() const { return rite == Rite::Lying || rite == Rite::Carried || rite == Rite::Open; }
     Gift gift{};               // on the way to the other tribe with this
     uint32_t rushing = 0;      // beasts: at full charge until then
     bool scared(uint32_t now) const { return broke > now; }
@@ -134,7 +142,7 @@ struct Entity {
 };
 
 struct Deed {                                 // something worth telling, see culture.cpp
-    enum Kind : uint8_t { Kill, Spitted, Death, Robbed, Caught, Loot, Winter, Famine, ToolAge, Cave, Joined, Born, Friends } kind{};
+    enum Kind : uint8_t { Kill, Spitted, Death, Robbed, Caught, Loot, Winter, Famine, ToolAge, Cave, Joined, Born, Friends, Buried } kind{};
     Type type = Type::None;    // of beast
     uint16_t day = 0, who = 0; // a name
     Cause cause = Cause::None;
@@ -167,6 +175,7 @@ struct Player {
     int raw = 0;               // meat and fish waiting for a fire
     int pop = 0, popCap = 0;
     int grief = 0;             // ticks of mourning left
+    int unburied = 0;          // how many of the dead still wait; grief does not fade before that is done
     std::vector<uint16_t> fallen;  // names of the dead, in order
     int births = 0;
     int owed = 0;              // food missing from the last meal; people are weak until it is paid
@@ -195,6 +204,7 @@ struct Command {
         Call,                  // the hearth in `units`: all come to the fire this evening; again: they need not
         Paint,                 // the cave or pole in `units`: somebody paints what has happened
         Beads,                 // the knapping floor in `units`: somebody strings a strand of beads
+        Lay,                   // the grave in `units`: put something in it; type: None beads, Hunter a spear
         Give                   // somebody carries a gift to the other tribe; type: None beads, Wolf furs, BerryBush food
     } kind = Stop;
     uint8_t player = 0;
@@ -230,6 +240,8 @@ struct Event {
         Beaded,                // `who` has strung a strand of beads
         Gave,                  // `who` has handed a gift to the other tribe; type as in Command::Give, value: how it pleased them
         Given,                 // ... and this is what the others see
+        Buried,                // `who` has closed the grave `target`; value: the name
+        Unburied,              // ... nobody came for them in time
         Befriended,            // the other tribe thinks well of `player`; value 0: no longer
         Slighted,              // `player` never returned a gift
         Asks,                  // friends of `player` are hungry
@@ -317,6 +329,7 @@ public:
     bool winter() const;
     Season season() const;
     bool ripe(Type plant) const;
+    Deny canLay(int p, const Entity& grave, Type what) const;
     bool haresCome(Vec2 at) const;                                  // far enough from the camp and from other snares
     int mealFor(int p) const { return player(p).pop * (winter() ? kWinterMeal : kMeal); }  // what the next evening will cost
     bool warmRoof(const Entity& hut) const;                         // a fire near enough to carry embers in
@@ -365,6 +378,15 @@ private:
     void emit(Event e);                                             // culture.cpp: some of it is remembered
     void keep(uint8_t owner, Deed d, int most);
     void tales();
+    // burial.cpp
+    void entomb(Entity& g);
+    void burials();
+    void bury(Entity& e);
+    void standBy(Entity& e);
+    void endRite(Entity& e);
+    void lay(const Entity& bearer, Entity& g);
+    void summonMourners(const Entity& g, const Entity& bearer);
+    std::optional<Vec2> restingPlace(const Entity& g, const Entity& bearer) const;
     // neighbours.cpp
     void neighbours();
     Vec2 seatBy(const Entity& fire, const Entity& e) const;

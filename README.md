@@ -115,6 +115,10 @@ live must reach it. Most groups do not.
   beads (4 bones, strung by the fire); from the hearth somebody carries beads (`Z`), furs (`U`) or food (`I`) over to them. The way is long
   and beasts live along it. Several gifts make friends: friends do not raid, and send food when you starve. They give something back and expect
   the same of you, friendship fades without gifts, and a spear ends it. Strands that you keep are worn.
+- **The dead are buried.** By daylight somebody carries them to a grave near the fire, digs, strews ochre and closes it, and whoever is near
+  stands by. Click the dead before the grave is closed to give them a strand of beads (`Z`) or a spear (`U`): grief passes sooner, and the
+  mourners are braver for a day. Until then grief does not fade. For those who lie far away or beside a beast select people and right click the body; after a
+  day and a half nobody can be buried any more, and that weighs on everybody. On the march there is only time for a few stones.
 - **Winter nights are for sleeping.** At the end of the day all come to the fire and eat; what the meal took rises from the hearth.
   Then they go in and sleep till morning, and once everybody sleeps the night flies past. An order keeps somebody up for a
   while, Stop (`S`) puts them on watch all night. Right click a hut to send people in at any time: the hurt mend much faster there.

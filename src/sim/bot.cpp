@@ -271,6 +271,11 @@ void Bot::think(World& w) {
 void Bot::give(World& w, const Entity& hearth) {
     const Player &pl = w.player(me_), &them = w.player(3 - me_);
     if (w.now() % 200 >= 20 || m_.stage || w.dayTick() < kDayTicks * 28 / 100 || w.dayTick() > kDayTicks * 55 / 100 || !them.alive) return;
+    for (const Entity& e : w.entities())
+        if (e.type == Type::Grave && e.owner == me_ && e.unburied() && e.was == Type::Hunter && w.player(me_).stone > 150 && w.canLay(me_, e, Type::Hunter) == Deny::None) {
+            w.apply({.kind = Command::Lay, .player = me_, .units = {e.id}, .type = Type::Hunter});
+            break;
+        }
     for (const Entity& e : w.entities()) if (e.type != Type::None && e.owner == me_ && (e.gift != Gift::None || e.task == Task::Beads)) return;     // one at a time
     const int meal = w.mealFor(me_);
     const bool help = pl.friends && them.owed && pl.eats() > meal * 3, back = pl.owes && w.day() >= pl.owes, first = generous_ && them.regard < 70 && them.giftOn != w.day();

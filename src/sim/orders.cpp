@@ -107,7 +107,20 @@ void World::apply(const Command& given) {
             break;
         }
         case Command::Target:
-            if (const Entity* t = find(c.target); t && !ripe(t->type)) deny(Deny::Bare);
+            if (Entity* g = get(c.target); g && g->type == Type::Grave) {
+                if (g->owner != c.player || !g->unburied()) break;
+                Entity* who = nullptr;
+                for (Entity* e : people) if (!child(*e) && (!who || distance(e->pos, g->pos) < distance(who->pos, g->pos))) who = e;
+                if (!who) { deny(Deny::People); break; }
+                for (uint16_t s : actors_) if (Entity& o = ents_[s]; o.type != Type::None && o.task == Task::Bury && o.target == g->id && o.id != who->id) idle(o);
+                if (who->task == Task::Bury && who->target == g->id) break;
+                if (g->rite == Rite::Carried) g->rite = Rite::Lying;
+                const Type habit = who->lastWork;
+                idle(*who);
+                who->lastWork = habit;
+                who->task = Task::Bury;
+                who->target = g->id;
+            } else if (const Entity* t = find(c.target); t && !ripe(t->type)) deny(Deny::Bare);
             else if (t)
                 for (Entity* e : people)
                     if (e->id != c.target) assign(*e, *t);
@@ -189,6 +202,14 @@ void World::apply(const Command& given) {
             pay(kBeadCost, 1);
             who->task = Task::Beads;
             who->target = fire->id;
+            break;
+        }
+        case Command::Lay: {
+            Entity* g = c.units.empty() ? nullptr : get(c.units[0]);
+            if (!g) break;
+            if (const Deny why = canLay(c.player, *g, c.type); why != Deny::None) { deny(why); break; }
+            if (c.type == Type::Hunter) { pay(kGraveSpear, 1); g->goods |= kWithSpear; }
+            else { --pl.beads; g->goods |= kWithBeads; }
             break;
         }
         case Command::Give: {

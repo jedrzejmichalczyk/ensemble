@@ -26,7 +26,7 @@ endif()
 
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
 add_library(sim STATIC
-  src/sim/map.cpp src/sim/land_valley.cpp src/sim/land_crossing.cpp src/sim/setup.cpp src/sim/valley.cpp src/sim/crossing.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/larder.cpp src/sim/nerve.cpp src/sim/hunt.cpp src/sim/culture.cpp src/sim/neighbours.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
+  src/sim/map.cpp src/sim/land_valley.cpp src/sim/land_crossing.cpp src/sim/setup.cpp src/sim/valley.cpp src/sim/crossing.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/larder.cpp src/sim/nerve.cpp src/sim/hunt.cpp src/sim/culture.cpp src/sim/neighbours.cpp src/sim/burial.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
   src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
@@ -42,7 +42,7 @@ enable_testing()
 add_executable(sim_tests tests/sim_tests.cpp)
 target_link_libraries(sim_tests PRIVATE sim warnings)
 # Every case is its own process, so `ctest -j` spreads the long matches over all cores.
-foreach(case fixed determinism trees fishing hunting building fallen fire cooking snow wildfire children crowds orders walls caves hides larder snares fever sleep courage beasts tales gifts loot raids saving ranges packing falling journey replay)
+foreach(case fixed determinism trees fishing hunting building fallen fire cooking snow wildfire children crowds orders walls caves hides larder snares fever sleep courage beasts tales gifts burial dying loot raids saving ranges packing falling journey replay)
   add_test(NAME sim.${case} COMMAND sim_tests ${case})
 endforeach()
 add_executable(physics_tests tests/physics_tests.cpp)

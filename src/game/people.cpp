@@ -167,6 +167,25 @@ void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
     for (vec2 f : fingers) b.tube({{f.x * 0.45f, -0.02f, 0.042f}, {f.x, f.y, 0.042f}}, {0.015f, 0.013f}, 5);
     b.team(0).ink(1).transform(mat4(1));
     done(M::Cairn);
+
+    // The grave of those who were carried home.
+    b.flat(false).ink(0.8f).color(0x5c4630).blob({0, 0.0f, 0}, {0.78f, 0.17f, 0.4f}, 0.1f, 7, 18, 5);
+    b.ink(0.2f).color(0x9c3a22).blob({-0.04f, 0.085f, 0.0f}, {0.5f, 0.1f, 0.23f}, 0.14f, 6, 14, 9);
+    b.ink(0.9f);
+    for (int i = 0; i < 19; ++i) {
+        const float a = static_cast<float>(i) / 19 * kTau, h = engine::hash01(static_cast<uint32_t>(i) + 41), s = 0.085f + 0.05f * h;
+        b.color(i % 4 == 0 ? kStoneDark : kStone).flat(true).blob({std::cos(a) * 0.82f, 0.035f, std::sin(a) * 0.45f}, {s, s * 0.75f, s * 0.9f}, 0.22f, 4, 8, static_cast<uint32_t>(i) + 60);
+    }
+    const mat4 head = glm::rotate(glm::translate(mat4(1), vec3(-0.72f, 0.24f, 0.02f)), kPi / 4, vec3(0, 1, 0)) * glm::rotate(mat4(1), -0.12f, vec3(1, 0, 0));
+    b.transform(head).flat(true).color(0xa89c86).blob({0, 0, 0}, {0.17f, 0.32f, 0.055f}, 0.09f, 6, 9, 13);
+    b.flat(false).ink(0).color(0xffffff).team(1).blob({0, 0.06f, 0.056f}, {0.047f, 0.05f, 0.008f}, 0, 4, 9);
+    for (vec2 f : fingers) b.tube({{f.x * 0.45f, 0.07f, 0.056f}, {f.x, f.y + 0.09f, 0.056f}}, {0.015f, 0.013f}, 5);
+    b.team(0).ink(0.8f).transform(mat4(1));
+    done(M::Mound);
+    b.color(0x5c4630).blob({0, 0.0f, 0}, {0.55f, 0.25f, 0.24f}, 0.16f, 7, 14, 21);
+    b.color(0x6b5238).blob({0.3f, 0.02f, 0.05f}, {0.28f, 0.16f, 0.2f}, 0.16f, 6, 10, 22);
+    b.ink(1);
+    done(M::Earth);
 }
 
 // --- posture ---------------------------------------------------------------------------------
@@ -596,6 +615,7 @@ class People : public Part {
     std::vector<Vec2> fires_;
     int torchLights_ = 0;
     float swept_ = 0;
+    static inline bool dead_ = false;                     // drawing one of the dead
     int posing_ = -1;                       // studio: the act to strike, whatever the world says
     static inline const Figures* figures_ = nullptr;
 
@@ -726,10 +746,52 @@ private:
         return p;
     }
 
+    // One of the dead, on the ground or in somebody's arms.
+    void body(Ctx& c, const Entity& grave, vec3 at, float yaw) {
+        Entity e = grave;
+        e.type = grave.was == Type::Hunter ? Type::Hunter : Type::Gatherer;
+        e.task = Task::Down, e.work = Work::None, e.target = {}, e.prev = e.pos, e.hp = def(e.type).hp, e.warmth = kWarm;
+        dead_ = true;
+        draw(c, e, at, yaw);
+        dead_ = false;
+        mem_[e.id.v].yaw = yaw;
+        mem_[e.id.v].blend = 1;
+    }
+
+    void tomb(Ctx& c, const Entity& e, vec3 at, float yaw) {
+        const vec4 pigment(tribeColor(e.owner), 1), plain(1);
+        const float seed = engine::hash01(e.seed);
+        switch (e.rite) {
+            case Rite::Cairn: c.out.add(M::Cairn, instance(place(at, 0), pigment)); return;
+            case Rite::Lying: body(c, e, at, yaw); return;
+            case Rite::Carried: return;                      // whoever carries them draws them
+            case Rite::Left: c.out.add(M::Ribcage, instance(place(at, yaw, 0.62f), {1, 1, 1, 1})); return;
+            case Rite::Buried:
+                c.out.add(M::Mound, instance(place(at, 0), pigment));
+                if (e.goods & kWithSpear) c.out.add(M::Spear, instance(frameAt(at + vec3(-0.86f, 0.62f, -0.1f), {-0.1f, 1, 0.04f}, {0, 0, 1}), plain));
+                if (e.goods & kWithBeads) c.out.add(M::Strand, instance(place(at + vec3(-0.62f, 0.5f, 0.17f), kPi / 4, 1.15f), plain));
+                return;
+            case Rite::Open: break;
+        }
+        const float dug = glm::clamp(static_cast<float>(e.progress) / kGraveDug, 0.0f, 1.0f);
+        const float closing = glm::clamp(static_cast<float>(e.progress - kGraveDug) / static_cast<float>(kGraveClosed - kGraveDug), 0.0f, 1.0f);
+        for (int i = -2; i <= 2; ++i)                        // the pit
+            c.out.decals.push_back({at + vec3(static_cast<float>(i) * 0.24f, 0.03f + 0.001f * static_cast<float>(i), 0), 0.42f * std::sqrt(dug), {0.07f, 0.045f, 0.03f, 0.85f}, Puff, static_cast<float>(i), seed, 1});
+        c.out.add(M::Earth, instance(glm::scale(place(at + vec3(1.0f, 0, -0.62f), 0), vec3(0.4f + 0.6f * dug) * (1 - 0.8f * std::max(0.0f, closing * 2 - 1))), plain));
+        if (closing <= 0) { body(c, e, at + vec3(0.25f, 0, 0.95f), 0); return; }
+        const float ochre = glm::clamp(closing * 3, 0.0f, 1.0f), cover = glm::clamp(closing * 2 - 1, 0.0f, 1.0f);
+        if (cover < 0.8f) body(c, e, at - vec3(0, 0.06f, 0), 0);
+        for (int i = -2; i <= 2; ++i)
+            c.out.decals.push_back({at + vec3(static_cast<float>(i) * 0.24f, 0.05f, 0.0f), 0.36f * ochre, {0.55f, 0.13f, 0.06f, 0.75f * ochre}, Puff, static_cast<float>(i) * 1.7f, seed, 1});
+        if (e.goods & kWithBeads) c.out.add(M::Strand, instance(place(at + vec3(-0.3f, 0.46f, 0.2f), 0.3f), plain));
+        if (e.goods & kWithSpear) c.out.add(M::Spear, instance(frameAt(at + vec3(0, 0.16f, 0.42f), {1, 0.03f, 0}, {0, 0, 1}), plain));
+        if (cover > 0) c.out.add(M::Mound, instance(glm::scale(place(at - vec3(0, 0.3f * (1 - cover), 0), 0), vec3(1)), pigment));
+    }
+
     void draw(Ctx& c, const Entity& e, vec3 at, float yaw) override {
         const vec4 pigment(tribeColor(e.owner), 1);
         if (e.type == Type::Grave) {
-            c.out.add(M::Cairn, instance(place(at, 0), pigment));
+            tomb(c, e, at, yaw);
             return;
         }
         Memory& m = mem_[e.id.v];
@@ -751,7 +813,7 @@ private:
         const bool limp = e.hp * 5 < d.hp * 2 && e.task != Task::Down;
         const bool cold = e.warmth < 300, sick = e.sick > 0;
         const bool grieving = c.w.player(e.owner).grief > 0;
-        const float breathe = std::sin(c.time * (cold ? 3.4f : 2.1f) + static_cast<float>(e.seed % 100));
+        const float breathe = dead_ ? 0.0f : std::sin(c.time * (cold ? 3.4f : 2.1f) + static_cast<float>(e.seed % 100));
 
         const Entity* target = e.target ? c.w.find(e.target) : nullptr;
         const bool working = e.work == Work::Swing && !moving;
@@ -764,6 +826,7 @@ private:
         else if (working && e.task == Task::Paint) act = Act::Paint;
         else if (working && e.task == Task::Visit) act = Act::Offer;
         else if (working && e.task == Task::Beads) act = Act::Thread;
+        else if (working && e.task == Task::Bury && target) act = target->rite == Rite::Open && target->progress < kGraveDug ? Act::Butcher : Act::Tend;
         else if (!moving && (e.task == Task::Warm || e.task == Task::Supper)) act = Act::Warm;
         else if (e.work == Work::Throw) act = Act::Throw;
         else if (!moving && !child && e.work == Work::Brace) act = Act::Brace;
@@ -911,7 +974,7 @@ private:
                 p.look = noise1(t, e.seed) * 0.85f, p.tilt = noise1(t * 0.7f, e.seed + 2) * 0.16f;
                 p.nod = noise1(t * 0.6f, e.seed + 3) * 0.14f;
                 for (int h = 0; h < 2; ++h) p.hand[h].y += breathe * 0.008f, p.hand[h].x += p.hips.x * 0.6f;
-                if (grieving) p.nod = 0.6f, p.look *= 0.15f, p.lean = 0.2f;
+                if (grieving || e.task == Task::Mourn) p.nod = 0.6f, p.look *= 0.15f, p.lean = 0.2f;
                 if (cold) p.hand[R] = {0.07f, 0.52f, 0.14f}, p.hand[L] = {-0.07f, 0.49f, 0.15f}, p.lean = 0.22f;
                 break;
             }
@@ -922,6 +985,7 @@ private:
         if (sick && act != Act::Rest && act != Act::Down) p.lean += 0.2f, p.nod += 0.22f;
 
         // --- what they carry while going about
+        const bool bears = e.task == Task::Bury && target && target->rite == Rite::Carried;
         const int load = e.cargo > 0 && (afoot) ? e.cargo : 0;
         const Type goods = !e.hasLoot() ? e.cargoFrom : e.cargoRes == Res::Food ? Type::Carcass : e.cargoRes == Res::Wood ? Type::Tree : Type::Flint;
         const bool logs = load && goods == Type::Tree, haunch = e.cargo > 0 && goods == Type::Carcass && (afoot || act == Act::Throw);  // stays slung while they throw
@@ -933,13 +997,14 @@ private:
             }
             if (haunch) p.lean += 0.14f, p.hand[R] = {-0.11f, 0.68f, 0.17f};
             if (e.gift == Gift::Food) p.hand[L] = {0.25f, 0.41f, 0.1f}, held = Held::Basket;
+            if (bears) p.hand[R] = {-0.2f, 0.47f, 0.25f}, p.hand[L] = {0.2f, 0.47f, 0.25f}, p.lean -= 0.04f, p.nod += 0.2f;
             if (e.gift == Gift::Furs) p.hand[R] = {-0.12f, 0.45f, 0.24f}, p.hand[L] = {0.12f, 0.45f, 0.24f}, p.lean += 0.05f;
             if (load && isPlant(e.cargoFrom)) p.hand[L] = {0.25f, 0.41f, 0.1f}, held = Held::Basket;
             if (load && e.cargoFrom == Type::Shoal) p.hand[R] = {-0.23f, 0.43f, 0.09f};
             if (load && e.cargoFrom == Type::Snare) p.hand[R] = {-0.24f, 0.62f, 0.12f};
             if (load && goods == Type::Flint)
                 p.hand[R] = {-0.07f, 0.44f, 0.22f}, p.hand[L] = {0.07f, 0.44f, 0.22f}, p.lean += 0.06f;
-            if (hunter) {  // the spear never leaves a hunter's hand
+            if (hunter && !bears) {  // the spear never leaves a hunter's hand
                 const int h = load ? L : R;
                 if (!load) p.hand[R] = glm::mix(p.hand[R], vec3(-0.22f, 0.47f, 0.09f), 0.65f);
                 p.grip = p.hand[h];
@@ -1027,7 +1092,9 @@ private:
             add(M::FlintLump, glm::scale(glm::translate(mat4(1), (q.hand[R] + q.hand[L]) * 0.5f + vec3(0, 0.03f, 0.02f)), vec3(1.3f)), plain);
         if (torch) flame(c, e, apply(body, q.hand[L] + vec3(0, 0.34f, 0)), body, q.hand[L]);
 
+        const float heading = m.yaw;
         atmosphere(c, e, m, at, stand, mouth, act, moving, speed, wading, breathe);
+        if (bears) this->body(c, *target, at + vec3(std::sin(heading) * 0.3f, 0.5f, std::cos(heading) * 0.3f), heading);    // last: it may move the memories about
     }
 
     // While somebody tells: a few dance if it is a good story, one plays if they know how, the others sit and listen.
@@ -1042,7 +1109,7 @@ private:
             if (player == &e) return Act::Play;
         }
         const Deed& d = pl.deeds[static_cast<size_t>(pl.tale)];
-        const bool glad = d.kind != Deed::Death && d.kind != Deed::Famine && d.kind != Deed::Robbed && !pl.grief;
+        const bool glad = d.kind != Deed::Death && d.kind != Deed::Famine && d.kind != Deed::Robbed && d.kind != Deed::Buried && !pl.grief;
         return glad && e.seed % 5 < (w.child(e) ? 4u : 2u) ? Act::Dance : Act::Warm;
     }
 
@@ -1223,7 +1290,7 @@ private:
     // Dust, breath, ripples, and the marks of the fallen.
     static void atmosphere(Ctx& c, const Entity& e, Memory& m, vec3 at, const mat4& body, const mat4& head, Act act,
                            bool moving, float speed, bool wading, float breathe) {
-        if (e.task == Task::Down) {
+        if (e.task == Task::Down && !dead_) {
             const float left = glm::clamp(1 - (static_cast<float>(c.w.now() - e.downedAt) + c.alpha) / kDownedTicks, 0.0f, 1.0f);
             const float seed = engine::hash01(e.seed + 1);
             c.out.decals.push_back({{at.x, at.y + 0.03f, at.z}, 0.42f, {0.2f, 0.03f, 0.02f, 0.6f}, Puff, 1, seed, 1});

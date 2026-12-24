@@ -154,6 +154,7 @@ inline int glyphOf(const Deed& d) {
         case Deed::Cave: return engine::GlHand;
         case Deed::Joined: return engine::GlPeople;
         case Deed::Friends: return engine::GlBeads;
+        case Deed::Buried: return engine::GlGrief;
         case Deed::Born: return engine::GlChild;
     }
     return engine::GlSpiral;

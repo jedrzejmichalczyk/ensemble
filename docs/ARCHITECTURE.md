@@ -40,6 +40,7 @@ All rules live here. No graphics, no libraries, no floating point.
   carry and slow everybody. Weariness, slipping, falling, embers and arriving are here too, and count only while a tribe is
   marching, so life in a valley is unchanged.
 - **High places** are colder, keep their snow all year, and have storms that follow the hour (`seasons.cpp`).
+- **Burial** (`burial.cpp`): the dead stay in the world as `Type::Grave`, and `Entity::rite` says how far the living have come. A grave takes over the slot of the person, so code that runs after harm was done must ask `isHuman` again.
 - **Neighbours** (`neighbours.cpp`): beads, gifts, and `Player::regard`, what one tribe thinks of the other. The computer chieftain reads it before it raids, returns gifts and feeds hungry friends.
 - **Culture** (`culture.cpp`): every event passes through `World::emit`, and what is worth telling becomes a `Deed` of the tribe. Tales, paintings and the wall are all made from these.
 - **Beasts** (`hunt.cpp`): how wolves, lions and bears threaten before they attack, standing together, planted spears, and when a beast gives up. What animals do otherwise is in `animals.cpp`.

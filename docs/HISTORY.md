@@ -103,6 +103,18 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
 **In the game:** that painted walls tell what happened to a tribe is our invention; nobody knows what the pictures meant. So is all
 that stories do for courage, learning and grief.
 
+## Burial (mixed)
+
+- **There is no typical grave** of the Upper Palaeolithic
+  ([Riel-Salvatore and Gravel-Miguel 2013](https://academic.oup.com/edited-volume/38604/chapter/334708055)),
+  and graves are rarely found at all. Most of the dead must have been treated in ways that leave no trace.
+- **Children too, and with ochre.** At Krems-Wachtberg in Austria two newborn twins lay under the shoulder blade of a mammoth, strewn with red
+  ochre ([Austrian Academy of Sciences](https://oeaw.ac.at/en/oeai/research/prehistory-wana-archaeology/quaternary-archaeology/krems-wachtberg)). One wore
+  53 ivory beads without any wear, perhaps made for the grave ([Teschler-Nicola et al. 2020](https://www.nature.com/articles/s42003-020-01372-8)).
+
+**In the game:** that everybody is buried, the mound, the ring of stones and the slab with a hand are ours, and so is what a burial does to
+grief and courage. Without a mark the player could not find the grave again.
+
 ## Beads and gifts (mixed)
 
 - **Ornaments travelled.** At Saint-Césaire in France shells for ornaments came from about 100 km away

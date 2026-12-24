@@ -108,6 +108,8 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::DrivenOff: if (rest(20 + index(e.type), 3)) at(w, cam, e.at, e.type == Type::Wolf ? S::Yelp : S::Growl, 0.6f, 14, 0.2f, 0.1f); break;
             case Event::Impaled: at(w, cam, e.at, S::Clunk, 0.9f, 14, 0.1f, 0.1f); break;
             case Event::Tale: if (mine) { beats("X..x..X..x..X..x..X..x..X", 0.3f, 0.4f, 0.4f); if (w.player(me_).has(Tech::Flute)) phrase({0, 2, 4, 5, 99, 4, 2, 99, 4, 5, 7, 99, 5, 4, 2, 0}, 0.42f, 0.5f, 0.6f); } break;
+            case Event::Buried: if (mine) { play(S::Lament, 0.55f, 0, 1.12f, 0.6f, 0.2f); phrase({4, 2, 1, 0, 99, 2, 1, 0}, 0.6f, 0.45f); } break;
+            case Event::Unburied: if (mine) play(S::Lament, 0.7f, 0, 0.8f, 0.7f, 0.2f); break;
             case Event::Beaded: if (mine) phrase({4, 5}, 0.3f, 0.35f); break;
             case Event::Gave: case Event::Given: if (mine) phrase({0, 2, 4, 99, 4, 2, 4}, 0.32f, 0.45f); break;
             case Event::Befriended: if (mine) { if (e.value) { phrase({0, 2, 4, 5, 99, 4, 5, 7}, 0.34f, 0.5f, 1.5f); beats("X.xxX.xxX.xx", 0.22f, 0.5f, 1.5f); } else phrase({4, 2, 1, -1}, 0.5f, 0.45f); } break;

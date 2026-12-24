@@ -12,7 +12,7 @@ void World::tickHuman(Entity& e) {
     }
     if (e.cooldown > 0) --e.cooldown;
     feel(e);
-    if (e.type == Type::None || e.task == Task::Down) return;
+    if (!isHuman(e.type) || e.task == Task::Down) return;             // whoever has just died is a grave by now
     brace(e);
     keepGift(e);
     if (e.stuck > 160) {  // the way is barred; stop trying
@@ -110,6 +110,8 @@ void World::tickHuman(Entity& e) {
         case Task::Paint: paint(e); break;
         case Task::Beads: stringBeads(e); break;
         case Task::Visit: visit(e); break;
+        case Task::Bury: bury(e); break;
+        case Task::Mourn: standBy(e); break;
         case Task::Menace: case Task::Down: break;
     }
 }
@@ -267,7 +269,7 @@ void World::feel(Entity& e) {
     }
 
     // People look after themselves unless told to carry on.
-    const bool working = e.task == Task::Idle || e.task == Task::Gather || e.task == Task::Return || e.task == Task::Build ||
+    const bool working = e.task == Task::Idle || e.task == Task::Gather || e.task == Task::Return || e.task == Task::Build || e.task == Task::Bury || e.task == Task::Mourn ||
                          (e.task == Task::Attack && !e.aggressive && !e.pushed);
     if (!working) return;
     if (supper(e.owner) && (e.task == Task::Idle || e.task == Task::Gather) && !pl.marching && !e.aggressive && e.wary <= now_ && e.upTill <= now_)
@@ -381,6 +383,9 @@ void World::die(Entity& e) {
     const uint8_t owner = e.owner;
     const Vec2 at = e.pos;
     const uint32_t seed = e.seed;
+    const Type was = e.type;
+    const bool young = child(e);
+    const Vec2 facing = e.facing;
     Player& pl = players_[owner];
     pl.fallen.push_back(name);
     pl.ends.push_back(e.harm);
@@ -395,6 +400,10 @@ void World::die(Entity& e) {
     Entity& g = *get(cairn);
     g.name = name;
     g.seed = seed;
+    g.was = was;
+    g.facing = facing;
+    g.grownAt = young ? ~0u : 0;                                    // and will always be one
+    entomb(g);
 }
 
 Entity* World::apprenticeFor(const Entity& lodge) {

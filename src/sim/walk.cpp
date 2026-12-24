@@ -203,6 +203,7 @@ bool World::follow(Entity& e) {
         if (player(e.owner).owed) pace = pace * 0.8_fx;
         if (e.sick || e.hp * 3 < def(e.type).hp) pace = pace * 0.65_fx;
         else if (e.warmth < 200) pace = pace * 0.8_fx;
+        if (e.task == Task::Bury) if (const Entity* g = find(e.target); g && g->rite == Rite::Carried) pace = pace * 0.7_fx;
         if (e.hasLoot()) pace = pace * 0.85_fx;  // a thief can be caught
         if (child(e) && !pl.marching) pace = pace * 0.85_fx;
     }

@@ -170,6 +170,9 @@ inline constexpr std::array<TechDef, static_cast<size_t>(Tech::Count)> kTechs{{
 }};
 constexpr const TechDef& def(Tech t) { return kTechs[static_cast<size_t>(t)]; }
 
+constexpr Cost kGraveSpear{0, 5, 5, {}};                     // burial.cpp: what goes into the ground with a hunter
+constexpr uint8_t kWithBeads = 1, kWithSpear = 2;
+constexpr int kGraveDug = 20 * kTicksPerSecond, kGraveClosed = 36 * kTicksPerSecond;
 constexpr Cost kBeadCost{0, 0, 0, {.bone = 4}};              // a strand of beads
 
 constexpr int fuelRoom(Type t) { return t == Type::Hearth ? 60 : 20; }   // armfuls of wood a fire holds
