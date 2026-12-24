@@ -98,6 +98,15 @@ live must reach it. Most groups do not.
   down. Right click the child with an adult.
 - **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
   A hunter is a grown gatherer whom you teach. Hunters can cut wood too, at half the speed.
+- **Winter nights are for sleeping.** At the end of the day all come to the fire and eat; what the meal took rises from the hearth.
+  Then they go in and sleep till morning, and once everybody sleeps the night flies past. An order keeps somebody up for a
+  while, Stop (`S`) puts them on watch all night. Right click a hut to send people in at any time: the hurt mend much faster there.
+- **People have courage, and it runs out.** Friends near by, a fire and home give it; wounds, the dark, empty hands and seeing
+  somebody fall take it. `!` over a head means they give ground, `!!` that they run, and then they obey only move and rest.
+- **Who strikes first out of hiding strikes twice as hard.** People at work, in the dark or with their backs turned see little.
+  One hunter on watch sees far, and one shout warns the camp.
+- **Spears for people are counted.** A hunter carries three (four with the spear-thrower), a gatherer one. Thrown ones lie about
+  for anybody to pick up, one in three that hits breaks, and new ones are cut at home for a wood each. After that it is hand to hand.
 - **Raiding pays.** From the first day you may attack the other tribe. March hunters into their camp (A, then click a
   store): they fight whoever resists, fill their arms, up to 120 each, and run home. It is yours once it is home. Racks
   hold food, stockpiles hold wood and flint, the hearth holds everything. Hearths and

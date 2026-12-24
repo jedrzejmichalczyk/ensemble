@@ -23,6 +23,7 @@ struct Body {
     int still = 0;                      // ticks without moving to speak of
     bool asleep = false;                // at rest until something wakes it
     bool wet = false;
+    bool kept = false;                  // a spear worth picking up again
 };
 
 struct Obstacle {                       // an upright post

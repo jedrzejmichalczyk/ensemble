@@ -271,7 +271,7 @@ void World::fillGrid() {
     head_.assign(static_cast<size_t>(kCells) * kCells, 0);
     next_.assign(ents_.size(), 0);
     for (uint16_t i : actors_) {
-        if (!isMobile(ents_[i].type)) continue;
+        if (!isMobile(ents_[i].type) || ents_[i].within) continue;
         const Tile c = cellOf(ents_[i].pos);
         uint16_t& h = head_[static_cast<size_t>(c.y * kCells + c.x)];
         next_[i] = h;
@@ -290,7 +290,7 @@ void World::separate() {
     };
     for (uint16_t i : actors_) {
         Entity& a = ents_[i];
-        if (!isMobile(a.type)) continue;
+        if (!isMobile(a.type) || a.within) continue;
         if (const Entity* wall = occupantOf(tileOf(a.pos)); wall && isBuilding(wall->type))
             a.pos += normalize(a.pos - wall->pos) * 0.12_fx;  // step out from under a new building
         const Tile c = cellOf(a.pos);

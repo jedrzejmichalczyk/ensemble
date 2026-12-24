@@ -28,6 +28,7 @@ public:
 
     bool paused = false;
     int speed = 1;          // 1, 2 or 4
+    int pace() const;       // ... and how fast it really goes: a night all sleep through flies past
     bool quit = false;
     bool sound = true;
     enum class Wish { None, Save, Load, Continue, NewValley, Crossing, Again, Morning };
@@ -54,6 +55,7 @@ private:
     struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false; };
 
     void say(const sim::World& w, std::string text, glm::vec4 color, const sim::Vec2* at = nullptr, bool grave = false);
+    std::string supper(const sim::World& w);
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
     void key(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);

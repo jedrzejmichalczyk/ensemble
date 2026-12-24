@@ -90,6 +90,18 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
 
 **In the game:** anybody grown can hunt deer, carry meat and learn the spear. "Hunter" means who has a spear in hand, not a caste.
 
+## How people fought (mixed)
+
+- At Jebel Sahaba on the Nile, from the end of the Ice Age, 41 of 61 people had been wounded, some of them more than once, men,
+  women and children alike, mostly by thrown or shot points. The authors read it as many small raids and ambushes, not a battle.
+  [Crevecoeur et al. 2021](https://link.springer.com/10.1038/s41598-021-89386-y)
+- A man at Riparo Tagliente in Italy was hit by projectiles about 17,000 years ago, probably in an ambush.
+  [report](https://www.livescience.com/archaeology/it-was-probably-some-kind-of-an-ambush-17-000-years-ago-a-man-died-in-a-projectile-weapon-attack-in-what-is-now-italy)
+- How soon a band gave up nobody can dig out of the ground.
+
+**In the game:** surprise doubles the harm, and most fights end because one side runs. Courage and all its numbers are ours.
+Spears are counted only against people; on the hunt they are not.
+
 ## Care and violence (debated)
 
 - Neanderthals lived on with injuries that needed other people's help; how far that shows deliberate care is argued over.

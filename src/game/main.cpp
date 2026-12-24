@@ -340,12 +340,12 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 begun |= !hud.onTitle();
                 mixer.setVolume(hud.sound ? 0.8f : 0.0f);
 
-                owed += hud.paused ? 0 : dt * hud.speed;
+                owed += hud.paused ? 0 : dt * hud.pace();
                 const std::vector<sim::Command> orders = hud.takeCommands();
                 if (!orders.empty()) sounds.tap();
                 for (const sim::Command& c : orders) world.apply(c);
                 for (int n = 0; owed >= tick; owed -= tick) {
-                    if (++n > 8) { owed = 0; break; }  // slow machine: slow the game down rather than spiral
+                    if (++n > 14) { owed = 0; break; }  // slow machine: slow the game down rather than spiral
                     rival.think(world);
                     world.tick();
                     scene.onEvents(world);
@@ -363,7 +363,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                     renderer.updateMaps(world, 1, hud.view().revealAll);
                     mapsAge = 0;
                 }
-                scene.build(world, cam, hud.view(), static_cast<float>(owed / tick), hud.paused ? 0 : static_cast<float>(dt) * static_cast<float>(hud.speed), list);
+                scene.build(world, cam, hud.view(), static_cast<float>(owed / tick), hud.paused ? 0 : static_cast<float>(dt) * static_cast<float>(std::min(hud.pace(), 4)), list);
                 ui.begin(cam.screen, std::max(cam.screen.y / 1080, 0.6f));
                 hud.draw(ui, world, cam);
                 renderer.draw(list, ui, {}, {});

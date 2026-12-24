@@ -671,13 +671,14 @@ private:
         Act act = moving ? (wading ? Act::Wade : Act::Walk) : Act::Stand;
         if (e.task == Task::Down || e.airborne) act = Act::Down;
         else if (!moving && e.task == Task::Rest) act = Act::Rest;
-        else if (!moving && e.task == Task::Warm) act = Act::Warm;
+        else if (!moving && (e.task == Task::Warm || e.task == Task::Supper)) act = Act::Warm;
         else if (e.work == Work::Throw) act = Act::Throw;
         else if (target && !moving && target->type == Type::Tree && target->falling()) act = Act::Watch;
         else if (working && e.task == Task::Build) act = Act::Build;
         else if (working && e.task == Task::Tend) act = Act::Tend;
         else if (working && e.task == Task::Learn) act = Act::Practise;
         else if (working && e.task == Task::Push) act = Act::Heave;
+        else if (working && target && isHuman(target->type)) act = Act::Practise;     // the drill, in earnest
         else if (working && target) {
             switch (target->type) {
                 case Type::Tree: act = target->felled() ? Act::Split : Act::Chop; break;
@@ -694,7 +695,7 @@ private:
         if (posing_ >= 0) act = static_cast<Act>(posing_), target = &e;
 
         // Face the work squarely, turning quickly rather than jumping.
-        const bool facesTarget = posing_ < 0 && target && ((act >= Act::Throw && act <= Act::Watch) || act == Act::Heave) && act != Act::Practise;
+        const bool facesTarget = posing_ < 0 && target && ((act >= Act::Throw && act <= Act::Watch) || act == Act::Heave) && (act != Act::Practise || isHuman(target->type));
         float want = yaw, reach = 0.8f;
         if (facesTarget) {
             vec2 aim = flat2(target->workPos());

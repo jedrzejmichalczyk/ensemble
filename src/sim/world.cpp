@@ -59,6 +59,7 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
     e.hp = def(t).hp;
     e.amount = def(t).amount;
     e.born = now_;
+    e.darts = t == Type::Hunter ? 3 : 1;
     e.seed = rng_.next();
     if (isHuman(t)) {
         // Do not reuse a name while someone who bears it is alive or mourned.
@@ -182,7 +183,7 @@ void World::tick() {
     if (now_ % 20 == 0) { changeGround(); burnOn(); }
     fleeFire();
     weather();
-    if (dayTick() == kDayTicks * 74 / 100) eveningMeal();
+    if (dayTick() == kMealtime) eveningMeal();
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();
     wildlife();

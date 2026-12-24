@@ -23,7 +23,7 @@ struct Id {
     friend bool operator==(Id, Id) = default;
 };
 
-enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle };
+enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle, Supper };
 enum class Work : uint8_t { None, Swing, Throw, Eat };  // what the body is doing right now
 
 enum class Cause : uint8_t { None, Spear, Claws, Cold, Hunger, Illness, Trunk, Rock, Fire, Fall };   // of harm
@@ -80,6 +80,14 @@ struct Entity {
     Vec2 brink;                // where it began
     Vec2 leap;                 // beasts in panic: at the end of this path they go over, that way
     bool pushed = false;       // ordered to carry on in spite of wounds
+    Id within;                 // the roof they are under: out of sight, out of the wind and out of reach
+    uint32_t upTill = 0;       // no sleep before then: an order keeps people up for a while, a watch all night
+    uint32_t wary = 0;         // knows of an enemy until then; before that a spear out of the dark does twice the harm
+    int nerve = 100;           // courage against other people
+    uint32_t broke = 0;        // has lost heart: no attacking until then
+    int darts = 1;             // spears to throw at people; one more never leaves the hand
+    bool scared(uint32_t now) const { return broke > now; }
+    bool wavers(uint32_t now) const { return nerve < kWavers && wary > now && !scared(now); }
     uint32_t grownAt = 0;      // children cannot hunt, fell trees or build until then
     uint32_t downedAt = 0;     // collapsed: dies unless somebody tends them in time
     int tended = 0;
@@ -171,6 +179,10 @@ struct Event {
         NoWork,                // somebody cannot find any more of a `type` nearby
         Robbed,                // `who` has begun to plunder the store `target`
         Recovered,             // `value` of stolen goods (type as below) is back where it belongs
+        Spotted,               // `who` has seen the enemy `target` coming, and shouts
+        Ambushed,              // `target` was struck by somebody they had not seen
+        Broke,                 // `target` has lost heart and runs; value 1: an enemy of `player` has
+        Clash,                 // hand to hand; value 1: the blow landed
         Marrow,                // `value` bones were cracked for the fat in them
         Lean,                  // `value` evenings on lean meat alone
         Snared,                // a hare hangs in the snare `who`
@@ -204,7 +216,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -260,7 +272,13 @@ public:
     bool warmRoof(const Entity& hut) const;                         // a fire near enough to carry embers in
     bool denned(const Entity& cave) const;                          // is a beast at home?
     bool child(const Entity& e) const { return now_ < e.grownAt; }
-    bool night() const { const int t = dayTick(); return t > kDayTicks * 78 / 100 || t < kDayTicks * 20 / 100; }
+    int quiver(const Entity& e) const;                              // how many spears they would like to have
+    int inside(const Entity& roof) const;                           // how many people are in there
+    bool longNight() const;                                         // the three in and around winter
+    bool supper() const;                                            // the end of such a day: all gather and eat, then sleep
+    bool bedtime(const Entity& e) const;                            // a winter night, and nobody told them to stay up
+    bool asleep(int p) const;                                       // the whole tribe, and it is night
+    bool night() const { const int t = dayTick(); return t > kDusk || t < kDayTicks * 20 / 100; }
 
     bool walkable(Tile t) const { return map_.passableGround(t) && !occupant_[static_cast<size_t>(Map::idx(t))]; }
     const Entity* occupantOf(Tile t) const;
@@ -322,6 +340,16 @@ private:
     void updateRegions();
     void feel(Entity& e);                                           // cold, illness, healing
     void recover(Entity& e);
+    // nerve.cpp
+    bool menaces(const Entity& f, uint8_t owner) const;
+    Fixed notice(const Entity& e, const Entity& stranger) const;
+    void brace(Entity& e);
+    void shock(Entity& e, int by);
+    void flee(Entity& e, const Entity& from);
+    bool fetch(Entity& e, Fixed radius);
+    void grapple(Entity& e, Entity& foe);
+    void rouse(uint8_t owner, Vec2 at);                             // noise in the camp
+    bool room(const Entity& roof, const Entity& e) const;
     void tend(Entity& e);
     void learn(Entity& e);
     void lieDown(Entity& e);

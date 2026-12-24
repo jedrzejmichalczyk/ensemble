@@ -100,6 +100,9 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                 if (e.type == Type::None && hard > 0.4f) at(w, cam, e.at, pick(S::Knock0, 2), 0.4f * hard, 12, 0.2f, 0.12f);
                 break;
             }
+            case Event::Spotted: case Event::Ambushed: if (mine && rest(RHorn, 14)) { play(S::Horn, 0.8f, 0, 1.1f, 0.5f); beats("X.X.XxX.X.XxX", 0.19f, 0.5f, 0.7f); } break;
+            case Event::Broke: if (!e.value) at(w, cam, e.at, S::Cry, 0.7f, 14, 0.2f, 0.12f); break;
+            case Event::Clash: at(w, cam, e.at, e.value ? S::Clunk : S::Tap, 0.55f, 9, 0.08f, 0.12f); break;
             case Event::Hit:
                 at(w, cam, e.at, S::Thud, 0.6f, 8, 0.08f);
                 switch (e.type) {

@@ -107,7 +107,7 @@ std::string hour(const World& w) {
     return b;
 }
 const char* taskName(Task t) {
-    constexpr const char* names[] = {"idle", "walking", "gathering", "carrying home", "building", "attacking", "fleeing", "warming up", "resting", "tending", "learning", "DOWN, bleeding", "heaving a boulder", "setting a fire"};
+    constexpr const char* names[] = {"idle", "walking", "gathering", "carrying home", "building", "attacking", "fleeing", "warming up", "resting", "tending", "learning", "DOWN, bleeding", "heaving a boulder", "setting a fire", "at the evening meal"};
     return names[static_cast<size_t>(t)];
 }
 bool knows(const World& w, const Entity& e) {   // what the screen would show
@@ -166,6 +166,9 @@ struct Game {
                 case Event::Researched: s = "learned: " + std::string(def(e.tech).name); break;
                 case Event::UnderAttack: if (quietAll(e, 400)) s = "! " + nameOf(e.target) + " is under attack at " + at(e.at) + " by " + attacker(e.target), bad = true; break;
                 case Event::Strangers: s = "! smoke to the " + std::string(bearing(home(), e.at)) + ": " + std::to_string(e.value) + " strangers have camped at " + at(e.at); bad = true; break;
+                case Event::Spotted: s = "! " + nameOf(e.who) + " shouts: a rival with a spear at " + at(e.at); bad = true; break;
+                case Event::Ambushed: s = "! " + nameOf(e.target) + " is struck by somebody nobody had seen, at " + at(e.at); bad = true; break;
+                case Event::Broke: s = e.value ? "a rival has lost heart and runs, at " + at(e.at) : "! " + nameOf(e.target) + " has lost heart and runs; until they recover they obey only move and rest"; bad = !e.value; break;
                 case Event::Robbed: s = "! " + nameOf(e.who) + " of the rival tribe is plundering your " + lower(nameOf(e.target)) + " at " + at(e.at) + ": bring the thief down before they are home, and you get it back"; bad = true; break;
                 case Event::Recovered: s = "a thief is down, " + std::to_string(e.value) + goods(e.type) + " recovered"; break;
                 case Event::Looted: s = "LOOT: " + std::to_string(e.value) + goods(e.type) + listed(e.parts) + " brought home"; break;
@@ -190,7 +193,7 @@ struct Game {
                 case Event::ColdEmbers: s = "! the embers have died, a new fire takes five times as long"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares"};
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest"};
                     s = std::string(e.value == static_cast<int>(Deny::Far) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }

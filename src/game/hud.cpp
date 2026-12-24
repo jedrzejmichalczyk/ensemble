@@ -21,6 +21,7 @@ void Hud::showTitle(bool canContinue) {
     state_->canContinue = canContinue;
 }
 void Hud::showElders() { state_->elders = paused = true; }
+int Hud::pace() const { return state_->dream > kTicksPerSecond ? 12 : speed; }
 bool Hud::onTitle() const { return state_->title; }
 void Hud::note(const World& w, const char* text) { say(w, text, kDim); }
 
@@ -33,6 +34,27 @@ void Hud::say(const World& w, std::string text, vec4 color, const sim::Vec2* at,
         const auto it = std::find_if(messages_.begin(), messages_.end(), [](const Message& x) { return !x.grave; });
         messages_.erase(it == messages_.end() ? messages_.begin() : it);
     }
+}
+
+// What the meal took out of the stores: in words, and rising one after the other from the fire.
+std::string Hud::supper(const World& w) {
+    State& st = *state_;
+    const Player& pl = w.player(me_);
+    const int now[] = {pl.food, pl.berries, pl.roots, pl.nuts, pl.dried, pl.parts.fat, pl.raw};
+    constexpr const char* what[] = {" cooked meat", " berries", " roots", " nuts", " dried meat", " fat", " raw meat"};
+    constexpr int glyph[] = {engine::GlRaw, engine::GlFood, engine::GlRoot, engine::GlNut, engine::GlDried, engine::GlFat, engine::GlRaw};
+    const Entity* fire = nullptr;
+    for (const Entity& e : w.entities()) if (e.type == Type::Hearth && e.owner == me_) fire = &e;
+    std::string text;
+    float wait = 0;
+    for (size_t i = 0; i < 7; ++i) {
+        const int n = st.larder[i] - now[i];
+        if (n <= 0) continue;
+        text += (text.empty() ? "" : ", ") + std::to_string(n) + what[i];
+        if (fire) st.gains.push_back({fire->pos, "-" + std::to_string(n), glyph[i], wait});
+        wait -= 0.7f;
+    }
+    return text;
 }
 
 void Hud::onTick(const World& w) {
@@ -48,6 +70,7 @@ void Hud::onTick(const World& w) {
     };
     auto alarm = [&](const Event& e) {
         st.hasAlert = true;
+        st.quiet = w.now() + 20 * kTicksPerSecond;
         st.alert = flat(e.at);
     };
     const sim::Vec2 home = sim::center(w.map().start[me_]);
@@ -79,9 +102,12 @@ void Hud::onTick(const World& w) {
                 break;
             case Event::FireOut: if (fresh(e.kind, e.who.v, 20)) { alarm(e); say(w, "A fire has gone out. It needs wood.", kRed, &e.at); } break;
             case Event::FireLit: if (fresh(e.kind, e.who.v, 40)) say(w, "The fire burns again", kOchre, &e.at); break;
-            case Event::Hungry:
+            case Event::Hungry: {
+                const std::string ate = supper(w);
                 say(w, e.value > 1 ? "Hungry again. People are wasting away: bring food!" : "Not enough food. The tribe goes hungry.", kRed);
+                if (!ate.empty()) say(w, "All there was: " + ate + ".", kDim);
                 break;
+            }
             case Event::LowFire: alarm(e); say(w, w.player(me_).parts.bone ? "No wood left. Soon the fire will burn our bones." : "No wood left. The fire is burning down.", kRed, &e.at); break;
             case Event::NoWork:
                 if (fresh(e.kind, static_cast<uint32_t>(e.type), 30))
@@ -92,7 +118,7 @@ void Hud::onTick(const World& w) {
                 if ((e.type == Type::Carcass || e.type == Type::Shoal) && !w.winter() && w.player(me_).raw > w.mealFor(me_) && st.first(State::Raw))
                     say(w, "More meat than one evening takes, and raw meat rots. A drying rack makes it last.", kOchre, &e.at, true);
                 break;
-            case Event::Meal: say(w, "The tribe shares its evening meal", kDim); break;
+            case Event::Meal: say(w, "Evening meal for " + std::to_string(w.player(me_).pop) + ": " + supper(w) + ".", kOchre); break;
             case Event::Marrow: say(w, "No plants, no fat: " + std::to_string(e.value) + (e.value == 1 ? " bone was" : " bones were") + " cracked for the marrow.", kDim); break;
             case Event::Lean:
                 if (e.value > 1) { alarm(e); say(w, "People fall ill on lean meat alone. They need plants, nuts, fat or marrow.", kRed, nullptr, st.first(State::Lean)); }
@@ -112,6 +138,14 @@ void Hud::onTick(const World& w) {
                 alarm(e);
                 speed = 1;
                 say(w, "Smoke to the " + std::string(bearing(home, e.at)) + "! " + std::to_string(e.value) + " strangers have made camp.", kRed, &e.at, true);
+                break;
+            case Event::Spotted:
+                if (fresh(e.kind, 0, 30)) { alarm(e); speed = 1; say(w, nameOf(w, e.who) + " shouts: strangers with spears to the " + std::string(bearing(home, e.at)) + "!", kRed, &e.at, true); }
+                break;
+            case Event::Ambushed: if (fresh(e.kind, 0, 8)) { alarm(e); speed = 1; say(w, name + " is struck from hiding!", kRed, &e.at, true); } break;
+            case Event::Broke:
+                if (e.value) { if (fresh(e.kind, 1, 6)) say(w, "One of theirs loses heart and runs", kMoss, &e.at); }
+                else if (fresh(e.kind, 0, 4)) { alarm(e); say(w, name + " has lost heart and runs!", kRed, &e.at); }
                 break;
             case Event::Robbed:
                 alarm(e);
@@ -149,7 +183,10 @@ void Hud::onTick(const World& w) {
             default: break;
         }
     }
-    if (st.clockKnown && w.night() && !st.night) say(w, "Night falls. Stay near the fire.", kBlue);
+    const Player& own = w.player(me_);
+    st.larder = {own.food, own.berries, own.roots, own.nuts, own.dried, own.parts.fat, own.raw};
+    st.dream = w.asleep(me_) && w.now() >= st.quiet ? st.dream + 1 : 0;
+    if (st.clockKnown && w.night() && !st.night) say(w, w.longNight() ? "A winter night. All go in to sleep; Stop (S) keeps somebody on watch." : "Night falls. Stay near the fire.", kBlue);
     if (w.day() % 6 == 3 && w.dayTick() == kDayTicks / 2) {
         const Player& pl = w.player(me_);
         const int meal = pl.pop * kWinterMeal * 2, keeps = pl.dried + pl.nuts + pl.roots + pl.parts.fat;
@@ -199,7 +236,7 @@ namespace {
 bool shown(const World& w, int me, const Entity& e) {
     const Tile t = tileOf(e.pos);
     const bool moves = isMobile(e.type) || e.type == Type::Carcass;
-    return w.explored(me, t) && !(moves && e.owner != me && !w.visible(me, t));
+    return !e.within && w.explored(me, t) && !(moves && e.owner != me && !w.visible(me, t));
 }
 // The screen segment that stands for a thing (foot to head) and how near a click must come to it.
 struct Outline { vec2 foot, head; float reach; };
@@ -877,7 +914,7 @@ void Hud::layoutButtons(const World& w) {
         Button& s = add(slot++, engine::GlStop, "Stop", "Drop what you are doing.", SDLK_S);
         s.command.kind = Command::Stop;
         s.command.units = people;
-        Button& r = add(slot++, engine::GlRest, "Rest", "Lie down by a fire or in a hut until healed.", SDLK_R);
+        Button& r = add(slot++, engine::GlRest, "Rest", "Go into a hut or lie down by a fire until healed. At night they sleep till morning. Right click a hut to choose which one.", SDLK_R);
         r.command.kind = Command::Rest;
         r.command.units = people;
         return;

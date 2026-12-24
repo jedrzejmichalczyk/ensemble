@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 17;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 18;  // "ENSL"
 
 }  // namespace
 
@@ -15,7 +15,7 @@ template <class A> void io(A& a, Job& v) { all(a, v.unit, v.tech, v.ticks); }
 template <class A> void io(A& a, Vec3& v) { all(a, v.x, v.y, v.z); }
 template <class A> void io(A& a, Hinge& v) { all(a, v.lean, v.swing); }
 template <class A> void io(A& a, Body& v) {
-    all(a, v.kind, v.serial, v.tag, v.at, v.was, v.speed, v.radius, v.mass, v.from, v.target, v.damage, v.struck, v.again, v.still, v.asleep, v.wet);
+    all(a, v.kind, v.serial, v.tag, v.at, v.was, v.speed, v.radius, v.mass, v.from, v.target, v.damage, v.struck, v.again, v.still, v.asleep, v.wet, v.kept);
 }
 template <class A> void io(A& a, Entity& e) {
     io(a, e.type);
@@ -25,6 +25,7 @@ template <class A> void io(A& a, Entity& e) {
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
     all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts);
     all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
+    all(a, e.within, e.upTill, e.wary, e.nerve, e.broke, e.darts);
     all(a, e.tired, e.harm, e.airborne, e.high, e.rush, e.brink, e.leap);
     all(a, e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.burnt, e.fallDir, e.log);
     all(a, e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);

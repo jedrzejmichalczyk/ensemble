@@ -57,11 +57,16 @@ void World::apply(const Command& given) {
     };
     // Only the player's own living people listen.
     std::vector<Entity*> people;
+    bool shy = false;
     for (Id id : c.units)
         if (Entity* e = get(id); e && e->owner == c.player && isHuman(e->type) && !e->downed()) {
+            if (e->scared(now_) && c.kind != Command::Move && c.kind != Command::Rest) { shy = true; continue; }   // to run is all they will hear of
             e->pushed = c.kind != Command::Rest;
+            if (c.kind != Command::Rest) e->upTill = now_ + 45 * kTicksPerSecond;
             people.push_back(e);
         }
+
+    if (shy && people.empty()) { deny(Deny::Afraid); return; }
 
     switch (c.kind) {
         case Command::Move:
@@ -175,7 +180,12 @@ void World::apply(const Command& given) {
             for (Entity* e : people) { idle(*e); e->task = Task::Rest; }
             break;
         case Command::Stop:
-            for (Entity* e : people) { idle(*e); e->lastWork = Type::None; e->home = e->pos; }
+            for (Entity* e : people) {
+                idle(*e);
+                e->lastWork = Type::None;
+                e->home = e->pos;
+                if (night()) e->upTill = now_ + static_cast<uint32_t>((kDayTicks / 5 + kDayTicks - dayTick()) % kDayTicks);     // a watch, till dawn
+            }
             break;
     }
 }
@@ -231,6 +241,7 @@ void World::assign(Entity& e, const Entity& t) {
     if (isBuilding(t.type) && t.owner == e.owner) {
         if ((gatherer || (player(e.owner).marching && !child(e) && !t.built() && (t.type == Type::Campfire || t.type == Type::Hearth))) && (!t.built() || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
         if (gatherer && e.cargo && accepts(t.type, e.cargoRes)) { e.task = Task::Return; return; }
+        if (isRoof(t.type) && t.built()) { e.task = Task::Rest; return; }   // in, and stay there till morning
         e.task = Task::Move;
         e.target = {};
         walkTo(e, t.pos);
@@ -299,14 +310,16 @@ Entity* World::nearestFoe(const Entity& e, Fixed radius) {
     Fixed bestD = radius;
     for (uint16_t slot : actors_) {
         Entity& f = ents_[slot];
-        if (f.type == Type::None || f.owner == e.owner) continue;
+        if (f.type == Type::None || f.owner == e.owner || f.within) continue;
         // The other tribe is left in peace until somebody comes for blood.
         const Entity* prey = f.owner && f.task == Task::Attack ? find(f.target) : nullptr;
         const bool war = e.aggressive || f.aggressive || f.hasLoot() || (prey && prey->owner == e.owner);
         const bool rival = f.owner != 0 && war && (isHuman(f.type) || (e.aggressive && isBuilding(f.type)));
         if (f.downed() || (!rival && f.type != Type::Wolf && f.type != Type::Lion && f.type != Type::Bear)) continue;
         if (e.aggressive && f.type == Type::Gatherer && f.task != Task::Attack && !f.hasLoot()) continue;  // they came for food, not for unarmed people
+        if (isHuman(f.type) && f.owner && !e.aggressive && e.wary <= now_) continue;   // has not seen them
         Fixed d = gap(e.pos, f);
+        if (f.scared(now_) && d > 5) continue;                      // let them run
         if (isBuilding(f.type) && prize(e, f) && gap(e.home, f) > 8) continue;  // not what they marched for
         if (isBuilding(f.type)) d += prize(e, f) ? 3 + gap(e.home, f) * 0.5_fx : 12_fx;  // people first, then the stores
         if (d < bestD) { best = &f; bestD = d; }

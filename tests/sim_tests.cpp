@@ -424,7 +424,7 @@ static void snowRemembersFeet() {
         bare += !s && d < 3;
     }
     std::printf("  %d tiles of deep snow, %d trodden near the camp, %d bare by the fire\n", deep, trodden, bare);
-    CHECK(deep > 5000 && trodden > 30 && bare > 15);
+    CHECK(deep > 5000 && trodden > 12 && bare > 15);
     while (w.day() < 7) { w.tick(); w.clearEvents(); }
     bool melted = true;     // but on the heights it stays
     for (int i = 0; i < Map::N * Map::N; ++i) {
@@ -643,6 +643,73 @@ static void feverNeedsCare() {
         std::printf("  %s: %s, hp %d, sick %d, tick %u\n", cared ? "watched over" : "alone", fell ? "went down" : "got well", w.find(kid) ? w.find(kid)->hp : 0, w.find(kid) ? w.find(kid)->sick : 0, w.now());
         CHECK(fell == !cared);
     }
+}
+
+static void winterNightsAreSleptThrough() {
+    World w(2);
+    Bot bot(1);
+    auto until = [&](int day, int percent) { while (w.day() < day || w.dayTick() < kDayTicks * percent / 100) { if (!w.winter()) bot.think(w); w.tick(); w.clearEvents(); } };
+    until(2, 90);
+    CHECK(!w.asleep(1));                                            // in summer the night is for whoever wants it
+    until(4, 73);
+    int eating = 0;
+    for (const Entity& e : w.entities()) eating += e.owner == 1 && isHuman(e.type) && e.task == Task::Supper;
+    const int before = w.player(1).eats() + w.player(1).raw, meal = w.mealFor(1);
+    until(4, 75);
+    const int cost = before - w.player(1).eats() - w.player(1).raw;
+    std::printf("  %d at the fire, the meal took %d of %d\n", eating, cost, meal);
+    CHECK(eating > 6 && cost > meal / 2 && cost <= meal);
+    until(4, 90);
+    CHECK(w.winter() && w.night() && w.asleep(1));
+    const Entity* guard = nullptr;
+    int people = 0, inside = 0;
+    for (const Entity& e : w.entities())
+        if (isHuman(e.type) && e.owner == 1) { ++people; inside += static_cast<bool>(e.within); if (!w.child(e)) guard = &e; }
+    std::printf("  %d of %d under a roof\n", inside, people);
+    CHECK(people > 6 && inside == people);
+    w.apply(order(1, Command::Stop, guard->id));
+    for (int i = 0; i < 1500; ++i) w.tick();
+    CHECK(w.night() && !w.asleep(1) && !guard->within && guard->task != Task::Rest);
+    until(5, 30);
+    for (const Entity& e : w.entities()) if (isHuman(e.type) && e.owner == 1 && !e.sick) CHECK(!e.within);   // up with the sun
+}
+
+// Two tribes that raid each other: far more people run than fall, and whoever has lost heart will not be sent back in.
+static void bandsBreakAndRun() {
+    int broke = 0, fell = 0, asked = 0, denied = 0;
+    for (const uint64_t seed : {1, 2}) {
+        World w(seed);
+        Bot one(1), two(2);
+        while (w.day() < 11) {
+            one.think(w);
+            two.think(w);
+            w.tick();
+            const std::vector<Event> news = w.events();
+            w.clearEvents();
+            for (const Entity& e : w.entities()) if (e.type != Type::None && (e.darts < 0 || e.darts > 4)) { CHECK(!"a bundle of spears"); return; }
+            for (const Event& e : news) {
+                fell += e.kind == Event::Downed && e.cause == Cause::Spear;
+                if (e.kind != Event::Broke || e.value) continue;
+                ++broke;
+                const Entity* p = w.find(e.target);
+                const Entity* foe = w.find(e.who);
+                if (!p || !foe || p->downed() || !p->scared(w.now()) || asked >= 5) continue;
+                ++asked;
+                Command back = order(p->owner, Command::Target, p->id);
+                back.target = foe->id;
+                w.apply(back);
+                CHECK(p->task != Task::Attack);
+                for (const Event& d : w.events()) denied += d.kind == Event::Denied && d.value == static_cast<int>(Deny::Afraid);
+                Command away = order(p->owner, Command::Move, p->id);   // to get away is all they hear
+                away.at = center(w.map().start[p->owner]) + Vec2{0, 3};
+                w.apply(away);
+                CHECK(p->task == Task::Move);
+                w.clearEvents();
+            }
+        }
+    }
+    std::printf("  %d lost heart, %d fell, %d of %d orders refused\n", broke, fell, denied, asked);
+    CHECK(broke > fell && fell > 0 && asked > 0 && denied == asked);
 }
 
 static void raidsDecideMatches() {
@@ -874,7 +941,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

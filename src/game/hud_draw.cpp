@@ -45,7 +45,7 @@ std::string doing(const World& w, const Entity& e) {
     const Entity* t = w.find(e.target);
     const bool walking = e.work == Work::None;
     switch (e.task) {
-        case Task::Idle: return e.type == Type::Hunter ? "Keeping watch" : "Waiting to be told";
+        case Task::Idle: return !e.path.empty() ? "Picking up spears" : e.scared(w.now()) ? "Catching their breath" : e.type == Type::Hunter ? "Keeping watch" : "Waiting to be told";
         case Task::Move: return e.aggressive ? "Advancing, spear ready" : "Walking";
         case Task::Gather:
             switch (t ? t->type : e.lastWork) {
@@ -65,9 +65,10 @@ std::string doing(const World& w, const Entity& e) {
             if (t->type == Type::Cave) return "Moving into the cave";
             return std::string(t->built() ? "Mending the " : "Building the ") + lower(def(t->type).name);
         case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
-        case Task::Flee: return "Running for it";
-        case Task::Warm: return "Warming up by the fire";
-        case Task::Rest: return e.sick ? "Ill, resting" : e.hp * 10 < def(e.type).hp * 9 ? "Wounded, resting" : "Resting";
+        case Task::Flee: return e.scared(w.now()) ? "Has lost heart, running" : "Running for it";
+        case Task::Supper: return e.path.empty() ? "Eating with the others" : "Coming to the evening meal";
+        case Task::Warm: return e.within ? "Warming up inside" : "Warming up by the fire";
+        case Task::Rest: return e.sick ? "Ill, resting" : e.hp * 10 < def(e.type).hp * 9 ? "Wounded, resting" : w.night() ? "Asleep" : e.within ? "Waiting inside" : "Resting";
         case Task::Tend: return (t && !t->downed() ? "Watching over " : "Saving ") + (t ? std::string(kNames[t->name]) : "a friend");
         case Task::Learn: return "Learning the spear";
         case Task::Push: return walking ? "Off to the boulder" : "Heaving at the boulder";
@@ -110,10 +111,28 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
     }
     if (st.title) { drawOverlay(ui, w); return; }
     for (const State::Gain& g : st.gains) {
+        if (g.age < 0) continue;
         const vec2 p = cam.toScreen({g.at.x.toFloat(), std::max(w.map().height(g.at).toFloat(), 0.0f) + 1.5f + g.age * 0.6f, g.at.y.toFloat()});
         const vec4 color{kBone.r, kBone.g, kBone.b, std::clamp((1.8f - g.age) * 2, 0.0f, 1.0f)};
         ui.glyph(g.glyph, p + vec2(-30, -22) * st.s, 28 * st.s, color);
         write(ui, g.text, p, 24 * st.s, color);
+    }
+    for (const Entity& e : w.entities()) {                          // who is losing heart: ! gives ground, !! runs
+        if (e.type == Type::None || !isHuman(e.type) || e.within || !(e.wavers(w.now()) || e.scared(w.now())) || (e.owner != me_ && !w.visible(me_, tileOf(e.pos)))) continue;
+        const vec2 p = cam.toScreen({e.pos.x.toFloat(), std::max(w.map().height(e.pos).toFloat(), 0.0f) + 1.75f, e.pos.y.toFloat()});
+        const bool runs = e.scared(w.now());
+        for (const vec2 off : {vec2(1.5f), vec2(0)}) centred(ui, runs ? "!!" : "!", p + off * st.s, 40 * st.s, off.x > 0 ? kShade : runs ? kRed : kOchre, Font::Title);
+    }
+    for (const Entity& e : w.entities()) {                          // who sleeps where
+        if (e.owner != me_ || !(isRoof(e.type) || e.type == Type::Hearth)) continue;
+        const int n = w.inside(e);
+        if (!n) continue;
+        const vec2 p = cam.toScreen({e.pos.x.toFloat(), std::max(w.map().height(e.pos).toFloat(), 0.0f) + 2.6f, e.pos.y.toFloat()});
+        const int glyph = w.night() ? engine::GlRest : engine::GlPeople;
+        ui.glyph(glyph, p + vec2(-40, -38) * st.s, 46 * st.s, kShade);
+        ui.glyph(glyph, p + vec2(-42, -40) * st.s, 46 * st.s, kBlue);
+        write(ui, std::to_string(n), p + vec2(11.5f, 1.5f) * st.s, 34 * st.s, kShade);
+        write(ui, std::to_string(n), p + vec2(10, 0) * st.s, 34 * st.s, kBone);
     }
     drawTopBar(ui, w);
     drawTribe(ui, w);
@@ -237,7 +256,8 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
         write(ui, text, {right + 40 * s, 37 * s}, 24 * s, color);
         right -= 16 * s;
     };
-    if (speed > 1) badge(engine::GlSpiral, "x" + std::to_string(speed), kBone);
+    if (pace() != speed) badge(engine::GlMoon, "All asleep, x" + std::to_string(pace()), kBlue);
+    else if (speed > 1) badge(engine::GlSpiral, "x" + std::to_string(speed), kBone);
     if (robbedLately(w)) badge(engine::GlAttack, "Thieves!", glm::mix(kRed, kBone, 0.5f + 0.5f * std::sin(st.time * 7)));
     if (pl.grief > 0) badge(engine::GlGrief, "Mourning", kDim);
     if (pl.owed > 0) badge(engine::GlFood, pl.hungry > 1 ? "Starving" : "Hungry", kRed);
@@ -338,7 +358,10 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         if (!mine) return;
         meter("Warmth", static_cast<float>(e->warmth) / kWarm, e->warmth < 350 ? kBlue : kOchre, e->warmth < 220 ? "freezing" : e->warmth < 500 ? "cold" : "warm");
         if (w.player(me_).marching) meter("Legs", 1 - static_cast<float>(e->tired) / kSpent, e->tired > 700 ? kRed : kMoss, e->tired < 250 ? "fresh" : e->tired < 550 ? "tired" : e->tired < 850 ? "weary" : "spent");
+        if (!w.child(*e) && (e->wary > w.now() || e->nerve < 95 || e->scared(w.now())))
+            meter("Courage", static_cast<float>(e->nerve) / 100, e->nerve < kWavers ? kRed : kMoss, e->scared(w.now()) ? "broken" : e->nerve < kWavers ? "wavers" : "steady");
         std::string rest;
+        if (!w.child(*e) && !e->sick) rest = e->darts ? std::to_string(e->darts) + (e->darts == 1 ? " spear to throw." : " spears to throw.") : "No spears left to throw.";
         if (e->sick) rest = w.child(*e) ? "A fever. Needs the fire and a grown-up at their side." : "Ill. Rest by a fire, in a hut or a cave.";
         if (e->cargo) rest += (rest.empty() ? "Carries " : " Carries ") + std::to_string(e->cargo) +
                               (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : std::string(" ") + wordFor(e->cargoFrom));
@@ -383,7 +406,12 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             if (!e->fuel) line("Gather wood, the fire is cold.", kRed);
         }
         if (e->amount && (e->type == Type::Hearth || e->type == Type::DryingRack)) line("Winter store " + std::to_string(e->amount) + ". You leave it alone, raiders will not.", kDim);
-        if (d.pop) line("Shelters " + std::to_string(d.pop) + " people", kDim);
+        if (d.pop) {
+            line("Beds for " + std::to_string(d.pop) + (isRoof(e->type) ? ". Right click it to send people in till morning." : "."), kDim);
+            std::string who;
+            for (const Entity& p : w.entities()) if (p.type != Type::None && p.within == e->id) who += (who.empty() ? "" : ", ") + std::string(kNames[p.name]);
+            if (!who.empty()) line("Inside: " + who, kBlue);
+        }
         if (e->queue.empty()) {
             const Player& pl = w.player(me_);
             if (e->type == Type::Stockpile) {

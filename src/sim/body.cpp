@@ -6,9 +6,14 @@ namespace sim {
 
 void World::tickHuman(Entity& e) {
     if (falls(e)) return;
+    if (e.within) {
+        const Entity *roof = get(e.within), *ward = e.task == Task::Tend ? get(e.target) : nullptr;
+        if (!roof || (e.task != Task::Rest && e.task != Task::Warm && !(ward && ward->within == e.within))) e.within = {};
+    }
     if (e.cooldown > 0) --e.cooldown;
     feel(e);
     if (e.type == Type::None || e.task == Task::Down) return;
+    brace(e);
     if (e.stuck > 160) {  // the way is barred; stop trying
         const Type habit = e.lastWork;
         idle(e);
@@ -37,8 +42,9 @@ void World::tickHuman(Entity& e) {
         }
     switch (e.task) {
         case Task::Idle:
-            if (e.type == Type::Hunter && (now_ + e.id.v) % 10 == 0)
+            if (e.type == Type::Hunter && !e.scared(now_) && (now_ + e.id.v) % 10 == 0)
                 if (const Entity* foe = nearestFoe(e, 8)) { e.task = Task::Attack; e.target = foe->id; e.home = e.pos; }
+            if (e.task == Task::Idle && !e.aggressive && !child(e) && e.wary <= now_ + 25 * kTicksPerSecond && fetch(e, 9)) break;
             if (e.aggressive && !e.cargo && e.task == Task::Idle && (now_ + e.id.v) % 40 == 0) {  // the stores are empty and nobody is left to fight: home
                 const Entity *mine = nullptr, *theirs = nullptr;
                 for (uint16_t slot : actors_) {
@@ -79,6 +85,17 @@ void World::tickHuman(Entity& e) {
         case Task::Learn: learn(e); break;
         case Task::Push: heave(e); break;
         case Task::Kindle: kindle(e); break;
+        case Task::Supper: {
+            const Entity* fire = get(e.target);
+            if (!supper() || e.wary > now_ || !fire) {
+                const Type habit = e.lastWork;
+                idle(e);
+                e.lastWork = habit;
+                if (!longNight() || !night()) { if (habit != Type::None) e.task = Task::Gather; }
+            } else if (gap(e.pos, *fire) < 1.5_fx && e.path.empty()) turnTo(e, fire->pos);
+            else if (approach(e, *fire, 0.8_fx)) halt(e);
+            break;
+        }
         case Task::Down: break;
     }
 }
@@ -97,8 +114,9 @@ Entity* World::nearestShelter(const Entity& e, bool fireOnly) {
         Entity& b = ents_[slot];
         const bool fire = (b.type == Type::Hearth || b.type == Type::Campfire) && b.lit();
         const bool hut = isRoof(b.type) && b.built() && !fireOnly && (warmRoof(b) || (e.task == Task::Rest && e.warmth > 500));
-        if (b.owner != e.owner || (!fire && !hut)) continue;
-        if (const Fixed d = gap(e.pos, b); d < bestD && reachable(e.pos, b)) { best = &b; bestD = d; }
+        if (b.owner != e.owner || (!fire && !hut) || (hut && !room(b, e))) continue;
+        const bool bare = !fireOnly && (e.task == Task::Rest || e.task == Task::Warm) && (b.type == Type::Campfire || !room(b, e));
+        if (const Fixed d = gap(e.pos, b) + (bare ? 15 : 0); d < bestD && reachable(e.pos, b)) { best = &b; bestD = d; }   // better a bed than the bare ground
     }
     return best;
 }
@@ -108,6 +126,50 @@ bool World::warmRoof(const Entity& hut) const {
     for (uint16_t slot : actors_)
         if (const Entity& f = ents_[slot]; (f.type == Type::Hearth || f.type == Type::Campfire) && f.owner == hut.owner && f.lit() && distance(f.pos, hut.pos) < far) return true;
     return false;
+}
+
+int World::inside(const Entity& roof) const {
+    return static_cast<int>(std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].within == roof.id; }));
+}
+
+// The hearth has a tent of its own.
+bool World::room(const Entity& roof, const Entity& e) const { return e.within == roof.id || inside(roof) < def(roof.type).pop; }
+
+bool World::longNight() const {
+    const int d = day() % 6 - (dayTick() < kDayTicks / 2 ? 1 : 0);  // the day it began on
+    return d == 3 || d == 4 || d == 5 || d == -1;
+}
+
+bool World::supper() const { return longNight() && dayTick() >= kDayTicks * 71 / 100 && dayTick() <= kDusk; }
+
+bool World::bedtime(const Entity& e) const {
+    return longNight() && night() && !player(e.owner).marching && !e.aggressive && e.wary <= now_ && e.upTill <= now_;
+}
+
+bool World::asleep(int p) const {
+    bool any = false;
+    if (!night()) return false;
+    for (const Entity& e : ents_) {
+        if (e.type == Type::None || e.owner != p || !isHuman(e.type)) continue;
+        if (!(e.task == Task::Rest && e.path.empty()) && !(e.task == Task::Tend && e.within)) return false;
+        if (e.warmth < 400 || (e.sick && child(e))) return false;   // no sound sleep
+        any = true;
+    }
+    return any;
+}
+
+// Shouts and blows wake whoever sleeps near enough and can stand.
+void World::rouse(uint8_t owner, Vec2 at) {
+    for (uint16_t slot : actors_) {
+        Entity& e = ents_[slot];
+        if (e.owner != owner || !isHuman(e.type) || e.downed() || distance(e.pos, at) > 14) continue;
+        e.wary = now_ + 30 * kTicksPerSecond;
+        if (e.task != Task::Rest || child(e) || e.sick || e.hp * 2 < def(e.type).hp) continue;
+        const Type habit = e.lastWork;
+        idle(e);
+        e.lastWork = habit;
+        if (e.type == Type::Gatherer && habit != Type::None && !(longNight() && night())) e.task = Task::Gather;
+    }
 }
 
 void World::sicken(Entity& e) {
@@ -142,7 +204,7 @@ void World::feel(Entity& e) {
     const int cold = temperature(e.pos);
     const int chill = std::max(0, 12 - cold) + (wet ? 9 : 0) + (roof || cave ? 0 : (storm(e.pos) * 36).floor());
     if (fire) e.warmth += 40;
-    else if (cosy && !wet) e.warmth += cave ? 20 : 8;
+    else if (cosy && !wet) e.warmth += cave || e.within ? 20 : 8;
     else e.warmth += chill ? -(chill * (pl.has(Tech::FurCoats) ? 1 : pl.has(Tech::Furs) ? 2 : 4) / 2 / (cave ? 20 : roof ? 12 : child(e) ? 4 : 5) + 1) : 6;
     e.warmth = std::clamp(e.warmth, 0, kWarm);
 
@@ -157,6 +219,7 @@ void World::feel(Entity& e) {
         hurt(e, 1, Cause::Hunger);
         if (e.downed()) return;
     }
+    const bool indoors = static_cast<bool>(e.within);
     const bool resting = e.task == Task::Rest && (fire || (child(e) ? cosy : roof)) && e.path.empty();
     if (e.sick && child(e)) {
         // A child gets through a fever by the fire with a grown-up at its side, and hardly ever alone. Anybody will do.
@@ -173,12 +236,12 @@ void World::feel(Entity& e) {
             if (e.downed()) return;
         }
     } else if (e.sick) {
-        e.sick = std::max(0, e.sick - (resting ? 25 : 10));
+        e.sick = std::max(0, e.sick - (resting ? indoors ? 45 : 25 : 10));
         if (!resting && beat % 12 == 0) {
             hurt(e, 1, Cause::Illness);
             if (e.downed()) return;
         }
-    } else if (e.hp < d.hp && !pl.owed && e.warmth > 300 && beat % (resting ? 3 : 24) == 0) {
+    } else if (e.hp < d.hp && !pl.owed && e.warmth > 300 && beat % (resting ? indoors ? 1 : 3 : 24) == 0) {
         ++e.hp;
         if (e.hp * 10 >= d.hp * 9) e.falls = 0;
     }
@@ -187,6 +250,23 @@ void World::feel(Entity& e) {
     const bool working = e.task == Task::Idle || e.task == Task::Gather || e.task == Task::Return || e.task == Task::Build ||
                          (e.task == Task::Attack && !e.aggressive && !e.pushed);
     if (!working) return;
+    if (supper() && (e.task == Task::Idle || e.task == Task::Gather) && !pl.marching && !e.aggressive && e.wary <= now_ && e.upTill <= now_)
+        for (uint16_t slot : actors_)
+            if (const Entity& b = ents_[slot]; b.owner == e.owner && b.type == Type::Hearth && b.built() && distance(b.pos, e.pos) < 40 && reachable(e.pos, b)) {
+                const Type habit = e.lastWork;
+                idle(e);
+                e.lastWork = habit;
+                e.task = Task::Supper;
+                e.target = b.id;
+                return;
+            }
+    if (bedtime(e) && (e.task == Task::Idle || e.task == Task::Gather) && nearestShelter(e, false)) {
+        const Type habit = e.lastWork;
+        idle(e);
+        e.lastWork = habit;
+        e.task = Task::Rest;
+        return;
+    }
     const bool weak = (e.sick || e.hp * 5 < d.hp * 2) && !e.hasLoot();  // a thief rests at home, not on the way
     if (weak && !e.pushed && nearestShelter(e, false)) {
         const Type habit = e.lastWork;
@@ -203,7 +283,7 @@ void World::feel(Entity& e) {
 
 void World::recover(Entity& e) {
     const bool warming = e.task == Task::Warm;
-    const bool well = warming ? e.warmth > 850 : (!e.sick && e.hp * 10 >= def(e.type).hp * 9);
+    const bool well = warming ? e.warmth > 850 : (!e.sick && e.hp * 10 >= def(e.type).hp * 9 && !night() && !e.target);
     if (well) {
         const Type habit = e.lastWork;
         idle(e);
@@ -211,10 +291,21 @@ void World::recover(Entity& e) {
         if (habit != Type::None) e.task = e.cargo ? Task::Return : Task::Gather;
         return;
     }
-    const Entity* s = nearestShelter(e, false);
+    if (dayTick() == kDayTicks / 5 + 1) e.target = {};              // up with the sun
+    const auto fit = [&](const Entity* b) { return b && b->owner == e.owner && b->built() && (isRoof(b->type) ? warmRoof(*b) || e.warmth > 500 || e.target == b->id : b->lit()) && room(*b, e); };
+    if (e.within) {
+        if (fit(get(e.within))) return;
+        e.within = {};
+    }
+    const Entity* s = e.target && fit(get(e.target)) ? get(e.target) : nearestShelter(e, false);
     if (!s) { if (warming) idle(e); return; }  // no fire, no roof: rest where you are
-    const Fixed close = isRoof(s->type) ? 0.5_fx : 1.3_fx;
-    if (gap(e.pos, *s) <= close + 0.6_fx && e.path.empty()) { turnTo(e, s->pos); return; }
+    const bool bed = s->type != Type::Campfire && room(*s, e);
+    const Fixed close = bed ? 0.5_fx : 1.3_fx;
+    if (gap(e.pos, *s) <= close + (bed ? 0.1_fx : 0.6_fx) && e.path.empty()) {
+        turnTo(e, s->pos);
+        if (bed) e.within = s->id;
+        return;
+    }
     if (approach(e, *s, close)) e.path.clear();
 }
 
@@ -259,6 +350,7 @@ void World::tend(Entity& e) {
         return;
     }
     if (!approach(e, *t, 0.45_fx)) return;
+    e.within = t->within;
     e.work = Work::Swing;
     e.workTick = (e.workTick + 1) % 30;
     if (!fever) ++t->tended;
@@ -304,6 +396,7 @@ void World::learn(Entity& e) {
     e.work = Work::Swing;
     if (++e.workTick < def(Type::Hunter).makeTicks) return;
     e.type = Type::Hunter;
+    e.darts = 3;
     e.hp += def(Type::Hunter).hp - def(Type::Gatherer).hp;
     e.cargo = 0;
     e.lastWork = Type::None;

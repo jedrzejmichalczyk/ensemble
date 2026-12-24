@@ -210,7 +210,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
 
     for (auto& p : s.parts) p->begin(ctx);
     for (const Entity& e : w.entities()) {
-        if (e.type == Type::None || view.lineUp) continue;
+        if (e.type == Type::None || e.within || view.lineUp) continue;
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
         const vec3 at(p.x, e.airborne ? std::max(height(w, p), e.high.toFloat()) : height(w, p), p.y);
         if (!ctx.onScreen(at, isBuilding(e.type) ? 5.0f : e.type == Type::Tree ? 3.0f + 3.6f * treeSize(e.seed) * treeTall(e.seed) : 3.0f)) continue;
@@ -230,7 +230,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
                               static_cast<float>(e.seed & 255) / 255.0f, 1});
     };
     for (Id id : view.selected)
-        if (const Entity* e = w.find(id)) ring(*e, {0.97f, 0.90f, 0.74f, 0.95f}, 1);
+        if (const Entity* e = w.find(id)) ring(e->within && w.find(e->within) ? *w.find(e->within) : *e, {0.97f, 0.90f, 0.74f, 0.95f}, 1);
     if (const Entity* e = w.find(view.hovered)) ring(*e, {0.97f, 0.90f, 0.74f, 0.4f}, 1.06f);
     if (view.orderAge < 0.6f) {
         const float t = view.orderAge / 0.6f;

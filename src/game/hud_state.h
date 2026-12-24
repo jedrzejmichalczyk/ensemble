@@ -1,6 +1,7 @@
 // What the two halves of the interface share: hud.cpp listens and gives orders, hud_draw.cpp paints.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <map>
 #include "engine/glyphs.h"
@@ -118,6 +119,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
         case Deny::Busy: return "Not possible just now.";
+        case Deny::Afraid: return "They have lost heart and will not fight now. Send them away, or give them time.";
         case Deny::Scared: return "No hare comes here. Keep 6 steps from buildings and 4 from other snares.";
         case Deny::Enough: return "Eight snares are all one tribe can look after.";
         case Deny::Know: return "Something else must be learned first.";
@@ -160,6 +162,7 @@ struct Hud::State {
     Type placing = Type::None;
     Ending ending = Ending::None;
     bool endingDismissed = false;
+    uint32_t dream = 0, quiet = 0;  // ticks the whole tribe has slept; after bad news no night flies past before `quiet`
     // input
     bool mouseInside = false, shift = false, panning = false, mapDrag = false;
     bool arrows[4] = {};            // left, right, up, down
@@ -179,6 +182,7 @@ struct Hud::State {
     int explain = -1;               // command whose price is being read out ...
     float explainFor = 0;           // ... for this many seconds more
     struct Gain { sim::Vec2 at; std::string text; int glyph; float age = 0; };
+    std::array<int, 7> larder{};    // what was in store a tick ago: cooked, berries, roots, nuts, dried, fat, raw
     std::vector<Gain> gains;        // what has just been brought in, floating over the store
     uint32_t robbed = 0;            // when thieves were last at a store of ours, and where
     vec2 robbedAt{0};

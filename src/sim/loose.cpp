@@ -96,10 +96,12 @@ Body World::spear(const Entity& e, const Entity& t, Fixed pace, Vec2 error) cons
 }
 
 void World::throwSpear(Entity& e, const Entity& t, int damage, Fixed pace) {
-    const Fixed skill = (e.type == Type::Hunter ? 0.04_fx : 0.07_fx) * (e.sick || e.warmth < 300 ? 2 : 1) * distance(e.pos, t.pos);
+    const Fixed skill = (e.type == Type::Hunter ? 0.04_fx : 0.07_fx) * (e.sick || e.warmth < 300 ? 2 : 1) * distance(e.pos, t.pos) * (isHuman(t.type) && t.wary <= now_ ? 0.5_fx : 1_fx);
     const Fixed ex = rng_.between(-skill, skill), ey = rng_.between(-skill, skill);
     Body b = spear(e, t, pace, {ex, ey});
     b.damage = damage;
+    b.kept = isHuman(t.type);                                       // hunters look after their spears by themselves
+    if (b.kept) --e.darts;
     physics_.add(b);
     emit({.kind = Event::Launch, .player = e.owner, .at = e.pos, .who = e.id, .target = t.id});
 }
@@ -285,7 +287,7 @@ void World::moveBodies() {
     std::erase_if(physics_.bodies, [&](const Body& b) {
         if (b.kind != Body::Dart || !b.asleep) return false;
         const Entity* o = find({b.struck});
-        return b.still > 15 * kTicksPerSecond || (b.struck && (!o || (o->type != Type::Tree && !isBuilding(o->type))));
+        return b.still > (b.kept ? 150 : 15) * kTicksPerSecond || (b.struck && (!o || (o->type != Type::Tree && !isBuilding(o->type))));
     });
 }
 
@@ -300,7 +302,15 @@ void World::bump(const Knock& k) {
         if (!counts) { emit({.kind = Event::Missed, .player = side, .at = k.at, .who = {b->from}, .type = o ? o->type : Type::None}); return; }
         // Down from a height it strikes harder.
         const int harm = (Fixed(b->damage) * clamp(k.speed / 8.3_fx, 0.8_fx, 1.4_fx) + 0.5_fx).floor();
+        const Vec2 way = normalize(k.way.flat()), beside = o->pos + way * 0.4_fx;
+        const bool mobile = isMobile(o->type);
+        if (mobile) b->kept = b->kept && rng_.range(0, 2) > 0;      // one in three breaks
         hurt(*o, harm, Cause::Spear, {b->from});
+        if (mobile && b->kept) {                                    // it falls out, and lies there for whoever wants it
+            b->struck = 0;
+            b->at = b->was = {beside, map_.height(beside) + 0.03_fx};
+            b->speed = {way, -0.2_fx};
+        }
         return;
     }
     if (k.speed > 1.2_fx) emit({.kind = Event::Bump, .player = side, .at = k.at, .who = {b->tag}, .target = {k.tag}, .type = o ? o->type : Type::None, .value = (k.speed * 10).floor()});

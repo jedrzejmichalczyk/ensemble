@@ -31,6 +31,7 @@ void Bot::think(World& w) {
         }
     }
     if (!hearth) return;
+    const bool abed = (w.supper() || (w.longNight() && w.night())) && pl.wood >= 40;     // orders would only keep people up
     auto send = [&](Command c) { c.player = me_; w.apply(c); };
     auto countOf = [&](Type t) { return have[static_cast<size_t>(t)]; };
 
@@ -105,7 +106,7 @@ void Bot::think(World& w) {
         return false;
     };
     // Whoever was called away from a building site does not come back by themselves.
-    if (sites && !builders && w.now() % 100 < 20)
+    if (sites && !builders && !abed && w.now() % 100 < 20)
         for (const Entity& s : w.entities()) {
             if (s.owner != me_ || !isBuilding(s.type) || s.built()) continue;
             const Entity* who = nullptr;
@@ -114,8 +115,9 @@ void Bot::think(World& w) {
             if (who) send({.kind = Command::Target, .units = {who->id}, .target = s.id});
             break;
         }
+    if (abed) idle.clear();
     bool placed = false;  // a new building may move everything in memory: `hearth`, `idle` and the rest are void after it
-    if (sites == 0) {
+    if (sites == 0 && !abed) {
         const bool tight = pl.pop + training + 3 > pl.popCap && pl.popCap < kMaxPop;
         const Entity* berries = plants(16);
         const Entity* trees = nearest(Type::Tree, home, 24);
@@ -186,7 +188,7 @@ void Bot::think(World& w) {
     // --- who does what: keep food : wood : flint near 6 : 3 : 1
     const int weight[3] = {pl.eats() > w.mealFor(me_) * 6 ? 3 : 6, pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
     const bool cold = pl.wood < 40;  // a fire without wood kills faster than hunger
-    if (idle.empty() && (gatherers.size() > 6 || cold) && w.now() % 200 < 20) {
+    if (!abed && idle.empty() && (gatherers.size() > 6 || cold) && w.now() % 200 < 20) {
         // Nobody is free: call one person off the most crowded job if another is short of hands.
         int share[3];
         for (int r = 0; r < 3; ++r) share[r] = weight[r] ? busy[static_cast<size_t>(r)] * 100 / weight[r] : busy[static_cast<size_t>(r)] * 10000;
@@ -268,12 +270,13 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
         for (const Entity* h : who) c.units.push_back(h->id);
         if (!c.units.empty()) w.apply(c);
     };
-    // Thieves in the camp: every spear at home goes after them.
-    for (const Entity& e : w.entities()) {
+    // Thieves in the camp: every spear at home goes after them, once anybody has seen them.
+    const bool known = std::any_of(w.entities().begin(), w.entities().end(), [&](const Entity& e) { return e.type != Type::None && e.owner == me_ && e.wary > w.now(); });
+    if (known) for (const Entity& e : w.entities()) {
         if (e.type != Type::Hunter || e.owner == me_ || e.downed() || !(e.aggressive || e.hasLoot() || e.task == Task::Attack) || distance(e.pos, hearth.pos) > 16) continue;
         Command c{.kind = Command::Target, .player = me_, .target = e.id};
         for (const Entity* h : hunters)
-            if (h->task != Task::Attack && h->task != Task::Tend && !h->sick && !h->hasLoot() && distance(h->pos, hearth.pos) < 40) c.units.push_back(h->id);
+            if (h->task != Task::Attack && !h->scared(w.now()) && h->task != Task::Tend && !h->sick && !h->hasLoot() && distance(h->pos, hearth.pos) < 40) c.units.push_back(h->id);
         if (!c.units.empty()) w.apply(c);
         break;
     }
@@ -304,7 +307,7 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
     }
     if (m_.stage == 1) {
         for (const Entity* h : hunters) if (distance(h->pos, camp) < 6) party.push_back(h);
-        if (age < 100 * kTicksPerSecond) return;
+        if (age < (w.night() ? 100 : 230) * kTicksPerSecond) return;   // when it gets dark, if that is not too long to wait
         if (party.empty() || !foe) { order(Command::Move, hearth.pos + Vec2{0, 4}, hunters); next(0); return; }
         order(Command::AttackMove, foe->pos + Vec2{0, 3}, party);
         ++m_.raids;

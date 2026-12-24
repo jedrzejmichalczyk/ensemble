@@ -8,6 +8,8 @@ namespace sim {
 
 constexpr int kTicksPerSecond = 20;
 constexpr int kDayTicks = 300 * kTicksPerSecond;  // one full day and night
+constexpr int kDusk = kDayTicks * 78 / 100;        // when night falls
+constexpr int kMealtime = kDayTicks * 74 / 100;    // the one meal of the day
 constexpr int kMaxPop = 30;      // a tribe, not an army: everyone has a name
 constexpr int kChildTicks = kDayTicks * 3 / 2;     // a childhood lasts a day and a half
 constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved; halved with every further fall
@@ -26,6 +28,7 @@ constexpr int kPack = 40;                            // what a grown person carr
 constexpr int kEmberTicks = kDayTicks * 3 / 4;       // embers wrapped in moss and fungus live this long
 constexpr int kSpent = 1000;                         // nothing left in the legs
 constexpr int kGoodLand = 17;                        // this near to the middle of it, one has arrived
+constexpr int kWavers = 40, kBreaks = 20;             // courage, of 100: below the first they give ground, below the second they run
 constexpr int kPlayers = 3;  // 0 is nature
 
 enum class Type : uint8_t {
@@ -109,7 +112,7 @@ inline constexpr auto kDefs = [] {
         .cost = {0, 300, 100}, .makeTicks = 2400, .amount = 400, .pop = 8,
         .blurb = "The fire at the heart of the tribe. It cooks, it warms, and beasts fear it. It eats wood."};
     at(Type::Hut) = {.name = "Hide hut", .kind = Kind::Building, .hp = 220, .footprint = 2, .sight = 4,
-        .cost = {0, 40, 0, {.hide = 4}}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. The hurt and the sick mend here. It is only warm with a burning fire not far off."};
+        .cost = {0, 40, 0, {.hide = 4}}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. People go in to sleep, to get warm and to mend, twice as fast as outside. It is only warm with a burning fire not far off."};
     at(Type::DryingRack) = {.name = "Drying rack", .kind = Kind::Building, .hp = 160, .footprint = 2, .sight = 4,
         .cost = {0, 60, 0}, .makeTicks = 360, .amount = 100, .blurb = "Wind and sun turn raw meat and fish into dried meat, which keeps for good. By day only, not in winter. Food can be brought here instead of to the hearth."};
     at(Type::Stockpile) = {.name = "Stockpile", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,
