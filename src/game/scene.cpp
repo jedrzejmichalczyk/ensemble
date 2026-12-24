@@ -11,7 +11,6 @@ using glm::mat4, glm::vec2, glm::vec3, glm::vec4;
 Models buildModels(bool portraits) {
     Models m;
     sculptPeople(m, portraits);
-    sculptBeasts(m);
     sculptNature(m);
     sculptCamp(m);
     sculptProps(m);

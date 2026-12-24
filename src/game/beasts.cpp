@@ -15,38 +15,8 @@ namespace {
 constexpr float kTau = glm::two_pi<float>(), kPi = glm::pi<float>();
 constexpr uint32_t kCharcoal = 0x241a15, kBone = 0xd6c49c;
 
-void sculptRibcage(Models& m) {
-    auto& b = m.builder;
-    b.color(0x8a6a4a).tube({{0.02f, 0.19f, -0.3f}, {0, 0.25f, -0.1f}, {0, 0.26f, 0.1f}, {-0.01f, 0.2f, 0.26f}}, {0.018f, 0.028f, 0.03f, 0.02f}, 6);
-    b.color(kBone);
-    for (int i = 0; i < 9; ++i) b.blob({0, 0.245f - 0.004f * std::abs(i - 4.5f), -0.24f + 0.06f * static_cast<float>(i)}, {0.028f, 0.038f, 0.022f}, 0.1f, 4, 6);
-    for (int i = 0; i < 6; ++i) {
-        const float z = -0.16f + 0.078f * static_cast<float>(i), w = 0.2f - 0.012f * std::abs(i - 2.5f);
-        for (float s : {-1.0f, 1.0f}) {
-            const bool broken = (i * 2 + (s > 0)) % 7 == 3;
-            std::vector<vec3> rib{{s * 0.02f, 0.245f, z}, {s * w * 0.75f, 0.23f, z + 0.01f}, {s * w, 0.13f, z + 0.03f},
-                                  {s * w * 0.8f, 0.02f, z + 0.045f}};
-            if (broken) rib.resize(3);
-            b.tube(rib, broken ? std::vector<float>{0.018f, 0.015f, 0.004f} : std::vector<float>{0.018f, 0.016f, 0.014f, 0.006f}, 5);
-        }
-    }
-    b.blob({0.03f, 0.075f, 0.39f}, {0.07f, 0.065f, 0.075f}, 0.08f, 5, 8);  // skull
-    b.tube({{0.03f, 0.06f, 0.43f}, {0.06f, 0.035f, 0.53f}}, {0.04f, 0.022f}, 6);
-    b.color(kCharcoal).ink(0);
-    for (float s : {-1.0f, 1.0f}) b.blob({0.035f + s * 0.042f, 0.105f, 0.43f}, vec3(0.02f), 0, 3, 6);
-    b.color(kBone).ink(1);
-    for (const vec4& p : {vec4(0.3f, -0.22f, 0.42f, -0.34f), vec4(-0.28f, 0.2f, -0.36f, 0.02f), vec4(-0.14f, -0.38f, 0.1f, -0.42f)}) {
-        const vec3 a(p.x, 0.025f, p.y), c(p.z, 0.025f, p.w);
-        b.tube({a, c}, {0.018f, 0.018f}, 5);
-        b.blob(a, vec3(0.03f), 0.1f, 4, 6);
-        b.blob(c, vec3(0.03f), 0.1f, 4, 6);
-    }
-    b.color(0x6e2c1e).blob({0, 0.21f, -0.02f}, {0.06f, 0.035f, 0.16f}, 0.2f, 4, 8);
-    m.range[static_cast<size_t>(M::Ribcage)] = b.finish();
-}
 }  // namespace
 
-void sculptBeasts(Models& m) { sculptRibcage(m); }
 
 // --- animation -------------------------------------------------------------------------------
 

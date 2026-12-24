@@ -295,7 +295,8 @@ void tuft(MeshBuilder& b, const Tuft& t, vec3 at = vec3(0)) {
         const float a = d() * kTau, h = t.tall * d(1.15f, 1.5f), r = t.spread * d(0.3f, 0.9f);
         const vec3 foot = at + polar(a, t.spread * 0.1f, 0), top = at + polar(a, r, h), way = glm::normalize(top - foot);
         b.team(0.3f).color(0xa8946a).wind(0, 0.6f).blade(foot, top, t.width * 0.45f, t.tall * 0.12f, 3);
-        b.color(0xc2aa78).wind(0.6f, 0.65f).leaf(top - way * h * 0.05f, top + polar(a, h * 0.10f, h * 0.10f), t.width * 1.9f);
+        b.color(0xb89f6c).wind(0.6f, 0.65f);
+        for (int k = 0; k < 4; ++k) { const vec3 p = top - way * h * (0.16f - 0.05f * static_cast<float>(k)); b.leaf(p, p + way * h * 0.085f + polar(a + 2.4f * static_cast<float>(k), h * 0.022f, 0), t.width * 0.55f); }
     }
     b.wind(0, 0).team(0);
 }

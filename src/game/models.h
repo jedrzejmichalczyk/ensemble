@@ -54,8 +54,7 @@ enum class M : int {
     SpiritPole,     // 1x1, carved pole with a bear skull, furs and feathers, ~2.2 tall
     Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
     // --- for tableaux only, see props.cpp
-    Dome,           // a shelter of bent saplings and dry grass, 2.4 wide, 1.9 tall, door towards +Z
-    DomeFrame,      // the same, begun: hoops, withies and the first grass
+    DomeFrame,      // a shelter begun: hoops of bent saplings, withies and the first skins; 2.4 wide, 1.7 tall
     BareTreeA, BareTreeB,       // ~5 tall, leafless, leaning with the wind
     // --- from here on nothing casts a shadow
     TallReeds,      // ~1.6 tall, arching over, for the edge of the picture
@@ -73,7 +72,7 @@ struct Models {
 Models buildModels(bool portraits);   // portraits: also the finest figures, see kPortraitPixels
 // One sculptor per subject; each fills its own entries of `range`.
 void sculptPeople(Models& m, bool portraits);
-void sculptBeasts(Models& m);
+void sculptGear(Models& m);
 void sculptNature(Models& m);
 void sculptCamp(Models& m);
 void sculptProps(Models& m);

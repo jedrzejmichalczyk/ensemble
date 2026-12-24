@@ -24,16 +24,6 @@ mat4 stood(vec3 at, vec3 looks, float size = 1, float nod = 0) {                
     return glm::rotate(mat4(vec4(x * size, 0), vec4(y * size, 0), vec4(z * size, 0), vec4(at, 1)), nod, vec3(1, 0, 0));
 }
 
-// A log cut to length, showing its rings.
-void billet(MeshBuilder& b, vec3 from, vec3 to, float r0, float r1, int sides = 9, uint32_t bark = 0x66543f) {
-    b.of(Matter::Bark).color(bark).bough({from, glm::mix(from, to, 0.4f) + vec3(0, 0.006f, 0.004f), to}, {r0, (r0 + r1) * 0.5f, r1}, sides, 2);
-    const vec3 way = glm::normalize(to - from);
-    for (const auto& [at, out, r] : {std::tuple{from, -way, r0}, std::tuple{to, way, r1}}) {
-        b.of(Matter::Wood).color(0xb8946a).tube({at - out * 0.01f, at + out * 0.004f}, {r * 0.86f, r * 0.84f}, sides);
-        b.color(0x8a6844).tube({at, at + out * 0.007f}, {r * 0.34f, r * 0.32f}, 7);
-    }
-}
-
 void flakes(MeshBuilder& b, vec3 at, vec2 spread, int n, uint32_t seed) {       // what the knapper left: thin, sharp, everywhere
     for (int i = 0; i < n; ++i) {
         const uint32_t h = seed + static_cast<uint32_t>(i) * 5;

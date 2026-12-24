@@ -116,6 +116,21 @@ struct Theatre::Impl {
     void prop(M m, vec2 p, float turn, float size = 1, float bright = 1, vec4 tint = {1, 1, 1, 1}, float sink = 0) {
         c->out.add(m, instance(place(at(p) - vec3(0, sink, 0), turn, size), tint, {hash01(static_cast<uint32_t>(std::abs(p.x * 977 + p.y * 331))) * 6, 0, 1e6f, bright}));
     }
+    // Grass as far as single blades can be told apart, in the colour the land has there.
+    void sward(float from, float to, float wide, float thick, float size = 1, float dry = 0.25f) {
+        const vec3 own = glm::pow(vec3(set.sky.grass), vec3(1 / 1.55f));
+        uint32_t h = 9000;
+        for (float y = from; y < to; y += 0.30f * std::max(y / 7, 0.8f) / thick) {
+            const float half = wide * (0.35f + 0.65f * y / to), step = 0.30f * std::max(y / 7, 0.8f) / thick;
+            for (float x = -half; x < half; x += step, h += 7) {
+                const vec2 p(x + (hash01(h) - 0.5f) * step * 1.7f, y + (hash01(h + 1) - 0.5f) * step * 1.7f);
+                const float patch = 0.5f + 0.25f * std::sin(p.x * 0.9f + p.y * 0.55f) + 0.25f * std::sin(p.x * 0.37f - p.y * 1.15f + 2);
+                const bool straw = hash01(h + 2) < dry * (0.4f + 1.2f * patch);
+                prop(y > 8.5f ? M::GrassFar : straw ? M::GrassB : M::GrassA, p, hash01(h + 3) * kTau, size * (0.75f + 0.7f * hash01(h + 4)) * (0.8f + 0.5f * patch), 1,
+                     vec4(own * (0.78f + 0.42f * patch) * (straw ? vec3(1.22f, 1.06f, 0.80f) : vec3(1)), 1));
+            }
+        }
+    }
     void pine(vec2 p, float size, uint32_t seed, float bright = 1) {
         const vec3 foot = at(p);
         const float turn = hash01(seed) * kTau, tall = size * (0.85f + 0.5f * hash01(seed + 1));
@@ -354,6 +369,7 @@ void Theatre::Impl::play(Tableau t) {
             person({.id = 15, .looks = 1}, {1.75f, 8.4f}, {-0.05f, 1}, Act::Stand);
             person({.id = 16, .hunter = true, .looks = 5}, {-3.1f, 8.6f}, {0.35f, 1}, Act::Gaze);
             prop(M::BoulderA, {-3.9f, 8.0f}, 0.5f, 1.2f), prop(M::BlockA, {3.6f, 7.4f}, 1.8f, 0.8f), prop(M::Pelts, {1.2f, 7.4f}, 0.8f, 1.2f, 1, {1, 1, 1, 1}, -0.10f);
+            sward(2.8f, 13, 10, 1.0f, 1.1f, 0.5f);
             for (int i = 0; i < 26; ++i) {
                 const auto h = static_cast<uint32_t>(i) * 71 + 5;
                 const vec2 p((hash01(h) - 0.5f) * 10, 3.2f + 5.5f * hash01(h + 1));
@@ -466,10 +482,11 @@ void Theatre::Impl::play(Tableau t) {
             person({.id = 74, .looks = 4}, {1.55f, 8.0f}, {-0.1f, 1}, Act::Stand);
             person({.id = 75, .hunter = true, .looks = 3}, {2.75f, 8.7f}, {-0.2f, 1}, Act::Raise);
             person({.id = 76, .looks = 6}, {-2.75f, 8.8f}, {0.4f, 1}, Act::Bow);
-            for (int i = 0; i < 44; ++i) {
+            sward(2.6f, 17, 13, 1.25f, 1.05f, 0.16f);
+            for (int i = 0; i < 90; ++i) {
                 const auto h = static_cast<uint32_t>(i) * 71 + 45;
                 const vec2 p((hash01(h) - 0.5f) * 10, 3.0f + 7 * hash01(h + 1));
-                prop(i % 4 == 0 ? M::FlowerWhite : i % 4 == 1 ? M::FlowerRed : i % 4 == 2 ? M::Fern : M::Tussock, p, hash01(h + 2) * kTau, 0.8f + 0.6f * hash01(h + 3), 1, {0.72f, 0.95f, 0.45f, 1});
+                prop(i % 8 == 3 ? M::Tussock : i % 4 == 0 ? M::FlowerWhite : i % 4 == 1 ? M::FlowerRed : M::Shrublet, p, hash01(h + 2) * kTau, (i % 2 ? 1.0f : 1.5f) * (0.9f + 0.6f * hash01(h + 3)), 1, {0.72f, 0.95f, 0.45f, 1});
             }
             for (int i = 0; i < 40; ++i) {
                 const auto h = static_cast<uint32_t>(i) * 31 + 900;

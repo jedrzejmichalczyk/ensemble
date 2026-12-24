@@ -118,8 +118,9 @@ Stuff stuffOf(int kind, vec3 albedo, vec3 q, vec4 grain, vec3 n, float px, float
         // tufts in overlapping rows, each hair by itself where one is close enough
         float row = down * 11.0 + noise(vec2(across * 26.0, down * 4.0)) * 1.3 + noise(vec2(across * 70.0, down * 9.0)) * 0.7, tuft = fract(row), id = floor(row);
         float streak = noise(vec2(across * 110.0 + id * 5.0, down * 22.0)), clump = noise(vec2(across * 34.0 + id * 11.0, id * 3.0 + down * 2.0));
-        float hair = seenAt(70.0, px), sees = seenAt(22.0, px);
-        s.albedo *= mix(1.0, 0.70 + 0.60 * clump, 0.35 + 0.65 * sees) * mix(1.0, 0.62 + 0.76 * streak, hair) * mix(1.0, 0.74 + 0.52 * sin(3.14159 * pow(tuft, 0.6)), 0.8 * sees) * 0.95;
+        float hair = seenAt(70.0, px), sees = seenAt(22.0, px), full = sin(3.14159 * pow(tuft, 0.6));
+        streak = mix(0.5, streak, full), clump = mix(0.5, clump, full);         // or the rows would show as lines
+        s.albedo *= mix(1.0, 0.70 + 0.60 * clump, 0.35 + 0.65 * sees) * mix(1.0, 0.62 + 0.76 * streak, hair) * mix(1.0, 0.74 + 0.52 * full, 0.8 * sees) * 0.95;
         s.height = streak * 0.006 * hair + clump * 0.014 * sees;
         s.gloss = 0.06, s.power = 10.0;
     } else if (kind == BONE) {

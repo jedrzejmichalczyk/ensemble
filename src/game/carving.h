@@ -34,10 +34,12 @@ float lumps(glm::vec3 p, uint32_t seed);        // slow waves out of step with e
 void carve(MeshBuilder& b, const std::function<float(glm::vec3)>& dist, glm::vec3 lo, glm::vec3 hi, float cell, const std::function<glm::vec3(glm::vec3 p, glm::vec3 n)>& shade = {});
 void stone(MeshBuilder& b, const Stone& s, float cell = 0.050f);
 void rubble(MeshBuilder& b, glm::vec3 at, glm::vec3 r, uint32_t seed, uint32_t rgb = 0x8a8276);     // a smaller one, picked up somewhere
+void biface(MeshBuilder& b, const std::vector<glm::vec3>& ridge, glm::vec3 across, const std::vector<float>& wide, float thick, uint32_t seed);      // knapped on both faces: the point of a spear, the head of an axe
 void nodule(MeshBuilder& b, glm::vec3 at, float r, glm::vec3 broken, uint32_t seed);                // flint, broken open
 
 // --- wood, cord and bone
 void pole(MeshBuilder& b, glm::vec3 from, glm::vec3 to, float r0, float r1, bool peeled = false, int sides = 7);     // never quite straight
+void billet(MeshBuilder& b, glm::vec3 from, glm::vec3 to, float r0, float r1, int sides = 9, uint32_t bark = 0x66543f);     // a log cut to length, showing its rings
 void cord(MeshBuilder& b, const std::vector<glm::vec3>& along, float r, uint32_t rgb = 0x4a3626);
 void lashing(MeshBuilder& b, glm::vec3 at, glm::vec3 axis, float r);        // cord wound round a joint
 void longBone(MeshBuilder& b, glm::vec3 from, glm::vec3 to, float r, uint32_t rgb = 0xcfc3a4);

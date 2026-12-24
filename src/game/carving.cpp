@@ -93,6 +93,38 @@ void nodule(MeshBuilder& b, vec3 at, float r, vec3 broken, uint32_t seed) {
     carve(b, dist, at - vec3(r * 1.5f), at + vec3(r * 1.5f), r * 0.16f, [&](vec3, vec3 n) { return glm::dot(n, cut) > 0.72f ? vec3(0.335f, 0.355f, 0.400f) : vec3(0.92f, 0.90f, 0.84f); });
 }
 
+// Flake after flake struck off along both edges, until what is left is all edge.
+void biface(MeshBuilder& b, const std::vector<vec3>& ridge, vec3 across, const std::vector<float>& wide, float thick, uint32_t seed) {
+    across = glm::normalize(across);
+    const int rows = static_cast<int>(ridge.size() - 1) * 4;
+    const float most = *std::max_element(wide.begin(), wide.end());
+    struct Row { vec3 at, out; float w; };
+    auto row = [&](int i) {
+        const float t = static_cast<float>(i) / 4;
+        const auto k = std::min(static_cast<size_t>(t), ridge.size() - 2);
+        const float f = t - static_cast<float>(k);
+        const vec3 way = glm::normalize(ridge[k + 1] - ridge[k]);
+        return Row{glm::mix(ridge[k], ridge[k + 1], f), glm::normalize(glm::cross(across, way)), glm::mix(wide[k], wide[k + 1], f)};
+    };
+    auto at = [&](int i, int j, float face) {        // j: -2..2 from edge to edge
+        const Row r = row(i);
+        const uint32_t h = seed * 97 + static_cast<uint32_t>(i * 11 + j + 2) + (face > 0 ? 500u : 0u);
+        const bool edge = std::abs(j) == 2;
+        const float x = static_cast<float>(j) * 0.5f * r.w * (edge ? 1.0f - 0.10f * static_cast<float>(i % 2) - 0.05f * hash01(seed * 97 + static_cast<uint32_t>(i * 11 + j + 2)) : 1 + jitter(h, 0.22f));
+        const float high = edge ? 0 : (j ? 0.62f : 1.0f) * (1 + jitter(h + 3, 0.30f)) * thick * std::sqrt(r.w / most);
+        return r.at + across * x + r.out * (face * high);
+    };
+    b.of(Matter::Flint).color(0x3f4148).flat(true);
+    for (int i = 0; i < rows; ++i)
+        for (int j = -2; j < 2; ++j)
+            for (const float face : {1.0f, -1.0f}) {
+                const vec3 p = at(i, j, face), q = at(i, j + 1, face), r = at(i + 1, j + 1, face), s = at(i + 1, j, face);
+                if (face > 0) b.quad(p, q, r, s);
+                else b.quad(p, s, r, q);
+            }
+    b.flat(false);
+}
+
 // --- wood, cord and bone -------------------------------------------------------------------------
 
 void pole(MeshBuilder& b, vec3 from, vec3 to, float r0, float r1, bool peeled, int sides) {
@@ -100,6 +132,15 @@ void pole(MeshBuilder& b, vec3 from, vec3 to, float r0, float r1, bool peeled, i
     const float bend = glm::distance(from, to) * 0.022f;
     const vec3 a = glm::mix(from, to, 0.35f) + stray(h) * bend, c = glm::mix(from, to, 0.7f) + stray(h + 3) * bend;
     b.of(peeled ? Matter::Wood : Matter::Bark).color(peeled ? (h % 2 ? 0x9a7f5e : 0x8b7253) : (h % 2 ? 0x6b5848 : 0x7a6552)).bough({from, a, c, to}, {r0, glm::mix(r0, r1, 0.3f) * 1.02f, glm::mix(r0, r1, 0.7f), r1}, sides, 2);
+}
+
+void billet(MeshBuilder& b, vec3 from, vec3 to, float r0, float r1, int sides, uint32_t bark) {
+    b.of(Matter::Bark).color(bark).bough({from, glm::mix(from, to, 0.4f) + vec3(0, 0.006f, 0.004f), to}, {r0, (r0 + r1) * 0.5f, r1}, sides, 2);
+    const vec3 way = glm::normalize(to - from);
+    for (const auto& [at, out, r] : {std::tuple{from, -way, r0}, std::tuple{to, way, r1}}) {
+        b.of(Matter::Wood).color(0xb8946a).tube({at - out * 0.01f, at + out * 0.004f}, {r * 0.86f, r * 0.84f}, sides);
+        b.color(0x8a6844).tube({at, at + out * 0.007f}, {r * 0.34f, r * 0.32f}, 7);
+    }
 }
 
 void cord(MeshBuilder& b, const std::vector<vec3>& along, float r, uint32_t rgb) {
