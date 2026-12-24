@@ -2,26 +2,50 @@
 
 A real-time strategy game about the first people, written in C++20 with its own engine.
 
+![The title: a family by the fire in the mouth of a cave, mammoths passing below the mountains](docs/title.jpg)
+
 It plays like the Age of Empires you remember: the same fixed camera, the same clicks, villagers who chop and
 forage. But a tribe is not an army. Everyone has a name, the night is cold, the fire has to be fed, and when
 somebody dies there is a cairn on the hill and the axes swing slower for a while.
 
-![A camp below the cliffs](docs/valley.png)
+![A camp below the cliffs, hands painted round the mouth of a cave](docs/valley.jpg)
 
-Nobody in the tribe is a copy. Faces, hair, furs and war paint differ, and all of it is sculpted by the game itself:
+## Great moments
 
-![Two hunters by torchlight and a forager, as drawn by the game](docs/people.png)
+Some things happen only once: the first look at the valley, the first mammoth, the first night of the long winter, strangers on the
+ridge, the hand on the wall, the day they leave. Then the game grows dark, somebody holds a light to a drawing on the rock, and
+the drawing comes alive.
+
+![Eight great moments, as the game shows them](docs/moments.jpg)
+
+Under each stands a line about what is really known of that time; [the sources](docs/HISTORY.md) are listed. Any key ends a
+picture, none is shown while somebody bleeds, and the menu turns them off. When it is over, for better or worse, the names of the
+dead are painted over the last one:
+
+![The end of a crossing: a cold hearth, wolves, and the names of seven people](docs/remember.jpg)
+
+There is not one photograph, model or recording in the game. Mountains, skies, beasts, faces, letters and the music of bone
+flutes, drums, voices and ringing stone are all made by the program when it starts.
+
+## The valley
+
+Nobody in the tribe is a copy. Faces, hair, furs and war paint differ:
+
+![Four people of the tribe by the light of the fire](docs/people.jpg)
 
 Land you have not explored is bare cave wall, covered in paintings. Scouting paints the valley onto the rock.
 
 | Night | Winter |
 |---|---|
-| ![Night](docs/night.png) | ![Winter](docs/winter.png) |
+| ![Night](docs/night.jpg) | ![Winter](docs/winter.jpg) |
+
+Every hour and every season has its own few colours. In autumn the dwarf birch burns red and the birches turn, and in winter ice
+creeps out from the shores of the lakes.
 
 Work is something you watch. A tree is notched, sheds its low boughs, leans, creaks and falls, and only then gives
 wood. A fisher wades in, stands dead still, strikes, and sometimes misses:
 
-![Spear fishing, frame by frame](docs/fishing.png)
+![Spear fishing, frame by frame](docs/fishing.jpg)
 
 ## Get it
 
@@ -54,12 +78,18 @@ emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build-web
 ```
 
+### In a museum
+
+`ensemble --exhibit 40` fills the screen and keeps no saved games. When nobody has touched it for 40 seconds, the title gives way to the great moments, one after the
+other, and comes back at the end or as soon as somebody touches a key or the mouse. A valley that a visitor has walked away from is given up
+for the title after five times as long. Captions are in English only so far.
+
 ## The crossing
 
 Choose *The crossing* on the title screen. Your land is dying, and there is a better one beyond the mountains. All who still
 live must reach it. Most groups do not.
 
-![Under the high pass](docs/crossing.png)
+![Under the high pass](docs/crossing.jpg)
 
 - **Pack up.** Choose the hearth and say what matters: food, firewood, or to travel light. What does not fit stays behind. From
   then on everything you own is on people's backs. Loads slow everybody and tire them, and whoever dies takes a share along.
@@ -67,6 +97,8 @@ live must reach it. Most groups do not.
   bears and lions live in it.
 - **Mind the hour.** Storms sit on the heights from about noon until late evening, and in winter nearly always. Sleep below the
   pass and leave at first light.
+
+  ![A storm on the pass, and two who cannot go on](docs/storm.jpg)
 - **Camp in time.** Anyone can light a campfire on the march for 20 wood. Embers live for most of a day; once they are cold, a new
   fire takes five times as long. Rest until the legs are fresh.
 - **Watch your feet.** Tired people slip, above all on snow, in the dark, in a storm and under heavy loads. A long slide breaks bones.

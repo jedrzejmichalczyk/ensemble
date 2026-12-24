@@ -100,7 +100,19 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
 - **Children were there.** At Rouffignac small children drew lines in the soft walls with their fingers, some so high up that somebody
   must have lifted them. [Cambridge](https://www.cam.ac.uk/research/news/prehistoric-pre-school)
 
-**In the game:** that painted walls tell what happened to a tribe is our invention; nobody knows what the pictures meant. So is all
+- **The oldest hand** that we know of was blown onto a wall on the island of Muna in Indonesia, at least 67,800 years ago.
+  [Smithsonian](https://www.smithsonianmag.com/smart-news/can-you-see-the-faded-outline-of-a-hand-archaeologists-say-this-67800-year-old-stencil-may-be-the-worlds-oldest-known-rock-art-180988054/),
+  [press release](https://www.eurekalert.org/news-releases/1112900)
+- **Pictures that move.** In the unsteady light of a hearth, engravings on small stones from Montastruc in France seem to come alive; the authors think that this
+  was meant. The stones are from the end of the Ice Age. [Needham et al. 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9020732)
+- **Lamps** with fat were found at Lascaux; most of those known are Magdalenian, tens of thousands of years after the first Europeans.
+  [French Ministry of Culture](https://archeologie.culture.gouv.fr/lascaux/en/lighting)
+- **Sounding stone and whirring wood.** Struck stalagmites and draperies in caves are taken for instruments by some. An antler plate from Lalinde is read as a bullroarer because
+  it looks like those of recent peoples. Both belong to later times. [Pôle Préhistoire: stone](https://pole-prehistoire.com/fr/decouvrir/gestes-prehistoire-eng/tous-les-elements-2/126-film-en/1239-cheval-en-ivoire-144),
+  [bullroarer](https://www.pole-prehistoire.com/fr/decouvrir/gestes-prehistoire-eng/tous-les-elements-2/126-film-en/1205-cheval-en-ivoire-114)
+
+**In the game:** the title and the great moments begin as drawings that firelight wakes. The music uses flutes, drums, voices, a bullroarer and ringing stone, but every tune is
+ours: not one note of that time is known. That painted walls tell what happened to a tribe is our invention; nobody knows what the pictures meant. So is all
 that stories do for courage, learning and grief.
 
 ## Burial (mixed)
@@ -186,6 +198,39 @@ what they meant is not known, and the mourning is invention.
 Some things in the tech tree are younger than the first Europeans, and are here because they belong to the Ice Age as a
 whole: houses of mammoth bone, spear-throwers and barbed harpoons. Those dates are from general knowledge, not from the
 search behind these notes.
+
+## Under the great moments
+
+Each picture has a line about what is known. This is where they come from.
+
+| Picture | What it says | Source |
+|---|---|---|
+| A land without a name | The first of us in the north were perhaps a few hundred | Ranis and Zlatý kůň, see *The odds were bad* |
+| The long night | They camped in a cold like that of Siberia today | [Max Planck Society](https://www.mpg.de/21451099/homo-sapiens-already-reached-northwest-europe-more-than-45-000-years-ago), [Pederzani et al. 2024](https://doi.org/10.1038/s41559-023-02318-z) |
+| The hill has fallen | A flint point stuck in a mammoth's rib near Kraków, about 25,000 years ago | [Science in Poland](https://scienceinpoland.pap.pl/node/32358), [Live Science](https://www.livescience.com/64540-ice-age-hunters-spear-mammoth.html) |
+| We were here | The oldest hand on a wall | Muna, see *Stories, music and pictures* |
+| Strangers | People hardly ever met somebody they did not know | our conclusion from the small numbers above, not a find |
+| They leave, The good land, The fire has gone cold | Some groups died out; others came after them, and we descend from those | see *The odds were bad* |
+
+**What is wrong in them, on purpose.** The dome of mammoth bones in *The long night* is about 18,000 years old at Mezhyrich in Ukraine, much younger than our people
+([Chu et al. 2025](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12639289/), [Leiden University](https://www.universiteitleiden.nl/en/news/2025/11/ice-age-architecture-how-mammoth-bones-reveal-human-ingenuity)).
+People wear too little for the cold, so that one can tell them apart; the fitted furs of a Siberian winter would hide them. War paint, capes and topknots are free invention.
+
+## Land and beasts (mixed)
+
+- **Cold steppe with scattered trees.** Pollen from the Eifel in Germany shows open steppe with pine, birch and spruce in the milder spells
+  ([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC9681729)); how many trees there were in central Europe is argued over
+  ([Willis and van Andel 2004](https://is.muni.cz/el/sci/jaro2015/Bi8300/39087998/Willis_vanAndel2004_Trees_or_no_trees.pdf)). *In the game:* spruces and birches, more of them than
+  is likely, because the tribe needs the wood. For the dwarf birch that turns red in autumn we found no source; it grows in such country today.
+- **Lions without manes.** The lions painted in the Chauvet cave have none, not even the males
+  ([French Ministry of Culture](https://archeologie.culture.gouv.fr/chauvet/en/node/5568)), and a study of their genome agrees that a mane was missing or small
+  ([paper](https://orca.cardiff.ac.uk/id/eprint/187608/1/1-s2.0-S0092867426005246-main.pdf)). *In the game:* no manes.
+- **Mammoths, bears and reindeer** are modelled after general knowledge: the mammoth's domed head, small ears and sloping back, the cave bear's steep brow, the antlers that reindeer
+  cows keep in winter when the bulls have shed theirs. No specialist has looked at them.
+- **Huts.** The oldest brush huts that are well preserved stood by the Sea of Galilee about 23,000 years ago, at Ohalo II
+  ([paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC404215)). What the first Europeans slept in outside of caves is hardly known. *In the game:* bent poles under hides, weighed down with bones and stones.
+- **Leaf points** of the kind found at Ranis were made by our own species, not by Neanderthals as was long thought
+  ([Mylopotamitaki et al. 2024](https://www.nature.com/articles/s41586-023-06923-7)). *In the game:* spears have a long leaf of flint, not a copy of any find.
 
 ## Not settled here
 

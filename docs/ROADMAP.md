@@ -72,10 +72,14 @@ end; the rival uses neither boulders nor fire.
 
 **The web version** is an experiment. It becomes official, for Chrome and Edge on Windows and Mac, once SDL 3.6 is released and the game
 runs at about 60 pictures a second on an ordinary computer and 30 on a laptop without a graphics card of its own. The desktop
-stays the main version.
+stays the main version. The game has become much richer to look at since it was last measured, and so more costly: about twice the triangles of before, and heavier
+shaders. How fast it runs on real graphics cards, and in a browser at all, has to be measured again. If it is too slow, the first things to give up are the size of the
+air pass, the length of the grass and the four samples of anti-aliasing.
 
 ## Still open
 
+- A choice between beauty and speed in the menu, once it is known what costs most on real computers.
+- Captions of the great moments in other languages.
 - Is reaching the Tool Age still an ending, or only a step on the way?
 - The same mountains every time, or new ones?
 - Can several ways be mixed, a raft over a lake in the middle of the mountains?
