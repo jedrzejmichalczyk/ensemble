@@ -10,5 +10,5 @@ layout(location = 0) out vec4 oColor;
 layout(std140, set = 3, binding = 1) uniform Backdrop { vec4 center; } B;
 void main() {
     vec2 px = (vUv - 0.5) * F.screen.xy * vec2(1.0, -1.0) / F.right.w;
-    oColor = vec4(caveWall(B.center.xy + px), 1.0);
+    oColor = vec4(caveWall(B.center.xy + px), NO_AIR);
 }

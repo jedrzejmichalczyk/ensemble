@@ -26,6 +26,15 @@ void main() {
     float foot = 1.0 - smoothstep(0.0, 0.55, vWorld.y - vOrigin.y);  // things are darker where they meet the earth
     float under = 0.5 * smoothstep(0.1, -0.8, n.y);
     vec3 c = shade(base, n, vWorld, own, max(foot * 0.42, under), 1.0);
-    c = mix(c, albedo * 2.2, vParams.y);
-    oColor = vec4(fogOfWar(c, vec3(vOrigin.x, vWorld.y, vOrigin.z), 1.0) * smoothstep(0.1, 0.65, knowledge(vOrigin)), 1.0);
+    if (vParams.y > 0.0) {      // only flames glow: torn by their own draught, white at the root, red where they give out
+        float t = F.sunDir.w, lick = fbm(vec2(own.x * 5.5 + vOrigin.x, own.y * 3.2 - t * 2.6));
+        float body = clamp(dot(n, toEye()), 0.0, 1.0), up = clamp(own.y * 1.05, 0.0, 1.3);
+        float heat = body * 0.75 + lick * 0.95 - up * 0.62;
+        if (heat < 0.30) discard;
+        gl_SampleMask[0] = heat < 0.38 ? 0x1 : heat < 0.46 ? 0x5 : heat < 0.54 ? 0x7 : ~0;
+        vec3 flame = mix(vec3(1.5, 0.16, 0.015), vec3(3.4, 1.05, 0.14), smoothstep(0.42, 0.80, heat));
+        flame = mix(flame, vec3(5.0, 3.0, 1.0), smoothstep(0.85, 1.25, heat));
+        c = mix(c, flame * (0.55 + 0.45 * vParams.y), smoothstep(0.0, 0.4, vParams.y));
+    }
+    oColor = vec4(fogOfWar(c, vec3(vOrigin.x, vWorld.y, vOrigin.z), 1.0) * smoothstep(0.1, 0.65, knowledge(vOrigin)), nearness(vWorld));
 }

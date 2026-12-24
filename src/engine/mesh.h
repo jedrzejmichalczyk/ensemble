@@ -10,7 +10,7 @@ namespace engine {
 struct Vertex {
     glm::vec3 pos;
     int8_t normal[4];   // xyz shading normal, w = how much the wind moves it
-    int8_t smooth[4];   // xyz averaged normal for the ink outline, w = outline width
+    int8_t smooth[4];   // xyz averaged normal, w = outline width; at present only people are outlined, so nothing reads it
     uint8_t color[4];   // rgb albedo, a = how much of the tribe's pigment it takes
 };
 static_assert(sizeof(Vertex) == 24);

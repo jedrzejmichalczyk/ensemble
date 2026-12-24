@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include "game/crags.h"
 
 namespace game {
 using engine::Gpu, engine::Texture, engine::StreamBuffer, engine::Vertex, engine::UiVertex, engine::fail;
@@ -12,7 +13,6 @@ namespace {
 constexpr auto kHdr = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
 constexpr auto kDepth = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 constexpr uint32_t kShadowSize = 2048;
-struct GroundVertex { vec3 pos, normal; };
 
 bool castsShadow(size_t m) { return m < static_cast<size_t>(M::GrassA) && m != static_cast<size_t>(M::Flame) && m != static_cast<size_t>(M::Fish); }
 uint8_t byte(float v) { return static_cast<uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); }
@@ -22,12 +22,12 @@ struct Renderer::Impl {
     Gpu& gpu;
     const Models& models;
     SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_4;
-    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *outline, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline;
+    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline, *groundShadow, *air;
     SDL_GPUSampler *linear, *compare;
     SDL_GPUBuffer *meshVerts, *groundVerts, *figureVerts, *figureIndices;
     uint32_t groundCount = 0;
     StreamBuffer instances, particles, uiVerts;
-    Texture shadowMap, colorMs, depth, scene, bloomA, bloomB, final;
+    Texture shadowMap, colorMs, depth, scene, bloomA, bloomB, wideA, wideB, haze, final;
     Texture sight, paint, heights, minimap;
     std::vector<float> sightNow;
 
@@ -48,7 +48,7 @@ struct Renderer::Impl {
         sightNow.assign(static_cast<size_t>(Map::N) * Map::N * 2, 0);
     }
     ~Impl() {
-        for (Texture* t : {&shadowMap, &colorMs, &depth, &scene, &bloomA, &bloomB, &final, &sight, &paint, &heights, &minimap}) gpu.release(*t);
+        for (Texture* t : {&shadowMap, &colorMs, &depth, &scene, &bloomA, &bloomB, &wideA, &wideB, &haze, &final, &sight, &paint, &heights, &minimap}) gpu.release(*t);
         SDL_ReleaseGPUBuffer(gpu.device(), meshVerts);
         for (SDL_GPUBuffer* b : {groundVerts, figureVerts, figureIndices}) SDL_ReleaseGPUBuffer(gpu.device(), b);
     }
@@ -96,14 +96,13 @@ struct Renderer::Impl {
             d.color = kHdr;
             d.depth = kDepth;
             d.samples = samples;
+            d.keepAlpha = d.blend;
             return gpu.pipeline(d);
         };
         backdrop = world({.vert = "screen.vert", .frag = "backdrop.frag", .fragSamplers = 3, .vertUniforms = 0, .fragUniforms = 2,
                           .cull = SDL_GPU_CULLMODE_NONE, .depthTest = false, .depthWrite = false});
         ground = world({.vert = "ground.vert", .frag = "ground.frag", .fragSamplers = 4, .buffers = groundBuffers, .attributes = groundAttrs});
         mesh = world({.vert = "mesh.vert", .frag = "mesh.frag", .fragSamplers = 3, .buffers = meshBuffers, .attributes = meshAttrs});
-        outline = world({.vert = "outline.vert", .frag = "outline.frag", .fragSamplers = 3, .buffers = meshBuffers, .attributes = meshAttrs,
-                         .cull = SDL_GPU_CULLMODE_FRONT});
         const SDL_GPUVertexBufferDescription skinBuffers[] = {{0, sizeof(engine::SkinVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0}};
         const SDL_GPUVertexAttribute skinAttrs[] = {
             {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(engine::SkinVertex, pos)},
@@ -118,8 +117,11 @@ struct Renderer::Impl {
         water = world({.vert = "water.vert", .frag = "water.frag", .fragSamplers = 4, .cull = SDL_GPU_CULLMODE_NONE, .blend = true, .depthWrite = false});
         decal = particle = world({.vert = "particle.vert", .frag = "particle.frag", .fragSamplers = 3, .buffers = particleBuffers,
                                   .attributes = particleAttrs, .cull = SDL_GPU_CULLMODE_NONE, .blend = true, .depthWrite = false});
+        groundShadow = gpu.pipeline({.vert = "ground_shadow.vert", .buffers = groundBuffers, .attributes = groundAttrs, .depth = kDepth,
+                                     .cull = SDL_GPU_CULLMODE_NONE, .depthBias = 2.0f, .slopeBias = 2.5f});
+        air = gpu.pipeline({.vert = "screen.vert", .frag = "air.frag", .fragSamplers = 4, .vertUniforms = 0, .color = kHdr, .cull = SDL_GPU_CULLMODE_NONE});
         blur = gpu.pipeline({.vert = "screen.vert", .frag = "blur.frag", .fragSamplers = 1, .vertUniforms = 0, .color = kHdr, .cull = SDL_GPU_CULLMODE_NONE});
-        post = gpu.pipeline({.vert = "screen.vert", .frag = "post.frag", .fragSamplers = 2, .vertUniforms = 0, .color = outputFormat(), .cull = SDL_GPU_CULLMODE_NONE});
+        post = gpu.pipeline({.vert = "screen.vert", .frag = "post.frag", .fragSamplers = 4, .vertUniforms = 0, .color = outputFormat(), .cull = SDL_GPU_CULLMODE_NONE});
         ui = gpu.pipeline({.vert = "ui.vert", .frag = "ui.frag", .fragSamplers = 3, .vertUniforms = 1, .fragUniforms = 0, .buffers = uiBuffers,
                            .attributes = uiAttrs, .color = outputFormat(), .cull = SDL_GPU_CULLMODE_NONE, .blend = true});
     }
@@ -136,40 +138,13 @@ struct Renderer::Impl {
             const vec3 normal = glm::normalize(vec3(at(x - 1, y) - at(x + 1, y), 2, at(x, y - 1) - at(x, y + 1)));
             return GroundVertex{{static_cast<float>(x), at(x, y), static_cast<float>(y)}, normal};
         };
-        // On the crags the smooth land breaks into beds of rock: a finer mesh, drawn up into steps with a face to each.
-        // The steps die away at the edge of the crag, so they meet the walkable ground without a gap.
-        constexpr int kFine = 4;
-        auto crag = [&](int x, int y) { return Map::inside({x, y}) && !m.passableGround({x, y}) && m.height(sim::Tile{x, y}).toFloat() > 0.3f; };
-        auto rough = [&](int x, int y, int i, int j) {  // the point (i, j) / kFine inside tile (x, y)
-            const float fx = static_cast<float>(i) / kFine, fy = static_cast<float>(j) / kFine;
-            float h = glm::mix(glm::mix(at(x, y), at(x + 1, y), fx), glm::mix(at(x, y + 1), at(x + 1, y + 1), fx), fy);
-            bool inner = true;
-            for (int b = (j == 0 ? -1 : 0); b <= (j == kFine ? 1 : 0); ++b)
-                for (int a = (i == 0 ? -1 : 0); a <= (i == kFine ? 1 : 0); ++a) inner &= crag(x + a, y + b);
-            const auto gx = static_cast<uint32_t>(x * kFine + i), gy = static_cast<uint32_t>(y * kFine + j);
-            const float grit = engine::hash01(gx * 7349u + gy * 9151u), wide = engine::hash01((gx / 5) * 331u + (gy / 5) * 757u);
-            vec3 p(static_cast<float>(x) + fx, h, static_cast<float>(y) + fy);
-            if (inner) {
-                const float bed = 0.62f, q = (h + (wide - 0.5f) * 0.5f) / bed, f = q - std::floor(q);
-                p.y += (glm::smoothstep(0.30f, 0.70f, f) - f) * bed * 0.95f + (grit - 0.5f) * 0.10f;
-                p.x += (engine::hash01(gx * 131u + gy * 977u) - 0.5f) * 0.13f;
-                p.z += (engine::hash01(gx * 517u + gy * 263u) - 0.5f) * 0.13f;
-            }
-            return p;
-        };
+        const Crags crags(m);
         std::vector<GroundVertex> v;
         v.reserve(static_cast<size_t>(n) * n * 6 * 5);
         for (int y = 0; y < n; ++y)
             for (int x = 0; x < n; ++x) {
-                if (crag(x, y)) {
-                    for (int j = 0; j < kFine; ++j)
-                        for (int i = 0; i < kFine; ++i) {
-                            const vec3 a = rough(x, y, i, j), b = rough(x, y, i, j + 1), c = rough(x, y, i + 1, j + 1), d = rough(x, y, i + 1, j);
-                            for (const auto& t : {std::array{a, b, c}, std::array{a, c, d}}) {
-                                const vec3 facet = glm::normalize(glm::cross(t[1] - t[0], t[2] - t[0]));
-                                for (const vec3& p : t) v.push_back({p, facet});
-                            }
-                        }
+                if (crags.at(x, y)) {
+                    crags.build(x, y, v);
                     continue;
                 }
                 const GroundVertex a = vertex(x, y), b = vertex(x, y + 1), c = vertex(x + 1, y + 1), d = vertex(x + 1, y);
@@ -186,7 +161,7 @@ struct Renderer::Impl {
 
     void resize(glm::uvec2 s) {
         if (scene.w == s.x && scene.h == s.y) return;
-        for (Texture* t : {&colorMs, &depth, &scene, &bloomA, &bloomB, &final}) gpu.release(*t);
+        for (Texture* t : {&colorMs, &depth, &scene, &bloomA, &bloomB, &wideA, &wideB, &haze, &final}) gpu.release(*t);
         const auto target = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         if (samples != SDL_GPU_SAMPLECOUNT_1) colorMs = gpu.texture(kHdr, s.x, s.y, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, samples);
         depth = gpu.texture(kDepth, s.x, s.y, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, samples);
@@ -194,6 +169,10 @@ struct Renderer::Impl {
         const glm::uvec2 q = glm::max(s / 4u, glm::uvec2(1));
         bloomA = gpu.texture(kHdr, q.x, q.y, target);
         bloomB = gpu.texture(kHdr, q.x, q.y, target);
+        const glm::uvec2 w = glm::max(s / 20u, glm::uvec2(1)), h = glm::max(s / 2u, glm::uvec2(1));
+        wideA = gpu.texture(kHdr, w.x, w.y, target);
+        wideB = gpu.texture(kHdr, w.x, w.y, target);
+        haze = gpu.texture(kHdr, h.x, h.y, target);
         if (!gpu.window()) final = gpu.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, s.x, s.y, target);
     }
 };
@@ -327,6 +306,10 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         d.load_op = SDL_GPU_LOADOP_CLEAR;
         d.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, nullptr, 0, &d);
+        const SDL_GPUBufferBinding land{r.groundVerts, 0};
+        SDL_BindGPUGraphicsPipeline(pass, r.groundShadow);
+        SDL_BindGPUVertexBuffers(pass, 0, &land, 1);
+        SDL_DrawGPUPrimitives(pass, r.groundCount, 1, 0, 0);
         SDL_BindGPUGraphicsPipeline(pass, r.shadow);
         drawMeshes(pass, true);
         SDL_BindGPUGraphicsPipeline(pass, r.personShadow);
@@ -374,11 +357,9 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
             SDL_DrawGPUPrimitives(pass, 6, decals, 0, 0);
         }
-        for (SDL_GPUGraphicsPipeline* p : {r.mesh, r.outline}) {
-            SDL_BindGPUGraphicsPipeline(pass, p);
-            SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
-            drawMeshes(pass, false);
-        }
+        SDL_BindGPUGraphicsPipeline(pass, r.mesh);
+        SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
+        drawMeshes(pass, false);
         for (SDL_GPUGraphicsPipeline* p : {r.person, r.personOutline}) {
             SDL_BindGPUGraphicsPipeline(pass, p);
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
@@ -421,8 +402,26 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
     step = {0, texel.y, 0, 0};
     SDL_PushGPUFragmentUniformData(cmd, 0, &step, sizeof step);
     fullscreen(r.blur, r.bloomB.handle, {&r.bloomA}, nothing);
+    step = {1.0f / static_cast<float>(r.wideA.w), 0, 0, 0};
+    SDL_PushGPUFragmentUniformData(cmd, 0, &step, sizeof step);
+    fullscreen(r.blur, r.wideA.handle, {&r.bloomB}, nothing);
+    step = {0, 1.0f / static_cast<float>(r.wideA.h), 0, 0};
+    SDL_PushGPUFragmentUniformData(cmd, 0, &step, sizeof step);
+    fullscreen(r.blur, r.wideB.handle, {&r.wideA}, nothing);
     SDL_PushGPUFragmentUniformData(cmd, 0, &list.frame, sizeof list.frame);
-    fullscreen(r.post, output, {&r.scene, &r.bloomB}, [&](SDL_GPURenderPass* pass) {
+    {   // the air of the valley: mist, shafts of light, the glow round a fire
+        SDL_GPUColorTargetInfo c{};
+        c.texture = r.haze.handle;
+        c.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        c.store_op = SDL_GPU_STOREOP_STORE;
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &c, 1, nullptr);
+        SDL_BindGPUGraphicsPipeline(pass, r.air);
+        const SDL_GPUTextureSamplerBinding tex[] = {{r.shadowMap.handle, r.compare}, {r.sight.handle, r.linear}, {ui.glyphs().handle, r.linear}, {r.scene.handle, r.linear}};
+        SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(pass);
+    }
+    fullscreen(r.post, output, {&r.scene, &r.bloomB, &r.haze, &r.wideB}, [&](SDL_GPURenderPass* pass) {
         if (ui.vertices().empty()) return;
         const vec4 screen(size.x, size.y, ui.scale(), list.frame.sunDir.w);
         SDL_PushGPUVertexUniformData(cmd, 0, &screen, sizeof screen);

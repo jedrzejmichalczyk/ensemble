@@ -4,7 +4,7 @@
 #include "common.glsl"
 #include "person.glsl"
 layout(location = 0) out vec3 vWorld;
-layout(location = 1) flat out vec4 vInfo;  // as in outline.vert
+layout(location = 1) flat out vec4 vInfo;  // opacity, clip height, glow
 void main() {
     vec3 p = placeVertex(), n = turnNormal(aNormal.xyz);
     vec2 dir = plane(n);

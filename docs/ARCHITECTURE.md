@@ -101,15 +101,22 @@ A new piece of clothing is an entry in `Wear`, a function in `figure.cpp` and a 
 
 One frame, in `renderer.cpp`:
 
-1. shadow map
-2. cave wall, ground, decals, meshes, ink outlines (inverted hulls), water, particles; HDR with 4x MSAA
-3. glow
-4. grading, paper grain, interface
+1. shadow map: the land, things and people
+2. cave wall, ground, decals, meshes, ink outlines of people (inverted hulls), water, particles; HDR with 4x MSAA
+3. glow, a tight one and a wide one
+4. air (`air.frag`, half size): mist in the hollows, shafts of light, haze over the far side, the glow round fires
+5. shade in crevices, air laid over the picture, grading, paper grain, interface
 
 Things to know when changing shaders:
 
 - The camera is orthographic and never turns, so a point's position on the *picture plane* is stable while
   panning. The grain of surfaces and the cave wall are anchored to it.
+- The alpha of the world pass is not opacity. It holds how near a surface is to the eye (`nearness`), and steps 4 and 5
+  need it. Whatever draws a solid surface writes it; pipelines that blend leave it alone. Bare rock wall writes `NO_AIR`.
+- The sun travels during the day and sets behind the land, so evening shadows fall towards the eye. Where it stands, its
+  colour and the thickness of the mist are all decided at the top of `Scene::build`.
+- Land too steep to walk is drawn by `crags.cpp`: buttresses, ledges and grain grown over the height map. The rules know
+  only the height map, and the rock comes back to it where the walkable ground begins.
 - Unexplored land is painted with the cave wall by every world shader. The function is shared, so the seams
   do not show.
 - `Frame` in `shaders/common.glsl` mirrors `FrameUniforms` in `src/game/frame.h`. Change both.

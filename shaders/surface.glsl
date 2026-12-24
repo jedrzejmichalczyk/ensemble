@@ -9,7 +9,7 @@ float shadow(vec3 p) {
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 1.0;
     float s = 0.0;
     for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x) s += texture(shadowMap, vec3(uv + vec2(x, y) * 1.2 / 2048.0, c.z - 0.0015));
+        for (int x = -1; x <= 1; ++x) s += texture(shadowMap, vec3(uv + vec2(x, y) * 1.4 / 2048.0, c.z - 0.0010));
     return s / 9.0;
 }
 
@@ -121,7 +121,7 @@ vec3 fogOfWar(vec3 color, vec3 world) { return fogOfWar(color, world, knowledge(
 vec3 snowOn(vec3 albedo, float up, vec2 where, float cover, float lying) {
     float n = noise(where * 2.7) * 0.7 + noise(where * 9.0) * 0.3;
     float k = smoothstep(0.66, 0.74, up + (n - 0.5) * 0.45) * lying;
-    return mix(albedo, vec3(0.50, 0.545, 0.61) * (0.92 + 0.16 * noise(where * 0.6 + 9.0)), k * cover);
+    return mix(albedo, vec3(0.42, 0.470, 0.55) * (0.86 + 0.28 * noise(where * 0.6 + 9.0)), k * cover);
 }
 
 vec3 settleSnow(vec3 albedo, float up, vec2 where, float cover) {
@@ -146,7 +146,7 @@ vec3 shade(vec3 albedo, vec3 n, vec3 p, vec2 where, float occlusion, float rough
     albedo *= 0.80 + 0.26 * coarse.x + 0.16 * fine.x;
 
     float ndl = dot(n, F.sunDir.xyz), day = 1.0 - F.sunColor.w;
-    float open = shadow(p) * (1.0 - 0.72 * clouds(p) * (0.35 + 0.65 * day));
+    float open = shadow(p + n * 0.05) * (1.0 - 0.72 * clouds(p) * (0.35 + 0.65 * day));
     float lit = smoothstep(-0.05, 0.85, ndl) * open;
     vec3 sky = F.ambient.rgb * mix(vec3(0.62, 0.52, 0.42), vec3(0.94, 1.02, 1.16), 0.5 + 0.5 * n.y);
     float edge = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);

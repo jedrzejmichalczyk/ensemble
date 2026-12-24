@@ -836,13 +836,15 @@ void splinters(Effects& fx, vec3 at, float radius, int n) {
 }
 
 void smoke(Effects& fx, vec3 at, float size, float alpha, float grey, float rise) {
-    const float g = grey * Effects::random(0.85f, 1.15f), life = Effects::random(2.8f, 4.2f);
-    const vec3 p = at + vec3(Effects::random(-0.08f, 0.08f), 0, Effects::random(-0.08f, 0.08f));
+    const float g = grey * Effects::random(0.85f, 1.15f), life = Effects::random(6.5f, 9.5f);
+    // moved towards the eye: the same spot in the picture, but a broad puff does not sink into the ground
+    const vec3 p = at + vec3(Effects::random(-0.08f, 0.08f), 0, Effects::random(-0.08f, 0.08f)) - Camera::forward() * 2.5f;
     const vec3 v = fx.wind * Effects::random(0.6f, 1.3f) + vec3(Effects::random(-0.1f, 0.1f), rise, Effects::random(-0.1f, 0.1f));
-    const vec3 rgb(g * 1.08f, g, g * 0.92f);
-    fx.spawn({.look = {p, size * 1.6f, vec4(rgb, alpha), Shadow, 0, Effects::random(), 0}, .velocity = v, .drag = 0.12f, .life = life, .grow = size});
-    // a small hard-edged curl inside, like a brush dab
-    fx.spawn({.look = {p, size * 0.75f, vec4(rgb, alpha * 0.55f), Puff, 0, Effects::random(), 0}, .velocity = v, .drag = 0.12f, .life = life * 0.7f, .grow = size * 0.3f});
+    const vec3 rgb = vec3(1.08f, 1.0f, 0.92f) * g;
+    fx.spawn({.look = {p, size * 1.5f, vec4(rgb * 0.70f, alpha * 0.60f), Puff, Effects::random(0, 6.28f), Effects::random(), 0},
+              .velocity = v, .drag = 0.05f, .life = life, .grow = size * 0.95f, .spin = Effects::random(-0.25f, 0.25f)});
+    // and a denser curl at its root
+    fx.spawn({.look = {p, size * 0.75f, vec4(rgb * 0.62f, alpha * 0.45f), Puff, 0, Effects::random(), 0}, .velocity = v, .drag = 0.05f, .life = life * 0.4f, .grow = size * 0.6f});
 }
 
 class Camp : public Part {
@@ -862,7 +864,6 @@ class Camp : public Part {
         wildfire(c);
         ruins(c);
         ghost(c);
-        mist(c);
         snowfall(c);
     }
 
@@ -1089,27 +1090,6 @@ private:
         c.out.decals.push_back({at + vec3(0, 0.08f, 0), size * 0.75f, mark, Ring, 0, 0.4f, 1});
         if (!g.allowed)     // meshes keep their own colours, so wash the whole shape red
             c.out.particles.push_back({at + vec3(0, height(g.type) * 0.35f, 0), size * 0.75f, {0.85f, 0.06f, 0.02f, 0.55f}, Shadow, 0, 0, 0});
-    }
-
-    // Dawn mist: broad faint breaths that lie in place on the land and drift.
-    void mist(Ctx& c) {
-        const float hour = (static_cast<float>(c.w.dayTick()) + c.alpha) / kDayTicks;
-        const float amount = smooth01(1 - std::abs(hour - 0.25f) / 0.09f);
-        if (amount <= 0.01f) return;
-        constexpr float kCell = 4.5f;
-        const float reach = c.cam.height * 1.3f, drift = c.time * 0.12f;
-        const int x0 = static_cast<int>(std::floor((c.cam.target.x - reach - drift) / kCell)), x1 = static_cast<int>(std::floor((c.cam.target.x + reach - drift) / kCell));
-        const int y0 = static_cast<int>(std::floor((c.cam.target.y - reach) / kCell)), y1 = static_cast<int>(std::floor((c.cam.target.y + reach) / kCell));
-        int n = 0;
-        for (int y = y0; y <= y1; ++y)
-            for (int x = x0; x <= x1 && n < 90; ++x) {
-                const uint32_t h = static_cast<uint32_t>(x * 7349 + y * 911 + 13);
-                const vec2 p((static_cast<float>(x) + hash01(h)) * kCell + drift, (static_cast<float>(y) + hash01(h + 1)) * kCell);
-                const vec3 at(p.x, std::max(c.ground(p), 0.0f) + 0.9f, p.y);
-                if (!c.onScreen(at, 3)) continue;
-                c.out.particles.push_back({at, 1.8f + hash01(h + 2) * 1.6f, {0.46f, 0.49f, 0.53f, 0.26f * amount}, Shadow, 0, hash01(h + 3), 1});
-                ++n;
-            }
     }
 
     static sim::Vec2 exactly(glm::vec2 v) { return {sim::Fixed::fromRaw(static_cast<int64_t>(v.x * 65536)), sim::Fixed::fromRaw(static_cast<int64_t>(v.y * 65536))}; }
