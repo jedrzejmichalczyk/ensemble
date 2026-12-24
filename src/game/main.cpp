@@ -12,6 +12,7 @@
 #include "engine/gpu.h"
 #include "engine/host.h"
 #include "engine/ui.h"
+#include "game/exhibit.h"
 #include "game/hud.h"
 #include "game/renderer.h"
 #include "game/scene.h"
@@ -33,6 +34,8 @@ const char* kHelp = R"(Ensemble
   --no-vsync
   --no-sound
   --load GAME      start from this saved game
+  --exhibit S      for a museum or a gallery: fills the screen, and when nobody has touched it for S seconds (40) the great
+                   moments follow each other
 
 Studio mode renders pictures without opening a window:
   --shot FILE.png  save a picture and quit
@@ -391,13 +394,15 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         Shelf shelf;
         const double tick = 1.0 / sim::kTicksPerSecond;
         const uint32_t stopAfter = static_cast<uint32_t>(args.number("--quit-after", 0));  // for automated runs
-        const bool keeps = !stopAfter;
+        const bool keeps = !stopAfter && !args.has("--exhibit");      // one visitor's valley is not the next one's
 
         std::optional<sim::Saved> next;
         if (args.has("--load")) {
             next = sim::readSave(args.text("--load"));
             if (!next) SDL_Log("cannot read %s", args.text("--load").c_str());
         }
+        Exhibit exhibit{.on = args.has("--exhibit"), .patience = args.text("--exhibit").empty() ? 40 : static_cast<float>(args.number("--exhibit", 40))};
+        if (exhibit.on) SDL_SetWindowFullscreen(window, true);
         bool title = !next && !args.has("--seed") && !stopAfter, sound = true, leave = false;
         sim::Land land = landOf(args);
         Shelf::Choices choices = shelf.choices();
@@ -431,7 +436,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             else if (introduce && land == sim::Land::Valley && hud.scenes && scenes) show.begin(Tableau::Morning, false, true);
             else if (!resumed && land == sim::Land::Crossing && !stopAfter) hud.showElders();
             introduce = false;
-            bool begun = !title, over = false;
+            bool begun = !title, over = false, home = false;
             Hud::Wish wish = Hud::Wish::None;
             DrawList list;
             double owed = 0, mapsAge = 1;
@@ -454,6 +459,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 bool hidden = false;
                 for (SDL_Event e; SDL_PollEvent(&e);) {
                     const bool enough = (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                    if (enough || e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_WHEEL) exhibit.touched(show, hud.onTitle());
                     if (!show.speaking()) hud.onEvent(e, world, scene, cam);
                     else if (enough) show.skip();
                     else if (e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_MOUSE_WHEEL) hud.onEvent(e, world, scene, cam);
@@ -501,6 +507,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                     else show.leave();
                 }
                 if (show.stays() && !hud.atEnd()) show.leave();
+                if (exhibit.update(show, hud.onTitle(), static_cast<float>(dt))) over = home = true, land = sim::Land::Valley, seed = SDL_GetPerformanceCounter();
                 show.consider(world, 1);
                 show.advance(static_cast<float>(dt));
                 if (show.covers()) sounds.silence();
@@ -550,7 +557,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             if (keeps && begun) journal.write(shelf.record);
             if (!next) keepLeft();
             sound = hud.sound;
-            title = false;
+            title = home;
         }
         engine::playing(false);
     }

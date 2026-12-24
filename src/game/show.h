@@ -18,6 +18,7 @@ public:
     void title();                                       // the cave; it stays until something else is asked for
     // stays: until leave(), for the last picture of a game. fromDark: there is nothing on the screen that would have to go first
     void begin(Tableau t, bool stays = false, bool fromDark = false);
+    void then(Tableau t) { next_ = t, nextStays_ = t == Tableau::Cave; }                    // when this one is over; it does not count as seen
     void skip();                                        // somebody has seen enough: on to what comes next
     void leave();                                       // the curtain, now
     void onEvents(const sim::World& w, int player);     // looks for moments worth a picture; call it every tick
