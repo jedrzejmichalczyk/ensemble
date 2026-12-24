@@ -394,19 +394,13 @@ void lion(Work& w) {
     for (const float s : {1.0f, -1.0f}) {
         horn(w, {{0.0190f * s, 0.628f, 0.7110f}, {0.0205f * s, 0.600f, 0.7160f}, {0.0185f * s, 0.580f, 0.7100f}}, {0.0060f, 0.0050f, 0.0008f}, Crown, vec3(0.95f), vec3(1));
         horn(w, {{0.0150f * s, 0.598f, 0.6960f}, {0.0165f * s, 0.617f, 0.7020f}, {0.0160f * s, 0.630f, 0.7000f}}, {0.0050f, 0.0040f, 0.0008f}, Jaw, vec3(0.95f), vec3(1));
-        if (w.close)
-            for (int i = 0; i < 9; ++i) {       // whiskers
-                const float k = static_cast<float>(i % 3), row = static_cast<float>(i / 3);
-                const vec3 at(0.036f * s, 0.626f + 0.008f * row, 0.702f + 0.010f * k), way(s, -0.10f + 0.12f * row, -0.30f);
-                horn(w, {at, at + way * 0.05f, at + way * 0.095f - vec3(0, 0.022f, 0)}, {0.0009f, 0.0008f, 0.0004f}, Crown, vec3(0.95f), vec3(1), Stuff::Plain);
-            }
     }
     coat(w, from, 3600, 0.0062f, 13, [](vec3 p, vec3 n) {
         if (p.z < -0.78f) return (vec3(0, -0.45f, -1) + n * 0.4f) * 0.062f;
-        if (p.y < 0.30f || p.z > 0.60f || p.z < -0.50f) return vec3(0);
+        if (p.y < 0.30f || p.y > 0.715f || p.z > 0.58f || p.z < -0.50f) return vec3(0);
         if (p.z > 0.27f && p.z < 0.60f) return n.y > 0.55f ? (vec3(0, 0.15f, -1) + n * 0.25f) * 0.036f : (vec3(p.x, -0.75f, -0.55f) + n * 0.15f) * (p.y < 0.60f ? 0.050f : 0.030f);   // a ruff, no mane
         if (p.y < 0.385f) return vec3(0, -0.7f, -0.7f) * 0.044f;
-        return vec3(0, -0.2f, -1) * 0.020f;
+        return vec3(0);        // the rest is sleek
     });
 }
 
