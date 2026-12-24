@@ -105,11 +105,11 @@ that stories do for courage, learning and grief.
 
 ## Monuments, and why there is no Stonehenge
 
-Stonehenge is far too young: its ditch was dug about 2950 BC and the great stones were raised around 2500 BC, by farmers
+Stonehenge is far too young: its ditch was dug around 3000 to 2900 BC and the great stones were raised around 2600 to 2400 BC, by farmers
 ([overview](https://en.wikipedia.org/wiki/Stonehenge)). Closer to us are the stone pillars of Göbekli Tepe, from about 9500 BC, built
 by people who lived on wild plants and game ([overview](https://en.wikipedia.org/wiki/G%C3%B6bekli_Tepe)). And right in our time, about 25,000 years ago,
 stands a ring of mammoth bones 12.5 metres across at Kostenki 11 in Russia. It does not look like an ordinary dwelling, and what it was for is open
-([Pryor et al. 2020](https://ore.exeter.ac.uk/repository/handle/10871/37941)).
+([Antiquity](https://www.cambridge.org/core/journals/antiquity/article/chronology-and-function-of-a-new-circular-mammothbone-structure-at-kostenki-11/F6A3DA5935550AFA04671CA944EB511F)).
 
 ## People against beasts (mixed)
 
