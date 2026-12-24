@@ -621,9 +621,9 @@ void shirt(Work& w, Build build) {
         });
     // a yoke, cuffs and a border at the hem rubbed with the tribe's ochre
     const vec3 lo = t.lo(), hi = t.hi();
-    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.030f; }, 0.0125f, 0.0030f, Stuff::Pigment, vec3(0.92f), {-0.20f, lo.y, -0.20f}, {0.20f, t.hem + 0.08f, 0.20f});
-    band(w, t, true, [&](vec3 p) { return t.sleeve(p) || p.y > 0.60f ? (t.reach(p) - 0.71f) * 0.19f : 1.0f; }, 0.0085f, 0.0026f, Stuff::Pigment, vec3(0.92f), {lo.x, 0.48f, -0.08f}, {hi.x, 0.62f, 0.10f});
-    band(w, t, false, [&](vec3 p) { return std::max(std::abs(t.round(p) - t.kNeck * (build == Build::Child ? 0.80f : 1.0f) - 0.010f), 0.0085f + 0.822f - p.y); }, 0.0085f, 0.0034f, Stuff::Pigment, vec3(0.95f), {-0.10f, 0.80f, -0.12f}, {0.10f, hi.y, 0.10f});
+    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.030f; }, 0.0125f, 0.0042f, Stuff::Pigment, vec3(0.92f), {-0.20f, lo.y, -0.20f}, {0.20f, t.hem + 0.08f, 0.20f});
+    band(w, t, true, [&](vec3 p) { return t.sleeve(p) || p.y > 0.60f ? (t.reach(p) - 0.71f) * 0.19f : 1.0f; }, 0.0085f, 0.0042f, Stuff::Pigment, vec3(0.92f), {lo.x, 0.48f, -0.08f}, {hi.x, 0.62f, 0.10f});
+    band(w, t, false, [&](vec3 p) { return std::max(std::abs(t.round(p) - t.kNeck * (build == Build::Child ? 0.80f : 1.0f) - 0.0150f) + 0.6f * std::max(0.0f, 0.850f - p.y), p.y < 0.815f ? 1.0f : 0.0f); }, 0.0095f, 0.0062f, Stuff::Pigment, vec3(0.95f), {-0.10f, 0.80f, -0.12f}, {0.10f, hi.y, 0.10f});
     // belt, pouch and knife
     band(w, t, false, [&](vec3 p) { return p.y - 0.572f - 0.05f * p.z; }, 0.0130f, 0.0060f, Stuff::Hide, vec3(0.42f, 0.32f, 0.26f), {-0.19f, 0.53f, -0.17f}, {0.19f, 0.62f, 0.17f});
     if (build != Build::Child) {
@@ -654,7 +654,7 @@ void ivory(Work& w, Build build) {
             vec3 p = ray(a);
             const vec3 middle(arm ? toward.x : 0.0f, p.y, arm ? toward.z : 0.0f), in = glm::normalize(middle - p);
             for (int k = 0; k < 14; ++k) p += in * std::min(t.form(p, (arm ? t.flesh : t.torso).dist(p), !arm) * 0.95f, 0.05f);
-            if (glm::distance(p, last) < step || std::abs(t.form(p, (arm ? t.flesh : t.torso).dist(p), !arm)) > 0.003f || (arm && std::abs(p.x) < armpit(p.y, t.r, of(build).limb) + 0.006f)) continue;
+            if (glm::distance(p, last) < step || std::abs(t.form(p, (arm ? t.flesh : t.torso).dist(p), !arm)) > 0.003f || (arm && (p.x * toward.x < 0 || std::abs(p.x) < armpit(p.y, t.r, of(build).limb) + 0.012f || t.flesh.dist(p) > t.ease + 0.004f))) continue;
             last = p, line.push_back(p - in * 0.0016f);
         }
         if (w.tiny) { if (line.size() > 1) thong(w, line, 0.0062f, on(bone, other, share, Stuff::Bone, 0), vec3(0.95f), 0.7f, {0, 1, 0}); return; }

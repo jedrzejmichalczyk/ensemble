@@ -58,6 +58,23 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
   [paper](https://pubmed.ncbi.nlm.nih.gov/33830500/) *In the game:* animals killed in winter give a third less, except a
   sleeping bear, and two evenings on lean meat make people ill (see below).
 
+## What they looked like (skin well supported, clothes mixed)
+
+- **Dark skin, dark hair, brown eyes.** That is what the genomes of the people of Ranis and Zlatý kůň say, about 45,000 years old and the oldest of our kind in Europe
+  that could be read well. Their forebears had not been long out of Africa.
+  [Max Planck Society](https://www.mpg.de/23820703/oldest-modern-human-genomes-sequenced), [Sümer et al. 2024](https://pubmed.ncbi.nlm.nih.gov/39667410/)
+  *In the game:* everybody has them. Where hair is red, it is rubbed with ochre, and that is our invention.
+- **Sewn clothes.** Eyed needles appear in Siberia some 40,000 years ago and later in Europe; with an awl alone fitted clothes can be made as well.
+  [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11212769), [SAPIENS](https://sapiens.org/archaeology/fashion-history-sewing-needles),
+  [University of Sydney](https://www.sydney.edu.au/news-opinion/news/2024/06/29/the-beginnings-of-fashion.html)
+  *In the game:* short hides in summer; capes, leggings and tall boots when it turns cold and on the ice; shirts with sleeves once the tribe knows bone needles, and coats with
+  a hood once it knows how to make them.
+- **Clothes covered in beads.** The dead of Sungir in Russia, about 34,000 years old, wore thousands of ivory beads; they lay in rows, as they had been sewn onto clothes long gone.
+  [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11212769) *In the game:* whoever has been given beads wears them in rows across shirt and sleeves.
+- **Old people.** One gatherer in six is grey and wrinkled, to be seen and to tell the stories. How many grew old nobody can count; it changes nothing in the rules.
+
+No garment survives. Cut, fringes, borders of ochre, wolf hair round the hood and war paint are ours, after what hide and fur allow and what the peoples of the Arctic wore in our own time.
+
 ## What they ate (mixed)
 
 - Grinding stones from Italy, Czechia and Russia carry starch about 30,000 years old, mostly from cattail and fern. It reads as
@@ -216,7 +233,7 @@ Each picture has a line about what is known. This is where they come from.
 
 **What is wrong in them, on purpose.** The dome of mammoth bones in *The long night* is about 18,000 years old at Mezhyrich in Ukraine, much younger than our people
 ([Chu et al. 2025](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC12639289/), [Leiden University](https://www.universiteitleiden.nl/en/news/2025/11/ice-age-architecture-how-mammoth-bones-reveal-human-ingenuity)).
-People wear too little for the cold, so that one can tell them apart; the fitted furs of a Siberian winter would hide them. War paint, capes and topknots are free invention.
+In *A land without a name* people wear too little for the morning, so that one can tell them apart. War paint, capes and topknots are free invention, see *What they looked like*.
 
 ## Land and beasts (mixed)
 

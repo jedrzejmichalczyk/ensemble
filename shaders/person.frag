@@ -127,7 +127,7 @@ void main() {
                 albedo = mix(albedo, clay, dab(d, f.xy));
                 albedo = mix(albedo, pigment, dab(bar(f.xy, vec2(0.0, 0.112), vec2(0.0, 0.072), 0.0034), f.xy));
             } else if (style == 5) {    // half the face given to the dark
-                albedo = mix(albedo, soot, dab(max(-f.x + 0.0015 + 0.004 * sin(f.y * 90.0), 0.004 + 0.004 * sin(f.x * 150.0) - f.y - 0.15 * max(-f.z, 0.0)), f.xy) * 0.94);        // down to the jaw
+                albedo = mix(albedo, soot, dab(max(-f.x + 0.0015 + 0.004 * sin(f.y * 90.0), 0.034 - 0.64 * f.z + 0.0015 * sin(f.x * 150.0) - f.y), f.xy) * 0.94);        // down to the jaw
                 albedo = mix(albedo, clay, dab(max(abs(-f.x - 0.0265) - 0.0024, abs(f.y - 0.1000) - 0.026), f.xy));
             }
         }

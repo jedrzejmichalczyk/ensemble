@@ -29,9 +29,14 @@ flutes, drums, voices and ringing stone are all made by the program when it star
 
 ## The valley
 
-Nobody in the tribe is a copy. Faces, hair, furs and war paint differ:
+Nobody in the tribe is a copy. Faces, hair, furs and war paint differ, and some have grown old:
 
-![Four people of the tribe by the light of the fire](docs/people.jpg)
+![Four people of the tribe: an old woman in beads, a hunter with half the face blackened, somebody in a hooded coat, and a woman in a shirt sewn with ivory](docs/people.jpg)
+
+They dress for the season, for the ice, and as well as the tribe has learned to sew: hides in summer, capes and leggings when the wind
+turns, then shirts with sleeves and ivory beads, and at last coats with a hood.
+
+![The same six people in summer hides, capes and leggings, sewn shirts and coats of fur](docs/clothes.jpg)
 
 Land you have not explored is bare cave wall, covered in paintings. Scouting paints the valley onto the rock.
 

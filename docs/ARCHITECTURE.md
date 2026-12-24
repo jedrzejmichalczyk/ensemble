@@ -107,12 +107,17 @@ freely, because nothing they do flows back into the simulation.
 
 ### People
 
-`figure.cpp` sculpts the anatomy of a man, a woman and a child, five faces, and everything they wear, each at three
-levels of detail, on all cores at start-up. `people.cpp` decides who wears what (always the same for the same
-person), strikes the pose and turns its joints into 19 bones. `person.vert` bends the skin; `person.frag` paints
-skin, hair, hide, eyes and war paint by the *rest* position, so that paint stays put when a muscle moves.
+`figure.cpp` sculpts the anatomy of a man, a woman and a child, seven faces (two of them old), and everything they wear, each at three
+levels of detail, on all cores at start-up. The finest is made only for screens that can show it, or with `--fine`. `people.cpp` decides
+who wears what, strikes the pose and turns its joints into 23 bones, fingers included. `person.vert` bends the skin; `person.frag` paints
+skin, wrinkles, hide, eyes and war paint by the *rest* position, so that paint stays put when a muscle moves.
 
-A new piece of clothing is an entry in `Wear`, a function in `figure.cpp` and a line in `People::figure`.
+Hair and fur are flat, tapered locks (`addLock`, and `fur` in `workshop.h`). Every vertex knows which way the hair runs and how far along and across its lock
+it is; the shader draws single hairs from that and lets them gleam along the strand. The scalp and the hide below carry the same grain.
+
+Face, hair and paint are always the same for the same person. Clothes are not: `People::clothes` looks at the season, the height above the snow
+line, the storm, and what the tribe has learned to sew. A garment is cut by a `Tailor`, who hangs a hull from the chest and the hips of a body, adds
+folds and binds it to the bones below. A new one is an entry in `Wear` (there is room for 64), a function in `figure.cpp` and a line in `People::figure`.
 
 ### Beasts and things
 
@@ -174,6 +179,7 @@ For people there is a row to choose from, at rest or at every kind of work, and 
 
 ```
 ensemble --shot row.png  --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --acts 1 --zoom 9
+ensemble --shot cold.png --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --wardrobe 3 --zoom 9
 ensemble --shot face.png --focus Hearth --ticks 4300 --reveal --no-hud --lineup 3 --only 1 --zoom 6 --portrait 62,3 --frame 0.86,0.92 --size 1200x1500
 ```
 

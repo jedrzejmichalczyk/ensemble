@@ -57,6 +57,7 @@ Studio mode renders pictures without opening a window:
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
   --acts K         ... at eight kinds of work, K = 1, 2 or 3
+  --wardrobe N     what everybody wears: 0 summer hides, 1 leggings and capes, 2 sewn shirts, 3 coats of fur
   --alone          what --focus found, and nothing else
   --model N        one shape out of models.h, and nothing else
   --portrait Y,P   a free camera turned Y degrees and raised P, for posters
@@ -65,6 +66,7 @@ Studio mode renders pictures without opening a window:
   --wall           what the tribe remembers
   --select         select what the picture is centred on
   --title          the opening screen
+  --fine           with --title or --tableau: people sculpted as finely as for a portrait
   --tableau NAME   one of the great moments: cave, morning, leaving, winter, strangers, hunt, hands, goodland, coldhearth
   --age S          ... S seconds after the curtain rose; it begins as a drawing on the rock
   --wav FILE.wav   ... and its music, --seconds long
