@@ -15,6 +15,7 @@
 #include "game/hud.h"
 #include "game/renderer.h"
 #include "game/scene.h"
+#include "game/score.h"
 #include "game/soundscape.h"
 #include "game/show.h"
 #include "sim/journal.h"
@@ -107,6 +108,20 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
     const Uint64 before = SDL_GetPerformanceCounter();
     show.rehearse(which, static_cast<float>(args.number("--age", 9)));
     SDL_Log("%s: %.2f s", nameOf(which), static_cast<double>(SDL_GetPerformanceCounter() - before) / static_cast<double>(SDL_GetPerformanceFrequency()));
+    if (args.has("--wav")) {                    // its music, from the curtain on
+        engine::Mixer mixer;
+        const Soundscape sounds(mixer, 1);
+        Score score(mixer, sounds.ids());
+        std::vector<float> track;
+        constexpr int kChunk = engine::kSampleRate / 30;
+        const auto seconds = static_cast<float>(args.number("--seconds", 17));
+        for (float t = 0; t < seconds + 1.5f; t += 1 / 30.0f) {
+            score.update(t < seconds ? which : Tableau::Count, t, 1 / 30.0f, t > seconds - 1.9f);
+            track.resize(track.size() + kChunk * 2);
+            mixer.mix(track.data() + track.size() - kChunk * 2, kChunk);
+        }
+        if (!engine::saveWav(args.text("--wav"), track)) SDL_Log("cannot write %s", args.text("--wav").c_str());
+    }
     DrawList list;
     const int frames = std::max(1, static_cast<int>(args.number("--frames", 1)));
     const std::string file = args.text("--shot");
@@ -370,6 +385,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         engine::Ui ui(gpu);
         engine::Mixer mixer;
         Soundscape sounds(mixer, 1);
+        Score score(mixer, sounds.ids());
         std::optional<engine::Speakers> speakers;
         if (!args.has("--no-sound")) speakers.emplace(mixer);
         Shelf shelf;
@@ -473,7 +489,6 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                         hud.mornings = shelf.labels;
                     }
                 }
-                sounds.update(world, cam, static_cast<float>(dt), hud.paused);
                 if ((mapsAge += dt) > 0.05) {
                     renderer.updateMaps(world, 1, hud.view().revealAll);
                     mapsAge = 0;
@@ -488,6 +503,9 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 if (show.stays() && !hud.atEnd()) show.leave();
                 show.consider(world, 1);
                 show.advance(static_cast<float>(dt));
+                if (show.covers()) sounds.silence();
+                else sounds.update(world, cam, static_cast<float>(dt), hud.paused || show.on());
+                score.update(show.showing(), show.since(), static_cast<float>(dt), show.ending());
                 hud.hush = show.speaking(), hud.onStage = show.stays(), hud.onRock = show.onRock();
 
                 const bool still = hud.paused || show.on();

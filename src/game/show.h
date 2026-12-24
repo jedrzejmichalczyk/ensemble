@@ -31,6 +31,8 @@ public:
     float house() const;                                // light on the game while the curtain falls or rises
     Tableau showing() const { return covers() ? theatre_.showing() : Tableau::Count; }
     float light() const { return light_; }
+    float since() const { return since_; }              // seconds since the curtain rose
+    bool ending() const { return phase_ == Phase::Sink || phase_ == Phase::Shut; }
     glm::vec3 onRock() const { return theatre_.onRock(); }
 
     void build(glm::vec2 screen, float dt, DrawList& out);      // only while it covers the game
@@ -46,7 +48,7 @@ private:
     Theatre theatre_;
     Tableau next_ = Tableau::Count;                     // what the curtain is falling for
     bool stays_ = false, nextStays_ = false;
-    float t_ = 0, alive_ = 0, light_ = 0, said_ = 0;    // seconds in this phase; how far the picture has woken; the house light; seconds since the words began
+    float t_ = 0, alive_ = 0, light_ = 0, said_ = 0, since_ = 0;    // seconds in this phase; how far the picture has woken; the house light; seconds since the words began, and since the curtain rose
     Tableau due_ = Tableau::Count;                      // seen coming, waiting for a quiet moment
     bool dueStays_ = false;
     uint32_t dueAt_ = 0, dueUntil_ = 0;                 // ticks

@@ -21,7 +21,7 @@ void Show::newGame(uint8_t alreadySeen) {
 
 void Show::title() {
     theatre_.open(Tableau::Cave);
-    stays_ = true, said_ = 0;
+    stays_ = true, said_ = since_ = 0;
     go(Phase::Drawn);
 }
 
@@ -82,14 +82,14 @@ float Show::house() const { return phase_ == Phase::Fall ? 1 - ease(t_ / kFall) 
 
 void Show::advance(float dt) {
     if (!on()) return;
-    t_ += dt;
+    t_ += dt, since_ += dt;
     const bool cave = theatre_.showing() == Tableau::Cave;
     switch (phase_) {
         case Phase::Off: break;
         case Phase::Fall:
             if (t_ < kFall) return;
             theatre_.open(next_);
-            stays_ = nextStays_, next_ = Tableau::Count, said_ = alive_ = light_ = 0;
+            stays_ = nextStays_, next_ = Tableau::Count, said_ = alive_ = light_ = since_ = 0;
             go(Phase::Drawn);
             break;
         case Phase::Drawn:

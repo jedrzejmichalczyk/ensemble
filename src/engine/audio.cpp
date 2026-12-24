@@ -47,6 +47,15 @@ void Mixer::loop(int wave, float gain, float pan) {
     if (gain > 0) loops_.push_back({wave, 0, pan, gain, pan, 0});
 }
 
+void Mixer::fade(int bus, float to, float seconds) {
+    std::lock_guard hold(lock_);
+    Bus& b = bus_[static_cast<size_t>(bus)];
+    b.want = to, b.step = 1 / std::max(seconds * kRate, 1.0f);
+    if (seconds > 0) return;
+    b.gain = to;
+    if (to <= 0) std::erase_if(voices_, [&](const Playing& p) { return p.v.bus == bus; });
+}
+
 void Mixer::setVolume(float v) {
     std::lock_guard hold(lock_);
     volume = v;
@@ -58,7 +67,10 @@ void Mixer::mix(float* out, int frames) {
     std::fill(out, out + n * 2, 0.0f);
     send_.assign(n, 0.0f);
 
+    const float release = std::exp(-1 / (0.11f * kRate));
     for (Playing& p : voices_) {
+        const Bus& bus = bus_[static_cast<size_t>(p.v.bus)];
+        float loud = bus.gain;
         const Wave& w = waves_[static_cast<size_t>(p.wave)];
         const float angle = (std::clamp(p.v.pan, -1.0f, 1.0f) + 1) * 0.7853982f;
         const float left = std::cos(angle) * p.v.gain, right = std::sin(angle) * p.v.gain;
@@ -69,13 +81,16 @@ void Mixer::mix(float* out, int frames) {
             p.v.delay = wait > n ? p.v.delay - static_cast<float>(n) / kRate : 0;
         }
         for (; i < n && p.at < static_cast<double>(w.size() - 1); ++i, p.at += p.v.pitch) {
-            const float s = sample(w, p.at, false);
+            if (p.v.hold > 0 && (p.held += 1 / kRate) > p.v.hold) p.left *= release;
+            if (loud != bus.want) loud = loud < bus.want ? std::min(loud + bus.step, bus.want) : std::max(loud - bus.step, bus.want);
+            const float s = sample(w, p.at, false) * p.left * loud;
             out[i * 2] += s * left;
             out[i * 2 + 1] += s * right;
             send_[i] += s * p.v.gain * p.v.echo;
         }
     }
-    std::erase_if(voices_, [&](const Playing& p) { return p.at >= static_cast<double>(waves_[static_cast<size_t>(p.wave)].size() - 1); });
+    for (Bus& b : bus_) b.gain = b.gain < b.want ? std::min(b.gain + b.step * static_cast<float>(n), b.want) : std::max(b.gain - b.step * static_cast<float>(n), b.want);
+    std::erase_if(voices_, [&](const Playing& p) { return p.left < 0.001f || bus_[static_cast<size_t>(p.v.bus)].gain <= 0 || p.at >= static_cast<double>(waves_[static_cast<size_t>(p.wave)].size() - 1); });
 
     const float glide = 1 - std::exp(-1.0f / (0.35f * kRate));
     for (Loop& l : loops_) {
