@@ -4,7 +4,27 @@
 #include <cstdlib>
 #include <cstring>
 
+#ifndef SDL_GPU_SHADERFORMAT_WGSL       // new in SDL 3.6
+#define SDL_GPU_SHADERFORMAT_WGSL 0
+#endif
+
 namespace engine {
+namespace {
+
+// The shader languages we ship, the best first.
+struct Language { SDL_GPUShaderFormat format; const char *ending, *entry; };
+constexpr Language kLanguages[] = {
+    {SDL_GPU_SHADERFORMAT_SPIRV, ".spv", "main"},
+    {SDL_GPU_SHADERFORMAT_MSL, ".msl", "main0"},        // SPIRV-Cross renames main, which MSL reserves
+    {SDL_GPU_SHADERFORMAT_WGSL, ".wgsl", "main"}};
+
+const Language& language(SDL_GPUDevice* device) {
+    for (const Language& l : kLanguages)
+        if (SDL_GetGPUShaderFormats(device) & l.format) return l;
+    fail("The graphics device reads none of our shaders.");
+}
+
+}  // namespace
 
 void fail(const char* what) {
     const std::string msg = std::string(what) + "\n\n" + SDL_GetError();
@@ -33,7 +53,7 @@ bool savePng(const std::string& path, uint32_t w, uint32_t h, const uint8_t* rgb
 
 Gpu::Gpu(SDL_Window* window, bool vsync) : window_(window) {
     const bool debug = SDL_getenv("ENSEMBLE_GPU_DEBUG") != nullptr;
-    device_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL, debug, nullptr);
+    device_ = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_WGSL, debug, nullptr);
     if (!device_) fail("No usable graphics device. Ensemble needs a GPU with Vulkan or Metal and an up-to-date driver.");
     if (!window_) return;
     if (!SDL_ClaimWindowForGPUDevice(device_, window_)) fail("Could not attach the graphics device to the window.");
@@ -50,13 +70,13 @@ Gpu::~Gpu() {
 }
 
 SDL_GPUShader* Gpu::shader(const char* name, SDL_GPUShaderStage stage, int samplers, int uniforms) {
-    const bool msl = (SDL_GetGPUShaderFormats(device_) & SDL_GPU_SHADERFORMAT_SPIRV) == 0;
-    const auto code = readData(std::string("shaders/") + name + (msl ? ".msl" : ".spv"));
+    const Language& l = language(device_);
+    const auto code = readData(std::string("shaders/") + name + l.ending);
     SDL_GPUShaderCreateInfo info{};
     info.code = code.data();
     info.code_size = code.size();
-    info.entrypoint = msl ? "main0" : "main";  // SPIRV-Cross renames main, which MSL reserves
-    info.format = msl ? SDL_GPU_SHADERFORMAT_MSL : SDL_GPU_SHADERFORMAT_SPIRV;
+    info.entrypoint = l.entry;
+    info.format = l.format;
     info.stage = stage;
     info.num_samplers = static_cast<Uint32>(samplers);
     info.num_uniform_buffers = static_cast<Uint32>(uniforms);
@@ -117,6 +137,10 @@ SDL_GPUGraphicsPipeline* Gpu::pipeline(const PipelineDesc& d) {
 
 SDL_GPUSampler* Gpu::sampler(SDL_GPUFilter filter, SDL_GPUSamplerAddressMode mode, bool compare) {
     SDL_GPUSamplerCreateInfo info{};
+    if (compare && language(device_).format == SDL_GPU_SHADERFORMAT_WGSL) {   // SDL cannot compare there yet: see lightAt in surface.glsl
+        compare = false;
+        filter = SDL_GPU_FILTER_NEAREST;
+    }
     info.min_filter = info.mag_filter = filter;
     info.address_mode_u = info.address_mode_v = info.address_mode_w = mode;
     info.enable_compare = compare;

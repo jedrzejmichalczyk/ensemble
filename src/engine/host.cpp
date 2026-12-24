@@ -13,16 +13,19 @@ namespace {
 }  // namespace
 
 #ifdef __EMSCRIPTEN__
-// The other half of these is in web/index.html.
+// The other half of these is in web/page.html.
 
-// A page in the background gets no frames. It is woken once when it goes there, to save: it may never come back.
+// A page in the background gets no frames. It has one more turn when it goes there, to save: it may never come back.
 EM_ASYNC_JS(void, hostNextFrame, (), {
-    const over = new AbortController();
-    await new Promise((go) => {
-        requestAnimationFrame(go);
-        document.addEventListener("visibilitychange", go, {signal: over.signal});
-    });
-    over.abort();
+    if (!document.hidden || Module.asleep) {
+        const over = new AbortController();
+        await new Promise((go) => {
+            requestAnimationFrame(go);
+            document.addEventListener("visibilitychange", go, {signal: over.signal});
+        });
+        over.abort();
+    }
+    Module.asleep = document.hidden;
     Module.onFrame?.();
 });
 EM_JS(void, hostPlaying, (int on), { Module.playing = !!on; });

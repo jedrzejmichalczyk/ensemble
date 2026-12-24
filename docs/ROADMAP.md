@@ -70,6 +70,10 @@ leaders show that the plan decides ([numbers](PLAYTESTING.md)). Whether it is te
 Missing: people cannot climb steep rock; there are no rivers and no sea; nobody lives beyond the mountains yet, so arriving is the
 end; the rival uses neither boulders nor fire.
 
+**The web version** is an experiment. It becomes official, for Chrome and Edge on Windows and Mac, once SDL 3.6 is released and the game
+runs at about 60 pictures a second on an ordinary computer and 30 on a laptop without a graphics card of its own. The desktop
+stays the main version.
+
 ## Still open
 
 - Is reaching the Tool Age still an ending, or only a step on the way?

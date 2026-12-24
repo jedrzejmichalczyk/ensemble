@@ -3,7 +3,7 @@
 #define FRAME_SET 3
 #include "common.glsl"
 #include "surface.glsl"
-layout(set = 2, binding = 3) uniform sampler2D heightMap;   // r = ground height at tile corners, (N+1)^2 texels
+PICTURE(3, heightMap);   // r = ground height at tile corners, (N+1)^2 texels
 layout(location = 0) in vec3 vWorld;
 layout(location = 0) out vec4 oColor;                       // premultiplied
 
@@ -14,7 +14,7 @@ float pen(float f, float width) { return pen(f, width, fwidth(f)); }
 void main() {
     vec2 xz = vWorld.xz, pl = plane(vWorld);
     vec2 uv = (xz + 0.5) / (F.screen.z + 1.0);
-    float depth = -texture(heightMap, uv).r;
+    float depth = -texture(AT(heightMap), uv).r;
     if (depth < 0.0) discard;
     float t = F.sunDir.w, px = 1.0 / F.right.w;
     float d = depth + (noise(xz * 1.1) - 0.5) * 0.16 + (noise(xz * 3.7 + t * 0.07) - 0.5) * 0.05;

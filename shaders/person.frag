@@ -3,6 +3,7 @@
 #define FRAME_SET 3
 #include "common.glsl"
 #include "surface.glsl"
+#include "cover.glsl"
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec4 vColor;
@@ -46,11 +47,7 @@ vec3 firelight(vec3 p, vec3 n) {    // as pointLights, but modelling the form mo
 }
 
 void main() {
-    if (P.params.y < 0.995) {
-        int some = int(P.params.y * 4.0 + hash(floor(gl_FragCoord.xy)));
-        if (some == 0) discard;
-        gl_SampleMask[0] = (((1 << some) - 1) * 17) >> (int(gl_FragCoord.x + gl_FragCoord.y * 2.0) & 3);
-    } else gl_SampleMask[0] = ~0;
+    thin(P.params.y);
 
     vec3 n = normalize(vNormal), view = normalize(cross(F.right.xyz, F.up.xyz)), r = vRest;
     float close = smoothstep(120.0, 420.0, F.right.w);       // fine detail only where there are pixels for it

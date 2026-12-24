@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ensemble</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #1c1613; }
+canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+main { position: fixed; inset: 0; background: #1c1613; display: grid; place-content: center; justify-items: center; gap: 1.2em;
+       color: #ddcba8; font: 21px/1.5 Georgia, serif; text-align: center; padding: 2em; pointer-events: none; }
+main p { margin: 0; max-width: 34em; }
+main button { font: inherit; color: inherit; background: #382513; border: 1px solid #a8967a; padding: .3em 1.4em; pointer-events: auto; cursor: pointer; }
+main [hidden], main[hidden] { display: none; }
+</style>
+</head>
+<body>
+<!-- No line in here may begin with a hash: Emscripten would take it for a command. -->
+<canvas id="canvas" tabindex="-1"></canvas>
+<main><p>The people are waking up. This takes a few seconds.</p><button hidden>Play again</button></main>
+<script>
+// The half of src/engine/host.cpp that only a page can do.
+const canvas = document.getElementById("canvas"), board = document.querySelector("main"), again = board.querySelector("button");
+function say(text, over) {
+    board.querySelector("p").textContent = text;
+    board.hidden = !text;
+    again.hidden = !over;
+}
+again.onclick = () => location.reload();
+
+async function whatIsMissing() {
+    const advice = " Ensemble runs in a current Chrome or Edge on a computer.";
+    if (!navigator.gpu) return "This browser does not let a page use the graphics card (WebGPU)." + advice;
+    if (!("Suspending" in WebAssembly)) return "This browser is too old for the game, or has JSPI switched off." + advice;
+    const card = await navigator.gpu.requestAdapter();
+    if (!card) return "The browser found no graphics card it can use. A newer driver may help.";
+    if (!card.features.has("float32-filterable")) return "This graphics card cannot do what the game needs (float32-filterable).";
+    return "";
+}
+
+// At once: without JSPI the game's own code fails before it gets as far as preRun.
+const missing = whatIsMissing().then((text) => { if (text) say(text); return text; });
+
+let frames = 0, since = 0;
+var Module = {
+    canvas,
+    // The options of the game may follow the address: ensemble.html?--seed=7&--no-sound
+    arguments: [...new URLSearchParams(location.search)].flat().filter(Boolean),
+    playing: false,         // set by host.cpp
+    fingers: false,         // read by host.cpp
+    preRun: [() => {
+        addRunDependency("browser");
+        missing.then((text) => { if (!text) setTimeout(() => removeRunDependency("browser"), 50); });    // time to show the words above
+    }],
+    onFrame() {
+        const now = performance.now();
+        if (!since) say(""), since = now;
+        if (++frames, now - since < 1000) return;
+        document.title = `Ensemble (${Math.round(frames * 1000 / (now - since))} fps)`;
+        frames = 0, since = now;
+    },
+    onExit(code) { Module.playing = false; say(code ? "The game has stopped. The console of the browser knows more." : "The valley is kept in this browser.", true); },
+    onAbort(what) { Module.playing = false; say("The game has crashed: " + what, true); },
+};
+
+addEventListener("beforeunload", (e) => { if (Module.playing) e.preventDefault(); });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// A wheel turns in steps of 120, fingers in anything. On a Mac both look like fingers; the menu of the game has a setting.
+canvas.addEventListener("wheel", (e) => {
+    Module.fingers = e.wheelDelta === undefined ? e.deltaMode === 0 : e.wheelDeltaX % 120 !== 0 || e.wheelDeltaY % 120 !== 0;
+}, {capture: true, passive: true});
+
+// While Cmd is held a Mac browser never tells that another key went up, and the next press would pass for a repeat.
+addEventListener("keydown", (e) => {
+    if (!e.metaKey || e.key === "Meta") return;
+    if (e.repeat) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    } else setTimeout(() => dispatchEvent(new KeyboardEvent("keyup", {key: e.key, code: e.code, metaKey: true, bubbles: true})));
+}, true);
+
+// Escape belongs to the game in full screen too, where the browser allows it. Held down it still leaves.
+document.addEventListener("fullscreenchange", () => {
+    if (document.fullscreenElement) navigator.keyboard?.lock?.(["Escape"]).catch(() => {});
+    else navigator.keyboard?.unlock?.();
+});
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

@@ -3,6 +3,7 @@
 #define FRAME_SET 3
 #include "common.glsl"
 #include "surface.glsl"
+#include "cover.glsl"
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec4 vColor;
@@ -12,11 +13,7 @@ layout(location = 5) in vec3 vOrigin;
 layout(location = 0) out vec4 oColor;
 
 void main() {
-    if (vTint.a < 0.995) {  // thin a thing by covering only some of a pixel's four samples
-        int some = int(vTint.a * 4.0 + hash(floor(gl_FragCoord.xy)));
-        if (some == 0) discard;
-        gl_SampleMask[0] = (((1 << some) - 1) * 17) >> (int(gl_FragCoord.x + gl_FragCoord.y * 2.0) & 3);
-    } else gl_SampleMask[0] = ~0;
+    thin(vTint.a);
     if (vWorld.y > vParams.z) discard;
     vec3 albedo = mix(vColor.rgb, vTint.rgb, vColor.a) * vParams.w;
     vec3 matter = pow(albedo, vec3(1.55)) * 0.98;   // weathered: nothing out here is clean or bright
@@ -31,7 +28,7 @@ void main() {
         float body = clamp(dot(n, toEye()), 0.0, 1.0), up = clamp(own.y * 1.05, 0.0, 1.3);
         float heat = body * 0.75 + lick * 0.95 - up * 0.62;
         if (heat < 0.30) discard;
-        gl_SampleMask[0] = heat < 0.38 ? 0x1 : heat < 0.46 ? 0x5 : heat < 0.54 ? 0x7 : ~0;
+        COVER(heat < 0.38 ? 0x1 : heat < 0.46 ? 0x5 : heat < 0.54 ? 0x7 : ~0);
         vec3 flame = mix(vec3(1.5, 0.16, 0.015), vec3(3.4, 1.05, 0.14), smoothstep(0.42, 0.80, heat));
         flame = mix(flame, vec3(5.0, 3.0, 1.0), smoothstep(0.85, 1.25, heat));
         c = mix(c, flame * (0.55 + 0.45 * vParams.y), smoothstep(0.0, 0.4, vParams.y));
