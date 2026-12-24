@@ -14,9 +14,7 @@ enum class M : int {
     Hammerstone, Basket /* origin at the handle, hangs down */, FishInHand /* mouth at origin, 0.3 long along +Y */,
     MeatHaunch, FlintLump, LogBundle /* logs along +Z, centred */, Torch, Flute,
     Strand /* of beads, hanging from the origin */, Pelts /* a rolled bundle, across X */,
-    // --- animals. Body: centre of the barrel at origin. Heads: neck joint at origin.
-    DeerBody, DeerHead, WolfBody, WolfHead, LionBody, LionHead, BearBody, BearHead, MammothBody, MammothHead /* with tusks, no trunk */,
-    ThinLeg, ThickLeg /* unit segments like limbs, hoof/paw at y=1 */, MammothLeg, Tail /* unit segment */, TrunkSegment /* unit segment */,
+    // Animals are in creature.h.
     Ribcage,        // what is left of a carcass, ~0.7 long along Z, resting on y=0
     // --- trees. Stump top is at y=0.35; everything else pivots there, so it can fall.
     Stump,

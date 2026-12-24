@@ -17,7 +17,7 @@ layout(std140, set = 3, binding = 1) uniform Person {
 } P;
 layout(location = 0) out vec4 oColor;
 
-const int SKIN = 0, HAIR = 1, FUR = 2, HIDE = 3, BONE = 4, EYE = 5, PIGMENT = 6;
+const int SKIN = 0, HAIR = 1, FUR = 2, HIDE = 3, BONE = 4, EYE = 5, PIGMENT = 6, PELT = 8, SHAG = 9, WET = 10;
 const vec3 CHIN = vec3(0.0, 0.932, 0.022);
 
 // A stroke of pigment laid on with fingers: solid in the middle, broken where the skin is rough.
@@ -52,7 +52,7 @@ void main() {
     vec3 n = normalize(vNormal), view = normalize(cross(F.right.xyz, F.up.xyz)), r = vRest;
     float close = smoothstep(120.0, 420.0, F.right.w);       // fine detail only where there are pixels for it
     float open = vColor.a, night = F.sunColor.w;
-    vec3 albedo = vColor.rgb * P.dye[clamp(vStuff, 0, 7)].rgb;
+    vec3 albedo = vColor.rgb * P.dye[vStuff == PELT || vStuff == SHAG ? FUR : clamp(vStuff, 0, 7)].rgb;
     vec2 flat_ = abs(n.y) > 0.75 ? r.xz : r.xy + vec2(r.z * 0.8, r.z * 0.3);
     float rough = 0.6, gloss = 0.06, power = 18.0, soft = 0.0, rim = 0.35;
 
@@ -134,6 +134,14 @@ void main() {
         }
         gloss = vStuff == HAIR ? 0.22 : 0.07, power = 12.0, rim = 0.75;
         n = normalize(n + F.right.xyz * (streak - 0.5) * 0.3 * close);
+    } else if (vStuff == PELT || vStuff == SHAG) {      // the coat of a beast, combed back and down
+        vec2 comb = vec2(dot(r, vec3(0.6, 0.86, -0.50)), dot(r, vec3(0.0, -0.50, -0.86)));
+        float streak = noise(comb * vec2(150.0, 26.0)), clump = noise(comb * vec2(48.0, 11.0) + 7.0);
+        albedo *= (0.70 + 0.32 * streak + 0.30 * clump) * mix(0.45, 1.06, smoothstep(0.1, 0.9, open));
+        gloss = 0.10, power = 12.0, rim = 0.70;
+        n = normalize(n + (F.right.xyz * (streak - 0.5) * 0.35 + F.up.xyz * (clump - 0.5) * 0.30) * max(close, 0.35));
+    } else if (vStuff == WET) {
+        gloss = 0.9, power = 60.0, rough = 0.2, rim = 0.2;
     } else if (vStuff == HIDE || vStuff == PIGMENT) {
         vec3 weave = noised(flat_ * 95.0), crease = noised(flat_ * 32.0 + 11.0);
         n = normalize(n + (F.right.xyz * (weave.y * 0.10 + crease.y * 0.10) + F.up.xyz * (weave.z * 0.10 + crease.z * 0.10)) * max(close, 0.3));
@@ -152,7 +160,7 @@ void main() {
     vec3 sunDir = F.sunDir.xyz, sun = F.sunColor.rgb;
     float ndl = dot(n, sunDir), shade_ = shadow(vWorld + n * mix(0.02, 0.010, close)) * (1.0 - 0.72 * clouds(vWorld) * (0.35 + 0.65 * (1.0 - night)));
     float lit = smoothstep(-0.02, 0.85, ndl) * shade_ * mix(0.42, 1.0, smoothstep(0.0, 0.7, open));
-    vec3 sky = F.ambient.rgb * mix(vec3(0.66, 0.52, 0.40), vec3(0.94, 1.02, 1.16), 0.5 + 0.5 * n.y) * mix(0.12, 0.92, open) * (1.0 + (1.0 - close) * (0.25 + 1.1 * night));
+    vec3 sky = skyAndEarth(n) * mix(0.16, 1.0, open) * (1.0 + (1.0 - close) * (0.25 + 1.1 * night));
     vec3 half_ = normalize(sunDir + view);
     float facing = clamp(dot(n, view), 0.0, 1.0), edge = pow(1.0 - facing, 3.2);
     vec3 lamps = firelight(vWorld, n) * mix(0.25, 1.0, open);

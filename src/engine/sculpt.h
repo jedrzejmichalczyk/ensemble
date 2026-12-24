@@ -36,6 +36,7 @@ public:
     Clay& melt(float k) { melt_ = k; return *this; }
     Clay& color(glm::vec3 c) { color_ = c; return *this; }
     Clay& pairedFrom(int b) { paired_ = b; return *this; }
+    Clay& supple(float k) { supple_ = k; return *this; }                     // how far a joint is felt in the skin around it
 
     void ball(glm::vec3 c, glm::vec3 r, glm::vec3 turn = {0, 0, 0});        // turn: angles about x, y, z
     void limb(glm::vec3 a, glm::vec3 b, float ra, float rb);
@@ -60,7 +61,7 @@ private:
     void add(Mass m);
     std::vector<Mass> all_;
     int bone_ = 0, paired_ = 1 << 20;
-    float melt_ = 0.02f;
+    float melt_ = 0.02f, supple_ = 0.013f;
     glm::vec3 color_{1};
     bool mirror_ = false;
 };
@@ -79,6 +80,7 @@ struct Lock {
     glm::vec3 root{1}, tip{1};
     float blunt = 0;                // 0 a point, 1 no taper
     int sides = 5;
+    std::vector<float> widths;      // a horn or a tusk: as thick as this at every point, smooth and evenly coloured
 };
 void addLock(Skin& out, const Lock& l, const Painter& paint, float soft = 0);     // soft: shaded like what it lies on
 

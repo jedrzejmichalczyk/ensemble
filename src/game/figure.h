@@ -13,7 +13,8 @@ enum Bone : int {       // paired bones: right, then left
     ArmR, ArmL, ForeR, ForeL, HandR, HandL, ThighR, ThighL, ShinR, ShinL, FootR, FootL, Apron, BoneCount
 };
 enum class Build : int { Man, Woman, Child, Count };
-enum class Stuff : int { Skin, Hair, Fur, Hide, Bone, Eye, Pigment, Plain, Count };
+enum class Stuff : int { Skin, Hair, Fur, Hide, Bone, Eye, Pigment, Plain, Count,       // up to here each has a dye of its own
+                         Pelt = Count, Shag /* long hair on a beast */, Wet /* a nose, an eye */ };
 
 enum class Wear : int {  // everything a figure can be put together from
     ManBody, WomanBody, ChildBody,
@@ -22,6 +23,7 @@ enum class Wear : int {  // everything a figure can be put together from
     Cape, Mantle, WolfHood, Teeth, Beads, Feathers,
     Mane, Topknot, Ropes, Braids, Loose, Mop,
     BeardLong, BeardShort,
+    Deer, Antlers, Spikes /* what a doe carries */, Wolf, Lion, Bear, Mammoth,     // whole beasts, see creature.h
     Count
 };
 
@@ -47,7 +49,7 @@ struct Figures {
 };
 Figures sculptFigures(bool portraits);
 
-struct Person {                 // one figure to draw
+struct Person {                 // one figure to draw, on two legs or on four
     glm::vec4 bone[BoneCount * 3];
     glm::vec4 params;           // x wind phase, y opacity
     glm::vec4 dye[static_cast<size_t>(Stuff::Count)];

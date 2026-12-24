@@ -28,6 +28,13 @@ float shadow(vec3 p) {
     return s / 9.0;
 }
 
+// What reaches a surface from everywhere but the sun: the sky above it, and the light that comes back up from sunlit grass or snow.
+vec3 skyAndEarth(vec3 n) {
+    vec3 sky = F.ambient.rgb * mix(vec3(0.62, 0.52, 0.42), vec3(0.94, 1.02, 1.16), 0.5 + 0.5 * n.y);
+    vec3 earth = mix(vec3(0.225, 0.170, 0.098), vec3(0.330, 0.350, 0.400), F.ambient.w);
+    return sky + F.sunColor.rgb * earth * (0.30 + 1.1 * max(F.sunDir.y, 0.0)) * (0.62 - 0.38 * n.y);
+}
+
 vec3 pointLights(vec3 p, vec3 n) {
     vec3 sum = vec3(0.0);
     for (int i = 0; i < int(F.screen.w); ++i) {
@@ -176,7 +183,7 @@ vec3 shade(vec3 albedo, vec3 n, vec3 p, vec2 where, float occlusion, float rough
     float ndl = dot(n, F.sunDir.xyz), day = 1.0 - F.sunColor.w;
     float open = shadow(p + n * 0.05) * (1.0 - 0.72 * clouds(p) * (0.35 + 0.65 * day));
     float lit = smoothstep(-0.05, 0.85, ndl) * open;
-    vec3 sky = F.ambient.rgb * mix(vec3(0.62, 0.52, 0.42), vec3(0.94, 1.02, 1.16), 0.5 + 0.5 * n.y);
+    vec3 sky = skyAndEarth(n);
     float edge = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
     vec3 half_ = normalize(F.sunDir.xyz + view);
     float gloss = pow(max(dot(n, half_), 0.0), 22.0) * 0.16 * open;

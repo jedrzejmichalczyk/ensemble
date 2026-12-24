@@ -194,7 +194,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
         const vec3 side = glm::normalize(glm::cross(vec3(0, 1, 0), back)), up = glm::cross(back, side);
         focus = vec3(cam.target.x, height(w, cam.target) + pose.lift, cam.target.y);
         const float half = pose.height / 2, wide = half * cam.screen.x / cam.screen.y;
-        f.viewProj = glm::ortho(-wide, wide, -half, half, 38.2f, 158.2f)      // nothing in front of the sitter
+        f.viewProj = glm::ortho(-wide, wide, -half, half, pose.height < 1.7f ? 38.2f : 35.0f, 158.2f)      // nothing in front of the sitter
                     * glm::lookAt(focus + back * 40.0f, focus, up);
         f.right = vec4(side, cam.screen.y / pose.height);
         f.up = vec4(up, f.up.w);

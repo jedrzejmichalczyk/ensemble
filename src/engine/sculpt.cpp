@@ -112,7 +112,7 @@ void Clay::touch(vec3 p, Paint& out) const {
         if (d < da) db = da, b = a, da = d, a = id;
         else if (d < db) db = d, b = id;
     }
-    const float wb = std::exp(-(std::max(db, 0.0f) - std::max(da, 0.0f)) / 0.013f);
+    const float wb = std::exp(-(std::max(db, 0.0f) - std::max(da, 0.0f)) / supple_);
     out.bone[0] = a, out.bone[1] = db < 1e2f ? b : a;
     out.share = 1 / (1 + wb);
 }
@@ -238,17 +238,17 @@ void addLock(Skin& out, const Lock& l, const Painter& paint, float soft) {
         if (glm::length(side) < 1e-3f) side = glm::cross(dir, vec3(0.3f, 1, 0.2f));
         last = side = glm::normalize(side);
         const vec3 up = glm::cross(side, dir);
-        const float w = l.width * glm::mix(std::pow(std::max(1 - t, 0.0f), 0.80f) * (0.72f + 1.1f * t) * std::min(1.0f, 0.35f + 5 * t), 1.0f, l.blunt);
+        const float w = !l.widths.empty() ? l.widths[i] : l.width * glm::mix(std::pow(std::max(1 - t, 0.0f), 0.80f) * (0.72f + 1.1f * t) * std::min(1.0f, 0.35f + 5 * t), 1.0f, l.blunt);
         for (uint32_t s = 0; s < S; ++s) {
             const float a = 6.2831853f * static_cast<float>(s) / static_cast<float>(S) + 1.5707963f;
             const vec3 out_ = side * std::cos(a) + up * std::sin(a) * l.thick;
             const vec3 own = glm::normalize(side * std::cos(a) * l.thick + up * std::sin(a));
             Paint p;
-            p.color = glm::mix(l.root, l.tip, t) * (std::sin(a) > 0.9f ? 1.18f : std::sin(a) < -0.2f ? 0.50f : s % 2 ? 0.74f : 0.96f);
+            p.color = glm::mix(l.root, l.tip, t) * (!l.widths.empty() ? 1.0f : std::sin(a) > 0.9f ? 1.18f : std::sin(a) < -0.2f ? 0.50f : s % 2 ? 0.74f : 0.96f);
             const vec3 at = l.spine[i] + out_ * w;
             p.ink = 0.5f;
             if (paint) paint(at, own, p);
-            out.v.push_back(pack(at, glm::normalize(glm::mix(own, flat, soft)), p, glm::mix(0.45f, 1.0f, std::min(1.0f, t * 1.8f))));
+            out.v.push_back(pack(at, glm::normalize(glm::mix(own, flat, soft)), p, !l.widths.empty() ? 1.0f : glm::mix(0.45f, 1.0f, std::min(1.0f, t * 1.8f))));
         }
     }
     for (uint32_t i = 0; i + 1 < n; ++i)
