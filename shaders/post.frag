@@ -23,8 +23,8 @@ float crevices(float d) {
     for (int i = 0; i < N; ++i) {
         float r = 0.07 + 0.95 * pow((float(i) + 0.5) / float(N), 1.5), a = turn + float(i) * 2.39996;
         vec2 o = vec2(cos(a), sin(a)) * r * unit;
-        float one = clamp(texture(AT(scene), vUv + o).a, d - 7.0, d + 7.0), two = clamp(texture(AT(scene), vUv - o).a, d - 7.0, d + 7.0);
-        float h = 0.5 * (one + two) - d;
+        float one = texture(AT(scene), vUv + o).a, two = texture(AT(scene), vUv - o).a;
+        float h = 0.5 * (clamp(one, d - 7.0, d + 7.0) + clamp(two, d - 7.0, d + 7.0)) - d;
         if (staged()) {         // through a lens it is one over the distance that runs evenly along a plane
             float deep = max(F.lens.y - d, 0.3);
             h = deep - 2.0 / (1.0 / max(F.lens.y - one, 0.3) + 1.0 / max(F.lens.y - two, 0.3));

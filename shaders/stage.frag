@@ -48,14 +48,20 @@ vec3 caveIn() {
     float crack = 1.0 - smoothstep(0.0, 0.016, abs(noise(w * vec2(0.9, 1.7) + mid.yz * 0.10 + fine.yz * 0.012 + 57.0) - 0.5));
     c *= 1.0 - 0.45 * crack * smoothstep(0.45, 0.65, noise(w * 0.9 + 77.0));
 
-    const vec3 RED = vec3(0.235, 0.050, 0.022), BLACK = vec3(0.022, 0.018, 0.018), GOLD = vec3(0.34, 0.170, 0.045);
+    const vec3 RED = vec3(0.150, 0.026, 0.012), BLACK = vec3(0.022, 0.018, 0.018), GOLD = vec3(0.34, 0.170, 0.045);
     float wake = 0.035;
     painted(c, w, vec2(-4.05, 3.38), 1.10, 49, BLACK, 0.06, wake);
     painted(c, w, vec2(-2.90, 3.62), 0.74, 49, RED, -0.05, wake);
     painted(c, w, vec2(-2.05, 3.72), 0.80, 50, BLACK, 0.10, wake);
-    painted(c, w, vec2(-4.30, 0.66), 0.80, 48, BLACK, 0.05, wake);
-    painted(c, w, vec2(-3.52, 0.74), 0.66, 48, RED, -0.04, wake);
-    painted(c, w, vec2(-2.92, 0.70), 0.56, 55, BLACK, 0.0, wake);
+    painted(c, w, vec2(-4.20, 0.36), 0.62, 48, BLACK, 0.05, wake);
+    painted(c, w, vec2(-3.58, 0.40), 0.52, 48, RED, -0.04, wake);
+    painted(c, w, vec2(-3.02, 0.38), 0.48, 55, BLACK, 0.0, wake);
+    if (S.land.w > 0.5)     // a whole tribe has been here: where the title has its letters, hands upon hands
+        for (int i = 0; i < 26; ++i) {
+            float k = float(i), at = 1.0 + floor(k / 7.0);
+            vec2 p = vec2(-4.35 + 0.34 * mod(k, 7.0) + 0.16 * mod(at, 2.0) + 0.16 * hash(vec2(k, 3.0)), 0.62 + at * 0.44 + 0.22 * hash(vec2(k, 5.0)));
+            blown(c, w, p, 0.30 + 0.10 * hash(vec2(k, 7.0)), hash(vec2(k, 9.0)) < 0.5 ? 47 : 57, hash(vec2(k, 11.0)) < 0.45 ? RED : hash(vec2(k, 13.0)) < 0.5 ? BLACK : GOLD, (hash(vec2(k, 17.0)) - 0.5) * 1.1);
+        }
     blown(c, w, vec2(-2.38, 1.22), 0.40, 47, RED, 0.12);
     blown(c, w, vec2(-2.05, 0.92), 0.37, 57, RED, -0.20);
     blown(c, w, vec2(-1.98, 1.42), 0.37, 57, BLACK, 0.30);

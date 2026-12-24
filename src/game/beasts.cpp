@@ -598,6 +598,12 @@ class Beasts : public Part {
                 pose.headPitch = 0.45f * up + std::sin(t * 5) * 0.06f;
                 pose.headYaw = std::sin(t * 1.6f) * 0.35f;
                 pose.roll = std::sin(t * 1.6f) * 0.05f;
+            } else if (mammoth) {                                   // in a tableau only: up against the light, trunk high
+                const float up = 0.80f + 0.20f * std::sin(t * 0.8f);
+                pose.rear = 0.50f * up;
+                pose.headPitch = -0.30f - 0.12f * std::sin(t * 1.7f);
+                pose.headYaw = std::sin(t * 1.1f) * 0.30f;
+                pose.roll = std::sin(t * 0.9f) * 0.05f;
             } else {
                 pose.offset.y -= (e.type == Type::Lion ? 0.2f : 0.1f) * s.bodyY;
                 pose.headPitch += 0.34f;

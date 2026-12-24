@@ -30,6 +30,7 @@ public:
     void open(Tableau t);                               // raises the land; takes a moment
     Tableau showing() const;
     float age() const;                                  // seconds since it was opened
+    glm::vec3 onRock() const;                           // how far the wall of the cave has moved in the last picture: pixels aside and down, and its scale
     // alive: 0 a drawing on rock .. 1; house: 0 dark .. 1; bars: black above and below, as a share of the height
     void build(glm::vec2 screen, float dt, float alive, float bars, float house, DrawList& out);
 

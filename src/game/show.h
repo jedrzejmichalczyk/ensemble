@@ -1,0 +1,56 @@
+// When a great moment is shown, and how it comes and goes: the game goes dark, a drawing on rock is lit, the drawing
+// wakes, lives for a few breaths and sinks back into the rock. The game waits meanwhile; any key ends it.
+#pragma once
+#include "engine/ui.h"
+#include "game/theatre.h"
+#include "sim/world.h"
+
+namespace game {
+
+class Show {
+public:
+    explicit Show(const Models& m) : theatre_(m) {}
+
+    bool wanted = true;                                 // the player may have had enough of them
+    uint8_t seen = 0;                                   // which have been shown in this game; kept with the saves
+    void newGame(uint8_t alreadySeen);
+
+    void title();                                       // the cave; it stays until something else is asked for
+    void begin(Tableau t, bool stays = false);          // stays: until end(), for the last picture of a game
+    void end();                                         // sink back now
+    void skip();                                        // ... or simply be gone
+    void onEvents(const sim::World& w, int player);     // looks for moments worth a picture; call it every tick
+    void consider(const sim::World& w, int player);     // ... and begins one when the time is right; call it every frame
+
+    bool on() const { return phase_ != Phase::Off; }                                    // the game has to wait
+    bool covers() const { return on() && phase_ != Phase::Fall && phase_ != Phase::Rise; }   // the stage has the screen
+    bool speaking() const { return on() && !onTitle() && !(stays_ && spoken()); }       // nobody else may
+    bool stays() const { return on() && stays_ && phase_ != Phase::Rise; }
+    bool onTitle() const { return covers() && theatre_.showing() == Tableau::Cave; }
+    bool dark() const { return phase_ == Phase::Off || (phase_ == Phase::Rise && t_ < 0.05f); }
+    float house() const;                                // light on the game while the curtain falls or rises
+    Tableau showing() const { return theatre_.showing(); }
+    float alive() const { return alive_; }
+    glm::vec3 onRock() const { return theatre_.onRock(); }
+
+    void build(glm::vec2 screen, float dt, DrawList& out);      // only while it covers the game
+    void advance(float dt);                                     // ... and this always
+    void draw(engine::Ui& ui, glm::vec2 screen) const;          // the words
+    void rehearse(Tableau t, float at);                         // for the studio: as it stands so many seconds after the curtain rose
+
+private:
+    enum class Phase : uint8_t { Off, Fall, Drawn, Wake, Live, Sink, Shut, Rise } phase_ = Phase::Off;
+    void go(Phase p) { phase_ = p, t_ = 0; }
+    bool spoken() const { return phase_ == Phase::Live && t_ > 6.5f; }
+
+    Theatre theatre_;
+    Tableau next_ = Tableau::Count;                     // what the curtain is falling for
+    bool stays_ = false, nextStays_ = false;
+    float t_ = 0, alive_ = 0, light_ = 0, said_ = 0;    // seconds in this phase; how far the picture has woken; the house light; seconds since the words began
+    Tableau due_ = Tableau::Count;                      // seen coming, waiting for a quiet moment
+    bool dueStays_ = false;
+    uint32_t dueAt_ = 0, dueUntil_ = 0;                 // ticks
+    bool longNight_ = false;
+};
+
+}  // namespace game

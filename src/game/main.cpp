@@ -99,6 +99,10 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
     Renderer renderer(gpu, world, models);
     engine::Ui ui(gpu);
     Theatre theatre(models);
+    Hud hud(1);
+    Camera cam;
+    cam.screen = size;
+    if (args.has("--title")) hud.showTitle(true);
     const Uint64 before = SDL_GetPerformanceCounter();
     theatre.open(which);
     SDL_Log("%s: raised in %.2f s", nameOf(which), static_cast<double>(SDL_GetPerformanceCounter() - before) / static_cast<double>(SDL_GetPerformanceFrequency()));
@@ -110,6 +114,8 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
     for (int i = 0; i < frames; ++i) {
         theatre.build(size, frames > 1 ? 1 / 30.0f : 0, alive, bars, 1, list);
         ui.begin(size, static_cast<float>(size.y) / 1080);
+        hud.onRock = theatre.onRock();
+        if (args.has("--title")) hud.draw(ui, world, cam);
         char tail[16];
         SDL_snprintf(tail, sizeof tail, "-%03d.png", i);
         renderer.draw(list, ui, size, frames > 1 ? file.substr(0, file.rfind(".png")) + tail : file);
@@ -118,6 +124,7 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
 }
 
 int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
+    if (args.has("--title")) return rehearse(args, seed, size, Tableau::Cave);
     if (args.has("--tableau")) {
         for (int i = 0; i < static_cast<int>(Tableau::Count); ++i)
             if (args.text("--tableau") == nameOf(static_cast<Tableau>(i))) return rehearse(args, seed, size, static_cast<Tableau>(i));
@@ -182,7 +189,6 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
 
     if (args.has("--elders")) hud.showElders();
     if (args.has("--wall")) hud.showWall();
-    if (args.has("--title")) hud.showTitle(true);
     ViewState view = hud.view();
     view.revealAll = args.has("--reveal");
     view.lineUp = static_cast<int>(args.number("--lineup", 0));

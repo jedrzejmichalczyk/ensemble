@@ -40,6 +40,7 @@ public:
     void showElders();                                                      // what the elders know, before a crossing
     void showTitle(bool canContinue);                                       // the opening screen, over a sleeping valley
     bool onTitle() const;
+    glm::vec3 onRock{0, 0, 1};                                              // what is painted on the wall of the cave moves with it: pixels aside and down, and scale
     void note(const sim::World& w, const char* text);
 
 private:

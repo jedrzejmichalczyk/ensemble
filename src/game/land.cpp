@@ -95,7 +95,7 @@ float Land::plain(vec2 at) const {
     float wet = 0;
     if (river > 0) {
         const float mid = riverAt + riverRun * at.y + std::sin(at.y / 31.0f + 0.6f) * std::min(at.y * 0.16f, 11.0f) + std::sin(at.y / 83.0f) * std::min(at.y * 0.14f, 26.0f);
-        wet = 1 - smooth(river * 0.5f, river * 0.5f + 2.5f + at.y * 0.03f, std::abs(at.x - mid) + (noise(at / 4.0f, seed + 47) - 0.5f) * river * 0.4f);
+        wet = smooth(dropFrom + 6, dropFrom + 26, d) * (1 - smooth(river * 0.5f, river * 0.5f + 2.5f + at.y * 0.03f, std::abs(at.x - mid) + (noise(at / 4.0f, seed + 47) - 0.5f) * river * 0.4f));
     }
     if (lake.z > 0) {
         const vec2 e = (at - vec2(lake)) / vec2(lake.z, lake.w);

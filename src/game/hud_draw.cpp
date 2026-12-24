@@ -726,17 +726,29 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
     };
     if (st.title) {
         st.regions.push_back({{0, 0}, st.screen});
-        const float x = st.screen.x / 2, y = st.screen.y;
-        ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.42f});
-        ui.glyph(engine::GlMammoth, {x - 330 * s, y * 0.17f}, 130 * s, kOchre);
-        ui.glyph(engine::GlHunter, {x + 200 * s, y * 0.17f}, 130 * s, kOchre);
-        centred(ui, "Ensemble", {x, y * 0.30f}, 120 * s, kBone, Font::Title);
-        centred(ui, "Six people, one fire, and winter on its way", {x, y * 0.30f + 56 * s}, 30 * s, kBone);
-        float at = y * 0.55f;
-        if (st.canContinue) { choice("Continue", {x, at}, 300, Act::Newest); at += 72 * s; }
-        choice("The crossing", {x, at}, 300, Act::Crossing);
-        choice("New valley", {x, at + 72 * s}, 300, Act::NewValley);
-        choice("Quit", {x, at + 144 * s}, 300, Act::Quit);
+        // Painted on the wall of the cave, see Tableau::Cave. The places are those of a picture 1600 by 900, which the eye of the theatre keeps in the middle.
+        const float u = std::min(st.screen.y, st.screen.x / 1.62f) / 900;
+        auto wall = [&](float x, float y) { return st.screen * 0.5f + vec2(x - 800, y - 450) * u * onRock.z + vec2(onRock); };
+        const vec4 coal{0.050f, 0.034f, 0.028f, 0.95f}, ochre{0.42f, 0.085f, 0.030f, 0.97f};
+        ui.painted("Ensemble", wall(50, 306) + vec2(2.2f, 2.6f) * u, 95 * u, {0.95f, 0.74f, 0.44f, 0.30f}, 1.15f);
+        ui.painted("Ensemble", wall(50, 306), 95 * u, coal, 1.2f);
+        for (int i = 0; i < 23; ++i) {      // a row of dots, the oldest sign there is
+            const vec2 p = wall(58 + static_cast<float>(i) * 24.5f, 344 + 4 * std::sin(static_cast<float>(i) * 1.7f));
+            ui.stroke(p, p + vec2(1.5f, 0.5f) * u, 7.0f * u, 6.2f * u, ochre);
+        }
+        float y = 420;
+        auto item = [&](const char* label, Act act) {
+            const vec2 p = wall(56, y - 44), b = vec2(330, 60) * u;
+            const bool over = chosen(p, b, act);
+            if (over) ui.glyph(engine::GlHand, wall(46, y - 52), 66 * u, ochre);
+            ui.painted(label, wall(over ? 122 : 62, y), 33 * u, over ? ochre : coal, over ? 1.5f : 1.3f);
+            st.regions.push_back({p, b, act});
+            y += 62;
+        };
+        if (st.canContinue) item("Continue", Act::Newest);
+        item("The crossing", Act::Crossing);
+        item("New valley", Act::NewValley);
+        item("Quit", Act::Quit);
         return;
     }
     ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
