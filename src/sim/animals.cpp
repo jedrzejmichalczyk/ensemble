@@ -26,31 +26,35 @@ void World::tickAnimal(Entity& e) {
         for (uint16_t slot : actors_)
             if (const Entity& h = ents_[slot]; isHuman(h.type) && !h.downed() && !h.within && distance(h.pos, e.pos) < best && !firelit(h.pos)) {
                 best = distance(h.pos, e.pos);
-                e.task = Task::Attack;
                 e.target = h.id;
-                e.work = Work::None;
             }
+        if (Entity* prey = get(e.target); prey && isHuman(prey->type) && best < (e.type == Type::Bear || !night() ? 4 : 8)) stalk(e, *prey);
     }
     switch (e.task) {
+        case Task::Menace: menace(e); break;
         case Task::Attack: {
             Entity* t = get(e.target);
             const bool leave = !t || t->type == Type::Carcass || t->downed() || t->within || distance(e.pos, e.home) > 17 || e.stuck > 60 ||
                                (beast && beat % 10 == 0 && firelit(e.pos));
             if (leave) {
                 // Having brought somebody down, a predator is content to slink away for a while.
-                if (beast && t && t->downed()) e.cooldown = 50 * kTicksPerSecond;
+                const int rest = beast && t && t->downed() ? (e.type == Type::Wolf ? 50 : 120) * kTicksPerSecond : 0;
                 idle(e);
+                e.rushing = 0;
+                e.cooldown = rest;
                 e.task = Task::Flee;
                 walkTo(e, e.home);
                 break;
             }
             if (e.work == Work::Throw) {  // a lunge or a toss of the tusks
                 if (++e.workTick == 8 && gap(e.pos, *t) < def(e.type).range + 0.6_fx) {
-                    hurt(*t, def(e.type).damage, Cause::Claws, e.id);
+                    pounce(e, *t);
+                    if (!isAnimal(e.type) || e.task != Task::Attack) break;
                 }
                 if (e.workTick >= 16) { e.work = Work::None; e.workTick = 0; }
                 break;
             }
+            if (!e.cooldown && e.rushing <= now_ && distance(e.pos, t->pos) > 3.5_fx) e.rushing = now_ + 4 * kTicksPerSecond;   // room for a charge
             const Fixed body = isAnimal(e.type) ? def(e.type).radius * 0.5_fx : 0_fx;
             if (approach(e, *t, def(e.type).range + body) && e.cooldown == 0) {
                 e.work = Work::Throw;

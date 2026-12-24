@@ -109,6 +109,22 @@ void World::fight(Entity& e) {
             return;
         }
     }
+    if (e.work == Work::Brace) e.work = Work::None;
+    if (isAnimal(t->type) && t->type != Type::Deer && e.work == Work::None && t->task == Task::Attack) {
+        if (e.type == Type::Hunter && t->target == e.id && t->rushing > now_) {   // it comes: butt in the ground, point up
+            halt(e);
+            turnTo(e, t->pos);
+            e.work = Work::Brace;
+            return;
+        }
+        const Vec2 from = normalize(e.pos - t->pos);
+        if (e.cooldown > 4 && t->target != e.id && dot(t->facing, from) > -0.3_fx && distance(e.pos, t->pos) < 6) {   // it is busy with somebody else: round to its flank
+            halt(e);
+            sidestep(e, normalize(Vec2{from.y, -from.x} * (t->facing.x * from.y > t->facing.y * from.x ? -1 : 1) + from * (distance(e.pos, t->pos) < 3 ? 0.5_fx : 0_fx)));
+            turnTo(e, t->pos);
+            return;
+        }
+    }
     const Def& d = def(e.type);
     const Player& pl = player(e.owner);
     const bool atlatl = e.type == Type::Hunter && pl.has(Tech::Atlatl);
@@ -130,13 +146,21 @@ void World::fight(Entity& e) {
         e.work = Work::Throw;
         e.workTick = 0;
     }
-    turnTo(e, t->pos);
+    hurl(e, *t);
+}
+
+// 18 ticks from cocking the arm to standing ready again.
+void World::hurl(Entity& e, Entity& t) {
+    const Def& d = def(e.type);
+    const Player& pl = player(e.owner);
+    const bool atlatl = e.type == Type::Hunter && pl.has(Tech::Atlatl);
+    turnTo(e, t.pos);
     ++e.workTick;
     if (e.workTick == 9) {
         int dmg = d.damage + (atlatl ? 3 : 0);
-        if (isBuilding(t->type)) dmg = std::max(1, dmg / 3);
+        if (isBuilding(t.type)) dmg = std::max(1, dmg / 3);
         if (pl.owed) dmg = std::max(1, dmg * 3 / 4);
-        throwSpear(e, *t, dmg, pace);
+        if (!isHuman(t.type) || e.darts) throwSpear(e, t, dmg, atlatl ? 10 : 8);
         e.cooldown = d.reload;
     }
     if (e.workTick >= 18) { e.work = Work::None; e.workTick = 0; }
@@ -147,6 +171,7 @@ void World::hurt(Entity& v, int damage, Cause cause, Id by) {
     if (v.type == Type::Bear && winter() && v.task == Task::Idle) damage *= 3;  // speared in its sleep
     if (v.type == Type::Hunter && damage > 2 && players_[v.owner].has(Tech::Shields)) damage = damage * 3 / 4;
     const Entity* a = get(by);
+    if (a && isHuman(a->type) && isAnimal(v.type) && v.type != Type::Deer && cause == Cause::Spear && dot(v.facing, normalize(a->pos - v.pos)) < 0) damage = damage * 3 / 2;   // behind the ribs
     if (a && isHuman(a->type) && isHuman(v.type) && a->owner != v.owner) {
         if (v.wary <= now_ && !child(v)) {                          // out of nowhere
             damage *= 2;
@@ -217,6 +242,8 @@ void World::perish(Entity& v, Cause cause, Id by) {
         }
     if (v.type == Type::Cave) { v.owner = 0; v.hp = def(v.type).hp; return; }  // rock does not fall; its people are driven out
     if (!isAnimal(v.type)) { remove(v); return; }
+    if (v.type == Type::Wolf)                                       // one of them dead is one too many
+        nearby(v.pos, 9, [&](Entity& w) { if (w.type == Type::Wolf && w.id != v.id && distance(w.pos, w.home) > 5) slink(w, 60, true); });
     if (a && a->owner && !connected(a->pos, v.pos, 0, 0.6_fx))      // it staggers its last few steps, not into a thicket
         if (const auto open = nearestConnected(a->pos, v.pos); open && distance(center(*open), v.pos) < 4) v.pos = center(*open);
     v.was = v.type;
@@ -243,11 +270,22 @@ void World::stand(Entity& v, const Entity& a, int damage) {
         }
         return;
     }
+    if (isAnimal(a.type) && company(v.pos, v.owner, 6) < match(a)) {   // too few to go for it: close ranks, and call for the hunters
+        std::vector<Entity*> band;
+        nearby(v.pos, 6, [&](Entity& f) {
+            const bool free = f.task == Task::Idle || f.task == Task::Gather || f.task == Task::Warm || f.task == Task::Supper || f.id == v.id;
+            if (f.owner == v.owner && isHuman(f.type) && !f.downed() && !f.within && free && f.task != Task::Hold && f.task != Task::Tend && !(f.id == v.id && f.pushed && f.task != Task::Idle && f.task != Task::Gather)) band.push_back(&f);
+        });
+        ring(band, v.pos, now_ + 5 * kTicksPerSecond);
+        for (uint16_t slot : actors_)
+            if (Entity& f = ents_[slot]; f.owner == v.owner && f.type == Type::Hunter && f.task == Task::Idle && !f.sick && !f.scared(now_) && distance(f.pos, v.pos) < 14) { f.home = f.pos; begin(f, Task::Attack, by); }
+        return;
+    }
     if (a.owner != v.owner) {  // the band stands together
         for (uint16_t slot : actors_) {
             Entity& f = ents_[slot];
             if (f.id == v.id || f.owner != v.owner || !isHuman(f.type) || f.downed() || child(f) || f.sick || f.scared(now_) || (raider && f.type == Type::Gatherer)) continue;
-            const bool busy = f.task == Task::Attack || f.task == Task::Move || f.task == Task::Tend || f.task == Task::Rest || f.hasLoot();
+            const bool busy = f.task == Task::Attack || f.task == Task::Move || f.task == Task::Tend || f.task == Task::Rest || f.task == Task::Hold || f.hasLoot();
             if (busy || distance(f.pos, v.pos) > (f.type == Type::Hunter ? 13 : 7)) continue;
             f.home = f.lastWork == Type::None ? f.pos : f.home;
             begin(f, Task::Attack, by);
@@ -272,6 +310,10 @@ void World::stand(Entity& v, const Entity& a, int damage) {
 void World::stampede(Entity& v, const Entity& a) {
     const Id by = a.id;
     const Vec2 from = a.pos;
+    if (quails(v)) {
+        if (v.task != Task::Flee) slink(v, 30, true);
+        return;
+    }
     // Cornered by several, a beast does not stay with the first one.
     if (v.task == Task::Attack && v.type != Type::Deer && v.target != by && distance(from, v.pos) < 6 && rng_.range(0, 99) < 35) {
         v.target = by;
@@ -280,16 +322,16 @@ void World::stampede(Entity& v, const Entity& a) {
     for (uint16_t slot : actors_) {  // the herd reacts as one
         Entity& h = ents_[slot];
         if (h.type != v.type || distance(h.pos, v.pos) > 5) continue;
+        if (h.task == Task::Attack || (h.task == Task::Flee && quails(h))) continue;
         h.work = Work::None;
         if (h.type == Type::Deer) {
             h.task = Task::Flee;
             if (overTheEdge(h, normalize(h.pos - from))) continue;
             const Vec2 run = h.pos + normalize(h.pos - from) * rng_.between(4, 7);
             walkTo(h, run);
-        } else if (h.task != Task::Attack) {
-            h.task = Task::Attack;
-            h.target = by;
-            halt(h);
+        } else {
+            h.aggressive = true;                                    // everybody knows by now
+            lunge(h, by);
         }
     }
 }

@@ -23,8 +23,10 @@ struct Id {
     friend bool operator==(Id, Id) = default;
 };
 
-enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle, Supper };
-enum class Work : uint8_t { None, Swing, Throw, Eat };  // what the body is doing right now
+enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle, Supper,
+    Hold,                      // people: stand together, spears planted
+    Menace };                  // beasts: circle, creep or warn before they strike;
+enum class Work : uint8_t { None, Swing, Throw, Eat, Brace };  // what the body is doing right now
 
 enum class Cause : uint8_t { None, Spear, Claws, Cold, Hunger, Illness, Trunk, Rock, Fire, Fall };   // of harm
 
@@ -86,6 +88,8 @@ struct Entity {
     int nerve = 100;           // courage against other people
     uint32_t broke = 0;        // has lost heart: no attacking until then
     int darts = 1;             // spears to throw at people; one more never leaves the hand
+    uint32_t spell = 0;        // people: stand together until then; beasts: how long they weigh it up
+    uint32_t rushing = 0;      // beasts: at full charge until then
     bool scared(uint32_t now) const { return broke > now; }
     bool wavers(uint32_t now) const { return nerve < kWavers && wary > now && !scared(now); }
     uint32_t grownAt = 0;      // children cannot hunt, fell trees or build until then
@@ -157,7 +161,8 @@ struct Player {
 
 struct Command {
     enum Kind : uint8_t { Move, AttackMove, Target, Build, Train, Research, CancelJob, Rally, Stop, Rest, Kindle,
-        Pack                   // the hearth in `units`; type: what to take most of, BerryBush, Tree or None for a light load
+        Pack,                  // the hearth in `units`; type: what to take most of, BerryBush, Tree or None for a light load
+        Hold                   // stand together, spears outwards, until told otherwise
     } kind = Stop;
     uint8_t player = 0;
     std::vector<Id> units;     // who is told
@@ -183,6 +188,9 @@ struct Event {
         Ambushed,              // `target` was struck by somebody they had not seen
         Broke,                 // `target` has lost heart and runs; value 1: an enemy of `player` has
         Clash,                 // hand to hand; value 1: the blow landed
+        Stalked,               // `who`, a beast of `type`, has its eye on `target`, and somebody has seen it
+        DrivenOff,             // ... it has thought better of it
+        Impaled,               // the beast `target` has run onto the spear of `who`
         Marrow,                // `value` bones were cracked for the fat in them
         Lean,                  // `value` evenings on lean meat alone
         Snared,                // a hare hangs in the snare `who`
@@ -340,6 +348,21 @@ private:
     void updateRegions();
     void feel(Entity& e);                                           // cold, illness, healing
     void recover(Entity& e);
+    // hunt.cpp
+    bool hunts(const Entity& beast, uint8_t owner) const;
+    int company(Vec2 at, uint8_t owner, Fixed radius = 3);
+    int match(const Entity& beast);
+    void stalk(Entity& beast, Entity& prey);
+    void menace(Entity& beast);
+    void alarm(Entity& beast, Entity& prey);
+    void lunge(Entity& beast, Id at);
+    void pounce(Entity& beast, Entity& prey);
+    void slink(Entity& beast, int rest, bool driven);
+    bool quails(const Entity& beast) const;
+    void ring(const std::vector<Entity*>& band, Vec2 mid, uint32_t until);
+    void huddle(Entity& e, Vec2 to, uint32_t until);
+    void hold(Entity& e);
+    void hurl(Entity& e, Entity& at);
     // nerve.cpp
     bool menaces(const Entity& f, uint8_t owner) const;
     Fixed notice(const Entity& e, const Entity& stranger) const;

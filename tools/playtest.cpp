@@ -45,6 +45,7 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
                          flint, the hearth for anything) and run home. Loot counts once it is home.
                          hunt WHO #id tears a building down instead: slow, but it hides nothing
   rest WHO               stop WHO
+  hold WHO               stand together, spears planted: beasts think twice, and a charging one runs onto the points
   child                  raise a child at the hearth
   hunter                 teach a gatherer the spear at the lodge
   learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling
@@ -168,6 +169,9 @@ struct Game {
                 case Event::Strangers: s = "! smoke to the " + std::string(bearing(home(), e.at)) + ": " + std::to_string(e.value) + " strangers have camped at " + at(e.at); bad = true; break;
                 case Event::Spotted: s = "! " + nameOf(e.who) + " shouts: a rival with a spear at " + at(e.at); bad = true; break;
                 case Event::Ambushed: s = "! " + nameOf(e.target) + " is struck by somebody nobody had seen, at " + at(e.at); bad = true; break;
+                case Event::Stalked: if (quiet(e, 200)) s = "! a " + lower(def(e.type).name) + " at " + at(e.at) + " threatens " + nameOf(e.target) + (e.type == Type::Bear ? ": back away, or hold with 3 hunters" : ": do not run, hold together"), bad = true; break;
+                case Event::DrivenOff: s = "a " + lower(def(e.type).name) + " has had enough and slinks away"; break;
+                case Event::Impaled: s = "a " + lower(def(e.type).name) + " has run onto the spear of " + nameOf(e.who); break;
                 case Event::Broke: s = e.value ? "a rival has lost heart and runs, at " + at(e.at) : "! " + nameOf(e.target) + " has lost heart and runs; until they recover they obey only move and rest"; bad = !e.value; break;
                 case Event::Robbed: s = "! " + nameOf(e.who) + " of the rival tribe is plundering your " + lower(nameOf(e.target)) + " at " + at(e.at) + ": bring the thief down before they are home, and you get it back"; bad = true; break;
                 case Event::Recovered: s = "a thief is down, " + std::to_string(e.value) + goods(e.type) + " recovered"; break;
@@ -378,6 +382,7 @@ struct Game {
             news += std::string("  the wind blows to the ") + to + "\n";
         } else if (verb == "rest") c.kind = Command::Rest;
         else if (verb == "stop") c.kind = Command::Stop;
+        else if (verb == "hold") c.kind = Command::Hold;
         else return fail("no such order, see playtest --help");
         w.apply(c);
         hear();
@@ -451,6 +456,7 @@ struct Game {
                 else if (e.type == Type::Cave) o << (w.denned(e) && w.visible(kMe, tileOf(e.pos)) ? ", something lives in it" : e.owner ? "" : ", free or unknown");
                 else if (def(e.type).hp) o << ", hp " << e.hp;
                 if (isAnimal(e.type) && e.task == Task::Attack) o << ", ATTACKING";
+                if (isAnimal(e.type) && e.task == Task::Menace) o << ", THREATENING";
                 o << ")";
             }
             o << '\n';

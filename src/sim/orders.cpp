@@ -98,6 +98,14 @@ void World::apply(const Command& given) {
             }
             break;
         }
+        case Command::Hold: {
+            Vec2 mid;
+            for (const Entity* e : people) mid += e->pos * Fixed::ratio(1, static_cast<int>(people.size()));
+            if (!people.empty() && !walkable(tileOf(mid))) mid = people[0]->pos;
+            for (Entity* e : people) { idle(*e); e->lastWork = Type::None; }
+            ring(people, mid, ~0u);
+            break;
+        }
         case Command::Target:
             if (const Entity* t = find(c.target); t && !ripe(t->type)) deny(Deny::Bare);
             else if (t)

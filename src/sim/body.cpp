@@ -43,7 +43,7 @@ void World::tickHuman(Entity& e) {
     switch (e.task) {
         case Task::Idle:
             if (e.type == Type::Hunter && !e.scared(now_) && (now_ + e.id.v) % 10 == 0)
-                if (const Entity* foe = nearestFoe(e, 8)) { e.task = Task::Attack; e.target = foe->id; e.home = e.pos; }
+                if (const Entity* foe = nearestFoe(e, 8); foe && (!isAnimal(foe->type) || company(e.pos, e.owner, 6) >= match(*foe))) { e.task = Task::Attack; e.target = foe->id; e.home = e.pos; }
             if (e.task == Task::Idle && !e.aggressive && !child(e) && e.wary <= now_ + 25 * kTicksPerSecond && fetch(e, 9)) break;
             if (e.aggressive && !e.cargo && e.task == Task::Idle && (now_ + e.id.v) % 40 == 0) {  // the stores are empty and nobody is left to fight: home
                 const Entity *mine = nullptr, *theirs = nullptr;
@@ -96,7 +96,8 @@ void World::tickHuman(Entity& e) {
             else if (approach(e, *fire, 0.8_fx)) halt(e);
             break;
         }
-        case Task::Down: break;
+        case Task::Hold: hold(e); break;
+        case Task::Menace: case Task::Down: break;
     }
 }
 

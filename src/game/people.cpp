@@ -439,6 +439,18 @@ Pose practise(float u) {
     return p;
 }
 
+// Low behind the spear, its butt in the ground: whatever comes brings its own weight.
+Pose plant(float breathe) {
+    Pose p;
+    squat(p, 0.27f, 0.13f, 0.17f);
+    p.lean = 0.3f + breathe * 0.015f, p.twist = -0.2f, p.look = 0.18f, p.nod = -0.1f;
+    p.grip = {-0.13f, 0.27f, 0.02f};
+    p.shaft = glm::normalize(vec3(0.06f, 0.46f, 1));
+    p.hand[R] = p.grip;
+    p.hand[L] = p.grip + p.shaft * 0.26f;
+    return p;
+}
+
 // 18 ticks: cock the arm, whip through, let go on tick 9, follow through.
 Pose throwSpear(float u) {
     Pose stand;
@@ -467,7 +479,7 @@ Pose throwSpear(float u) {
 
 // --- the specialist --------------------------------------------------------------------------
 
-enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave };
+enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace };
 enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
 
 struct Memory {
@@ -673,6 +685,7 @@ private:
         else if (!moving && e.task == Task::Rest) act = Act::Rest;
         else if (!moving && (e.task == Task::Warm || e.task == Task::Supper)) act = Act::Warm;
         else if (e.work == Work::Throw) act = Act::Throw;
+        else if (!moving && !child && e.work == Work::Brace) act = Act::Brace;
         else if (target && !moving && target->type == Type::Tree && target->falling()) act = Act::Watch;
         else if (working && e.task == Task::Build) act = Act::Build;
         else if (working && e.task == Task::Tend) act = Act::Tend;
@@ -766,6 +779,7 @@ private:
                 p = heave(static_cast<float>(e.workTick) + c.alpha, boulderRadius(target->seed).toFloat() / scale);
                 break;
             case Act::Practise: p = practise(u); held = Held::Spear; break;
+            case Act::Brace: p = plant(breathe); held = Held::Spear; break;
             case Act::Tend: {
                 step = glm::clamp(reach - 0.45f, -0.1f, 0.3f);
                 kneel(p);

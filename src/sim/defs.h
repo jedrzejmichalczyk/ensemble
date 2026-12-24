@@ -94,9 +94,9 @@ inline constexpr auto kDefs = [] {
         .sight = 4, .amount = 90, .parts = {.hide = 8, .bone = 5, .fat = 5}};
     at(Type::Wolf) = {.name = "Wolf", .kind = Kind::Animal, .hp = 32, .speed = 2.3_fx, .radius = 0.35_fx,
         .sight = 6, .damage = 6, .range = 0.5_fx, .reload = 28, .amount = 30, .parts = {.fur = 5, .bone = 2}};
-    at(Type::Lion) = {.name = "Cave lion", .kind = Kind::Animal, .hp = 105, .speed = 2.6_fx, .radius = 0.45_fx,
+    at(Type::Lion) = {.name = "Cave lion", .kind = Kind::Animal, .hp = 120, .speed = 2.6_fx, .radius = 0.45_fx,
         .sight = 7, .damage = 11, .range = 0.6_fx, .reload = 32, .amount = 110, .parts = {.fur = 12, .bone = 5}};
-    at(Type::Bear) = {.name = "Cave bear", .kind = Kind::Animal, .hp = 180, .speed = 1.9_fx, .radius = 0.55_fx,
+    at(Type::Bear) = {.name = "Cave bear", .kind = Kind::Animal, .hp = 220, .speed = 1.9_fx, .radius = 0.55_fx,
         .sight = 5, .damage = 15, .range = 0.6_fx, .reload = 40, .amount = 260, .parts = {.fur = 16, .bone = 10, .fat = 50}};
     at(Type::Mammoth) = {.name = "Mammoth", .kind = Kind::Animal, .hp = 260, .speed = 1.35_fx, .radius = 0.9_fx,
         .sight = 6, .damage = 26, .range = 0.8_fx, .reload = 44, .amount = 450, .parts = {.hide = 24, .bone = 24, .ivory = 8, .fat = 60}};

@@ -73,6 +73,8 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Learn: return "Learning the spear";
         case Task::Push: return walking ? "Off to the boulder" : "Heaving at the boulder";
         case Task::Kindle: return walking ? "Carrying an ember" : "Laying a fire in the grass";
+        case Task::Hold: return e.work == Work::Brace ? "Spear planted, standing together" : walking && !e.path.empty() ? "Closing ranks" : "Standing together";
+        case Task::Menace: return "";
         case Task::Down: return "Bleeding. Send someone to help";
     }
     return "";
@@ -122,6 +124,13 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         const vec2 p = cam.toScreen({e.pos.x.toFloat(), std::max(w.map().height(e.pos).toFloat(), 0.0f) + 1.75f, e.pos.y.toFloat()});
         const bool runs = e.scared(w.now());
         for (const vec2 off : {vec2(1.5f), vec2(0)}) centred(ui, runs ? "!!" : "!", p + off * st.s, 40 * st.s, off.x > 0 ? kShade : runs ? kRed : kOchre, Font::Title);
+    }
+    for (const Entity& e : w.entities()) {                          // a beast that weighs us up: ! and one that comes: !!
+        const Entity* prey = isAnimal(e.type) && (e.task == Task::Menace || (e.task == Task::Attack && e.rushing > w.now())) ? w.find(e.target) : nullptr;
+        if (!prey || prey->owner != me_ || !w.visible(me_, tileOf(e.pos)) || (e.type == Type::Lion && !e.aggressive)) continue;
+        const vec2 p = cam.toScreen({e.pos.x.toFloat(), std::max(w.map().height(e.pos).toFloat(), 0.0f) + (e.type == Type::Wolf ? 1.0f : 1.7f), e.pos.y.toFloat()});
+        const bool comes = e.task == Task::Attack;
+        for (const vec2 off : {vec2(1.5f), vec2(0)}) centred(ui, comes ? "!!" : "!", p + off * st.s, 72 * st.s, off.x > 0 ? kShade : comes ? kRed : kOchre, Font::Title);
     }
     for (const Entity& e : w.entities()) {                          // who sleeps where
         if (e.owner != me_ || !(isRoof(e.type) || e.type == Type::Hearth)) continue;
@@ -615,7 +624,7 @@ void Hud::drawKeys(Ui& ui) {
         {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}};
     const std::pair<const char*, const char*> right[] = {
         {"N", "point to plants, snares, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
-        {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  F  S  R", "attack-move, set fire, stop, rest"},
+        {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  F  G  S  R", "attack, set fire, stand together, stop, rest"},
         {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
         {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
     const vec2 size = vec2(1420, 640) * s, at = (st.screen - size) * 0.5f;

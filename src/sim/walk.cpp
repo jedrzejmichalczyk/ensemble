@@ -206,7 +206,11 @@ bool World::follow(Entity& e) {
         if (e.hasLoot()) pace = pace * 0.85_fx;  // a thief can be caught
         if (child(e) && !pl.marching) pace = pace * 0.85_fx;
     }
-    if (isAnimal(e.type) && e.task == Task::Move) pace = pace * 0.35_fx;
+    if (isAnimal(e.type)) {
+        if (e.task == Task::Move) pace = pace * 0.35_fx;
+        else if (e.rushing > now_) pace = pace * 1.4_fx;
+        else if (e.type != Type::Deer && e.hp * 3 < def(e.type).hp) pace = pace * 0.7_fx;   // it limps
+    }
     while (e.step < e.path.size()) {
         const Vec2 to = e.path[e.step];
         const Fixed d = distance(e.pos, to);

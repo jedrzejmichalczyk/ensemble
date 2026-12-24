@@ -7,6 +7,7 @@
 #include <optional>
 #include "../tools/leader.h"
 #include "sim/journal.h"
+#include "sim/setup.h"
 #include "sim/world.h"
 
 using namespace sim;
@@ -677,7 +678,7 @@ static void winterNightsAreSleptThrough() {
 // Two tribes that raid each other: far more people run than fall, and whoever has lost heart will not be sent back in.
 static void bandsBreakAndRun() {
     int broke = 0, fell = 0, asked = 0, denied = 0;
-    for (const uint64_t seed : {1, 2}) {
+    for (const uint64_t seed : {2, 4}) {                            // two matches in which both sides go raiding
         World w(seed);
         Bot one(1), two(2);
         while (w.day() < 11) {
@@ -710,6 +711,53 @@ static void bandsBreakAndRun() {
     }
     std::printf("  %d lost heart, %d fell, %d of %d orders refused\n", broke, fell, denied, asked);
     CHECK(broke > fell && fell > 0 && asked > 0 && denied == asked);
+}
+
+// Four foragers and a cave bear: those who go for it are lost, those who stand together are not; and who backs off is left alone.
+static void beastsRespectARing() {
+    struct Tally { int downed = 0, spitted = 0, driven = 0, warned = 0; };
+    auto meet = [](uint64_t seed, Type beast, int beasts, Type who, int n, Command::Kind kind, int apart) {
+        World w(seed);
+        const Setup s{w};
+        const Vec2 home = center(w.map().start[1]), at = s.around(home, 21);
+        auto put = [&](Type t, Vec2 p, int count) {
+            std::vector<uint32_t> before;
+            for (const Entity& e : w.entities()) if (e.type != Type::None) before.push_back(e.id.v);
+            s.herd(t, p, count);
+            std::vector<Id> out;
+            for (const Entity& e : w.entities()) if (e.type != Type::None && std::find(before.begin(), before.end(), e.id.v) == before.end()) out.push_back(e.id);
+            return out;
+        };
+        const std::vector<Id> them = put(beast, at, beasts), us = put(who, at + normalize(home - at) * apart, n);
+        for (const Id i : us) const_cast<Entity*>(w.find(i))->owner = 1;
+        Command c{.kind = kind, .player = 1, .units = us, .target = them[0]};
+        w.apply(c);
+        Tally t;
+        for (int i = 0; i < 1200; ++i) {
+            w.tick();
+            for (const Event& e : w.events()) {
+                const bool ours = std::find(us.begin(), us.end(), e.target) != us.end() || std::find(us.begin(), us.end(), e.who) != us.end();
+                t.downed += ours && e.kind == Event::Downed && e.cause == Cause::Claws;
+                t.spitted += ours && e.kind == Event::Impaled;
+                t.driven += ours && e.kind == Event::DrivenOff;
+                t.warned += ours && e.kind == Event::Stalked;
+            }
+            w.clearEvents();
+        }
+        return t;
+    };
+    Tally rash, ring, wolves;
+    auto add = [](Tally& a, const Tally& b) { a.downed += b.downed, a.spitted += b.spitted, a.driven += b.driven, a.warned += b.warned; };
+    for (uint64_t seed = 1; seed <= 8; ++seed) {
+        add(rash, meet(seed, Type::Bear, 1, Type::Gatherer, 4, Command::Target, 7));
+        add(ring, meet(seed, Type::Bear, 1, Type::Gatherer, 4, Command::Hold, 3));
+        add(wolves, meet(seed, Type::Wolf, 3, Type::Hunter, 3, Command::Hold, 4));
+    }
+    std::printf("  bear: %d down attacking, %d in a ring (%d ran onto a spear, %d gave up after %d warnings); wolves: %d down, %d packs gave up\n",
+                rash.downed, ring.downed, ring.spitted, ring.driven, ring.warned, wolves.downed, wolves.driven);
+    CHECK(rash.downed > 12 && ring.downed * 4 < rash.downed);
+    CHECK(ring.warned > 0 && ring.driven > 0);
+    CHECK(wolves.downed <= 1 && wolves.driven > 0);
 }
 
 static void raidsDecideMatches() {
@@ -941,7 +989,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

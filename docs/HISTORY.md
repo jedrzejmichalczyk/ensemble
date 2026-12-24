@@ -90,6 +90,27 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
 
 **In the game:** anybody grown can hunt deer, carry meat and learn the spear. "Hunter" means who has a spear in hand, not a caste.
 
+## People against beasts (mixed)
+
+- **Lions were killed with thrust spears.** A cave lion from Siegsdorf in Bavaria, about 48,000 years old, has a wound on a rib that fits
+  a wooden spear, thrust by Neanderthals. It may have been lying down when it was struck.
+  [Russo et al. 2023](https://doi.org/10.1038/s41598-023-42764-0)
+- **Bears were speared.** The vertebra from Hohle Fels with a flint point in it is described above.
+  [Münzel and Conard 2004](https://digitalcommons.usf.edu/kip_articles/678)
+- **The planted spear.** With the butt in the ground the beast's own weight drives the point in. It is known from Alutiiq bear hunters and
+  Maasai lion hunters, and from the later bear spears of Europe. For the Ice Age it is a proposal, tested on Clovis points from
+  America, not a find. [Byram et al. 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC11338624), [bear spear](https://en.wikipedia.org/wiki/Bear_spear)
+- **Lions give way to people who come on together.** Hadza hunters drive lions off their kills, though not every lion goes at once.
+  [report](https://csmonitor.com/2002/0813/p18s02-hfks.html)
+- **Wolves test their prey.** One that stands firm is often left alone or pestered until it runs; one that runs is chased. This was seen
+  with elk and bison, not with people. [Hunting behaviour of wolves](https://en.wikipedia.org/wiki/Hunting_behavior_of_gray_wolves),
+  [Yellowstone](https://www.nps.gov/yell/learn/ys-24-1-understanding-the-limits-to-wolf-hunting-ability.htm)
+- **Most bear charges are bluffs.** The advice is not to run but to back away slowly. That is about living bears; nobody has met a cave bear.
+  [US National Park Service](https://www.nps.gov/articles/bearattacks.htm)
+
+**In the game:** all of the above, with numbers of our own. How many people a beast respects, how often a planted spear holds
+and that a dead wolf sends the pack away are guesses. That hunters shared the work, one in front and others at the flank, is likely but not proven.
+
 ## How people fought (mixed)
 
 - At Jebel Sahaba on the Nile, from the end of the Ice Age, 41 of 61 people had been wounded, some of them more than once, men,

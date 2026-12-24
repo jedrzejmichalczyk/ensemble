@@ -147,6 +147,16 @@ void Hud::onTick(const World& w) {
                 if (e.value) { if (fresh(e.kind, 1, 6)) say(w, "One of theirs loses heart and runs", kMoss, &e.at); }
                 else if (fresh(e.kind, 0, 4)) { alarm(e); say(w, name + " has lost heart and runs!", kRed, &e.at); }
                 break;
+            case Event::Stalked:
+                if (!fresh(e.kind, static_cast<uint32_t>(e.type), 12)) break;
+                alarm(e);
+                speed = 1;
+                say(w, e.type == Type::Bear ? "A cave bear rears up at " + name + "! Back away and it lets go, or stand together (G)."
+                       : e.type == Type::Lion ? "A cave lion creeps up on " + name + "! Stand together (G)."
+                                              : "Wolves circle " + name + ". Do not run: stand together (G).", kRed, &e.at, true);
+                break;
+            case Event::DrivenOff: if (fresh(e.kind, static_cast<uint32_t>(e.type), 10)) say(w, "The " + lower(def(e.type).name) + (e.type == Type::Wolf ? " pack has" : " has") + " had enough and slinks away", kMoss, &e.at); break;
+            case Event::Impaled: say(w, "The " + lower(def(e.type).name) + " has run onto " + nameOf(w, e.who) + "'s spear!", kOchre, &e.at); break;
             case Event::Robbed:
                 alarm(e);
                 st.robbed = w.now();
@@ -911,6 +921,9 @@ void Hud::layoutButtons(const World& w) {
         Button& f = add(slot++, engine::GlFire, "Set fire", "Light the dry grass. The wind carries it, beasts run before it, and it spares nobody. Snow, water and worn earth stop it.", SDLK_F);
         f.command.kind = Command::Kindle;
         f.state = w.winter() ? Deny::Damp : Deny::None;
+        Button& g = add(slot++, engine::GlShield, "Stand together", "Close ranks, back to back, spears planted. Wolves and lions think twice, and a charging beast runs onto the points. They stay until told otherwise.", SDLK_G);
+        g.command.kind = Command::Hold;
+        g.command.units = people;
         Button& s = add(slot++, engine::GlStop, "Stop", "Drop what you are doing.", SDLK_S);
         s.command.kind = Command::Stop;
         s.command.units = people;

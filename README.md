@@ -98,6 +98,14 @@ live must reach it. Most groups do not.
   down. Right click the child with an adult.
 - **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
   A hunter is a grown gatherer whom you teach. Hunters can cut wood too, at half the speed.
+- **Beasts weigh you up before they strike.** `!` over a beast means it is thinking about it, `!!` that it comes.
+  Wolves circle and look for whoever is alone, hurt or running. A cave lion creeps up, and the first blow out of hiding is the worst.
+  A bear rears up and warns: back away and it lets go. Many of its charges are only meant to frighten.
+- **Stand together (`G`).** Back to back, spears planted: beasts think twice, and a charging one runs onto the points.
+  People near by do this without being told when they are too few to attack. Four foragers who go for a bear are mostly lost,
+  four who stand together mostly walk away.
+- **To kill a big beast, go in threes or more.** While it is busy with one, the others go round to its flank, where a spear bites
+  half as deep again. A wounded lion or bear runs for its den, limping, and fights to the end there. One dead wolf sends off the pack.
 - **Winter nights are for sleeping.** At the end of the day all come to the fire and eat; what the meal took rises from the hearth.
   Then they go in and sleep till morning, and once everybody sleeps the night flies past. An order keeps somebody up for a
   while, Stop (`S`) puts them on watch all night. Right click a hut to send people in at any time: the hurt mend much faster there.

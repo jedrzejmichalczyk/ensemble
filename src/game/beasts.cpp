@@ -591,6 +591,19 @@ class Beasts : public Part {
             pose.tailLift += 0.25f;
             pose.tailWag += std::sin(t * 7) * 0.35f;
         }
+        if (e.task == Task::Menace) {
+            if (e.type == Type::Bear) {                             // up on its hind legs, swaying, all teeth
+                const float up = glm::clamp(1.2f - 0.5f * std::sin(t * 0.9f), 0.0f, 1.0f);
+                pose.rear = 0.85f * up;
+                pose.headPitch = 0.45f * up + std::sin(t * 5) * 0.06f;
+                pose.headYaw = std::sin(t * 1.6f) * 0.35f;
+                pose.roll = std::sin(t * 1.6f) * 0.05f;
+            } else {
+                pose.offset.y -= (e.type == Type::Lion ? 0.2f : 0.1f) * s.bodyY;
+                pose.headPitch += 0.34f;
+                pose.tailWag = std::sin(t * 9) * (e.type == Type::Lion ? 0.5f : 0.15f);
+            }
+        }
         if (e.work == Work::Throw) {
             const float k = static_cast<float>(e.workTick) + c.alpha;  // blow lands on tick 8 of 16
             const float wind = ramp(k, 0, 5.5f) * (1 - ramp(k, 6, 7.8f));

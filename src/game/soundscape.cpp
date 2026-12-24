@@ -102,6 +102,11 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             }
             case Event::Spotted: case Event::Ambushed: if (mine && rest(RHorn, 14)) { play(S::Horn, 0.8f, 0, 1.1f, 0.5f); beats("X.X.XxX.X.XxX", 0.19f, 0.5f, 0.7f); } break;
             case Event::Broke: if (!e.value) at(w, cam, e.at, S::Cry, 0.7f, 14, 0.2f, 0.12f); break;
+            case Event::Stalked:
+                if (rest(20 + index(e.type), 3)) at(w, cam, e.at, e.type == Type::Lion ? S::Roar : S::Growl, 0.9f, 20, 0.35f, e.type == Type::Bear ? 0.02f : 0.15f);
+                break;
+            case Event::DrivenOff: if (rest(20 + index(e.type), 3)) at(w, cam, e.at, e.type == Type::Wolf ? S::Yelp : S::Growl, 0.6f, 14, 0.2f, 0.1f); break;
+            case Event::Impaled: at(w, cam, e.at, S::Clunk, 0.9f, 14, 0.1f, 0.1f); break;
             case Event::Clash: at(w, cam, e.at, e.value ? S::Clunk : S::Tap, 0.55f, 9, 0.08f, 0.12f); break;
             case Event::Hit:
                 at(w, cam, e.at, S::Thud, 0.6f, 8, 0.08f);
