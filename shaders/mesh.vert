@@ -30,6 +30,10 @@ void main() {
     vColor = aColor;
     vTint = iTint;
     if (aColor.a > 0.0 && aGrain.z > 13u && aGrain.z < 19u && !staged()) vTint.rgb = pow(meadowAt(vec2(iRow0.w, iRow2.w)).color, vec3(1.0 / 1.55));     // grass and heath are as the ground is: see mesh.frag
+    if (aColor.a == 0.0 && aGrain.z == 15u && !staged()) {       // the leaves of trees and bushes: green, then gold, and the few that hang on are brown
+        float light = dot(aColor.rgb, vec3(0.35, 0.50, 0.15));
+        vColor.rgb = mix(mix(vec3(0.80, 0.62, 0.42) * light, vec3(0.88, 1.08, 0.50) * light, smoothstep(0.0, 0.5, F.lens.z)), aColor.rgb * vec3(1.16, 1.02, 0.80), smoothstep(0.55, 1.0, F.lens.w));
+    }
     vParams = iParams;
     vOrigin = vec3(iRow0.w, iRow1.w, iRow2.w);
     vOwn = aPos * vec3(length(vec3(iRow0.x, iRow1.x, iRow2.x)), length(vec3(iRow0.y, iRow1.y, iRow2.y)), length(vec3(iRow0.z, iRow1.z, iRow2.z)));

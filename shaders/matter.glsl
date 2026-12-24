@@ -10,6 +10,7 @@ struct Stuff {
     float through;      // how much light comes through from behind
     float cover;        // how much of the pixel it fills: leaves have edges
     float upright;      // grass is lit as the meadow it belongs to
+    float leaf;         // which of many leaves, 0..1: the lowest fall first, stalks stay
 };
 
 float noise3(vec3 p) {
@@ -58,7 +59,7 @@ float twigEdge(vec2 p, float px) {
 
 Stuff stuffOf(int kind, vec3 albedo, vec3 q, vec4 grain, vec3 n, float px, float odd) {
     if (kind >= BERRY && kind != PAINT) albedo = mix(albedo, vec3(dot(albedo, vec3(0.35, 0.50, 0.15))), 0.30);       // nothing that grows is as gaudy as paint
-    Stuff s = Stuff(albedo, 0.0, 0.10, 20.0, 0.0, 1.0, 0.0);
+    Stuff s = Stuff(albedo, 0.0, 0.10, 20.0, 0.0, 1.0, 0.0, 1.0);
     float round_ = abs(grain.x * 2.0 - 1.0) * 3.14159 * grain.w * 0.5, along = grain.y * 4.0 + odd * 7.0;
     if (kind == ROCK) {
         float big = noise3(q * 1.9 + odd * 9.0), mid = noise3(q * 5.3 + 3.0), fine = noise3(q * 17.0 + 7.0), dust = noise3(q * 53.0), sees = seenAt(53.0, px);
@@ -166,6 +167,7 @@ Stuff stuffOf(int kind, vec3 albedo, vec3 q, vec4 grain, vec3 n, float px, float
         float own = hash(vec2(e.y, odd * 31.0 + floor(q.x * 7.0)));
         s.albedo *= (0.60 + 0.70 * own) * (0.62 + 0.38 * smoothstep(0.0, 0.07, e.x));
         s.albedo = mix(s.albedo, s.albedo * vec3(1.35, 1.0, 0.6), step(0.8, own) * 0.6);
+        s.leaf = e.x < stalk ? 1.0 : hash(vec2(e.y * 3.1, floor(q.x * 5.0) + 7.0 * floor(q.y * 5.0)));
         if (e.x < stalk) s.albedo = vec3(0.10, 0.065, 0.04);
         s.height = own * 0.004;
         s.through = 0.42, s.gloss = 0.14, s.power = 14.0;

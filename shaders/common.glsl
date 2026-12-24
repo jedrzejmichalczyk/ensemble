@@ -28,6 +28,8 @@ vec2 plane(vec3 p) { return vec2(dot(p, F.right.xyz), dot(p, F.up.xyz)); }
 vec3 toEye() { return cross(F.right.xyz, F.up.xyz); }
 // Tableaux are seen through a lens, from an eye that stands in the land. The game itself is not.
 bool staged() { return F.lens.x > 0.0; }
+// How many leaves the winter has taken, in play. Tableaux choose their own.
+float bare() { return staged() ? 0.0 : 0.86 * smoothstep(0.35, 0.05, F.lens.z) * (1.0 - smoothstep(0.58, 0.95, F.lens.w)); }
 vec3 eyeAt() { return F.focus.xyz + toEye() * F.lens.y; }
 // The world pass keeps this in alpha: how near a surface is to the eye, in tiles, counted from the middle of the picture.
 // Occlusion and air are worked out from it afterwards. Bare rock wall has neither.

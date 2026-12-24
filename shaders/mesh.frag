@@ -23,6 +23,7 @@ void main() {
     vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.55)) * 0.98;   // weathered: nothing out here is clean or bright
     float px = length(fwidth(vOwn)) * 0.7, odd = hash(floor(vOrigin.xz * 8.0));
     Stuff s = stuffOf(vKind, matter, vOwn, vGrain, n, px, odd);
+    if (vKind == SPRAY && vColor.a == 0.0) s.cover *= step(bare(), s.leaf);
     if (vKind == PAINT) {
         int glyph = int(vGrain.w * 255.0 + 0.5);
         float a = textureLod(AT(glyphMap), (vec2(glyph % 8, glyph / 8) + mix(vec2(0.02), vec2(0.98), vec2(vGrain.x, 1.0 - vGrain.y))) / 8.0, 0.0).r;

@@ -13,11 +13,13 @@ layout(location = 7) in vec4 iTint;
 layout(location = 8) in vec4 iParams;
 layout(location = 0) out vec2 vGrain;
 layout(location = 1) flat out int vKind;
+layout(location = 2) flat out float vBare;
 #include "instance.glsl"
 void main() {
     vec3 p = placeVertex();
     p.y = min(p.y, iParams.z);
     vGrain = vec2(aGrain.xy) / 255.0;
     vKind = int(aGrain.z);
+    vBare = aColor.a == 0.0 ? bare() : 0.0;
     gl_Position = F.shadowProj * vec4(p, 1.0);
 }
