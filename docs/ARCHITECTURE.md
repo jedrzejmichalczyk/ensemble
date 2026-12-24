@@ -66,7 +66,8 @@ Whatever has come to rest costs next to nothing until something wakes it.
 
 ## The engine (`src/engine`)
 
-- `gpu` wraps SDL3's GPU API, which speaks Vulkan and Metal.
+- `gpu` wraps SDL3's GPU API, which speaks Vulkan, Metal and, for browsers, WebGPU.
+- `host` is what differs between Windows, Mac, Linux and a browser: how fingers on a touchpad arrive, whether Cmd or Ctrl is held.
 - `mesh` is a small modelling kit. There are no model files: mammoths, trees and huts are put together in code.
 - `sculpt` is the finer kit, for people. Clay is a distance field: masses melt into each other, others are pressed
   in or cut away. `cover` wraps it in one skin with bone weights, colour and the darkness of creases baked in, and
@@ -76,6 +77,17 @@ Whatever has come to rest costs next to nothing until something wakes it.
 
 - `audio` is a mixer with positions, fades and echoes. There are no sound files either: `src/game/sounds` makes
   every axe blow, howl and flute note at start-up, and `soundscape` decides when to play them.
+
+### In a browser
+
+The same game, compiled by Emscripten into one page (`web/page.html` around it). What is different:
+
+- Shaders take one more step: GLSL, SPIR-V, and by `naga` to WGSL. WebGPU keeps pictures and samplers apart, so shaders name
+  them with `PICTURE` and `AT` (`shaders/pictures.glsl`); and it is stricter about shadow maps and coverage (`surface.glsl`, `cover.glsl`).
+- SDL is a version of its development, fixed in `cmake/Dependencies.cmake`, because WebGPU only comes with SDL 3.6. Desktops stay on the last release.
+- The loop is the ordinary one. `nextFrame` waits for the browser by suspending the program (JSPI).
+- A page can vanish at any moment. So the valley is saved every minute and whenever the page is hidden, and closing it asks first.
+- `node web/check.cjs build-web/ensemble.html` plays the page in Chromium without a graphics card: it must draw, save and find the save again.
 
 ## Saved games
 

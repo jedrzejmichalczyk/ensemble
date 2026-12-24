@@ -41,6 +41,19 @@ ctest --test-dir build -C Release -j 4
 The first build downloads SDL3, glm, stb and glslang. On Linux, see the package list in
 [build.yml](.github/workflows/build.yml).
 
+### In a browser
+
+An experiment, not yet as good as the real thing. `ensemble-web` among the same artifacts is a single page, `ensemble.html`: open it in
+a current Chrome or Edge on Windows or a Mac. Other browsers and Linux may work, phones do not. Saves stay in that browser on that
+computer. Options go behind the address: `ensemble.html?--seed=7&--no-sound`.
+
+To build it you need [Emscripten](https://emscripten.org) 7.0.5, `glslang-tools` and `cargo install naga-cli`:
+
+```
+emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web
+```
+
 ## The crossing
 
 Choose *The crossing* on the title screen. Your land is dying, and there is a better one beyond the mountains. All who still
@@ -152,10 +165,11 @@ live must reach it. Most groups do not.
 | B | build |
 | A, F, S, R | attack-move, set fire, stop, rest |
 | Arrows, screen edge, middle drag, wheel | camera |
+| Touchpad: two fingers, pinch | slide the land, zoom (if it guesses wrongly, choose in the menu what scrolling does) |
 | Two fingers, pinch (Mac trackpad) | slide the land, zoom |
 | Ctrl or Cmd + 1..9, then 1..9 | groups |
 | H, full stop, comma, backspace | hearth, idle person, idle hunter, last alarm |
-| P, +, −, M, Esc | pause, speed, sound, menu |
+| P, +, −, M, Esc or F10 | pause, speed, sound, menu |
 | F5, F9, F11 (Cmd + S, O, F) | save, load, full screen (the game is also saved every morning, the last three are kept, and when you quit) |
 
 ### Without a mouse

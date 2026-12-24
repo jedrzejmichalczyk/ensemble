@@ -7,6 +7,7 @@
 namespace game {
 
 struct Camera {
+    static constexpr float kNear = 9, kFar = 34;    // how small and how large the height gets in play
     glm::vec2 target{64, 64};   // map point in the centre of the screen
     float height = 17;          // world units from the top to the bottom of the screen
     glm::vec2 screen{1600, 900};

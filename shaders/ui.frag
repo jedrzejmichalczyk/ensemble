@@ -1,9 +1,10 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "noise.glsl"
-layout(set = 2, binding = 0) uniform sampler2D fontMap;
-layout(set = 2, binding = 1) uniform sampler2D glyphMap;
-layout(set = 2, binding = 2) uniform sampler2D minimap;   // rgba, already fogged, one texel per tile
+#include "pictures.glsl"
+PICTURE(0, fontMap);
+PICTURE(1, glyphMap);
+PICTURE(2, minimap);   // rgba, already fogged, one texel per tile
 layout(location = 0) in vec2 vUv;
 layout(location = 1) in vec4 vColor;
 layout(location = 2) flat in vec4 vShape;                 // kind, radius, size
@@ -24,10 +25,10 @@ void main() {
     if (kind == 0) {
         c.a *= clamp(0.5 - box(min(vShape.y, min(vShape.z, vShape.w) * 0.5)), 0.0, 1.0);
     } else if (kind == 1) {
-        c.a *= texture(fontMap, vUv).r;
+        c.a *= texture(AT(fontMap), vUv).r;
     } else if (kind == 2) {  // pigment dabbed on with a finger
         float grit = noise(vPos * 0.45);
-        c.a *= texture(glyphMap, vUv).r * (1.0 - 0.3 * smoothstep(0.62, 0.8, grit));
+        c.a *= texture(AT(glyphMap), vUv).r * (1.0 - 0.3 * smoothstep(0.62, 0.8, grit));
         c.rgb *= 0.82 + 0.36 * noise(vPos * 0.17 + 5.0);
     } else if (kind == 3) {  // a slab of dark stone, knapped round the edges
         float k = vShape.y / 10.0;
@@ -46,7 +47,7 @@ void main() {
         c.rgb *= stone;
         c.a *= clamp(0.5 - d, 0.0, 1.0);
     } else if (kind == 4) {
-        c.rgb *= texture(minimap, vUv).rgb * (0.92 + 0.16 * noise(vPos * 0.3));
+        c.rgb *= texture(AT(minimap), vUv).rgb * (0.92 + 0.16 * noise(vPos * 0.3));
         float d = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
         float px = d / max(fwidth(d), 1e-5) + (noise(vPos * 0.11) - 0.5) * 1.8;
         c.rgb = mix(c.rgb, INK, 1.0 - smoothstep(1.4, 2.6, px));

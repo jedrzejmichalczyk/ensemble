@@ -100,6 +100,6 @@ void main() {
     vec3 light = shape == RING || shape == SHADOW ? vec3(1.0)
                : F.ambient.rgb + F.sunColor.rgb * 0.6 + pointLights(vWorld, vec3(0, 1, 0));
     vec3 c = glows ? fill * 2.8 : mix(fill, INK, ink) * light;
-    a *= vColor.a * smoothstep(0.35, 0.6, texture(sightMap, vWorld.xz / F.screen.z).g);
+    a *= vColor.a * smoothstep(0.35, 0.6, texture(AT(sightMap), vWorld.xz / F.screen.z).g);
     oColor = vec4(c * a, a);
 }

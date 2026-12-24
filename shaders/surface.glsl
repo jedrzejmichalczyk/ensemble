@@ -1,7 +1,21 @@
 // Lighting, fog of war and the cave wall. Fragment shaders of the world pass only.
+#include "pictures.glsl"
+#ifdef BROWSER
+PICTURE(0, shadowMap);
+float lightAt(vec3 c) {     // SDL has no comparison samplers there, so the four depths are compared and blended here
+    vec2 at = c.xy * 2048.0 - 0.5, f = fract(at);
+    ivec2 i = ivec2(floor(at)), top = ivec2(2047);
+    vec4 d = vec4(texelFetch(AT(shadowMap), clamp(i, ivec2(0), top), 0).r, texelFetch(AT(shadowMap), clamp(i + ivec2(1, 0), ivec2(0), top), 0).r,
+                  texelFetch(AT(shadowMap), clamp(i + ivec2(0, 1), ivec2(0), top), 0).r, texelFetch(AT(shadowMap), clamp(i + 1, ivec2(0), top), 0).r);
+    vec4 l = step(vec4(c.z), d);
+    return mix(mix(l.x, l.y, f.x), mix(l.z, l.w, f.x), f.y);
+}
+#else
 layout(set = 2, binding = 0) uniform sampler2DShadow shadowMap;
-layout(set = 2, binding = 1) uniform sampler2D sightMap;    // r visible, g explored, b ashes; one texel per tile
-layout(set = 2, binding = 2) uniform sampler2D glyphMap;    // 8x8 cave paintings
+float lightAt(vec3 c) { return texture(shadowMap, c); }
+#endif
+PICTURE(1, sightMap);    // r visible, g explored, b ashes; one texel per tile
+PICTURE(2, glyphMap);    // 8x8 cave paintings
 
 float shadow(vec3 p) {
     vec4 c = F.shadowProj * vec4(p, 1.0);
@@ -9,7 +23,7 @@ float shadow(vec3 p) {
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 1.0;
     float s = 0.0;
     for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x) s += texture(shadowMap, vec3(uv + vec2(x, y) * 1.4 / 2048.0, c.z - 0.0010));
+        for (int x = -1; x <= 1; ++x) s += lightAt(vec3(uv + vec2(x, y) * 1.4 / 2048.0, c.z - 0.0010));
     return s / 9.0;
 }
 
@@ -38,7 +52,7 @@ vec3 paintings(vec2 p, vec3 rock, float grain) {
     if (any(greaterThan(abs(q), vec2(0.49)))) return rock;
     int glyph = 47 + int(hash(id + 31.7) * 10.99);
     vec2 uv = (vec2(glyph % 8, glyph / 8) + vec2(0.5 + q.x, 0.5 - q.y)) / 8.0;
-    float a = textureLod(glyphMap, uv, 0.0).r;
+    float a = textureLod(AT(glyphMap), uv, 0.0).r;
     a *= smoothstep(0.18, 0.62, noise(p * 2.3) * 0.65 + noise(p * 9.0) * 0.35) * 0.65 + 0.3;  // flaked away
     vec3 pigment = hash(id + 47.0) < 0.62 ? vec3(0.30, 0.070, 0.030) : vec3(0.030, 0.024, 0.024);
     return mix(rock, pigment * (0.85 + grain), a * 0.88);
@@ -89,7 +103,7 @@ vec3 caveWall(vec2 p) {
 float knowledge(vec3 world) {
     vec2 xz = world.xz, pl = plane(world);
     vec2 warp = vec2(noise(xz * 0.8), noise(xz * 0.8 + 7.7)) - 0.5;
-    float g = texture(sightMap, (xz + warp * 1.6) / F.screen.z).g;
+    float g = texture(AT(sightMap), (xz + warp * 1.6) / F.screen.z).g;
     float bristle = noise(vec2(pl.x + pl.y, (pl.y - pl.x) * 6.0) * 1.3) - 0.5;
     g += bristle * 0.22 + (noise(xz * 3.3) - 0.5) * 0.2;
     float margin = min(min(xz.x, xz.y), min(F.screen.z - xz.x, F.screen.z - xz.y));  // the valley ends in rock too
@@ -99,7 +113,7 @@ float knowledge(vec3 world) {
 // What the player does not know yet is still bare rock; what they remember is a faded drawing.
 vec3 fogOfWar(vec3 color, vec3 world, float known) {
     vec2 xz = world.xz;
-    float visible = texture(sightMap, xz / F.screen.z).r;
+    float visible = texture(AT(sightMap), xz / F.screen.z).r;
     visible = smoothstep(0.2, 0.8, visible + (noise(xz * 2.1) - 0.5) * 0.4 * (1.0 - visible));
     if (visible < 1.0) {
         float grey = dot(color, vec3(0.3, 0.6, 0.1));

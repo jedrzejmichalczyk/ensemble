@@ -1,4 +1,4 @@
-// Thin layer over SDL_GPU (Vulkan, Metal). Owns the device and hides upload boilerplate.
+// Thin layer over SDL_GPU (Vulkan, Metal, and WebGPU in a browser). Owns the device and hides upload boilerplate.
 #pragma once
 #include <SDL3/SDL.h>
 #include <cstdint>

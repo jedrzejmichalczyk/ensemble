@@ -3,7 +3,7 @@
 #define FRAME_SET 3
 #include "common.glsl"
 #include "surface.glsl"
-layout(set = 2, binding = 3) uniform sampler2D scene;
+PICTURE(3, scene);
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 oColor;   // light the air adds, and how much of what lies behind still comes through
 
@@ -11,11 +11,11 @@ float sunAt(vec3 p) {
     vec4 c = F.shadowProj * vec4(p, 1.0);
     vec2 uv = c.xy * vec2(0.5, -0.5) + 0.5;
     if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return 1.0;
-    return texture(shadowMap, vec3(uv, c.z - 0.001));
+    return lightAt(vec3(uv, c.z - 0.001));
 }
 
 void main() {
-    float d = textureLod(scene, vUv, 0.0).a;
+    float d = textureLod(AT(scene), vUv, 0.0).a;
     if (d < -60.0 || F.focus.w < 0.0) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
     vec3 eye = toEye();
     vec2 px = (vUv - 0.5) * F.screen.xy * vec2(1.0, -1.0) / F.right.w;
@@ -36,7 +36,7 @@ void main() {
             vec3 q = p + eye * ds * (float(i) + jitter);
             float high = max(q.y - base, 0.0);
             float drift = noise(q.xz * 0.19 + vec2(-t * 0.05, t * 0.02)) * 0.65 + noise(q.xz * 0.53 + vec2(-t * 0.09, 0.0) + q.y * 0.4) * 0.35;
-            float thick = F.focus.w * exp(-high / 1.25) * smoothstep(0.22, 0.78, drift) * smoothstep(0.35, 0.8, texture(sightMap, q.xz / F.screen.z).g);
+            float thick = F.focus.w * exp(-high / 1.25) * smoothstep(0.22, 0.78, drift) * smoothstep(0.35, 0.8, texture(AT(sightMap), q.xz / F.screen.z).g);
             float some = 1.0 - exp(-(thick + 0.006) * ds);
             glow += through * some * (F.air.rgb + sun * sunAt(q));
             through *= 1.0 - some;

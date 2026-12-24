@@ -3,7 +3,7 @@
 #define FRAME_SET 3
 #include "common.glsl"
 #include "surface.glsl"
-layout(set = 2, binding = 3) uniform sampler2D paintMap;   // r trails, g forest floor, b contact shade, a depth of snow; one texel per tile
+PICTURE(3, paintMap);   // r trails, g forest floor, b contact shade, a depth of snow; one texel per tile
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 0) out vec4 oColor;
@@ -40,7 +40,7 @@ void main() {
     vec2 xz = vWorld.xz, pl = plane(vWorld);
     float px = 1.0 / F.right.w;
     vec2 warp = vec2(noise(xz * 1.3), noise(xz * 1.3 + 5.2)) - 0.5;
-    vec4 paint = texture(paintMap, (xz + warp * 0.9) / F.screen.z);
+    vec4 paint = texture(AT(paintMap), (xz + warp * 0.9) / F.screen.z);
     float h = vWorld.y + (noise(xz * 1.7) - 0.5) * 0.22;
     float tuft = noise(pl * vec2(11.0, 4.5)) * 0.65 + noise(pl * vec2(23.0, 10.0)) * 0.35 - 0.5;
     vec3 flatN = normalize(vNormal);
@@ -96,7 +96,7 @@ void main() {
     c = mix(c, c * 0.45, tufts(pl, px) * grassy * 0.5);
 
     // where the fire has been: black, flecked with pale ash, ragged at the edge; green comes back in patches
-    float burn = smoothstep(0.30, 0.62, texture(sightMap, (xz + warp * 1.1) / F.screen.z).b + (noise(xz * 1.9) - 0.5) * 0.5 + tuft * 0.2) * step(0.0, h) * (1.0 - rock * 0.6);
+    float burn = smoothstep(0.30, 0.62, texture(AT(sightMap), (xz + warp * 1.1) / F.screen.z).b + (noise(xz * 1.9) - 0.5) * 0.5 + tuft * 0.2) * step(0.0, h) * (1.0 - rock * 0.6);
     c = mix(c, mix(vec3(0.035, 0.031, 0.029), vec3(0.17, 0.16, 0.15), smoothstep(0.62, 0.86, noise(xz * 6.0) * 0.6 + noise(xz * 14.0) * 0.4)), burn * 0.93);
     grassy *= 1.0 - burn;
     c = mix(c, c * 0.45, pebbles(pl, px) * (1.0 - grassy) * step(0.02, h) * 0.5);
@@ -114,8 +114,8 @@ void main() {
     // shade pooled under trees and around whatever stands: smeared out of its tile grid, then dappled
     vec2 at = (xz + warp * 0.6) / F.screen.z;
     float step_ = 0.75 / F.screen.z;
-    float under = paint.b * 0.36 + 0.16 * (texture(paintMap, at + vec2(step_, step_ * 0.3)).b + texture(paintMap, at - vec2(step_, step_ * 0.3)).b
-                                           + texture(paintMap, at + vec2(-step_ * 0.3, step_)).b + texture(paintMap, at - vec2(-step_ * 0.3, step_)).b);
+    float under = paint.b * 0.36 + 0.16 * (texture(AT(paintMap), at + vec2(step_, step_ * 0.3)).b + texture(AT(paintMap), at - vec2(step_, step_ * 0.3)).b
+                                           + texture(AT(paintMap), at + vec2(-step_ * 0.3, step_)).b + texture(AT(paintMap), at - vec2(-step_ * 0.3, step_)).b);
     float leaves = noise(xz * 2.6) * 0.6 + noise(xz * 6.5) * 0.4;
     float occlusion = smoothstep(0.27, 0.40, under + (leaves - 0.5) * 0.55) * (0.55 + 0.35 * under);
 

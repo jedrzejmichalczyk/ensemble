@@ -82,6 +82,62 @@ jobs:
           path: shot-*.png
           if-no-files-found: ignore
 
+  # The game as one web page, for browsers with WebGPU. An experiment: see "In a browser" in README.md.
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env: { EMSDK_VERSION: 7.0.5, NAGA_VERSION: 31.0.1, PLAYWRIGHT_VERSION: 1.63.0 }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build glslang-tools
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/emsdk
+            ~/.cargo/bin/naga
+          key: web-tools-${{ env.EMSDK_VERSION }}-${{ env.NAGA_VERSION }}
+      - name: Emscripten and naga
+        run: |
+          test -d ~/emsdk || git clone -q --depth 1 https://github.com/emscripten-core/emsdk ~/emsdk
+          ~/emsdk/emsdk install $EMSDK_VERSION
+          ~/emsdk/emsdk activate $EMSDK_VERSION
+          test -x ~/.cargo/bin/naga || cargo install --quiet --locked --version $NAGA_VERSION naga-cli
+
+      - name: Build
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          emcmake cmake -S . -B build-web -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --parallel 4
+      - name: Test the rules
+        run: ctest --test-dir build-web --output-on-failure -j 4
+      - name: Record the determinism checksum
+        run: ~/emsdk/node/*/bin/node build-web/sim_tests.js determinism | grep checksum | tee checksum.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checksum-web
+          path: checksum.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ensemble-web
+          path: build-web/ensemble.html
+
+      # Drawn by the processor: right, but about one picture a second.
+      - name: Play it in Chromium
+        run: |
+          npm install --silent --no-save playwright@$PLAYWRIGHT_VERSION
+          npx playwright install --with-deps chromium
+          node web/check.cjs build-web/ensemble.html shot-web.png
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: picture-web
+          path: shot-web.png
+          if-no-files-found: ignore
+
   # The same tests with every memory access and every overflow watched.
   sanitizers:
     runs-on: ubuntu-24.04
@@ -94,14 +150,16 @@ jobs:
         env: { UBSAN_OPTIONS: "halt_on_error=1:print_stacktrace=1" }
 
   same-world-everywhere:
-    needs: build
+    needs: [build, web]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}      # the web comes last below, and may fail alone
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: checksum-*, path: sums }
-      - name: GCC, MSVC and Clang must agree to the last bit
+      - name: GCC, MSVC, Clang and WebAssembly must agree to the last bit
         run: |
           head sums/*/checksum.txt
           for os in linux macos windows; do test "$(wc -l < sums/checksum-$os/checksum.txt)" = 3; done
           cmp sums/checksum-linux/checksum.txt sums/checksum-macos/checksum.txt
           cmp sums/checksum-linux/checksum.txt sums/checksum-windows/checksum.txt
+          cmp sums/checksum-linux/checksum.txt sums/checksum-web/checksum.txt

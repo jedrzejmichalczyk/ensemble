@@ -31,22 +31,29 @@ add_library(sim STATIC
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
 
-# The game in text, for playtests by agents and for balance statistics. See docs/PLAYTESTING.md.
 find_package(Threads REQUIRED)
-add_executable(playtest tools/playtest.cpp)
-target_link_libraries(playtest PRIVATE sim warnings Threads::Threads)
-add_executable(atlas tools/atlas.cpp)     # a whole land in one picture
-target_link_libraries(atlas PRIVATE sim warnings)
+if(EMSCRIPTEN)                            # a browser. The tests run in Node, with the files of this machine.
+  add_link_options(-sALLOW_MEMORY_GROWTH=1 -sEXIT_RUNTIME=1)
+  set(ENSEMBLE_NODE -sSTACK_SIZE=1MB -sNODERAWFS=1)
+else()
+  # The game in text, for playtests by agents and for balance statistics. See docs/PLAYTESTING.md.
+  add_executable(playtest tools/playtest.cpp)
+  target_link_libraries(playtest PRIVATE sim warnings Threads::Threads)
+  add_executable(atlas tools/atlas.cpp)   # a whole land in one picture
+  target_link_libraries(atlas PRIVATE sim warnings)
+endif()
 
 enable_testing()
 add_executable(sim_tests tests/sim_tests.cpp)
 target_link_libraries(sim_tests PRIVATE sim warnings)
+target_link_options(sim_tests PRIVATE ${ENSEMBLE_NODE})
 # Every case is its own process, so `ctest -j` spreads the long matches over all cores.
 foreach(case fixed determinism trees fishing hunting building fallen fire cooking snow wildfire children crowds orders walls caves hides larder snares fever sleep courage beasts tales gifts burial dying loot raids saving ranges packing falling journey replay)
   add_test(NAME sim.${case} COMMAND sim_tests ${case})
 endforeach()
 add_executable(physics_tests tests/physics_tests.cpp)
 target_link_libraries(physics_tests PRIVATE sim warnings)
+target_link_options(physics_tests PRIVATE ${ENSEMBLE_NODE})
 foreach(case trigonometry throws slopes knocks rest trunks boulders)
   add_test(NAME physics.${case} COMMAND physics_tests ${case})
 endforeach()
@@ -59,7 +66,7 @@ if(ENSEMBLE_GAME)
   include(cmake/Shaders.cmake)
 
   add_library(engine STATIC
-    src/engine/gpu.cpp src/engine/mesh.cpp src/engine/sculpt.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/audio.cpp
+    src/engine/host.cpp src/engine/gpu.cpp src/engine/mesh.cpp src/engine/sculpt.cpp src/engine/ui.cpp src/engine/glyphs.cpp src/engine/audio.cpp
     src/engine/stb_impl.cpp)
   target_include_directories(engine PUBLIC src)
   target_link_libraries(engine PUBLIC SDL3::SDL3 glm::glm PRIVATE stb warnings)
@@ -71,11 +78,20 @@ if(ENSEMBLE_GAME)
     src/game/sounds.cpp src/game/soundscape.cpp)
   target_link_libraries(ensemble PRIVATE engine sim warnings Threads::Threads)
 
-  set(ENSEMBLE_DATA $<TARGET_FILE_DIR:ensemble>/data)
   ensemble_shaders(ensemble ${CMAKE_SOURCE_DIR}/shaders)
-  # A target of its own, so that editing only a shader also refreshes the copy beside the game.
-  add_custom_target(data ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/fonts ${ENSEMBLE_DATA}/fonts
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${ENSEMBLE_SHADER_DIR} ${ENSEMBLE_DATA}/shaders)
-  add_dependencies(data shaders)
+  if(EMSCRIPTEN)
+    # One page with everything in it, so that it opens with a double click. JSPI lets the loop in main.cpp wait for the browser.
+    file(GLOB fonts CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/fonts/*)
+    set_target_properties(ensemble PROPERTIES SUFFIX .html LINK_DEPENDS "${CMAKE_SOURCE_DIR}/web/page.html;${fonts};${ENSEMBLE_SHADERS}")
+    target_link_options(ensemble PRIVATE -sJSPI=1 -sSTACK_SIZE=4MB -sSINGLE_FILE=1 -sEXPORTED_RUNTIME_METHODS=addRunDependency,removeRunDependency
+      "SHELL:--shell-file ${CMAKE_SOURCE_DIR}/web/page.html"
+      "SHELL:--embed-file ${CMAKE_SOURCE_DIR}/assets/fonts@/data/fonts" "SHELL:--embed-file ${ENSEMBLE_SHADER_DIR}@/data/shaders")
+  else()
+    set(ENSEMBLE_DATA $<TARGET_FILE_DIR:ensemble>/data)
+    # A target of its own, so that editing only a shader also refreshes the copy beside the game.
+    add_custom_target(data ALL
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/fonts ${ENSEMBLE_DATA}/fonts
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${ENSEMBLE_SHADER_DIR} ${ENSEMBLE_DATA}/shaders)
+    add_dependencies(data shaders)
+  endif()
 endif()

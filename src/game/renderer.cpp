@@ -240,17 +240,6 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
     Impl& r = *impl_;
     SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(r.gpu.device());
     if (!cmd) fail("command buffer");
-    SDL_GPUTexture* output = nullptr;
-    if (r.gpu.window()) {
-        Uint32 w = 0, h = 0;
-        if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, r.gpu.window(), &output, &w, &h) || !output) {
-            SDL_SubmitGPUCommandBuffer(cmd);  // minimised
-            return;
-        }
-        size = {w, h};
-    }
-    r.resize(size);
-    if (!output) output = r.final.handle;
 
     // --- upload
     std::vector<Instance> all;
@@ -266,6 +255,19 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
     r.particles.write(copy, bits.data(), static_cast<uint32_t>(bits.size() * sizeof(Particle)));
     r.uiVerts.write(copy, ui.vertices().data(), static_cast<uint32_t>(ui.vertices().size() * sizeof(UiVertex)));
     SDL_EndGPUCopyPass(copy);
+
+    // --- where the picture goes. Only now: in a browser it is lost again when memory is mapped for an upload.
+    SDL_GPUTexture* output = nullptr;
+    if (r.gpu.window()) {
+        Uint32 w = 0, h = 0;
+        if (!SDL_WaitAndAcquireGPUSwapchainTexture(cmd, r.gpu.window(), &output, &w, &h) || !output) {
+            SDL_SubmitGPUCommandBuffer(cmd);  // minimised
+            return;
+        }
+        size = {w, h};
+    }
+    r.resize(size);
+    if (!output) output = r.final.handle;
 
     SDL_PushGPUVertexUniformData(cmd, 0, &list.frame, sizeof list.frame);
     SDL_PushGPUFragmentUniformData(cmd, 0, &list.frame, sizeof list.frame);

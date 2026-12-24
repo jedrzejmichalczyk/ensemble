@@ -63,9 +63,9 @@ struct Models {
     std::array<engine::MeshRange, static_cast<size_t>(M::Count)> range{};
     Figures figures;                // the people
 };
-Models buildModels();
+Models buildModels(bool portraits);   // portraits: also the finest figures, see kPortraitPixels
 // One sculptor per subject; each fills its own entries of `range`.
-void sculptPeople(Models& m);
+void sculptPeople(Models& m, bool portraits);
 void sculptBeasts(Models& m);
 void sculptNature(Models& m);
 void sculptCamp(Models& m);

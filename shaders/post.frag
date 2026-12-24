@@ -2,10 +2,11 @@
 #extension GL_GOOGLE_include_directive : require
 #define FRAME_SET 3
 #include "common.glsl"
-layout(set = 2, binding = 0) uniform sampler2D scene;
-layout(set = 2, binding = 1) uniform sampler2D bloom;
-layout(set = 2, binding = 2) uniform sampler2D air;
-layout(set = 2, binding = 3) uniform sampler2D wide;
+#include "pictures.glsl"
+PICTURE(0, scene);
+PICTURE(1, bloom);
+PICTURE(2, air);
+PICTURE(3, wide);
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 oColor;
 
@@ -21,7 +22,7 @@ float crevices(float d) {
     for (int i = 0; i < N; ++i) {
         float r = 0.07 + 0.95 * pow((float(i) + 0.5) / float(N), 1.5), a = turn + float(i) * 2.39996;
         vec2 o = vec2(cos(a), sin(a)) * r * unit;
-        float h = 0.5 * (clamp(texture(scene, vUv + o).a, d - 7.0, d + 7.0) + clamp(texture(scene, vUv - o).a, d - 7.0, d + 7.0)) - d;
+        float h = 0.5 * (clamp(texture(AT(scene), vUv + o).a, d - 7.0, d + 7.0) + clamp(texture(AT(scene), vUv - o).a, d - 7.0, d + 7.0)) - d;
         sum += clamp((h - slack) / (0.35 * r + 0.05), 0.0, 1.0) * (1.0 - smoothstep(1.2, 3.5, h));
     }
     return sum / float(N);
@@ -29,16 +30,16 @@ float crevices(float d) {
 
 void main() {
     float night = F.sunColor.w;
-    vec4 s = texture(scene, vUv);
+    vec4 s = texture(AT(scene), vUv);
     vec3 c = s.rgb;
     float bright = dot(c, vec3(0.3, 0.6, 0.1));
     if (s.a > -60.0 && F.focus.w >= 0.0)      // portraits do without: the ground behind them is seen nearly edge on
         c *= mix(vec3(1.0), vec3(0.30, 0.31, 0.36), crevices(s.a) * (1.0 - smoothstep(0.6, 1.4, bright)));
     vec2 px = 2.0 / F.screen.xy;       // the march is dithered; four taps smooth it out
-    vec4 haze = 0.25 * (texture(air, vUv + px * vec2(0.9, 0.4)) + texture(air, vUv + px * vec2(-0.4, 0.9))
-                        + texture(air, vUv + px * vec2(-0.9, -0.4)) + texture(air, vUv + px * vec2(0.4, -0.9)));
+    vec4 haze = 0.25 * (texture(AT(air), vUv + px * vec2(0.9, 0.4)) + texture(AT(air), vUv + px * vec2(-0.4, 0.9))
+                        + texture(AT(air), vUv + px * vec2(-0.9, -0.4)) + texture(AT(air), vUv + px * vec2(0.4, -0.9)));
     c = c * haze.a + haze.rgb;
-    c += texture(bloom, vUv).rgb * 0.22 + texture(wide, vUv).rgb * mix(0.75, 1.3, night);   // a tight glow and a wide one
+    c += texture(AT(bloom), vUv).rgb * 0.22 + texture(AT(wide), vUv).rgb * mix(0.75, 1.3, night);   // a tight glow and a wide one
 
     c = film(c * mix(1.45, 1.75, night));
     c = pow(c, vec3(1.0 / 1.12));
