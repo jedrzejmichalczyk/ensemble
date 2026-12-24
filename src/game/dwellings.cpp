@@ -1,9 +1,11 @@
 // The shapes of the camp. Nothing here is sawn, nailed or woven: poles are leaned and lashed, skins are laid over them like
 // shingles and held down with stones and the bones of mammoths, and everything that matters is marked with the hand of the tribe.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
+#include "engine/hands.h"
 #include "game/carving.h"
 #include "game/models.h"
 
@@ -688,33 +690,17 @@ void cavePaint(MeshBuilder& b) {
 }  // namespace
 
 void sculptCamp(Models& m) {
-    auto sculpt = [&](M id, void (*shape)(MeshBuilder&)) {
-        shape(m.builder);
-        m.range[static_cast<size_t>(id)] = m.builder.finish();
-    };
-    sculpt(M::HearthStones, hearthStones);
-    sculpt(M::HearthLogs, hearthLogs);
-    sculpt(M::HearthTotem, totem);
-    sculpt(M::HearthTent, leanTo);
-    sculpt(M::Hut, hut);
-    sculpt(M::Rack, rack);
-    sculpt(M::RackFood, rackFood);
-    sculpt(M::Stockpile, stockpile);
-    sculpt(M::PileWood, pileWood);
-    sculpt(M::PileStone, pileStone);
-    sculpt(M::Lodge, lodge);
-    sculpt(M::CampStones, campStones);
-    sculpt(M::Flame, flame);
-    sculpt(M::Cave, cave);
-    sculpt(M::CavePaint, cavePaint);
-    sculpt(M::HideFrame, hideFrame);
-    sculpt(M::Workshop, workshop);
-    sculpt(M::Smokehouse, smokehouse);
-    sculpt(M::BoneHouse, boneHouse);
-    sculpt(M::SpiritPole, spiritPole);
-    sculpt(M::SnareFrame, snareFrame);
-    sculpt(M::Hare, hare);
-    sculpt(M::Scaffold, scaffold);
+    struct Shape { M id; void (*sculpt)(MeshBuilder&); };
+    constexpr Shape shapes[] = {
+        {M::HearthStones, hearthStones}, {M::HearthLogs, hearthLogs}, {M::HearthTotem, totem}, {M::HearthTent, leanTo}, {M::Hut, hut},
+        {M::Rack, rack}, {M::RackFood, rackFood}, {M::Stockpile, stockpile}, {M::PileWood, pileWood}, {M::PileStone, pileStone}, {M::Lodge, lodge},
+        {M::CampStones, campStones}, {M::Flame, flame}, {M::Cave, cave}, {M::CavePaint, cavePaint}, {M::HideFrame, hideFrame},
+        {M::Workshop, workshop}, {M::Smokehouse, smokehouse}, {M::BoneHouse, boneHouse}, {M::SpiritPole, spiritPole}, {M::SnareFrame, snareFrame},
+        {M::Hare, hare}, {M::Scaffold, scaffold}};
+    std::array<MeshBuilder, std::size(shapes)> made;
+    std::array<engine::MeshRange, std::size(shapes)> range;
+    engine::manyHands(made.size(), [&](size_t i) { shapes[i].sculpt(made[i]), range[i] = made[i].finish(); });
+    for (size_t i = 0; i < made.size(); ++i) range[i].first += m.builder.append(made[i]), m.range[static_cast<size_t>(shapes[i].id)] = range[i];
 }
 
 }  // namespace game

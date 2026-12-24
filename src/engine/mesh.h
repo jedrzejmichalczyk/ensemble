@@ -54,6 +54,7 @@ public:
     void skin(const std::vector<glm::vec3>& points, const std::vector<uint32_t>& triangles, const std::vector<glm::vec3>& colors, const std::vector<float>& team = {});     // something sculpted elsewhere
 
     MeshRange finish();  // closes the current mesh and returns where it lives
+    uint32_t append(const MeshBuilder& other);          // all it has finished; returns how far its ranges have moved
     const std::vector<Vertex>& vertices() const { return out_; }
 
 private:

@@ -1,9 +1,9 @@
 #include "engine/mesh.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
-#include <map>
-#include <tuple>
+#include <unordered_map>
 
 namespace engine {
 using glm::vec2, glm::vec3, glm::vec4;
@@ -207,12 +207,14 @@ void MeshBuilder::skin(const std::vector<vec3>& points, const std::vector<uint32
 }
 
 MeshRange MeshBuilder::finish() {
-    using Key = std::tuple<int, int, int, int>;
+    using Key = std::array<int, 4>;
+    struct Mix { size_t operator()(const Key& k) const { uint64_t h = 0; for (const int v : k) h = (h ^ static_cast<uint32_t>(v)) * 0x9e3779b97f4a7c15ull, h ^= h >> 29; return static_cast<size_t>(h); } };
     auto key = [](const Corner& c) {
         const glm::ivec3 q(glm::round(c.p * 4096.0f));
         return Key{q.x, q.y, q.z, c.part};
     };
-    std::map<Key, vec3> smooth;
+    std::unordered_map<Key, vec3, Mix> smooth;
+    smooth.reserve(soup_.size() / 3);
     std::vector<vec3> face(soup_.size() / 3);
     for (size_t t = 0; t < face.size(); ++t) {
         const Corner* c = &soup_[t * 3];
@@ -238,6 +240,12 @@ MeshRange MeshBuilder::finish() {
     wind_.clear();
     *this = [this] { MeshBuilder fresh; fresh.out_ = std::move(out_); return fresh; }();
     return range;
+}
+
+uint32_t MeshBuilder::append(const MeshBuilder& other) {
+    const auto from = static_cast<uint32_t>(out_.size());
+    out_.insert(out_.end(), other.out_.begin(), other.out_.end());
+    return from;
 }
 
 }  // namespace engine

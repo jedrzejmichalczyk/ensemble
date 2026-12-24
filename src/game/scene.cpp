@@ -1,3 +1,4 @@
+#include "engine/hands.h"
 #include "game/palette.h"
 #include "game/parts.h"
 #include <algorithm>
@@ -10,10 +11,15 @@ using glm::mat4, glm::vec2, glm::vec3, glm::vec4;
 
 Models buildModels(bool portraits) {
     Models m;
-    sculptPeople(m, portraits);
-    sculptNature(m);
+    m.figures = sculptFigures(portraits);
     sculptCamp(m);
-    sculptProps(m);
+    constexpr void (*sculptors[])(Models&) = {sculptGear, sculptNature, sculptProps};
+    std::array<Models, std::size(sculptors)> made;
+    engine::manyHands(made.size(), [&](size_t i) { sculptors[i](made[i]); });
+    for (const Models& one : made) {
+        const uint32_t moved = m.builder.append(one.builder);
+        for (size_t i = 0; i < m.range.size(); ++i) if (one.range[i].count) m.range[i] = {one.range[i].first + moved, one.range[i].count};
+    }
     return m;
 }
 

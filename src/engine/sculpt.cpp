@@ -3,7 +3,6 @@
 #include <array>
 #include <cmath>
 #include <glm/gtc/matrix_transform.hpp>
-#include <map>
 #include "engine/mesh.h"
 
 namespace engine {
@@ -93,7 +92,8 @@ float Clay::dist(vec3 p) const {
 }
 
 void Clay::touch(vec3 p, Paint& out) const {
-    std::map<int, float> nearest;
+    std::array<std::pair<int, float>, 48> nearest;
+    size_t bones = 0;
     vec3 sum(0);
     float weight = 1e-9f;
     for (const Mass& m : all_) {
@@ -101,14 +101,16 @@ void Clay::touch(vec3 p, Paint& out) const {
         sum += m.color * w;
         weight += w;
         if (m.cut) continue;
-        const auto it = nearest.find(m.bone);
-        if (it == nearest.end()) nearest[m.bone] = d;
-        else it->second = std::min(it->second, d);
+        size_t k = 0;
+        while (k < bones && nearest[k].first != m.bone) ++k;
+        if (k < bones) nearest[k].second = std::min(nearest[k].second, d);
+        else if (bones < nearest.size()) nearest[bones++] = {m.bone, d};
     }
     if (weight > 1e-6f) out.color = sum / weight;
     int a = 0, b = 0;
     float da = 1e3f, db = 1e3f;
-    for (const auto& [id, d] : nearest) {
+    for (size_t k = 0; k < bones; ++k) {
+        const auto [id, d] = nearest[k];
         if (d < da) db = da, b = a, da = d, a = id;
         else if (d < db) db = d, b = id;
     }
@@ -131,6 +133,7 @@ void cover(Skin& out, const Clay& clay, vec3 lo, vec3 hi, float cell, const Shap
     constexpr int B = 8;
     const ivec3 blocks = ivec3(glm::ceil((hi - lo) / (cell * B))), n = blocks * B + 1;
     std::vector<float> grid(static_cast<size_t>(n.x) * static_cast<size_t>(n.y) * static_cast<size_t>(n.z), 1.0f);
+    std::vector<uint8_t> known(grid.size(), 0);
     std::vector<int> live(static_cast<size_t>(blocks.x * blocks.y * blocks.z), -1);
     std::vector<Clay> parts;
     auto at = [&](int x, int y, int z) { return (static_cast<size_t>(z) * static_cast<size_t>(n.y) + static_cast<size_t>(y)) * static_cast<size_t>(n.x) + static_cast<size_t>(x); };
@@ -143,24 +146,34 @@ void cover(Skin& out, const Clay& clay, vec3 lo, vec3 hi, float cell, const Shap
                 const vec3 c = point(bx * B + B / 2, by * B + B / 2, bz * B + B / 2);
                 const float body = clay.dist(c), d = shape ? shape(c, body) : body;
                 const bool busy = std::abs(d) < reach * 1.5f + 0.012f;
+                if (!busy && d >= 0) continue;
                 Clay part;
                 if (busy) part = clay.near(c, reach);
-                for (int z = bz * B; z <= bz * B + B; ++z)
-                    for (int y = by * B; y <= by * B + B; ++y)
-                        for (int x = bx * B; x <= bx * B + B; ++x) {
-                            float& g = grid[at(x, y, z)];
-                            if (!busy) { if (d < 0) g = -1; continue; }
-                            const vec3 p = point(x, y, z);
-                            const float e = part.dist(p);
-                            g = shape ? shape(p, e) : e;
-                        }
+                auto value = [&](vec3 p) { const float e = part.dist(p); return shape ? shape(p, e) : e; };
+                constexpr int H = B / 2;
+                for (int half = 0; half < 8; ++half) {      // and of those only the eighths that are near it too
+                    const ivec3 from(bx * B + (half & 1) * H, by * B + (half >> 1 & 1) * H, bz * B + (half >> 2) * H);
+                    float all = -1;
+                    bool fine = busy;
+                    if (busy) all = value(point(from.x + H / 2, from.y + H / 2, from.z + H / 2)), fine = std::abs(all) < cell * H * 1.3f + 0.012f;
+                    for (int z = from.z; z <= from.z + H; ++z)
+                        for (int y = from.y; y <= from.y + H; ++y)
+                            for (int x = from.x; x <= from.x + H; ++x) {
+                                const size_t k = at(x, y, z);
+                                if (known[k]) continue;
+                                if (fine) grid[k] = value(point(x, y, z)), known[k] = 1;
+                                else grid[k] = all;
+                            }
+                }
                 if (busy) {
                     live[static_cast<size_t>((bz * blocks.y + by) * blocks.x + bx)] = static_cast<int>(parts.size());
                     parts.push_back(std::move(part));
                 }
             }
 
-    std::map<size_t, uint32_t> vertex;
+    constexpr uint32_t kNone = ~0u;
+    std::vector<uint32_t> vertex(grid.size(), kNone);
+    std::vector<size_t> found;
     for (int bz = 0; bz < blocks.z; ++bz)
         for (int by = 0; by < blocks.y; ++by)
             for (int bx = 0; bx < blocks.x; ++bx) {
@@ -168,8 +181,9 @@ void cover(Skin& out, const Clay& clay, vec3 lo, vec3 hi, float cell, const Shap
                 if (which < 0) continue;
                 const Clay& part = parts[static_cast<size_t>(which)];
                 auto f = [&](vec3 p) { const float e = part.dist(p); return shape ? shape(p, e) : e; };
-                auto slope = [&](vec3 p, float h) {
-                    return vec3(f(p + vec3(h, 0, 0)) - f(p - vec3(h, 0, 0)), f(p + vec3(0, h, 0)) - f(p - vec3(0, h, 0)), f(p + vec3(0, 0, h)) - f(p - vec3(0, 0, h))) / (2 * h);
+                auto slope = [&](vec3 p, float h) {      // four looks from the corners of a tetrahedron: the way out, and how far it is
+                    const float a = f(p + vec3(h, -h, -h)), b = f(p + vec3(-h, -h, h)), c = f(p + vec3(-h, h, -h)), d = f(p + vec3(h, h, h));
+                    return vec4(vec3(a - b - c + d, -a - b + c + d, -a + b - c + d) / (4 * h), (a + b + c + d) * 0.25f);
                 };
                 for (int z = bz * B; z < bz * B + B; ++z)
                     for (int y = by * B; y < by * B + B; ++y)
@@ -191,12 +205,10 @@ void cover(Skin& out, const Clay& clay, vec3 lo, vec3 hi, float cell, const Shap
                                 }
                             vec3 p = point(x, y, z) + sum / static_cast<float>(cuts) * cell;
                             const vec3 home = p;
-                            for (int k = 0; k < 2; ++k) {  // settle exactly onto the surface
-                                const vec3 s = slope(p, cell * 0.3f);
-                                p -= s * f(p) / std::max(glm::dot(s, s), 0.05f);
-                            }
+                            const vec4 s = slope(p, cell * 0.22f);          // settle exactly onto the surface
+                            p -= vec3(s) * s.w / std::max(glm::dot(vec3(s), vec3(s)), 0.05f);
                             if (glm::distance(p, home) > cell) p = home;
-                            vec3 normal = slope(p, cell * 0.35f);
+                            vec3 normal = slope(p, cell * 0.22f);
                             normal = glm::length(normal) > 1e-5f ? glm::normalize(normal) : vec3(0, 1, 0);
                             float open = 1;
                             for (const float h : {0.006f, 0.014f, 0.030f}) open -= 0.36f * std::clamp((h - f(p + normal * h)) / h, 0.0f, 1.0f);
@@ -204,19 +216,22 @@ void cover(Skin& out, const Clay& clay, vec3 lo, vec3 hi, float cell, const Shap
                             part.touch(p, a);
                             if (paint) paint(p, normal, a);
                             vertex[at(x, y, z)] = static_cast<uint32_t>(out.v.size());
+                            found.push_back(at(x, y, z));
                             out.v.push_back(pack(p, normal, a, open));
                         }
             }
 
     const ivec3 step[3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
-    for (const auto& [key, first] : vertex) {  // a quad across every edge that pierces the surface
+    std::sort(found.begin(), found.end());
+    for (const size_t key : found) {        // a quad across every edge that pierces the surface
+        const uint32_t first = vertex[key];
         const int x = static_cast<int>(key % static_cast<size_t>(n.x)), y = static_cast<int>(key / static_cast<size_t>(n.x) % static_cast<size_t>(n.y)),
                   z = static_cast<int>(key / (static_cast<size_t>(n.x) * static_cast<size_t>(n.y)));
         for (int axis = 0; axis < 3; ++axis) {
             const ivec3 u = step[(axis + 1) % 3], w = step[(axis + 2) % 3], e = step[axis], c(x, y, z);
             const bool a = grid[at(x, y, z)] < 0, b = grid[at(x + e.x, y + e.y, z + e.z)] < 0;
             if (a == b || glm::any(glm::lessThan(c - u - w, ivec3(0)))) continue;
-            auto id = [&](ivec3 q) { const auto it = vertex.find(at(q.x, q.y, q.z)); return it == vertex.end() ? -1 : static_cast<int64_t>(it->second); };
+            auto id = [&](ivec3 q) { const uint32_t v = vertex[at(q.x, q.y, q.z)]; return v == kNone ? -1 : static_cast<int64_t>(v); };
             const int64_t q[4] = {static_cast<int64_t>(first), id(c - u), id(c - u - w), id(c - w)};
             if (q[1] < 0 || q[2] < 0 || q[3] < 0) continue;
             const std::array<int, 6> order = a ? std::array{0, 1, 2, 0, 2, 3} : std::array{0, 2, 1, 0, 3, 2};

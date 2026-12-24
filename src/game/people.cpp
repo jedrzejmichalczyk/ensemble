@@ -1237,10 +1237,5 @@ private:
 };
 }  // namespace
 
-void sculptPeople(Models& m, bool portraits) {
-    m.figures = sculptFigures(portraits);
-    sculptGear(m);
-}
-
 std::unique_ptr<Part> makePeople(const Models& m) { return std::make_unique<People>(m.figures); }
 }  // namespace game

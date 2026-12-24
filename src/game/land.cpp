@@ -1,11 +1,8 @@
 #include "game/land.h"
 #include <algorithm>
-#include <atomic>
 #include <cmath>
-#include <functional>
 #include <glm/gtc/constants.hpp>
-#include <thread>
-#include "engine/host.h"
+#include "engine/hands.h"
 
 namespace game {
 using glm::vec2, glm::vec3, glm::vec4;
@@ -35,14 +32,6 @@ float fbm(vec2 p, uint32_t seed, int octaves) {
 }
 float smooth(float from, float to, float x) { x = std::clamp((x - from) / (to - from), 0.0f, 1.0f); return x * x * (3 - 2 * x); }
 
-void inParallel(int n, const std::function<void(int)>& work) {
-    std::atomic<int> next{0};
-    auto run = [&] { for (int i; (i = next++) < n;) work(i); };
-    std::vector<std::thread> hands;
-    if (!engine::kBrowser) for (unsigned i = 1; i < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); ++i) hands.emplace_back(run);
-    run();
-    for (auto& t : hands) t.join();
-}
 }  // namespace
 
 vec3 Land::place(vec2 at) const {
@@ -168,7 +157,8 @@ void Land::build(Stage& out, vec3 sun) const {
     constexpr int kGrid = 420;
     const float cell = last * 2 / kGrid;
     std::vector<float> coarse(static_cast<size_t>(kGrid * kGrid));
-    inParallel(kGrid, [&](int y) {
+    engine::manyHands(static_cast<size_t>(kGrid), [&](size_t row) {
+        const int y = static_cast<int>(row);
         for (int x = 0; x < kGrid; ++x) coarse[static_cast<size_t>(y * kGrid + x)] = solid({(static_cast<float>(x) - kGrid / 2) * cell, static_cast<float>(y) * cell - 0.4f * last}, 5);
     });
     auto roughly = [&](vec2 p) {
@@ -180,7 +170,8 @@ void Land::build(Stage& out, vec3 sun) const {
     const vec2 sunward(glm::dot(sun, aside()), glm::dot(sun, ahead()));
 
     std::vector<vec2> flat(out.vertices.size());
-    inParallel(R, [&](int i) {
+    engine::manyHands(static_cast<size_t>(R), [&](size_t ring) {
+        const int i = static_cast<int>(ring);
         for (int j = 0; j <= kAround; ++j) {
             const float a = (static_cast<float>(j) / static_cast<float>(kAround) * 2 - 1) * kHalf;
             const vec2 p = vec2(std::sin(a), std::cos(a)) * rings[static_cast<size_t>(i)];
@@ -190,7 +181,8 @@ void Land::build(Stage& out, vec3 sun) const {
             out.vertices[at].pos = {q.x, solid(p, 9), q.z};
         }
     });
-    inParallel(R, [&](int i) {
+    engine::manyHands(static_cast<size_t>(R), [&](size_t ring) {
+        const int i = static_cast<int>(ring);
         for (int j = 0; j <= kAround; ++j) {
             auto pos = [&](int ii, int jj) { return out.vertices[static_cast<size_t>(std::clamp(ii, 0, R - 1) * stride + std::clamp(jj, 0, kAround))].pos; };
             StageVertex& v = out.vertices[static_cast<size_t>(i * stride + j)];

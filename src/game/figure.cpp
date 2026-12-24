@@ -1,11 +1,10 @@
 #include "game/figure.h"
+#include "engine/hands.h"
 #include "game/workshop.h"
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include <thread>
 
 namespace game {
 using engine::Clay, engine::Skin, engine::Paint, engine::Lock, engine::hash01;
@@ -921,17 +920,10 @@ std::array<mat4, BoneCount> restFrames(Build b) {
 Figures sculptFigures(bool portraits) {
     constexpr size_t N = static_cast<size_t>(Wear::Count);
     std::vector<Work> parts(N * (portraits ? Figures::kLevels : Figures::kLevels - 1));
-    std::atomic<size_t> next{0};
-    auto work = [&] {
-        for (size_t i; (i = next++) < parts.size();) {
-            parts[i].tiny = i < N, parts[i].close = i >= N * 2;
-            sculpt(parts[i], static_cast<Wear>(i % N));
-        }
-    };
-    std::vector<std::thread> hands;
-    for (unsigned i = 1; i < std::clamp(std::thread::hardware_concurrency(), 1u, 8u); ++i) hands.emplace_back(work);
-    work();
-    for (auto& t : hands) t.join();
+    engine::manyHands(parts.size(), [&](size_t i) {
+        parts[i].tiny = i < N, parts[i].close = i >= N * 2;
+        sculpt(parts[i], static_cast<Wear>(i % N));
+    });
 
     Figures f;
     for (size_t i = 0; i < parts.size(); ++i) {

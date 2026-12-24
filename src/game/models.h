@@ -71,7 +71,6 @@ struct Models {
 };
 Models buildModels(bool portraits);   // portraits: also the finest figures, see kPortraitPixels
 // One sculptor per subject; each fills its own entries of `range`.
-void sculptPeople(Models& m, bool portraits);
 void sculptGear(Models& m);
 void sculptNature(Models& m);
 void sculptCamp(Models& m);
