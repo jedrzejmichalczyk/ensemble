@@ -124,7 +124,8 @@ struct Renderer::Impl {
         const SDL_GPUVertexBufferDescription groundBuffers[] = {{0, sizeof(GroundVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0}};
         const SDL_GPUVertexAttribute groundAttrs[] = {
             {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GroundVertex, pos)},
-            {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GroundVertex, normal)}};
+            {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GroundVertex, normal)},
+            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, offsetof(GroundVertex, foot)}};
         static_assert(sizeof(Particle) == 48);
         const SDL_GPUVertexBufferDescription particleBuffers[] = {{0, sizeof(Particle), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0}};
         const SDL_GPUVertexAttribute particleAttrs[] = {
@@ -191,11 +192,11 @@ struct Renderer::Impl {
             y = std::clamp(y, 0, n);
             return m.vertex(x, y).toFloat();
         };
+        const Crags crags(m);
         auto vertex = [&](int x, int y) {
             const vec3 normal = glm::normalize(vec3(at(x - 1, y) - at(x + 1, y), 2, at(x, y - 1) - at(x, y + 1)));
-            return GroundVertex{{static_cast<float>(x), at(x, y), static_cast<float>(y)}, normal};
+            return GroundVertex{{static_cast<float>(x), at(x, y), static_cast<float>(y)}, normal, crags.foot(x, y)};
         };
-        const Crags crags(m);
         std::vector<GroundVertex> v;
         v.reserve(static_cast<size_t>(n) * n * 6 * 5);
         for (int y = 0; y < n; ++y)

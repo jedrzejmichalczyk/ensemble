@@ -22,7 +22,7 @@ float lump(vec2 p, uint32_t seed) {     // smooth noise, 0..1
 float ridge(vec2 p, uint32_t seed) { return 1 - std::abs(lump(p, seed) * 2 - 1); }
 }  // namespace
 
-Crags::Crags(const Map& map) : map_(map), depth_(static_cast<size_t>(N + 1) * (N + 1)), points_(static_cast<size_t>(kSide) * kSide) {
+Crags::Crags(const Map& map) : map_(map), depth_(static_cast<size_t>(N + 1) * (N + 1)), foot_(depth_.size()), points_(static_cast<size_t>(kSide) * kSide) {
     for (int y = 0; y <= N; ++y)
         for (int x = 0; x <= N; ++x) {
             int around = 0, touching = 0;
@@ -33,6 +33,14 @@ Crags::Crags(const Map& map) : map_(map), depth_(static_cast<size_t>(N + 1) * (N
                     touching += i >= -1 && i < 1 && j >= -1 && j < 1;
                 }
             depth_[static_cast<size_t>(y * (N + 1) + x)] = touching < 4 ? 0.0f : static_cast<float>(around) / 16;
+            float rock = 0, all = 0;
+            for (int j = -3; j < 3; ++j)
+                for (int i = -3; i < 3; ++i) {
+                    const vec2 d(static_cast<float>(i) + 0.5f, static_cast<float>(j) + 0.5f);
+                    const float w = std::exp(-glm::dot(d, d) / 2.4f);
+                    all += w, rock += at(x + i, y + j) ? w : 0;
+                }
+            foot_[static_cast<size_t>(y * (N + 1) + x)] = rock / all;
         }
     for (int y = 0; y < kSide; ++y)
         for (int x = 0; x < kSide; ++x) points_[static_cast<size_t>(y) * kSide + static_cast<size_t>(x)] = shape(x, y);
@@ -78,7 +86,9 @@ void Crags::build(int x, int y, std::vector<GroundVertex>& out) const {
                 for (int k : t) {       // broken, but not faceted like a gem: half way to the smooth form
                     const glm::ivec2 c = corner[k];
                     const vec3 soft = glm::cross(point(c.x, c.y + 1) - point(c.x, c.y - 1), point(c.x + 1, c.y) - point(c.x - 1, c.y));
-                    out.push_back({point(c.x, c.y), glm::normalize(glm::normalize(soft) * 0.62f + facet * 0.38f)});
+                    const vec2 f = vec2(c.x - x * kFine, c.y - y * kFine) / static_cast<float>(kFine);
+                    out.push_back({point(c.x, c.y), glm::normalize(glm::normalize(soft) * 0.62f + facet * 0.38f),
+                                   glm::mix(glm::mix(foot(x, y), foot(x + 1, y), f.x), glm::mix(foot(x, y + 1), foot(x + 1, y + 1), f.x), f.y)});
                 }
             }
         }

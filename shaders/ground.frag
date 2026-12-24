@@ -7,6 +7,7 @@
 PICTURE(3, paintMap);   // r trails, g forest floor, b contact shade, a depth of snow; one texel per tile
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
+layout(location = 2) in float vFoot;     // how much rock there is round about
 layout(location = 0) out vec4 oColor;
 
 // A small drawing scattered over the picture plane: returns ink coverage.
@@ -45,6 +46,9 @@ void main() {
     float h = vWorld.y + (noise(xz * 1.7) - 0.5) * 0.22;
     float tuft = noise(pl * vec2(11.0, 4.5)) * 0.65 + noise(pl * vec2(23.0, 10.0)) * 0.35 - 0.5;
     vec3 flatN = normalize(vNormal);
+    // At the foot of a cliff the tiles would show as teeth. There rock and meadow, or rock and drifted snow, meet along a ragged line of their own.
+    float foot = vFoot + (noise(xz * 0.9 + 2.0) - 0.5) * 0.22 + (noise(xz * 2.9) - 0.5) * 0.14 + (noise(xz * 8.0) - 0.5) * 0.06;
+    float level = mix(flatN.y, mix(0.96, 0.52, smoothstep(0.46, 0.54, foot)), smoothstep(0.05, 0.22, vFoot) * smoothstep(0.86, 0.66, vFoot));
 
     // the meadow, brushed on in the direction it stands, down to single blades when the eye is close
     float brush = noise(vec2(dot(pl, vec2(0.9, 0.44)) * 0.9, dot(pl, vec2(-0.44, 0.9)) * 3.6)) - 0.5;
@@ -72,7 +76,7 @@ void main() {
     c *= 1.0 - 0.3 * smoothstep(0.035, 0.0, abs(turf - 0.012));                    // the sod's dark lip
     float grassy = step(0.0, turf) * (1.0 - wood);
 
-    float steep = 1.0 - flatN.y + (noise(xz * 2.6) - 0.5) * 0.09 + tuft * 0.06;
+    float steep = 1.0 - level + (noise(xz * 2.6) - 0.5) * 0.09 + tuft * 0.06;
     float rock = smoothstep(0.155, 0.175, steep);
     vec3 stone = mix(vec3(0.190, 0.175, 0.165), vec3(0.330, 0.300, 0.265), smoothstep(0.35, 0.62, noise(xz * 1.4 + 8.0) + brush * 0.4));
     // beds of the rock, dark seams under the ledges, water stains and lichen
@@ -127,14 +131,14 @@ void main() {
     float cover = 1.0 - 0.6 * max(wood, under) - 0.45 * bare;
     // trodden snow is packed, grey and full of footprints; deep snow swallows the tufts
     float lying = smoothstep(0.0, 1.0, paint.a * 6.0 - noise(xz * 2.7) * 0.6 - noise(xz * 9.0) * 0.3), deep = smoothstep(0.10, 0.45, paint.a + (noise(xz * 3.3) - 0.5) * 0.16);
-    float slope = smoothstep(0.075, 0.17, 1.0 - flatN.y);
-    c = snowOn(c, flatN.y - rock * 0.1 + slope * 0.05 + deep * 0.08, xz, cover, lying);
+    float slope = smoothstep(0.075, 0.17, 1.0 - level);
+    c = snowOn(c, level - rock * 0.1 + slope * 0.05 + deep * 0.08, xz, cover, lying);
     c = mix(c, c * vec3(0.80, 0.79, 0.80), lying * (1.0 - deep));
     c *= 1.0 - 0.22 * footprints(xz) * lying * (1.0 - deep) * step(0.05, h);
     c = mix(c, vec3(0.12, 0.10, 0.07), tufts(pl + vec2(0.13, 0.31), px) * grassy * lying * (1.0 - 0.7 * deep) * 0.75);  // dry stalks stand proud of it
 
     // the high places keep their snow all year
-    c = mix(c, vec3(0.50, 0.545, 0.61), smoothstep(5.6, 7.4, vWorld.y + (noise(xz * 1.4) - 0.5) * 1.6) * smoothstep(0.55, 0.80, flatN.y + 0.1) * 0.9);
+    c = mix(c, vec3(0.50, 0.545, 0.61), smoothstep(5.6, 7.4, vWorld.y + (noise(xz * 1.4) - 0.5) * 1.6) * smoothstep(0.55, 0.80, level + 0.1) * 0.9);
 
     vec2 bumpA = noised(xz * 1.1).yz, bumpB = noised(xz * 3.3 + 3.0).yz;
     vec3 n = normalize(flatN - vec3(hummock.y, 0.0, hummock.z) * grassy * 0.17 * (1.0 - 0.8 * deep) - vec3(tuftlet.y, 0.0, tuftlet.z) * grassy * 0.10 * (1.0 - deep)
