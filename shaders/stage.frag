@@ -48,6 +48,15 @@ vec3 caveIn() {
     float crack = 1.0 - smoothstep(0.0, 0.016, abs(noise(w * vec2(0.9, 1.7) + mid.yz * 0.10 + fine.yz * 0.012 + 57.0) - 0.5));
     c *= 1.0 - 0.45 * crack * smoothstep(0.45, 0.65, noise(w * 0.9 + 77.0));
 
+    // Before anybody drew here the wall was scraped with a flint until it was pale: under the name, and under what can be chosen, see Hud::drawOverlay.
+    float scraped = 0.0;
+    if (S.land.w <= 0.5) {
+        float out_ = min(length(max(abs(w - vec2(-2.98, 2.60)) - vec2(1.04, 0.24), 0.0)), length(max(abs(w - vec2(-3.34, 1.34)) - vec2(0.62, 0.56), 0.0)));
+        float strokes = noise(vec2(dot(w, vec2(0.90, 0.44)) * 1.7, dot(w, vec2(-0.44, 0.90)) * 34.0)) * 0.6 + noise(vec2(dot(w, vec2(0.97, -0.24)) * 2.3, dot(w, vec2(0.24, 0.97)) * 52.0)) * 0.4;
+        scraped = smoothstep(0.42, 0.04, out_ + (strokes - 0.5) * 0.36 + (mid.x - 0.5) * 0.22);
+        c = mix(c, vec3(0.375, 0.318, 0.240) * (0.72 + 0.50 * strokes) * (0.90 + 0.20 * fine.x), scraped * 0.86);
+    }
+
     const vec3 RED = vec3(0.150, 0.026, 0.012), BLACK = vec3(0.022, 0.018, 0.018), GOLD = vec3(0.34, 0.170, 0.045);
     float wake = 0.035;
     painted(c, w, vec2(-4.05, 3.38), 1.10, 49, BLACK, 0.06, wake);
@@ -74,6 +83,7 @@ vec3 caveIn() {
     vec3 chip = noised(w * vec2(3.8, 6.5) + big.yz * 0.4 + 90.0), tiny = noised(w * 74.0);
     vec2 g = big.yz * 0.20 + mid.yz * 0.34 + chip.yz * 0.34 + fine.yz * 0.30 + grit.yz * 0.20 + tiny.yz * 0.10;
     g += vec2(0.0, 1.0) * (smoothstep(0.06, 0.0, abs(fract(w.y * 2.1 + noise(w * 0.8) * 2.0 + mid.x * 0.4) - 0.85)) * 0.9);        // the undersides of the beds
+    g *= 1.0 - 0.62 * scraped;
     n = normalize(n - (vec3(0.70710678, 0.0, -0.70710678) * g.x + vec3(0.0, 1.0, 0.0) * g.y) * 0.62);
     c *= 0.80 + 0.40 * tiny.x * grit.x + 0.22 * smoothstep(0.3, 0.7, chip.x);
     vec3 lamps = vec3(0.0);

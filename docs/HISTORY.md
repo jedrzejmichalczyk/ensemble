@@ -105,6 +105,8 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
   [press release](https://www.eurekalert.org/news-releases/1112900)
 - **Pictures that move.** In the unsteady light of a hearth, engravings on small stones from Montastruc in France seem to come alive; the authors think that this
   was meant. The stones are from the end of the Ice Age. [Needham et al. 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9020732)
+- **Walls made ready.** In the Chauvet cave many pictures seem to have been made only after the wall was scraped, which left it smoother and lighter
+  ([Wikipedia](https://en.wikipedia.org/wiki/Chauvet_Cave), [Bradshaw Foundation](https://www.bradshawfoundation.com/chauvet/chauvet_cave_art/index.php)). In the title the rock is scraped pale under the name and the menu.
 - **Lamps** with fat were found at Lascaux; most of those known are Magdalenian, tens of thousands of years after the first Europeans.
   [French Ministry of Culture](https://archeologie.culture.gouv.fr/lascaux/en/lighting)
 - **Sounding stone and whirring wood.** Struck stalagmites and draperies in caves are taken for instruments by some. An antler plate from Lalinde is read as a bullroarer because
