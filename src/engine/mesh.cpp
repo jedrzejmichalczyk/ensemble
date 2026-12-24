@@ -93,7 +93,7 @@ void MeshBuilder::bough(const std::vector<vec3>& p, const std::vector<float>& r,
     tube(spine, radii, sides);
 }
 
-void MeshBuilder::blob(vec3 c, vec3 r, float lump, int rings, int sides, uint32_t seed) {
+MeshBuilder& MeshBuilder::blob(vec3 c, vec3 r, float lump, int rings, int sides, uint32_t seed) {
     begin();
     auto at = [&](int i, int j) {
         const float v = glm::pi<float>() * static_cast<float>(i) / static_cast<float>(rings);
@@ -109,6 +109,7 @@ void MeshBuilder::blob(vec3 c, vec3 r, float lump, int rings, int sides, uint32_
             if (i < rings - 1) tri(at(i, j + 1), at(i + 1, j), at(i + 1, j + 1));
         }
     end();
+    return *this;
 }
 
 void MeshBuilder::lathe(const std::vector<vec2>& profile, int sides, float jag, uint32_t seed, bool twoSided) {
@@ -195,11 +196,12 @@ void MeshBuilder::leaflet(vec3 base, vec3 tip, vec3 side) {
     end();
 }
 
-void MeshBuilder::skin(const std::vector<vec3>& points, const std::vector<uint32_t>& triangles, const std::vector<vec3>& colors) {
+void MeshBuilder::skin(const std::vector<vec3>& points, const std::vector<uint32_t>& triangles, const std::vector<vec3>& colors, const std::vector<float>& team) {
     begin();
     for (const uint32_t i : triangles) {
         put(points[i], vec2(0.5f));
         soup_.back().color *= colors[i];
+        if (!team.empty()) soup_.back().team = team[i];
     }
     end();
 }

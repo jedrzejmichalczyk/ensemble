@@ -17,10 +17,20 @@ layout(location = 9) flat in int vKind;
 layout(location = 0) out vec4 oColor;
 
 void main() {
-    vec3 n = normalize(vNormal), albedo = mix(vColor.rgb, vTint.rgb, vColor.a) * vParams.w;
-    vec3 matter = pow(albedo, vec3(1.55)) * 0.98;   // weathered: nothing out here is clean or bright
+    float dye = vColor.a;
+    if (vKind == HIDE || vKind == PELT) dye *= clamp(0.10 + 1.15 * noise3(vOwn * 4.0) + 0.5 * (noise3(vOwn * 17.0) - 0.5), 0.0, 1.0);        // ochre rubbed in by hand, and worn off again
+    vec3 n = dot(vNormal, vNormal) > 1e-6 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0), albedo = mix(vColor.rgb, vTint.rgb, dye) * vParams.w;
+    vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.55)) * 0.98;   // weathered: nothing out here is clean or bright
     float px = length(fwidth(vOwn)) * 0.7, odd = hash(floor(vOrigin.xz * 8.0));
     Stuff s = stuffOf(vKind, matter, vOwn, vGrain, n, px, odd);
+    if (vKind == PAINT) {
+        int glyph = int(vGrain.w * 255.0 + 0.5);
+        float a = textureLod(AT(glyphMap), (vec2(glyph % 8, glyph / 8) + mix(vec2(0.02), vec2(0.98), vec2(vGrain.x, 1.0 - vGrain.y))) / 8.0, 0.0).r;
+        float flakes = noise3(vOwn * 13.0 + odd) * 0.6 + noise3(vOwn * 41.0) * 0.4;
+        s.cover = smoothstep(0.25, 0.75, a) * mix(smoothstep(0.20, 0.42, flakes), 1.0, 0.25) * 0.94;
+        s.albedo *= 0.75 + 0.6 * flakes;
+        if (s.cover < 0.02) discard;
+    }
     vec3 carved = embossed(n, vWorld, s.height);
     n = normalize(mix(mix(n, carved, vKind == PLAIN ? 0.0 : 0.85), vec3(0.0, 1.0, 0.0), s.upright));
     thin(vTint.a * s.cover);

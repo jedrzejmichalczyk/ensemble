@@ -137,8 +137,8 @@ void main() {
     } else if (vStuff == PELT || vStuff == SHAG) {      // the coat of a beast, combed back and down
         vec2 comb = vec2(dot(r, vec3(0.6, 0.86, -0.50)), dot(r, vec3(0.0, -0.50, -0.86)));
         float streak = noise(comb * vec2(150.0, 26.0)), clump = noise(comb * vec2(48.0, 11.0) + 7.0);
-        albedo *= (0.70 + 0.32 * streak + 0.30 * clump) * mix(0.45, 1.06, smoothstep(0.1, 0.9, open));
-        gloss = 0.10, power = 12.0, rim = 0.70;
+        albedo *= (0.70 + 0.32 * streak + 0.30 * clump) * mix(mix(0.74, 0.45, close), 1.04, smoothstep(0.1, 0.9, open));
+        gloss = 0.10, power = 12.0, rim = mix(0.18, 0.70, close);       // from afar every lock would be a white dot
         n = normalize(n + (F.right.xyz * (streak - 0.5) * 0.35 + F.up.xyz * (clump - 0.5) * 0.30) * max(close, 0.35));
     } else if (vStuff == WET) {
         gloss = 0.9, power = 60.0, rough = 0.2, rim = 0.2;

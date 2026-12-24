@@ -4,11 +4,11 @@
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
-#include "engine/sculpt.h"
+#include "game/carving.h"
 #include "game/models.h"
 
 namespace game {
-using engine::hash01, engine::Matter, engine::MeshBuilder;
+using engine::hash01;
 using glm::vec2, glm::vec3, glm::vec4, glm::mat4;
 
 namespace {
@@ -166,82 +166,6 @@ void sculptTrees(Models& m) {
         b.tri({0, 0, -0.004f}, q - vec3(0, 0, 0.004f), p - vec3(0, 0, 0.004f));
     }
     done(M::Log);
-}
-
-// --- stone ---------------------------------------------------------------------------------------
-
-float lumps(vec3 p, uint32_t seed) {        // slow waves out of step with each other, about -1..1
-    const float a = hash01(seed) * 6, b = hash01(seed + 1) * 6, c = hash01(seed + 2) * 6;
-    return (std::sin(p.x * 5.1f + a + std::sin(p.y * 3.7f + b) * 1.3f) + std::sin(p.y * 6.3f + c + std::sin(p.z * 4.3f + a)) + std::sin(p.z * 5.7f + b + std::sin(p.x * 4.9f + c) * 1.2f)) / 3;
-}
-struct Stone {
-    vec3 at, half;                  // where, and how large
-    float yaw = 0, tip = 0;
-    float round = 0.06f;            // how worn its edges are
-    int faces = 9;                  // that broke off it besides the six it began with
-    float beds = 0;                 // how far the softer layers have weathered back
-    float rough = 0.018f;
-    uint32_t color = 0x8a847a, seed = 1;
-};
-// A block broken out of the living rock, its corners split off and its edges worn by frost and wind.
-void stone(MeshBuilder& b, const Stone& s, float cell = 0.050f) {
-    struct Face { vec3 n; float d; };
-    std::vector<Face> faces;
-    for (int k = 0; k < 3; ++k)
-        for (float way : {-1.0f, 1.0f}) {
-            const uint32_t h = s.seed * 131 + static_cast<uint32_t>(k * 2 + (way > 0));
-            vec3 n = stray(h) * 0.16f;
-            n[k] = way;
-            faces.push_back({glm::normalize(n), s.half[k] * (0.92f + 0.14f * hash01(h + 9))});
-        }
-    for (int i = 0; i < s.faces; ++i) {
-        const uint32_t h = s.seed * 977 + static_cast<uint32_t>(i) * 11;
-        const float y = 1 - 1.8f * (static_cast<float>(i) + 0.5f) / static_cast<float>(s.faces), a = static_cast<float>(i) * kGolden + hash01(h) * 1.5f;
-        const vec3 n = glm::normalize(vec3(std::cos(a) * std::sqrt(1 - y * y), y, std::sin(a) * std::sqrt(1 - y * y)) + stray(h + 1) * 0.3f);
-        const float reach = glm::length(n * s.half);        // of the ellipsoid inside; the corners lie further out
-        faces.push_back({n, reach * (0.90f + 0.26f * hash01(h + 5))});
-    }
-    const mat4 turn = glm::rotate(glm::rotate(mat4(1), s.yaw, vec3(0, 1, 0)), s.tip, vec3(1, 0, 0.3f));
-    const glm::mat3 back = glm::transpose(glm::mat3(turn));
-    auto dist = [&](vec3 w, float) {
-        const vec3 p = back * (w - s.at);
-        float hard = -1e3f, soft = 0;
-        const float k = 1 / std::max(s.round, 0.01f);
-        for (const Face& f : faces) hard = std::max(hard, glm::dot(p, f.n) - f.d);
-        for (const Face& f : faces) soft += std::exp((glm::dot(p, f.n) - f.d - hard) * k);
-        float d = hard + std::log(soft) / k + lumps(p * 1.3f, s.seed) * s.rough + lumps(vec3(p.z, p.x, p.y) * 3.1f, s.seed + 5) * s.rough * 0.45f;
-        if (s.beds > 0) {
-            const float layer = (p.y + lumps(p, s.seed + 9) * 0.03f) * 11 + s.at.y * 3;
-            d += s.beds * (0.5f + 0.5f * std::sin(layer)) * (0.4f + 0.6f * hash01(static_cast<uint32_t>(std::floor(layer / kTau + 40)) + s.seed));
-        }
-        return d;
-    };
-    engine::Skin skin;
-    const float size = glm::length(s.half) * 1.12f + 0.05f;
-    engine::Clay none;
-    engine::cover(skin, none, s.at - vec3(size), s.at + vec3(size), cell, dist);
-    std::vector<vec3> points, colors;
-    for (const auto& v : skin.v) points.push_back(v.pos), colors.push_back(vec3(0.62f + 0.38f * static_cast<float>(v.color[3]) / 255));
-    b.of(Matter::Rock).color(s.color).skin(points, skin.i, colors);
-}
-
-// Flint as it lies in chalk: a knobbly nodule with a pale rind, broken open to the black glass inside.
-void nodule(MeshBuilder& b, vec3 at, float r, vec3 broken, uint32_t seed) {
-    const vec3 cut = glm::normalize(broken);
-    auto dist = [&](vec3 w, float) {
-        const vec3 p = w - at;
-        const float body = glm::length(p * vec3(0.86f, 1.18f, 1.0f)) - r * (1 + 0.20f * lumps(p * (0.55f / r), seed));
-        const float face = glm::dot(p, cut) - r * 0.30f + 0.10f * r * std::sin(glm::length(p - cut * r * 0.3f - vec3(r * 0.5f, r * 0.4f, 0)) * 22 / (r * 8));       // the shell-like break
-        return std::max(body, face);
-    };
-    engine::Skin skin;
-    engine::cover(skin, {}, at - vec3(r * 1.5f), at + vec3(r * 1.5f), r * 0.16f, dist);
-    std::vector<vec3> points, colors;
-    for (const auto& v : skin.v) {
-        const vec3 n(v.normal[0], v.normal[1], v.normal[2]);
-        points.push_back(v.pos), colors.push_back(glm::dot(glm::normalize(n), cut) > 0.72f ? vec3(0.335f, 0.355f, 0.400f) : vec3(0.92f, 0.90f, 0.84f));
-    }
-    b.of(Matter::Flint).color(0xc9c2b2).skin(points, skin.i, colors);
 }
 
 // --- what is gathered ----------------------------------------------------------------------------

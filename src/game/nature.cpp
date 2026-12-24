@@ -263,24 +263,24 @@ class Nature : public Part {
 
         const mat4 lean = moved(pivot) * tipped(tilt);
         const mat4 trunk = lean * turned(l.yaw) * scaled({girth, length, girth});
-        const Instance bole = instance(trunk, {1, 1, 1, 1}, {wind, 0, 1e6f, soot});
+        // A tree that hides somebody thins out. The eye looks along (-1,-1).
+        const vec2 here = toVec(e.pos);
+        const bool hides = !e.felled() && std::any_of(mine_.begin(), mine_.end(), [&](vec2 p) {
+            const vec2 d = here - p;
+            const float ahead = (d.x + d.y) * 0.7071f, aside = std::abs(d.x - d.y) * 0.7071f;
+            return aside < 0.8f * s && ahead > 0.5f && ahead < 6.0f * l.tall;
+        });
+        const Instance bole = instance(trunk, {1, 1, 1, hides ? 0.45f : 1.0f}, {wind, 0, 1e6f, soot});
         const M bare = l.species == Species::Pine ? M::PineTrunk : l.species == Species::Birch ? M::BirchTrunk : M::DeadTrunk;
         c.out.add(bare, bole);
         if (l.species != Species::Dead && crown > 0.08f) {
             // The first blows clear the low boughs of a pine, which also lets the player see the axe bite.
             const float lop = l.species == Species::Pine ? 0.32f * smooth01(static_cast<float>(e.fell) / 4) : 0.0f;
-            // A crown that hides somebody thins out. The eye looks along (-1,-1).
-            const vec2 here = toVec(e.pos);
-            const bool hides = !e.felled() && std::any_of(mine_.begin(), mine_.end(), [&](vec2 p) {
-                const vec2 d = here - p;
-                const float ahead = (d.x + d.y) * 0.7071f, aside = std::abs(d.x - d.y) * 0.7071f;
-                return aside < 0.8f * s && ahead > 0.5f && ahead < 6.0f * l.tall;
-            });
             const mat4 trim = moved({0, kPineTop * lop, 0}) * scaled({1 - lop * 0.6f, 1 - lop, 1 - lop * 0.6f});
             const mat4 leaves = moved(pivot) * tipped(tilt) * press * turned(l.yaw) * scaled({crown, length, crown}) * trim;
             const float tone = 0.98f + 0.42f * hash01(e.seed + 31);     // no two of the same green
             const bool far = c.cam.height > kFarCrowns;
-            c.out.add(l.species == Species::Pine ? (far ? M::PineFar : M::PineCrown) : far ? M::BirchFar : M::BirchCrown, instance(leaves, {1, 1, 1, hides ? 0.3f : 1.0f}, {wind, 0, 1e6f, tone}));
+            c.out.add(l.species == Species::Pine ? (far ? M::PineFar : M::PineCrown) : far ? M::BirchFar : M::BirchCrown, instance(leaves, {1, 1, 1, hides ? 0.38f : 1.0f}, {wind, 0, 1e6f, tone}));
         }
 
         if (e.fell > 0 && !e.felled()) {

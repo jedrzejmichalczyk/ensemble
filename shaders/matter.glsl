@@ -1,7 +1,7 @@
 // What things are made of. Each is grown, split or worn in its own way and drawn from noise: there is not one photograph in the game.
 // The numbers mirror engine::Matter. `q` is a spot on the thing itself, in tiles, so its grain stays with it.
 const int PLAIN = 0, ROCK = 1, BARK = 2, BIRCH = 3, WOOD = 4, HIDE = 5, PELT = 6, BONE = 7, FLINT = 8, EARTH = 9, REED = 10, CORD = 11, FLESH = 12,
-          BERRY = 13, LEAF = 14, SPRAY = 15, NEEDLE = 16, GRASS = 17, PETAL = 18;
+          BERRY = 13, LEAF = 14, SPRAY = 15, NEEDLE = 16, GRASS = 17, PETAL = 18, PAINT = 19;
 
 struct Stuff {
     vec3 albedo;
@@ -19,6 +19,7 @@ float noise3(vec3 p) {
 // Fades out what is finer than a pixel. px: how much of the thing one pixel spans.
 float seenAt(float freq, float px) { return smoothstep(0.42, 0.13, freq * px); }
 float rib(float x, float wide) { return smoothstep(wide, 0.0, abs(x)); }
+float hairline(float x, float wide, float px) { float w = max(wide, px * 2.2); return rib(x, w) * wide / w; }      // drawn wider and fainter once it is finer than a pixel
 
 // The outline of a leaf on its card: x across -1..1, y from the stalk to the tip.
 float leafEdge(vec2 p, float teeth) {
@@ -56,7 +57,7 @@ float twigEdge(vec2 p, float px) {
 }
 
 Stuff stuffOf(int kind, vec3 albedo, vec3 q, vec4 grain, vec3 n, float px, float odd) {
-    if (kind >= BERRY) albedo = mix(albedo, vec3(dot(albedo, vec3(0.35, 0.50, 0.15))), 0.30);       // nothing that grows is as gaudy as paint
+    if (kind >= BERRY && kind != PAINT) albedo = mix(albedo, vec3(dot(albedo, vec3(0.35, 0.50, 0.15))), 0.30);       // nothing that grows is as gaudy as paint
     Stuff s = Stuff(albedo, 0.0, 0.10, 20.0, 0.0, 1.0, 0.0);
     float round_ = abs(grain.x * 2.0 - 1.0) * 3.14159 * grain.w * 0.5, along = grain.y * 4.0 + odd * 7.0;
     if (kind == ROCK) {
@@ -96,7 +97,7 @@ Stuff stuffOf(int kind, vec3 albedo, vec3 q, vec4 grain, vec3 n, float px, float
         s.gloss = 0.14;
     } else if (kind == WOOD) {
         float streak = noise(vec2(round_ * 85.0, along * 2.6)), wave = noise(vec2(round_ * 24.0 + noise(vec2(along * 2.0, 3.0)), along * 1.1));
-        float check = rib(noise(vec2(round_ * 36.0, along * 0.8) + 7.0) - 0.5, 0.045) * smoothstep(0.45, 0.6, noise(vec2(round_ * 9.0, along * 1.7)));
+        float check = hairline(noise(vec2(round_ * 36.0, along * 0.8) + 7.0) - 0.5, 0.045, 36.0 * px) * smoothstep(0.45, 0.6, noise(vec2(round_ * 9.0, along * 1.7)));
         vec2 k = vec2(fract(along * 1.3 + odd) - 0.5, (round_ - grain.w * 0.6) * 1.6);
         float knot = smoothstep(0.10, 0.04, length(k)) * step(0.4, hash(vec2(floor(along * 1.3 + odd), 5.0)));
         s.albedo *= (0.70 + 0.34 * streak + 0.28 * wave) * (1.0 - 0.55 * check * seenAt(30.0, px)) * (1.0 - 0.5 * knot);
@@ -111,16 +112,23 @@ Stuff stuffOf(int kind, vec3 albedo, vec3 q, vec4 grain, vec3 n, float px, float
         s.gloss = 0.10, s.power = 14.0;
         s.through = 0.10;
     } else if (kind == PELT) {
-        float a = q.x * 0.8 + q.z * 0.6, streak = noise(vec2(a * 90.0, q.y * 14.0 + a * 9.0)), clump = noise(vec2(a * 26.0, q.y * 6.0) + 3.0);
-        s.albedo *= 0.52 + 0.52 * streak + 0.40 * clump;
-        s.height = streak * 0.010 * seenAt(70.0, px) + clump * 0.018;
+        // hair lies down the wall, or along the ground; it parts and clumps where it has been slept on
+        vec3 bent = q + (vec3(noise3(q * 7.0), noise3(q * 7.0 + 9.0), noise3(q * 7.0 + 17.0)) - 0.5) * 0.045;
+        float flat_ = smoothstep(0.55, 0.85, abs(n.y)), across = mix(bent.x * 0.8 + bent.z * 0.6, bent.x * 0.95 - bent.z * 0.3, flat_), down = mix(bent.y, bent.z * 0.95 + bent.x * 0.3, flat_);
+        // tufts in overlapping rows, each hair by itself where one is close enough
+        float row = down * 11.0 + noise(vec2(across * 26.0, down * 4.0)) * 1.3 + noise(vec2(across * 70.0, down * 9.0)) * 0.7, tuft = fract(row), id = floor(row);
+        float streak = noise(vec2(across * 110.0 + id * 5.0, down * 22.0)), clump = noise(vec2(across * 34.0 + id * 11.0, id * 3.0 + down * 2.0));
+        float hair = seenAt(70.0, px), sees = seenAt(22.0, px);
+        s.albedo *= mix(1.0, 0.70 + 0.60 * clump, 0.35 + 0.65 * sees) * mix(1.0, 0.62 + 0.76 * streak, hair) * mix(1.0, 0.74 + 0.52 * sin(3.14159 * pow(tuft, 0.6)), 0.8 * sees) * 0.95;
+        s.height = streak * 0.006 * hair + clump * 0.014 * sees;
         s.gloss = 0.06, s.power = 10.0;
     } else if (kind == BONE) {
         float streak = noise(vec2(round_ * 60.0, along * 3.0) + q.xy * 3.0), stain = noise3(q * 3.7 + 4.0), pore = noise3(q * 46.0);
-        float check = rib(noise(vec2(round_ * 28.0, along * 1.1) + q.zx) - 0.5, 0.035) * seenAt(24.0, px);
-        s.albedo *= mix(vec3(1.05, 1.02, 0.96), vec3(0.72, 0.56, 0.38), smoothstep(0.42, 0.82, stain) * 0.8) * (0.84 + 0.22 * streak + 0.10 * pore) * (1.0 - 0.5 * check);
+        float check = hairline(noise(vec2(round_ * 28.0, along * 1.1) + q.zx) - 0.5, 0.040, 28.0 * px), soil = noise3(q * 11.0 + 8.0);
+        s.albedo *= mix(vec3(0.90, 0.90, 0.87), vec3(0.60, 0.46, 0.30), smoothstep(0.38, 0.80, stain * 0.65 + soil * 0.35)) * (0.70 + 0.26 * streak + 0.16 * pore) * (1.0 - 0.6 * check);
+        s.albedo = mix(s.albedo, vec3(0.105, 0.080, 0.055), smoothstep(0.56, 0.78, soil * 0.6 + noise3(q * 29.0) * 0.4 - 0.22 * n.y) * 0.55);       // earth in every hollow
         s.height = streak * 0.003 - check * 0.005 + pore * 0.002 * seenAt(46.0, px);
-        s.gloss = 0.26, s.power = 32.0;
+        s.gloss = 0.16, s.power = 26.0;
     } else if (kind == FLINT) {      // glass inside a chalky rind; it breaks in shells
         float shell = noise3(q * 5.0 + 3.0), wave = sin(shell * 60.0 + q.x * 14.0) * 0.5 + 0.5, cloud = noise3(q * 13.0), glass = smoothstep(0.26, 0.10, dot(albedo, vec3(0.333)));
         s.albedo *= mix(0.66 + 0.45 * cloud + 0.25 * noise3(q * 50.0), 0.62 + 0.75 * cloud + 0.18 * wave, glass);

@@ -29,7 +29,7 @@ void main() {
     vNormal = normalize(rotateNormal(aNormal.xyz));
     vColor = aColor;
     vTint = iTint;
-    if (aColor.a > 0.0 && aGrain.z > 13u && !staged()) vTint.rgb = pow(meadowAt(vec2(iRow0.w, iRow2.w)).color, vec3(1.0 / 1.55));     // grass and heath are as the ground is: see mesh.frag
+    if (aColor.a > 0.0 && aGrain.z > 13u && aGrain.z < 19u && !staged()) vTint.rgb = pow(meadowAt(vec2(iRow0.w, iRow2.w)).color, vec3(1.0 / 1.55));     // grass and heath are as the ground is: see mesh.frag
     vParams = iParams;
     vOrigin = vec3(iRow0.w, iRow1.w, iRow2.w);
     vOwn = aPos * vec3(length(vec3(iRow0.x, iRow1.x, iRow2.x)), length(vec3(iRow0.y, iRow1.y, iRow2.y)), length(vec3(iRow0.z, iRow1.z, iRow2.z)));

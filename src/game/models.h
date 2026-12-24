@@ -5,6 +5,7 @@
 #include "game/figure.h"
 
 namespace game {
+constexpr float kRackBar = 1.2f;                         // height the food hangs from
 constexpr float kStumpTop = 0.35f, kPineTop = 3.55f;     // the pine's above its stump
 
 enum class M : int {

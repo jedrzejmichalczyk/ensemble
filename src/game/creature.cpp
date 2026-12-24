@@ -42,6 +42,7 @@ void horn(Work& w, const std::vector<vec3>& pts, const std::vector<float>& r, in
 void coat(Work& w, size_t from, size_t count, float width, uint32_t seed, const std::function<vec3(vec3, vec3)>& comb, float dark = 0.70f, float light = 1.20f) {
     if (w.tiny) count = count * 24 / 100, width *= 2.1f;
     else if (!w.close) count = count * 48 / 100, width *= 1.45f;
+    if (!w.close) dark = glm::mix(dark, 1.0f, 0.55f), light = glm::mix(light, 1.0f, 0.65f);        // small, it would only glitter
     uint32_t h = seed * 7001u;
     for (const engine::Spot& at : engine::scatter(w.s, from, count, seed)) {
         h += 11;
@@ -538,7 +539,7 @@ Clay mammothClay() {
 
 vec3 mammothHide(vec3 p, vec3 n) {
     const float rough = ragged(p, 26) * 0.030f;
-    const vec3 rust(0.340f, 0.205f, 0.130f), sun(0.450f, 0.290f, 0.180f), dark(0.170f, 0.108f, 0.080f), skin(0.290f, 0.222f, 0.180f);
+    const vec3 rust(0.225f, 0.143f, 0.100f), sun(0.330f, 0.220f, 0.145f), dark(0.115f, 0.079f, 0.064f), skin(0.290f, 0.222f, 0.180f);
     vec3 c = glm::mix(rust, sun, step01(0.30f, 0.95f, n.y + rough * 4) * 0.8f);
     c = glm::mix(c, dark, step01(0.46f, 0.26f, p.y + rough));
     c = glm::mix(c, dark * 1.25f, step01(0.885f, 0.930f, p.y + rough * 0.5f) * step01(0.28f, 0.32f, p.z));        // the topknot
