@@ -165,7 +165,7 @@ class Nature : public Part {
 
     static void stump(Ctx& c, vec3 at, const Look& l, float opacity = 1) {
         const float bright = l.species == Species::Birch ? 1.55f : l.species == Species::Dead ? 1.2f : 1.0f;
-        c.out.add(M::Stump, instance(moved(at) * turned(l.yaw) * scaled(vec3(l.size)), {1, 1, 1, opacity}, {0, 0, 1e6f, bright}));
+        c.out.add(c.cam.height > kFarCrowns ? M::StumpFar : M::Stump, instance(moved(at) * turned(l.yaw) * scaled(vec3(l.size)), {1, 1, 1, opacity}, {0, 0, 1e6f, bright}));
     }
 
     // --- entities --------------------------------------------------------------------------------
@@ -271,7 +271,8 @@ class Nature : public Part {
             return aside < 0.8f * s && ahead > 0.5f && ahead < 6.0f * l.tall;
         });
         const Instance bole = instance(trunk, {1, 1, 1, hides ? 0.45f : 1.0f}, {wind, 0, 1e6f, soot});
-        const M bare = l.species == Species::Pine ? M::PineTrunk : l.species == Species::Birch ? M::BirchTrunk : M::DeadTrunk;
+        const bool far = c.cam.height > kFarCrowns;
+        const M bare = l.species == Species::Pine ? (far ? M::PineTrunkFar : M::PineTrunk) : l.species == Species::Birch ? M::BirchTrunk : M::DeadTrunk;
         c.out.add(bare, bole);
         if (l.species != Species::Dead && crown > 0.08f) {
             // The first blows clear the low boughs of a pine, which also lets the player see the axe bite.
@@ -279,7 +280,6 @@ class Nature : public Part {
             const mat4 trim = moved({0, kPineTop * lop, 0}) * scaled({1 - lop * 0.6f, 1 - lop, 1 - lop * 0.6f});
             const mat4 leaves = moved(pivot) * tipped(tilt) * press * turned(l.yaw) * scaled({crown, length, crown}) * trim;
             const float tone = 0.98f + 0.42f * hash01(e.seed + 31);     // no two of the same green
-            const bool far = c.cam.height > kFarCrowns;
             c.out.add(l.species == Species::Pine ? (far ? M::PineFar : M::PineCrown) : far ? M::BirchFar : M::BirchCrown, instance(leaves, {1, 1, 1, hides ? 0.38f : 1.0f}, {wind, 0, 1e6f, tone}));
         }
 

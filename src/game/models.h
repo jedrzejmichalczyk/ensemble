@@ -19,8 +19,8 @@ enum class M : int {
     // Animals are in creature.h.
     Ribcage,        // what is left of a carcass, ~0.7 long along Z, resting on y=0
     // --- trees. Stump top is at y=0.35; everything else pivots there, so it can fall.
-    Stump,
-    PineTrunk, PineCrown, PineFar, // origin = top of stump; total ~3.9 tall. Ragged black-green tiers
+    Stump, StumpFar,            // ...Far: for shadows, and from so high up that single twigs cannot be told apart
+    PineTrunk, PineTrunkFar, PineCrown, PineFar, // origin = top of stump; total ~3.9 tall. Ragged black-green tiers
     BirchTrunk, BirchCrown, BirchFar, // ~2.8 tall, pale bark, thin russet leaves
     DeadTrunk,                  // bare crooked branches
     Notch,          // pale wedge of fresh wood, ~0.22 wide, facing +Z, origin at trunk axis

@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include "game/crags.h"
 
 namespace game {
@@ -15,6 +16,30 @@ constexpr auto kDepth = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 constexpr uint32_t kShadowSize = 2048;
 
 bool castsShadow(size_t m) { return m < static_cast<size_t>(M::TallReeds) && m != static_cast<size_t>(M::Flame) && m != static_cast<size_t>(M::Fish); }
+// Which shape throws the shadow of another: nobody counts needles in a shadow.
+size_t shadowOf(size_t m) {
+    switch (static_cast<M>(m)) {
+        case M::Stump: return static_cast<size_t>(M::StumpFar);
+        case M::PineTrunk: return static_cast<size_t>(M::PineTrunkFar);
+        case M::PineCrown: return static_cast<size_t>(M::PineFar);
+        case M::BirchCrown: return static_cast<size_t>(M::BirchFar);
+        default: return m;
+    }
+}
+
+// What a camera or the sun can see, as planes that look inwards.
+struct Sight {
+    std::array<vec4, 4> side;                           // left, right, below, above. Nothing is left out for being near or far
+    explicit Sight(const glm::mat4& m) {
+        const glm::mat4 r = glm::transpose(m);
+        side = {r[3] + r[0], r[3] - r[0], r[3] + r[1], r[3] - r[1]};
+        for (vec4& p : side) p /= glm::length(vec3(p));
+    }
+    bool meets(vec3 at, float radius) const {
+        return std::all_of(side.begin(), side.end(), [&](const vec4& p) { return glm::dot(vec3(p), at) + p.w > -radius; });
+    }
+};
+
 uint8_t byte(float v) { return static_cast<uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255)); }
 }  // namespace
 
@@ -31,6 +56,7 @@ struct Renderer::Impl {
     Texture shadowMap, colorMs, depth, scene, bloomA, bloomB, wideA, wideB, haze, final;
     Texture sight, paint, heights, minimap, stagePaint;
     std::vector<float> sightNow;
+    std::array<vec4, static_cast<size_t>(M::Count)> ball{};     // around each shape: middle and radius
 
     Impl(Gpu& g, const sim::World& w, const Models& m) : gpu(g), models(m), instances(g), particles(g), uiVerts(g) {
         if (!SDL_GPUTextureSupportsSampleCount(g.device(), kHdr, samples) || !SDL_GPUTextureSupportsSampleCount(g.device(), kDepth, samples))
@@ -38,6 +64,15 @@ struct Renderer::Impl {
         makePipelines();
         const auto& v = m.builder.vertices();
         meshVerts = g.vertexBuffer(v.data(), static_cast<uint32_t>(v.size() * sizeof(Vertex)));
+        for (size_t i = 0; i < ball.size(); ++i) {
+            vec3 low(1e9f), high(-1e9f);
+            const auto part = std::span(v).subspan(m.range[i].first, m.range[i].count);
+            for (const Vertex& p : part) low = glm::min(low, p.pos), high = glm::max(high, p.pos);
+            const vec3 mid = (low + high) * 0.5f;
+            float r = 0;
+            for (const Vertex& p : part) r = std::max(r, glm::distance(p.pos, mid));
+            ball[i] = vec4(mid, r);
+        }
         const Figures& f = m.figures;
         figureVerts = g.vertexBuffer(f.vertices.data(), static_cast<uint32_t>(f.vertices.size() * sizeof(engine::SkinVertex)));
         figureIndices = g.vertexBuffer(f.indices.data(), static_cast<uint32_t>(f.indices.size() * sizeof(uint32_t)), true);
@@ -265,10 +300,23 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
 
     // --- upload
     std::vector<Instance> all;
-    std::array<uint32_t, static_cast<size_t>(M::Count)> first{};
+    std::array<uint32_t, static_cast<size_t>(M::Count)> first{}, shown{}, casting{};       // of each shape first those in the picture, then those of which only the shadow may be
+    const Sight eye(list.frame.viewProj), sun(list.frame.shadowProj);
+    std::vector<Instance> outside;
     for (size_t m = 0; m < list.meshes.size(); ++m) {
         first[m] = static_cast<uint32_t>(all.size());
-        all.insert(all.end(), list.meshes[m].begin(), list.meshes[m].end());
+        outside.clear();
+        const vec4 mid(vec3(r.ball[m]), 1);
+        for (const Instance& i : list.meshes[m]) {
+            const vec3 at(glm::dot(i.row0, mid), glm::dot(i.row1, mid), glm::dot(i.row2, mid));
+            const vec3 x(i.row0.x, i.row1.x, i.row2.x), y(i.row0.y, i.row1.y, i.row2.y), z(i.row0.z, i.row1.z, i.row2.z);
+            const float radius = r.ball[m].w * std::sqrt(std::max({glm::dot(x, x), glm::dot(y, y), glm::dot(z, z)})) + 0.4f;    // and what the wind does to it
+            if (eye.meets(at, radius)) all.push_back(i);
+            else if (castsShadow(m) && sun.meets(at, radius)) outside.push_back(i);
+        }
+        shown[m] = static_cast<uint32_t>(all.size()) - first[m];
+        all.insert(all.end(), outside.begin(), outside.end());
+        casting[m] = static_cast<uint32_t>(all.size()) - first[m];
     }
     std::vector<Particle> bits = list.decals;
     bits.insert(bits.end(), list.particles.begin(), list.particles.end());
@@ -299,8 +347,8 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         const SDL_GPUBufferBinding b[] = {{r.meshVerts, 0}, {r.instances.handle(), 0}};
         SDL_BindGPUVertexBuffers(pass, 0, b, 2);
         for (size_t m = 0; m < list.meshes.size(); ++m) {
-            const auto n = static_cast<uint32_t>(list.meshes[m].size());
-            const engine::MeshRange range = r.models.range[m];
+            const uint32_t n = shadows ? casting[m] : shown[m];
+            const engine::MeshRange range = r.models.range[shadows ? shadowOf(m) : m];
             if (n && range.count && (!shadows || castsShadow(m))) SDL_DrawGPUPrimitives(pass, range.count, n, range.first, first[m]);
         }
     };

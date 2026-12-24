@@ -121,12 +121,21 @@ void sculptTrees(Models& m) {
     b.of(Matter::Wood).color(0xc09a66).lathe({{0.0f, 0.368f}, {0.07f, 0.362f}, {0.134f, kStumpTop - 0.002f}}, 11);
     b.color(0x86643e).lathe({{0.0f, 0.376f}, {0.046f, 0.370f}}, 9);
     done(M::Stump);
+    b.of(Matter::Bark).color(kBark).bough({{0, -0.14f, 0}, {0.004f, 0.16f, 0}, {0, kStumpTop, 0}}, {0.235f, 0.160f, 0.146f}, 6, 1);
+    for (uint32_t i = 0; i < 6; ++i) {
+        const float a = static_cast<float>(i) * 1.05f + jitter(i + 60, 0.3f), l = 0.30f + 0.16f * hash01(i + 70);
+        b.bough({polar(a, 0.085f, 0.17f), polar(a + 0.1f, 0.19f, 0.035f), polar(a - 0.1f, l + 0.08f, -0.06f)}, {0.060f, 0.052f, 0.014f}, 4, 1);
+    }
+    b.of(Matter::Wood).color(0xc09a66).lathe({{0.0f, 0.368f}, {0.134f, kStumpTop - 0.002f}}, 6);
+    done(M::StumpFar);
 
     b.of(Matter::Bark).color(kBark).bough({{0, -0.02f, 0}, {0.03f, 0.6f, 0.01f}, {-0.02f, 1.4f, -0.02f}, {0.035f, 2.3f, 0}, {0.04f, 3.3f, 0}}, {0.150f, 0.118f, 0.092f, 0.056f, 0.010f}, 10, 4);
     b.color(0x5c4c42);
     boughs(b, {{{0.02f, 0.24f, 0}, {0.16f, 0.26f, 0.08f}, {0.30f, 0.20f, 0.12f}}, {{0.0f, 0.36f, 0}, {-0.14f, 0.35f, 0.10f}, {-0.31f, 0.26f, 0.16f}},      // dead snags under the crown
                {{0.02f, 0.45f, 0}, {0.05f, 0.44f, -0.15f}, {0.09f, 0.34f, -0.34f}}, {{0.02f, 0.52f, 0}, {-0.10f, 0.52f, -0.12f}, {-0.26f, 0.44f, -0.20f}}}, 0.020f);
     done(M::PineTrunk);
+    b.color(kBark).bough({{0, -0.02f, 0}, {0.03f, 0.6f, 0.01f}, {-0.02f, 1.4f, -0.02f}, {0.035f, 2.3f, 0}, {0.04f, 3.3f, 0}}, {0.150f, 0.118f, 0.092f, 0.056f, 0.010f}, 6, 1);
+    done(M::PineTrunkFar);
     spruce(b, true);
     done(M::PineCrown);
     spruce(b, false);
