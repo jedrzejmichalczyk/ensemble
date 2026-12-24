@@ -16,21 +16,21 @@ public:
     void newGame(uint8_t alreadySeen);
 
     void title();                                       // the cave; it stays until something else is asked for
-    void begin(Tableau t, bool stays = false);          // stays: until end(), for the last picture of a game
-    void end();                                         // sink back now
-    void skip();                                        // ... or simply be gone
+    // stays: until leave(), for the last picture of a game. fromDark: there is nothing on the screen that would have to go first
+    void begin(Tableau t, bool stays = false, bool fromDark = false);
+    void skip();                                        // somebody has seen enough: on to what comes next
+    void leave();                                       // the curtain, now
     void onEvents(const sim::World& w, int player);     // looks for moments worth a picture; call it every tick
     void consider(const sim::World& w, int player);     // ... and begins one when the time is right; call it every frame
 
     bool on() const { return phase_ != Phase::Off; }                                    // the game has to wait
     bool covers() const { return on() && phase_ != Phase::Fall && phase_ != Phase::Rise; }   // the stage has the screen
-    bool speaking() const { return on() && !onTitle() && !(stays_ && spoken()); }       // nobody else may
-    bool stays() const { return on() && stays_ && phase_ != Phase::Rise; }
+    bool speaking() const { return on() && phase_ != Phase::Rise && !onTitle() && !(stays_ && spoken()); }       // nobody else may
+    bool stays() const { return covers() && stays_ && !onTitle(); }
     bool onTitle() const { return covers() && theatre_.showing() == Tableau::Cave; }
-    bool dark() const { return phase_ == Phase::Off || (phase_ == Phase::Rise && t_ < 0.05f); }
     float house() const;                                // light on the game while the curtain falls or rises
-    Tableau showing() const { return theatre_.showing(); }
-    float alive() const { return alive_; }
+    Tableau showing() const { return covers() ? theatre_.showing() : Tableau::Count; }
+    float light() const { return light_; }
     glm::vec3 onRock() const { return theatre_.onRock(); }
 
     void build(glm::vec2 screen, float dt, DrawList& out);      // only while it covers the game

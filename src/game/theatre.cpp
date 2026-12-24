@@ -191,7 +191,7 @@ void Theatre::Impl::design(Tableau t) {
             l.range = 330, l.deep = 460, l.high = 150, l.broad = 300, l.pass = 0.20f, l.passWide = 0.20f, l.passLow = 0.75f;
             l.horns = {{-250, 900, 210, 300}, {-60, 1150, 160, 260}};
             l.river = 11, l.riverAt = 6, l.riverRun = 0.16f;
-            set.high = 1.75f, set.open = 34, set.tilt = -1.4f;
+            set.high = 2.35f, set.open = 35, set.tilt = -2.2f;
             set.from = {-0.5f, -0.6f}, set.to = {0.5f, 0.5f}, set.over = 16;
             set.light = {0.21f, 0.115f, 1}, set.sun = vec3(1.75f, 0.92f, 0.44f), set.ambient = {0.120f, 0.125f, 0.205f}, set.night = 0;
             set.air = {0.225f, 0.155f, 0.165f}, set.haze = 0.0019f, set.halo = 0.42f, set.mist = 0.10f, set.mistAt = 1.5f;
@@ -239,7 +239,7 @@ void Theatre::Impl::design(Tableau t) {
             l.range = 2000, l.deep = 200, l.high = 0;
             set.high = 1.15f, set.open = 30, set.tilt = 4.6f;
             set.from = {-0.6f, -0.3f}, set.to = {0.5f, 0.3f}, set.over = 16;
-            set.light = {0.10f, 0.20f, 1}, set.sun = vec3(0.95f, 0.20f, 0.05f), set.ambient = {0.034f, 0.014f, 0.018f}, set.night = 0.35f;
+            set.light = {0.10f, 0.20f, 1}, set.sun = vec3(0.95f, 0.20f, 0.05f), set.ambient = {0.050f, 0.018f, 0.024f}, set.night = 0.35f;
             set.air = {0.130f, 0.018f, 0.010f}, set.haze = 0.0030f, set.halo = 0.22f, set.mist = 0.03f, set.mistAt = 1.2f;
             set.low = {1.10f, 0.92f, 0.96f, 0.5f}, set.high_ = {1.08f, 0.98f, 0.88f, 0.4f};
             s.zenith = a({0.026f, 0.005f, 0.012f}, 0), s.middle = a({0.235f, 0.020f, 0.012f}, 0), s.horizon = a({0.640f, 0.110f, 0.022f}, 0.30f);
@@ -255,13 +255,13 @@ void Theatre::Impl::design(Tableau t) {
             l.trodden = {{{-5, 11}, {6, 12}, 7}};
             set.high = 1.1f, set.open = 31, set.tilt = 3.6f;
             set.from = {-0.9f, -0.3f}, set.to = {0.8f, 0.5f}, set.over = 14;
-            set.light = {-0.16f, 0.25f, 1}, set.sun = vec3(1.75f, 0.92f, 0.34f), set.ambient = {0.080f, 0.052f, 0.040f};
+            set.light = {-0.080f, 0.225f, 1}, set.sun = vec3(1.75f, 0.92f, 0.34f), set.ambient = {0.080f, 0.052f, 0.040f};
             set.air = {0.330f, 0.170f, 0.062f}, set.haze = 0.0052f, set.halo = 0.42f, set.mist = 0.075f, set.mistAt = 1.6f;
             set.low = {1.06f, 0.96f, 0.90f, 0.5f}, set.high_ = {1.08f, 1.0f, 0.86f, 0.5f};
             s.zenith = a({0.150f, 0.088f, 0.050f}, 0), s.middle = a({0.360f, 0.190f, 0.075f}, 0), s.horizon = a({0.620f, 0.350f, 0.135f}, 0.30f);
             s.glow = a({0.50f, 0.27f, 0.09f}, 12), s.cloud = a({0.66f, 0.38f, 0.17f}, 0.40f);
             s.night = {0, 0, 0.8f, 0.55f}, s.land = {200, 0.2f, 0, 0.3f}, s.grass = a({0.23f, 0.165f, 0.070f}, 0);
-            set.disc = {-0.16f, 0.25f, 1}, set.discWide = 2.6f;
+            set.disc = {-0.080f, 0.225f, 1}, set.discWide = 5.4f;
             set.wind = {0.7f, 0}, set.dust = 1;
             break;
         case Tableau::Hands:
@@ -269,7 +269,7 @@ void Theatre::Impl::design(Tableau t) {
             l.seed = 11, l.floor = 3.6f, l.drop = 2.9f, l.dropFrom = 10.5f, l.dropTo = 34;
             l.cave = {-1.45f, 4.3f, 3.9f, 9.0f};
             l.range = 380, l.deep = 420, l.high = 80, l.broad = 260, l.dusk = 900;
-            set.high = 1.20f, set.open = 34, set.tilt = 6.5f, set.turn = -19;
+            set.high = 1.20f, set.open = 34, set.tilt = 3.4f, set.turn = -19;
             set.from = {-0.75f, 0.2f}, set.to = {-1.15f, 0.9f}, set.over = 15;
             set.light = {-0.55f, 0.5f, -1}, set.sun = vec3(0.10f, 0.13f, 0.20f), set.ambient = {0.028f, 0.040f, 0.070f}, set.night = 1;
             set.air = {0.02f, 0.03f, 0.05f}, set.haze = 0.0008f, set.halo = 0, set.mist = 0;
@@ -292,7 +292,7 @@ void Theatre::Impl::design(Tableau t) {
             set.low = {0.94f, 1.0f, 1.05f, 0.5f}, set.high_ = {1.05f, 1.01f, 0.92f, 0.4f};
             s.zenith = a({0.040f, 0.120f, 0.330f}, 0), s.middle = a({0.140f, 0.285f, 0.480f}, 0), s.horizon = a({0.470f, 0.530f, 0.500f}, 0.24f);
             s.glow = a({0.40f, 0.33f, 0.19f}, 20), s.cloud = a({0.95f, 0.88f, 0.76f}, 0.58f);
-            s.night = {0, 0, 0.1f, 0.06f}, s.land = {112, 1.0f, 0, 0}, s.grass = a({0.150f, 0.245f, 0.070f}, 0.5f);
+            s.night = {0, 0, 0.1f, 0.06f}, s.land = {112, 1.0f, 0, 0}, s.grass = a({0.200f, 0.215f, 0.072f}, 0.35f);
             set.disc = {-0.62f, 0.62f, 0.5f}, set.discWide = 0;
             set.wind = {0.6f, 0};
             break;
@@ -362,7 +362,7 @@ void Theatre::Impl::play(Tableau t) {
             for (int i = 0; i < 46; ++i) {
                 const auto h = static_cast<uint32_t>(i) * 31 + 900;
                 const float far = 26 + 70 * hash01(h), x = (hash01(h + 1) - 0.5f) * far * 1.3f;
-                if (std::abs(x - 12 - far * 0.1f) > 9) pine({x, far}, 1.0f + 0.7f * hash01(h + 2), h);
+                if (std::abs(x - 12 - far * 0.1f) > 9 && (far > 44 || std::abs(x) > far * 0.22f)) pine({x, far}, 1.0f + 0.7f * hash01(h + 2), h);
             }
             herd(100, {8, 62}, glm::normalize(vec2(-1, 0.10f)), 0.40f, 11, 5.0f, 1.4f);
             for (int i = 0; i < 9; ++i) beast(140 + static_cast<uint32_t>(i), Type::Deer, vec2(-9 + static_cast<float>(i) * 1.3f + age * 0.5f, 37 + 3 * hash01(static_cast<uint32_t>(i) + 70)), {1, 0.1f}, true, 1.5f);
@@ -372,9 +372,10 @@ void Theatre::Impl::play(Tableau t) {
             const vec2 way = glm::normalize(vec2(1, 0.055f));
             const vec2 first(3.4f, 9.3f);
             struct Goer { float behind, off; Who who; };
-            const Goer goers[] = {{0, 0, {.id = 21, .hunter = true}}, {1.55f, 0.15f, {.id = 22, .looks = 2}}, {2.35f, -0.35f, {.id = 23, .child = true}}, {3.3f, 0.1f, {.id = 24, .looks = 4}},
-                                  {4.7f, -0.1f, {.id = 25, .hunter = true, .looks = 3}}, {6.0f, 0.2f, {.id = 26, .looks = 6}}, {6.9f, -0.3f, {.id = 27, .looks = 1}}, {8.6f, 0.1f, {.id = 28, .hunter = true, .looks = 7}}};
+            const Goer goers[] = {{0, 0, {.id = 21, .hunter = true}}, {1.55f, 0.15f, {.id = 22, .torch = true, .looks = 2}}, {2.35f, -0.35f, {.id = 23, .child = true}}, {3.3f, 0.1f, {.id = 24, .looks = 4}},
+                                  {4.7f, -0.1f, {.id = 25, .hunter = true, .looks = 3}}, {6.0f, 0.2f, {.id = 26, .torch = true, .looks = 6}}, {6.9f, -0.3f, {.id = 27, .looks = 1}}, {8.6f, 0.1f, {.id = 28, .hunter = true, .looks = 7}}};
             for (const Goer& g : goers) walker(g.who, first - way * g.behind + vec2(0, g.off), way, 0.34f, Act::March);
+            for (const float behind : {1.55f, 6.0f}) glow(first + way * (age * 0.34f - behind) + vec2(0.3f, -0.55f), 1.0f, 4.2f, {0.55f, 0.24f, 0.075f}, static_cast<uint32_t>(behind));     // the fire goes with them
             // the graves stay
             prop(M::Cairn, {-2.55f, 6.3f}, rad(-135 + 160), 1.25f), prop(M::Mound, {-1.9f, 7.0f}, 0.6f, 1.1f);
             prop(M::Cairn, {-3.6f, 7.4f}, rad(-135 + 200), 1.0f);
@@ -392,7 +393,8 @@ void Theatre::Impl::play(Tableau t) {
             for (const auto& [p, size, turn] : homes) {
                 prop(n == 2 ? M::BoneHouse : M::Hut, p, yaw({turn, -1}) - kPi / 4, size);
                 const vec2 door = p + glm::normalize(vec2(turn, -1)) * (n == 2 ? 1.75f : 1.25f) * size;
-                glow(door, 0.35f, 2.6f, {0.60f, 0.25f, 0.065f}, n++);
+                glow(p, 0.6f, 2.6f * size, {1.8f, 0.72f, 0.18f}, n);              // it shines on the skins from within ...
+                glow(door, 0.35f, 2.6f, {0.42f, 0.17f, 0.045f}, n++);             // ... and a little falls out on the snow
             }
             const vec2 hearth(0.35f, 9.3f);
             fire(hearth, 0.7f);

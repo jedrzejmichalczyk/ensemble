@@ -25,14 +25,22 @@ void Show::title() {
     go(Phase::Drawn);
 }
 
-void Show::begin(Tableau t, bool stays) {
+void Show::begin(Tableau t, bool stays, bool fromDark) {
+    if (next_ == t) return;
     seen |= bit(t);
     next_ = t, nextStays_ = stays;
     if (covers()) go(Phase::Shut);                      // from picture to picture without the game between
-    else go(Phase::Fall);
+    else {
+        const bool dark = fromDark || (phase_ == Phase::Rise && t_ < 0.05f);
+        go(Phase::Fall);
+        if (dark) t_ = kFall;
+    }
 }
-void Show::end() { if (phase_ == Phase::Drawn || phase_ == Phase::Wake || phase_ == Phase::Live) stays_ = false, go(Phase::Sink); }
-void Show::skip() { if (covers() && phase_ != Phase::Shut) stays_ = false, go(Phase::Shut); }
+void Show::skip() {
+    if (stays_ && covers()) go(Phase::Live), t_ = 60, alive_ = light_ = 1;
+    else leave();
+}
+void Show::leave() { if (covers() && phase_ != Phase::Shut) stays_ = false, go(Phase::Shut); }
 
 void Show::onEvents(const World& w, int player) {
     auto due = [&](Tableau t, float wait, float patience, bool stays = false) {
@@ -114,7 +122,7 @@ void Show::build(vec2 screen, float dt, DrawList& out) {
 }
 
 void Show::rehearse(Tableau t, float at) {
-    begin(t, false);
+    begin(t, t == Tableau::Cave);
     DrawList none;
     for (float s = -kFall; s < at; s += 0.05f) {
         advance(0.05f);
@@ -128,12 +136,12 @@ void Show::draw(Ui& ui, vec2 screen) const {
     const Words& say = wordsOf(theatre_.showing());
     const float u = std::min(screen.y, screen.x / 1.62f) / 900, bar = screen.y * kBars, left = std::max(screen.x / 2 - 730 * u, 24.0f * u), mid = screen.y - bar / 2;
     auto shown = [&](float after) { return ease((said_ - after) / 1.1f) * light_ * (phase_ == Phase::Sink ? alive_ : 1); };
-    const float px = 40 * u, wide = ui.paintedWidth(say.title, px);
+    const float px = 42 * u, wide = ui.paintedWidth(say.title, px);
     ui.painted(say.title, {left, mid + px * 0.5f}, px, {0.80f, 0.42f, 0.17f, shown(0.3f)}, 1.15f);
     const float x = left + std::max(wide, 300 * u) + 54 * u, room = screen.x - x - 30 * u;
-    const float w1 = ui.textWidth(say.first, 27 * u), w2 = ui.textWidth(say.second, 21 * u), fit = std::min(1.0f, room / std::max({w1, w2, 1.0f}));
-    ui.text(say.first, {x, mid - 9 * u}, 27 * u * fit, {0.90f, 0.84f, 0.72f, shown(1.6f)});
-    ui.text(say.second, {x, mid + 23 * u}, 21 * u * fit, {0.62f, 0.56f, 0.47f, shown(3.6f)});
+    const float w1 = ui.textWidth(say.first, 30 * u), w2 = ui.textWidth(say.second, 24 * u), fit = std::min(1.0f, room / std::max({w1, w2, 1.0f}));
+    ui.text(say.first, {x, mid - 9 * u}, 30 * u * fit, {0.90f, 0.84f, 0.72f, shown(1.6f)});
+    ui.text(say.second, {x, mid + 26 * u}, 24 * u * fit, {0.70f, 0.64f, 0.54f, shown(3.6f)});
 }
 
 }  // namespace game

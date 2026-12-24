@@ -110,7 +110,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         ui.rect(lo, size, {kBone.r, kBone.g, kBone.b, 0.08f});
         ui.frame(lo, size, kBone, std::max(1.5f, 2 * st.s));
     }
-    if (st.title) { drawOverlay(ui, w); return; }
+    if (st.title || onStage) { drawOverlay(ui, w); return; }
     for (const State::Gain& g : st.gains) {
         if (g.age < 0) continue;
         const vec2 p = cam.toScreen({g.at.x.toFloat(), std::max(w.map().height(g.at).toFloat(), 0.0f) + 1.5f + g.age * 0.6f, g.at.y.toFloat()});
@@ -709,7 +709,7 @@ void Hud::drawWall(Ui& ui, const World& w) {
 
 void Hud::drawOverlay(Ui& ui, const World& w) {
     State& st = *state_;
-    if (!st.modal()) return;
+    if (!st.modal() || hush) return;
     const float s = st.s;
     const Player& pl = w.player(me_);
     auto chosen = [&](vec2 p, vec2 b, Act act) {   // under the mouse, or reached with the arrows
@@ -724,7 +724,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         centred(ui, label, {centre.x, p.y + 38 * s}, 28 * s, kBone, Font::Title);
         st.regions.push_back({p, b, act, arg});
     };
-    if (st.title) {
+    if (st.title && !st.help) {
         st.regions.push_back({{0, 0}, st.screen});
         // Painted on the wall of the cave, see Tableau::Cave. The places are those of a picture 1600 by 900, which the eye of the theatre keeps in the middle.
         const float u = std::min(st.screen.y, st.screen.x / 1.62f) / 900;
@@ -751,7 +751,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         item("Quit", Act::Quit);
         return;
     }
-    ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, 0.6f});
+    ui.rect({0, 0}, st.screen, {0.03f, 0.02f, 0.01f, onStage && !st.wall ? 0.15f : 0.6f});
     st.regions.push_back({{0, 0}, st.screen});
     if (st.help) { drawKeys(ui); return; }
     if (st.wall) {
@@ -760,7 +760,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         return;
     }
     const bool ended = st.ending != Ending::None && !st.endingDismissed;
-    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 542) * s, at = (st.screen - size) * 0.5f;
+    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 614) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
     ui.slab(at, size);
     auto button = [&](const char* label, float cx, Act act) {
@@ -827,10 +827,11 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         choice(sound ? "Sound is on  (M)" : "Sound is off  (M)", {mid, at.y + 284 * s}, 440, Act::Sound);
         choice(wheel == Wheel::Guess ? "Wheel zooms, touchpad slides" : wheel == Wheel::Slide ? "Scrolling always slides" : "Scrolling always zooms",
                {mid, at.y + 356 * s}, 440, Act::Wheel);
-        choice("Begin again", {mid - 113 * s, at.y + 428 * s}, 214, Act::Again);
-        choice("Quit", {mid + 113 * s, at.y + 428 * s}, 214, Act::Quit);
+        choice(scenes ? "Great moments are shown" : "Great moments are not shown", {mid, at.y + 428 * s}, 440, Act::Scenes);
+        choice("Begin again", {mid - 113 * s, at.y + 500 * s}, 214, Act::Again);
+        choice("Quit", {mid + 113 * s, at.y + 500 * s}, 214, Act::Quit);
         centred(ui, engine::kBrowser ? "Saved every minute, in this browser.  / shows the keys" : "Saved every morning and when you quit.  / shows the keys",
-                {mid, at.y + 500 * s}, 21 * s, kDim);
+                {mid, at.y + 572 * s}, 21 * s, kDim);
     }
 }
 

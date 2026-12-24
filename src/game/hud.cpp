@@ -24,6 +24,7 @@ void Hud::showWall() { state_->wall = paused = true; }
 void Hud::showElders() { state_->elders = paused = true; }
 int Hud::pace() const { return state_->dream > kTicksPerSecond ? 12 : speed; }
 bool Hud::onTitle() const { return state_->title; }
+bool Hud::atEnd() const { return state_->ending != Ending::None && !state_->endingDismissed; }
 void Hud::note(const World& w, const char* text) { say(w, text, kDim); }
 
 // --- news -------------------------------------------------------------------------------------
@@ -151,8 +152,7 @@ void Hud::onTick(const World& w) {
             case Event::Researched:
                 say(w, std::string(def(e.tech).name) + " learned", kOchre, &e.at);
                 if (e.tech == Tech::ToolAge) {
-                    st.toolAge = true;
-                    paused = true;
+                    st.toolAge = paused = !scenes;      // else it is shown
                 }
                 break;
             case Event::Strangers:
@@ -453,6 +453,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Load: wish_ = Wish::Load; break;
             case Act::Newest: wish_ = Wish::Continue; break;
             case Act::Sound: sound = !sound; break;
+            case Act::Scenes: scenes = !scenes; break;
             case Act::Wheel: wheel = wheel == Wheel::Guess ? Wheel::Slide : wheel == Wheel::Slide ? Wheel::Zoom : Wheel::Guess; break;
             case Act::NewValley:
                 if (st.title) st.title = paused = false;     // it is already waiting behind the title
