@@ -27,5 +27,5 @@ void main() {
     float under = 0.5 * smoothstep(0.1, -0.8, n.y);
     vec3 c = shade(base, n, vWorld, own, max(foot * 0.42, under), 1.0);
     c = mix(c, albedo * 2.2, vParams.y);
-    oColor = vec4(fogOfWar(c, vec3(vOrigin.x, vWorld.y, vOrigin.z), 1.0) * smoothstep(0.1, 0.65, knowledge(vOrigin)), 1.0);
+    oColor = vec4(fogOfWar(c, vec3(vOrigin.x, vWorld.y, vOrigin.z), 1.0) * smoothstep(0.1, 0.65, knowledge(vOrigin)), nearness(vWorld));
 }

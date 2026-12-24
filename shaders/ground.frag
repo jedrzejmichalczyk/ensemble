@@ -134,5 +134,6 @@ void main() {
     vec2 bumpA = noised(xz * 1.1).yz, bumpB = noised(xz * 3.3 + 3.0).yz;
     vec3 n = normalize(flatN + vec3(bumpA.x + bumpB.x * 0.35, 0.0, bumpA.y + bumpB.y * 0.35) * (0.17 + rock * 0.40));
     c = shade(c, n, vWorld, pl, occlusion, 0.45);
-    oColor = vec4(fogOfWar(c, vWorld), 1.0);
+    float known = knowledge(vWorld);
+    oColor = vec4(fogOfWar(c, vWorld, known), known > 0.5 ? nearness(vWorld) : NO_AIR);
 }
