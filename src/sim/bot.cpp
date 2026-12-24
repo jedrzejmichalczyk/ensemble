@@ -263,7 +263,26 @@ void Bot::think(World& w) {
         if (best < 70) send({.kind = Command::Move, .units = {hunters[0]->id}, .at = edge});
     }
 
+    give(w, *hearth);
     if (warlike_) raid(w, *hearth, hunters);
+}
+
+// A gift is returned, sooner or later, and hungry friends are fed.
+void Bot::give(World& w, const Entity& hearth) {
+    const Player &pl = w.player(me_), &them = w.player(3 - me_);
+    if (w.now() % 200 >= 20 || m_.stage || w.dayTick() < kDayTicks * 28 / 100 || w.dayTick() > kDayTicks * 55 / 100 || !them.alive) return;
+    for (const Entity& e : w.entities()) if (e.type != Type::None && e.owner == me_ && (e.gift != Gift::None || e.task == Task::Beads)) return;     // one at a time
+    const int meal = w.mealFor(me_);
+    const bool help = pl.friends && them.owed && pl.eats() > meal * 3, back = pl.owes && w.day() >= pl.owes, first = generous_ && them.regard < 70 && them.giftOn != w.day();
+    if (!help && !back && !first) return;
+    const Gift g = help ? Gift::Food : first && pl.beads ? Gift::Beads : pl.parts.fur >= 14 ? Gift::Furs : pl.eats() > meal * 2 ? Gift::Food : pl.beads ? Gift::Beads : Gift::None;
+    if (g != Gift::None && w.canGive(me_, g) == Deny::None && !(first && !back && g == Gift::Food)) {
+        w.apply({.kind = Command::Give, .player = me_, .units = {hearth.id}, .type = signOf(g)});
+        return;
+    }
+    if (first && pl.beads < 2 && pl.parts.bone >= 10)
+        for (const Entity& e : w.entities())
+            if (e.type == Type::Workshop && e.owner == me_ && e.built()) { w.apply({.kind = Command::Beads, .player = me_, .units = {e.id}}); return; }
 }
 
 // The neighbours leave everybody alone for the first year. After that they come every other day or so: first two of
@@ -294,7 +313,8 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
 
     if (m_.stage == 0) {
         const size_t size = std::min({size_t{2} + m_.raids, size_t{6}, std::max<size_t>(hunters.size(), 3) - 1});
-        if (!foe || w.day() < 7 || w.winter() || w.night() || age < static_cast<uint32_t>(kDayTicks) * 3 / 2 || hunters.size() < size + 1) return;
+        if (w.player(me_).friends) return;
+        if (!foe || w.day() < 7 || w.winter() || w.night() || age < static_cast<uint32_t>(kDayTicks) * (w.player(me_).regard >= 15 ? 3 : 1) * 3 / 2 || hunters.size() < size + 1) return;
         const Vec2 dir = normalize(hearth.pos - foe->pos);
         for (int out = 20; out < 26; ++out) {
             const Vec2 at = foe->pos + dir * out;
@@ -310,6 +330,7 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
         return;
     }
     if (m_.stage == 1) {
+        if (w.player(me_).friends) { order(Command::Move, hearth.pos + Vec2{0, 4}, hunters); next(0); return; }    // a gift came in time
         for (const Entity* h : hunters) if (distance(h->pos, camp) < 6) party.push_back(h);
         if (age < (w.night() ? 100 : 230) * kTicksPerSecond) return;   // when it gets dark, if that is not too long to wait
         if (party.empty() || !foe) { order(Command::Move, hearth.pos + Vec2{0, 4}, hunters); next(0); return; }

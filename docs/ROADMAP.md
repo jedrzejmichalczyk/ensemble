@@ -53,7 +53,7 @@ matters here: others can follow a trail over land.
    three and the real victory.
 4. **The way around:** rivers with fords and log bridges, steppe, coast.
 5. **The sea:** first a raft across a strait, sailing later.
-6. **Friendship:** gifts, trade, marriages between tribes.
+6. **Friendship:** gifts (done), trade, marriages between tribes.
 
 The computer plays each step many times before people do. A first target: careless groups nearly always die, careful ones arrive
 about one time in three. A death must be fair: afterwards one should know which decision it was.
@@ -81,7 +81,7 @@ end; the rival uses neither boulders nor fire.
 - **Bonds.** Couples, parents and children, elders who teach. Losing someone should be felt by particular people.
 - **Burial and memory.** The tribe's own cave wall is done. Still open: carrying the dead and giving them ochre, beads or a spear.
 - **A ring of mammoth bones**, as at Kostenki: the great work of a tribe, raised over several winters, where neighbours meet.
-- **Ornaments and gifts.** Beads made in winter and given to neighbours: friendship instead of raids.
+- **Ornaments and gifts** are done. Still open: marriages between the tribes, trade, neighbours who come to help against beasts or strangers.
 - **Seasons that move animals.** Done in part: plants have their seasons and herds pass in autumn. Still open: rivers that
   freeze over, and herds that one can follow.
 - **People who learn by doing.** Nobody is born a gatherer or a hunter: whoever tracks, digs or knaps gets better at it.

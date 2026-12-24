@@ -24,7 +24,7 @@ const char* kHelp = R"(Ensemble playtest
   playtest GAME "order; order; ..." carry out orders, then report
   playtest replay MATCH [tick GAME] play back a recorded match (the game keeps last.match beside its saves) and check
                                     that it goes the same way; or stop at a tick and save that moment as GAME
-  playtest balance [seeds] [days]   computer against computer, many matches, statistics
+  playtest balance [seeds] [days] [peaceful|generous]   computer against computer, many matches, statistics
   playtest cross [seeds] [each]     groups led well and badly over the mountains: who arrives, who dies, of what
 
 Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunters, kids, grown.
@@ -47,6 +47,8 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   rest WHO               stop WHO
   hold WHO               stand together, spears planted: beasts think twice, and a charging one runs onto the points
   child                  raise a child at the hearth
+  beads                  somebody strings a strand of beads in the workshop (4 bones, 40 s, faster in winter)
+  give beads|furs|food   somebody carries a gift to the rivals (1 strand, 6 furs or 60 food). Friends do not raid and help in hunger; it fades by 3 of 100 a day
   call                   everybody to the fire this evening, to eat and hear stories (in autumn and winter they come anyway)
   paint                  somebody paints the greatest deed not painted yet, in your cave or on the spirit pole (5 fat)
   hunter                 teach a gatherer the spear at the lodge
@@ -110,7 +112,7 @@ std::string hour(const World& w) {
     return b;
 }
 const char* taskName(Task t) {
-    constexpr const char* names[] = {"idle", "walking", "gathering", "carrying home", "building", "attacking", "fleeing", "warming up", "resting", "tending", "learning", "DOWN, bleeding", "heaving a boulder", "setting a fire", "at the evening meal"};
+    constexpr const char* names[] = {"idle", "walking", "gathering", "carrying home", "building", "attacking", "fleeing", "warming up", "resting", "tending", "learning", "DOWN, bleeding", "heaving a boulder", "setting a fire", "at the evening meal", "painting", "stringing beads", "carrying a gift to the rivals", "standing together", "threatening"};
     return names[static_cast<size_t>(t)];
 }
 bool knows(const World& w, const Entity& e) {   // what the screen would show
@@ -174,6 +176,13 @@ struct Game {
                 case Event::Stalked: if (quiet(e, 200)) s = "! a " + lower(def(e.type).name) + " at " + at(e.at) + " threatens " + nameOf(e.target) + (e.type == Type::Bear ? ": back away, or hold with 3 hunters" : ": do not run, hold together"), bad = true; break;
                 case Event::DrivenOff: s = "a " + lower(def(e.type).name) + " has had enough and slinks away"; break;
                 case Event::Impaled: s = "a " + lower(def(e.type).name) + " has run onto the spear of " + nameOf(e.who); break;
+                case Event::Smoke: s = "smoke to the " + std::string(bearing(home(), e.at)) + ": the rivals live at " + at(e.at) + ", and you can send them gifts now"; break;
+                case Event::Beaded: s = nameOf(e.who) + " has strung a strand of beads"; break;
+                case Event::Gave: s = nameOf(e.who) + " has handed over the gift, the rivals think better of you by " + std::to_string(e.value); break;
+                case Event::Given: s = nameOf(e.who) + " of the rivals brings a gift" + (w.player(kMe).owes ? "; they expect one in return by day " + std::to_string(w.player(kMe).owes + 3) : ""); break;
+                case Event::Befriended: s = e.value ? "the rivals are your FRIENDS now and will not raid" : "! the friendship with the rivals is over"; bad = !e.value; break;
+                case Event::Slighted: s = "the rivals have waited in vain for a gift in return"; break;
+                case Event::Asks: s = "your friends, the rivals, are hungry and ask for food"; break;
                 case Event::Tale: s = nameOf(e.who) + " tells: " + told(w.player(kMe).deeds[static_cast<size_t>(e.value)]); break;
                 case Event::Painted: s = nameOf(e.who) + " has painted it: " + told(w.player(kMe).deeds[static_cast<size_t>(e.value)]); break;
                 case Event::Broke: s = e.value ? "a rival has lost heart and runs, at " + at(e.at) : "! " + nameOf(e.target) + " has lost heart and runs; until they recover they obey only move and rest"; bad = !e.value; break;
@@ -201,7 +210,7 @@ struct Game {
                 case Event::ColdEmbers: s = "! the embers have died, a new fire takes five times as long"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening"};
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 4"};
                     s = std::string(e.value == static_cast<int>(Deny::Far) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
@@ -308,6 +317,16 @@ struct Game {
             hear();
             return;
         }
+        if (verb == "beads" || verb == "give") {
+            in >> what;
+            const Entity* b = mine(verb == "beads" ? Type::Workshop : Type::Hearth);
+            if (!b) return fail(verb == "beads" ? "you need a workshop" : "there is no hearth");
+            if (verb == "give" && what != "beads" && what != "furs" && what != "food") return fail("give beads, furs or food");
+            w.apply({.kind = verb == "beads" ? Command::Beads : Command::Give, .player = kMe, .units = {b->id}, .type = signOf(what == "furs" ? Gift::Furs : what == "food" ? Gift::Food : Gift::Beads)});
+            hear();
+            if (news.size() == before) news += "  ok: " + text + "\n";
+            return;
+        }
         if (verb == "call" || verb == "paint") {
             const Entity* b = verb == "call" ? mine(Type::Hearth) : mine(Type::Cave) ? mine(Type::Cave) : mine(Type::SpiritPole);
             if (!b) return fail(verb == "call" ? "there is no hearth" : "you need a cave of your own, or a spirit pole");
@@ -408,7 +427,7 @@ struct Game {
           << w.now() / kTicksPerSecond / 60 << " min.\n";
         o << "food " << p.eats() << " (cooked " << p.food << ", berries " << p.berries << ", roots " << p.roots << ", nuts " << p.nuts << ", dried " << p.dried << ", fat " << p.parts.fat << ")  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
           << "  (the evening meal at 17:45 takes " << w.mealFor(kMe) << " food)\n";
-        o << "hides " << p.parts.hide << "  furs " << p.parts.fur << "  bones " << p.parts.bone << "  ivory " << p.parts.ivory << "\n";
+        o << "hides " << p.parts.hide << "  furs " << p.parts.fur << "  bones " << p.parts.bone << "  ivory " << p.parts.ivory << "  beads " << p.beads << "  the rivals think of you: " << w.player(2).regard << (w.player(2).friends ? " (friends)" : "") << "\n";
         if (w.map().kind == Land::Crossing) {
             const Vec2 to = center(w.map().start[2]);
             o << "JOURNEY: the good land lies to the " << bearing(home(), to) << ", " << distance(home(), to).floor() << " tiles away. " << p.farthest << "% of the way, " << p.there << " of " << p.pop << " there";
@@ -504,15 +523,15 @@ struct Game {
 struct Match {
     std::map<std::string, int> causes;      // of death
     std::map<std::string, int> brought;
-    int lean = 0, wasted = 0, marrow = 0;
+    int lean = 0, wasted = 0, marrow = 0, robbed = 0, gifts = 0, back = 0, friendly = 0;     // of the first tribe
     int dead[3] = {}, loot[3] = {}, hungry[3] = {}, peak[3] = {}, pop[3] = {}, births[3] = {}, food[3] = {}, wood[3] = {};
     double age[3] = {}, fell[3] = {};       // minutes
 };
 
-Match match(uint64_t seed, int days) {
+Match match(uint64_t seed, int days, bool peaceful, bool generous) {
     Match m;
     World w(seed);
-    Bot a(1), b(2);
+    Bot a(1, !peaceful, generous), b(2);
     std::map<uint32_t, std::string> lastHit;
     while (w.day() <= days) {
         a.think(w);
@@ -526,6 +545,9 @@ Match match(uint64_t seed, int days) {
                 ++m.causes[lastHit.contains(e.target.v) ? lastHit[e.target.v] : "cold or illness"];
             }
             if (e.kind == Event::Deposit) m.brought[def(e.type).name] += e.value;
+            m.robbed += e.kind == Event::Robbed && e.player == 1;
+            m.gifts += e.kind == Event::Gave && e.player == 1;
+            m.back += e.kind == Event::Given && e.player == 1;
             if (e.kind == Event::Lean) m.lean += e.value > 1;
             if (e.kind == Event::Marrow) m.marrow += e.value;
             if (e.kind == Event::Spoiled) m.wasted += e.value;
@@ -535,6 +557,7 @@ Match match(uint64_t seed, int days) {
             if (e.kind == Event::PlayerFallen) m.fell[e.player] = w.now() / 1200.0;
         }
         w.clearEvents();
+        m.friendly += w.now() % kDayTicks == 0 && w.player(2).friends;
         for (int p = 1; p < kPlayers; ++p) m.peak[p] = std::max(m.peak[p], w.player(p).pop);
     }
     for (int p = 1; p < kPlayers; ++p) {
@@ -617,12 +640,12 @@ int cross(int seeds, bool each) {
     return 0;
 }
 
-int balance(int seeds, int days) {
+int balance(int seeds, int days, bool peaceful, bool generous) {
     std::vector<Match> all(static_cast<size_t>(seeds));
-    crew(seeds, [&](int s) { all[static_cast<size_t>(s)] = match(static_cast<uint64_t>(s) + 1, days); });
+    crew(seeds, [&](int s) { all[static_cast<size_t>(s)] = match(static_cast<uint64_t>(s) + 1, days, peaceful, generous); });
 
     std::map<std::string, int> causes, brought;
-    int lean = 0, wasted = 0, marrow = 0;
+    int lean = 0, wasted = 0, marrow = 0, robbed = 0, gifts = 0, back = 0, friendly = 0;
     int deaths = 0, born = 0, lost = 0, reached = 0;
     double toolAge = 0;
     std::printf("seed tribe  people peak dead born loot hungry-nights  food wood  tool-age(min)  fate\n");
@@ -639,6 +662,7 @@ int balance(int seeds, int days) {
         }
         for (const auto& [who, n] : m.causes) causes[who] += n;
         for (const auto& [what, n] : m.brought) brought[what] += n;
+        robbed += m.robbed, gifts += m.gifts, back += m.back, friendly += m.friendly;
         lean += m.lean;
         wasted += m.wasted;
         marrow += m.marrow;
@@ -651,6 +675,9 @@ int balance(int seeds, int days) {
     std::printf("\nbrought home per tribe:");
     for (const auto& [what, n] : brought) std::printf("  %s %d", what.c_str(), n / tribes);
     std::printf("\nper tribe: %d food spoiled, %d bones cracked, %.1f evenings of illness from lean meat\n", wasted / tribes, marrow / tribes, double(lean) / tribes);
+    int loot = 0;
+    for (const Match& m : all) loot += m.loot[2];
+    std::printf("the first tribe lost %d of its stores and was robbed %d times in %d matches, gave %d gifts, got %d, and had friends on %.0f%% of the days\n", loot, robbed, seeds, gifts, back, 100.0 * friendly / std::max(1, seeds * days));
     return 0;
 }
 
@@ -672,7 +699,7 @@ int main(int argc, char** argv) {
     const std::string first = argv[1];
     if (first == "replay" && argc > 2) return replay(argv[2], argc > 4 ? static_cast<uint32_t>(std::strtoul(argv[3], nullptr, 10)) : UINT32_MAX, argc > 4 ? argv[4] : nullptr);
     if (first == "cross") return cross(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3);
-    if (first == "balance") return balance(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3 ? std::atoi(argv[3]) : 6);
+    if (first == "balance") return balance(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3 ? std::atoi(argv[3]) : 6, argc > 4, argc > 4 && std::string(argv[4]) == "generous");
     const bool fresh = first == "new";
     if (argc < 3) { std::fputs(kHelp, stdout); return 1; }
     const std::string file = fresh ? argv[2] : argv[1];

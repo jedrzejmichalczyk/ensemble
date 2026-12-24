@@ -185,6 +185,7 @@ void World::tick() {
     weather();
     if (dayTick() == kMealtime) eveningMeal();
     tales();
+    neighbours();
     if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();
     wildlife();

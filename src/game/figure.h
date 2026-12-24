@@ -19,7 +19,7 @@ enum class Wear : int {  // everything a figure can be put together from
     ManBody, WomanBody, ChildBody,
     FaceHawk, FaceBroad, FaceSharp, FaceSoft, FaceChild,
     ManGarb, WomanGarb, ChildGarb,
-    Cape, Mantle, WolfHood, Teeth, Feathers,
+    Cape, Mantle, WolfHood, Teeth, Beads, Feathers,
     Mane, Topknot, Ropes, Braids, Loose, Mop,
     BeardLong, BeardShort,
     Count

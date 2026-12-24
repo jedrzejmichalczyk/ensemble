@@ -14,6 +14,7 @@ void World::tickHuman(Entity& e) {
     feel(e);
     if (e.type == Type::None || e.task == Task::Down) return;
     brace(e);
+    keepGift(e);
     if (e.stuck > 160) {  // the way is barred; stop trying
         const Type habit = e.lastWork;
         idle(e);
@@ -94,9 +95,7 @@ void World::tickHuman(Entity& e) {
                 if (!longNight() || !night()) { if (habit != Type::None) e.task = Task::Gather; }
                 break;
             }
-            // Everybody has a place in the half circle before the tent, the children in front.
-            const Fixed angle = 0.785_fx + Fixed::ratio(static_cast<int>(e.seed % 23) - 11, 6);
-            const Vec2 seat = fire->pos + Vec2{sin(angle), cos(angle)} * (child(e) ? 2.3_fx : 2.8_fx + Fixed::ratio(static_cast<int>(e.seed / 23 % 3), 3));
+            const Vec2 seat = seatBy(*fire, e);
             const bool free = walkable(tileOf(seat)) && reachable(e.pos, seat);
             if (e.path.empty() && (distance(e.pos, seat) < 1 || (gap(e.pos, *fire) < 2.2_fx && (e.stuck > 20 || !free)))) turnTo(e, fire->pos);
             else if (!free) { if (approach(e, *fire, 0.8_fx)) halt(e); }
@@ -109,8 +108,16 @@ void World::tickHuman(Entity& e) {
         }
         case Task::Hold: hold(e); break;
         case Task::Paint: paint(e); break;
+        case Task::Beads: stringBeads(e); break;
+        case Task::Visit: visit(e); break;
         case Task::Menace: case Task::Down: break;
     }
+}
+
+// Everybody has a place in the half circle before the tent, the children in front.
+Vec2 World::seatBy(const Entity& fire, const Entity& e) const {
+    const Fixed angle = 0.785_fx + Fixed::ratio(static_cast<int>(e.seed % 23) - 11, 6);
+    return fire.pos + Vec2{sin(angle), cos(angle)} * (child(e) ? 2.3_fx : 2.8_fx + Fixed::ratio(static_cast<int>(e.seed / 23 % 3), 3));
 }
 
 bool World::firelit(Vec2 p) const {

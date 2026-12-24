@@ -66,6 +66,8 @@ std::string doing(const World& w, const Entity& e) {
             return std::string(t->built() ? "Mending the " : "Building the ") + lower(def(t->type).name);
         case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
         case Task::Flee: return e.scared(w.now()) ? "Has lost heart, running" : "Running for it";
+        case Task::Beads: return walking ? "Off to string beads" : "Stringing beads";
+        case Task::Visit: return walking ? "Carrying a gift to the neighbours" : "Handing over the gift";
         case Task::Paint: return walking ? "Carrying ochre to the wall" : "Painting what has happened";
         case Task::Supper: return w.player(e.owner).teller == e.id ? "Telling a story" : w.player(e.owner).tale >= 0 ? "Listening" : e.path.empty() ? "Eating with the others" : "Coming to the evening meal";
         case Task::Warm: return e.within ? "Warming up inside" : "Warming up by the fire";
@@ -202,8 +204,9 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     stock(engine::GlPeople, std::to_string(pl.pop) + (pl.marching ? "" : "/" + std::to_string(pl.popCap)), "people", !pl.marching && pl.pop >= pl.popCap ? kOchre : kBone);
 
     // The larder: what there is to eat, the perishable first. Below it what else the hunt leaves.
-    ui.slab({0, 64 * s}, {742 * s, 76 * s});
-    st.regions.push_back({{0, 64 * s}, {742 * s, 76 * s}});
+    const float larder = (pl.beads ? 860 : 742) * s;
+    ui.slab({0, 64 * s}, {larder, 76 * s});
+    st.regions.push_back({{0, 64 * s}, {larder, 76 * s}});
     x = 12 * s;
     float row = 0;
     auto part = [&](int glyph, int n, const char* label) {
@@ -226,6 +229,7 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     part(engine::GlFur, pl.parts.fur, "furs");
     part(engine::GlBone, pl.parts.bone, "bones");
     part(engine::GlTusk, pl.parts.ivory, "ivory");
+    if (pl.beads) part(engine::GlBeads, pl.beads, "beads");
     constexpr const char* seasons[] = {"Thaw: fish, cattails", "Summer: berries, cattails", "Autumn: nuts, berries, fat deer", "Winter: only the hunt"};
     write(ui, seasons[static_cast<int>(w.season())], {x + 6 * s, 91 * s + row}, 20 * s, w.winter() ? kBlue : kMoss);
 
@@ -419,7 +423,11 @@ void Hud::drawSelection(Ui& ui, const World& w) {
     }
     if (isBuilding(e->type)) {
         meter("Strength", hpPart, kRed, health);
-        if (!mine) { line("Another tribe's", kDim); return; }
+        if (!mine) {
+            line("Another tribe's", kDim);
+            if (e->type == Type::Hearth) line(mood(w, me_), w.player(3 - me_).regard < 0 ? kRed : kMoss);
+            return;
+        }
         if (!e->built()) {
             meter("Built", static_cast<float>(e->progress) / static_cast<float>(d.makeTicks), kOchre, std::to_string(e->progress * 100 / d.makeTicks) + "%");
             line("Right click it with gatherers to help.", kDim);
@@ -429,6 +437,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             meter("Fire", static_cast<float>(e->fuel) / static_cast<float>(fuelRoom(e->type)), kOchre, e->fuel ? std::to_string(e->fuel) + " wood" : "out!");
             if (!e->fuel) line("Gather wood, the fire is cold.", kRed);
         }
+        if (e->type == Type::Hearth && w.player(me_).owes) line("The neighbours gave us something. They wait for a gift in return.", kOchre);
         if (e->amount && (e->type == Type::Hearth || e->type == Type::DryingRack)) line("Winter store " + std::to_string(e->amount) + ". You leave it alone, raiders will not.", kDim);
         if (d.pop) {
             line("Beds for " + std::to_string(d.pop) + (isRoof(e->type) ? ". Right click it to send people in till morning." : "."), kDim);

@@ -58,6 +58,11 @@ std::string Hud::supper(const World& w) {
     return text;
 }
 
+static std::string present(Type sign) {
+    const Gift g = giftOf(sign);
+    return g == Gift::Beads ? "a strand of beads" : g == Gift::Furs ? "furs" : "food";
+}
+
 void Hud::onTick(const World& w) {
     State& st = *state_;
     std::erase_if(messages_, [&](const Message& m) { return w.now() - m.tick > (m.grave ? 40u : 25u) * kTicksPerSecond; });
@@ -126,6 +131,13 @@ void Hud::onTick(const World& w) {
             case Event::Painted:
                 if (e.value < static_cast<int>(w.player(me_).deeds.size())) say(w, nameOf(w, e.who) + " has painted it: " + told(w.player(me_).deeds[static_cast<size_t>(e.value)]) + " (Y to look)", kOchre, &e.at);
                 break;
+            case Event::Smoke: say(w, "In the clear morning we see smoke to the " + std::string(bearing(home, e.at)) + ". Other people live there. A gift would show that we mean well.", kOchre, nullptr, true); break;
+            case Event::Beaded: say(w, nameOf(w, e.who) + " has strung a strand of beads", kOchre, &e.at); break;
+            case Event::Gave: say(w, nameOf(w, e.who) + " has given the neighbours " + present(e.type) + ". " + (w.player(3 - me_).friends ? "We are friends." : e.value >= 14 ? "It pleased them." : "They took it."), kMoss, &e.at); break;
+            case Event::Given: say(w, nameOf(w, e.who) + " of the other tribe brings us " + present(e.type) + "." + (w.player(me_).owes ? " A gift asks for a gift." : ""), kMoss, &e.at, true); break;
+            case Event::Befriended: say(w, e.value ? "The neighbours are our friends now. They will not come as thieves." : "The friendship with the neighbours is over. They may come for our stores again.", e.value ? kMoss : kRed, nullptr, true); break;
+            case Event::Slighted: say(w, "The neighbours have waited in vain for a gift in return.", kOchre); break;
+            case Event::Asks: say(w, "Our friends are hungry and ask for food.", kOchre, nullptr, true); break;
             case Event::Marrow: say(w, "No plants, no fat: " + std::to_string(e.value) + (e.value == 1 ? " bone was" : " bones were") + " cracked for the marrow.", kDim); break;
             case Event::Lean:
                 if (e.value > 1) { alarm(e); say(w, "People fall ill on lean meat alone. They need plants, nuts, fat or marrow.", kRed, nullptr, st.first(State::Lean)); }
@@ -980,6 +992,27 @@ void Hud::layoutButtons(const World& w) {
     if (e->type == Type::Hearth || e->type == Type::Cave || e->type == Type::SpiritPole) {
         Button& b = add(slot++, engine::GlSpiral, "What we remember", "Everything the tribe has painted, and what it still knows by heart.", SDLK_Y);
         b.wall = true;
+    }
+    if (e->type == Type::Hearth && w.map().kind == Land::Valley && w.player(3 - me_).alive) {
+        auto gift = [&](Gift g, int glyph, const char* title, const char* body, SDL_Keycode hotkey) {
+            Button& b = add(slot++, glyph, title, body, hotkey);
+            b.cost = giftCost(g);
+            b.command.kind = Command::Give;
+            b.command.units = {e->id};
+            b.command.type = signOf(g);
+            b.state = w.canGive(me_, g);
+        };
+        const std::string how = std::string(" ") + mood(w, me_);
+        gift(Gift::Beads, engine::GlBeads, "Give beads", ("Somebody walks over to the neighbours with a strand of beads. Nothing pleases them more. Friends do not raid, and they feed us when we starve. Friendship fades without new gifts, and they give something back." + how).c_str(), SDLK_Z);
+        gift(Gift::Furs, engine::GlFur, "Give furs", ("Somebody carries furs over to the neighbours. A good gift." + how).c_str(), SDLK_U);
+        gift(Gift::Food, engine::GlFood, "Give food", ("Somebody carries food over to the neighbours. A small thing when they have enough, never forgotten when they are hungry." + how).c_str(), SDLK_I);
+    }
+    if (e->type == Type::Workshop) {
+        Button& b = add(slot++, engine::GlBeads, "String beads", "Somebody sits down by the fire, pierces bone and shells and strings a strand of beads. In winter, when little else calls, it goes faster. Strands we keep are worn; as a gift nothing pleases the neighbours more.", SDLK_Z);
+        b.cost = kBeadCost;
+        b.command.kind = Command::Beads;
+        b.command.units = {e->id};
+        b.state = pl.canPay(b.cost) ? Deny::None : Deny::Cost;
     }
     if (e->type == Type::Hearth && w.map().kind == Land::Crossing) {
         auto pack = [&](int glyph, const char* title, const char* body, SDL_Keycode hotkey, Type most) {

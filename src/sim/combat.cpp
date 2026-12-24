@@ -45,6 +45,7 @@ void World::plunder(Entity& e, Entity& store) {
     const int n = accepts(store.type, e.cargoRes) ? std::min({6, open(store.owner, e.cargoRes) + (e.cargoRes == Res::Food ? store.amount : 0), kLoot - e.cargo}) : 0;
     if (!n) { away(); return; }
     if (!e.cargo) rouse(store.owner, store.pos);
+    if (!e.cargo) esteem(store.owner, -15);
     if (!e.cargo) emit({.kind = Event::Robbed, .player = store.owner, .at = store.pos, .who = e.id, .target = store.id, .type = signOf(e.cargoRes)});
     // First the winter store, then the meat still waiting for the fire, then what is in daily use.
     Player& robbed = players_[store.owner];
@@ -180,6 +181,7 @@ void World::hurt(Entity& v, int damage, Cause cause, Id by) {
         }
         shock(v, damage);
     }
+    if (a && a->owner && isHuman(v.type) && a->owner != v.owner && !v.aggressive && !v.hasLoot()) esteem(v.owner, v.hp <= damage ? -20 : -5);
     v.hp -= damage;
     if (a) emit({.kind = Event::Hit, .player = v.owner, .at = v.pos, .who = by, .target = v.id, .type = v.type, .value = damage, .cause = cause});
     if (v.owner && a && a->owner != v.owner)
@@ -210,6 +212,7 @@ void World::collapse(Entity& v, Cause cause, Id by) {
         emit({.kind = Event::Recovered, .player = a->owner, .at = v.pos, .who = by, .target = v.id, .type = signOf(v.cargoRes), .value = v.cargo});
     }
     v.cargo = 0;
+    v.gift = Gift::None;
     v.parts = {};
     if (a && a->owner && a->owner != v.owner)
         nearby(v.pos, 8, [&](Entity& f) { if (f.owner == v.owner && f.id != v.id && isHuman(f.type)) shock(f, 18); });

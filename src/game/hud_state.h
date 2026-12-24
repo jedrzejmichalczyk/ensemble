@@ -128,9 +128,16 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Bare: return "Nothing to gather there at this time of year.";
         case Deny::Untold: return "Everything worth telling is on the wall already.";
         case Deny::Late: return "Too late for this evening.";
+        case Deny::Unknown: return "We do not know where others live. Send a hunter to look, or wait for a clear morning.";
         case Deny::None: break;
     }
     return "";
+}
+
+// How the other tribe thinks of us.
+inline const char* mood(const World& w, int me) {
+    const Player& them = w.player(3 - me);
+    return them.friends ? "They are our friends and will not raid us." : them.regard <= -40 ? "They hate us." : them.regard < 0 ? "They bear us a grudge." : them.regard >= 15 ? "They begin to trust us." : "They are strangers to us.";
 }
 
 // The figure that stands for a deed, on the wall and in the light of the fire.
@@ -146,6 +153,7 @@ inline int glyphOf(const Deed& d) {
         case Deed::ToolAge: return engine::GlToolAge;
         case Deed::Cave: return engine::GlHand;
         case Deed::Joined: return engine::GlPeople;
+        case Deed::Friends: return engine::GlBeads;
         case Deed::Born: return engine::GlChild;
     }
     return engine::GlSpiral;

@@ -111,6 +111,10 @@ live must reach it. Most groups do not.
   people come by themselves; in summer call them from the hearth (`J`), at the price of the last daylight. The hungry tell no stories.
 - **The wall that remembers.** In a cave of your own, or on a spirit pole, somebody can paint the greatest deeds with ochre and fat.
   A tribe knows about fourteen stories by heart and forgets the least of them; what is painted stays. `Y` shows the wall, and so does the end of the game.
+- **Gifts to the neighbours.** From the morning of day 4 you know where the others live. At the knapping floor you order strands of
+  beads (4 bones, strung by the fire); from the hearth somebody carries beads (`Z`), furs (`U`) or food (`I`) over to them. The way is long
+  and beasts live along it. Several gifts make friends: friends do not raid, and send food when you starve. They give something back and expect
+  the same of you, friendship fades without gifts, and a spear ends it. Strands that you keep are worn.
 - **Winter nights are for sleeping.** At the end of the day all come to the fire and eat; what the meal took rises from the hearth.
   Then they go in and sleep till morning, and once everybody sleeps the night flies past. An order keeps somebody up for a
   while, Stop (`S`) puts them on watch all night. Right click a hut to send people in at any time: the hurt mend much faster there.

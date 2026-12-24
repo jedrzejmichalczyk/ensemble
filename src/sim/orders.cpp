@@ -179,6 +179,31 @@ void World::apply(const Command& given) {
             who->target = b->id;
             break;
         }
+        case Command::Beads: {
+            const Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
+            if (!b || b->owner != c.player || b->type != Type::Workshop || !b->built()) break;
+            if (!pl.canPay(kBeadCost)) { deny(Deny::Cost); break; }
+            const Entity* fire = campOf(c.player);
+            Entity* who = fire ? volunteer(c.player, *fire) : nullptr;
+            if (!who) { deny(Deny::People); break; }
+            pay(kBeadCost, 1);
+            who->task = Task::Beads;
+            who->target = fire->id;
+            break;
+        }
+        case Command::Give: {
+            const Gift g = giftOf(c.type);
+            if (const Deny why = canGive(c.player, g); why != Deny::None) { deny(why); break; }
+            const Entity* home = campOf(c.player);
+            Entity* who = home ? volunteer(c.player, *home) : nullptr;
+            if (!who) { deny(Deny::People); break; }
+            if (!reachable(who->pos, *campOf(3 - c.player))) { deny(Deny::Stuck); break; }
+            if (g == Gift::Beads) --pl.beads;
+            else pay(giftCost(g), 1);
+            who->gift = g;
+            who->task = Task::Visit;
+            break;
+        }
         case Command::Pack: {
             Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
             if (!b || b->owner != c.player || b->type != Type::Hearth || !b->built()) break;

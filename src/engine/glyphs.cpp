@@ -617,6 +617,17 @@ Art paint(int glyph) {
             a.dot(85, 69, 8);
             a.dot(85, 83, 8);
             break;
+        case GlBeads:  // a strand with a pierced tooth in the middle
+            a.soft = 0.6f;
+            for (int i = 0; i <= 12; ++i) {
+                const float t = 3.14159f * static_cast<float>(i) / 12, x = 50 - std::cos(t) * 40, y = 20 + std::sin(t) * 46;
+                if (i == 6) continue;
+                a.dot(x, y, i % 2 ? 5.2f : 7.0f);
+            }
+            a.line({{10, 20}, {22, 9}, {50, 6}, {78, 9}, {90, 20}}, 1.6f, 1.6f);
+            a.fill({{42, 62}, {58, 62}, {59, 78}, {50, 96}, {41, 78}}, 2);
+            a.hole(50, 68, 3);
+            break;
         case GlSnare:  // a bent sapling, a loop, a hare
             a.soft = 0.6f;
             a.line({{12, 92}, {13, 55}, {24, 22}, {46, 9}, {62, 16}}, 3.6f, 1.6f);

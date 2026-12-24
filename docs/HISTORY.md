@@ -103,6 +103,18 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
 **In the game:** that painted walls tell what happened to a tribe is our invention; nobody knows what the pictures meant. So is all
 that stories do for courage, learning and grief.
 
+## Beads and gifts (mixed)
+
+- **Ornaments travelled.** At Saint-Césaire in France shells for ornaments came from about 100 km away
+  ([CNRS](https://www.cnrs.fr/en/press/oldest-shell-jewellery-workshop-western-europe)). In highland Lesotho beads of ostrich eggshell came
+  from more than 100 km away, for some 33,000 years ([Stewart et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7104358)).
+- **A gift that waits for its answer.** Among the Ju/'hoansi of the Kalahari *hxaro* binds people who live far apart: beads are given, something
+  comes back later, and whoever has such partners has somewhere to turn in a bad year. To repay at once would mean to end it
+  ([Wiessner and Huang 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9564820)). Whether the bead makers of the Ice Age did the same is a guess, and
+  archaeologists disagree about it.
+
+**In the game:** all numbers are ours, and so is a friendship between whole tribes; hxaro joins persons.
+
 ## Monuments, and why there is no Stonehenge
 
 Stonehenge is far too young: its ditch was dug around 3000 to 2900 BC and the great stones were raised around 2600 to 2400 BC, by farmers

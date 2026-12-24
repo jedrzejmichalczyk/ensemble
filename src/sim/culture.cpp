@@ -15,7 +15,7 @@ int weight(const Deed& d) {
         case Deed::Death: return 10;
         case Deed::ToolAge: return 10;
         case Deed::Famine: return 7;
-        case Deed::Cave: case Deed::Caught: return 7;
+        case Deed::Cave: case Deed::Caught: case Deed::Friends: return 7;
         default: return 5;
     }
 }
@@ -42,6 +42,7 @@ std::string told(const Deed& d) {
         case Deed::ToolAge: return "we learned to make better tools";
         case Deed::Cave: return "we found the cave";
         case Deed::Joined: return who + " came to our fire and stayed";
+        case Deed::Friends: return "the neighbours became our friends";
         case Deed::Born: return who + " was the first child born here";
     }
     return "";
@@ -87,6 +88,7 @@ void World::emit(Event e) {
         case Event::Hungry: if (e.value == 2) keep(e.player, {.kind = Deed::Famine}, 4); break;
         case Event::Researched: if (e.tech == Tech::ToolAge) keep(e.player, {.kind = Deed::ToolAge}, 1); break;
         case Event::Built: if (e.type == Type::Cave) keep(e.player, {.kind = Deed::Cave}, 1); break;
+        case Event::Befriended: if (e.value) keep(e.player, {.kind = Deed::Friends}, 1); break;
         case Event::Joined: keep(e.player, {.kind = Deed::Joined, .who = nameOf(e.target)}, 3); break;
         case Event::Born: keep(e.player, {.kind = Deed::Born, .who = nameOf(e.target)}, 1); break;
         default: break;

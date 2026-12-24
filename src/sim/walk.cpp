@@ -313,6 +313,11 @@ void World::separate() {
                     // The idle make way for the walking, the walking go around those at work.
                     auto weight = [](const Entity& e) { return e.work != Work::None && e.work != Work::Eat ? 2 : e.task != Task::Idle ? 1 : 0; };
                     const int wa = weight(a), wb = weight(b);
+                    if (a.stuck > 6 && b.stuck > 6 && a.step < a.path.size() && b.step < b.path.size() && dot(a.facing, b.facing) < -0.5_fx) {
+                        const Vec2 aside = Vec2{-dir.y, dir.x} * 0.05_fx;       // head on: each passes on the same hand
+                        nudge(a, aside);
+                        nudge(b, aside * -1);
+                    }
                     if (wa <= wb) nudge(a, dir * -push);
                     if (wb <= wa) nudge(b, dir * push);
                 }

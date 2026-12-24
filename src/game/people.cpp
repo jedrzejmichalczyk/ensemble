@@ -137,6 +137,16 @@ void sculptGear(engine::MeshBuilder& b, const std::function<void(M)>& done) {
     b.color(kBone).tube({{0, -0.13f, 0}, {0.004f, 0, 0}, {0, 0.13f, 0}}, {0.013f, 0.011f, 0.014f}, 7);
     for (int i = 0; i < 4; ++i) b.color(0x2a2018).blob({0, -0.08f + 0.04f * static_cast<float>(i), 0.011f}, {0.005f, 0.006f, 0.004f}, 0, 3, 5);
     done(M::Flute);
+    for (int i = 0; i < 18; ++i) {
+        const float a = kTau * static_cast<float>(i) / 18;
+        b.color(i % 3 ? 0xeadfc2 : 0xa8432a).blob({std::sin(a) * 0.075f, -0.14f + std::cos(a) * 0.14f, 0}, vec3(i % 3 ? 0.017f : 0.014f), 0, 3, 6);
+    }
+    b.color(0xeadfc2).blob({0, -0.31f, 0}, {0.014f, 0.035f, 0.012f}, 0, 4, 6);
+    done(M::Strand);
+    b.color(0x6b4a30).blob({0, 0, 0}, {0.21f, 0.095f, 0.10f}, 0.012f, 7, 12);
+    b.color(0x8a6844).blob({0, 0.05f, 0.01f}, {0.17f, 0.075f, 0.085f}, 0.012f, 7, 12);
+    for (const float x : {-0.09f, 0.09f}) b.color(0xb89a68).blob({x, 0.015f, 0.005f}, {0.014f, 0.118f, 0.105f}, 0, 6, 12);
+    done(M::Pelts);
     b.ink(0.8f);
 
     // Cairn: stacked stones, and before them a slab that carries the print of a hand.
@@ -475,6 +485,27 @@ Pose play(float t) {
     return p;
 }
 
+// Held out in both hands, with a bow.
+Pose offer(float t) {
+    Pose p;
+    const float bow = smooth01(std::min(t / 1.2f, 1.0f)) * (1 - 0.6f * smooth01(std::clamp((t - 2.8f) / 1.0f, 0.0f, 1.0f)));
+    p.hips = {0, 0.37f, 0};
+    p.lean = 0.08f + 0.34f * bow, p.nod = 0.1f + 0.15f * bow;
+    p.hand[R] = {-0.08f, 0.52f + 0.03f * bow, 0.3f}, p.hand[L] = {0.08f, 0.52f + 0.03f * bow, 0.3f};
+    return p;
+}
+
+// Bead after bead on the sinew.
+Pose thread(float t) {
+    Pose p;
+    squat(p, 0.24f, 0.11f, 0.05f);
+    const float u = std::fmod(t * 0.55f, 1.0f), pull = smooth01(std::clamp((u - 0.45f) * 3, 0.0f, 1.0f)) * (1 - smooth01(std::clamp((u - 0.85f) * 7, 0.0f, 1.0f)));
+    p.lean = 0.24f, p.nod = 0.34f - 0.08f * pull, p.look = -0.1f * pull;
+    p.hand[L] = {0.05f, 0.44f, 0.24f};
+    p.hand[R] = {-0.03f - 0.2f * pull, 0.44f + 0.12f * pull, 0.25f - 0.03f * pull};
+    return p;
+}
+
 // One hand flat on the rock, the other draws.
 Pose dab(float t) {
     Pose p;
@@ -525,7 +556,7 @@ Pose throwSpear(float u) {
 
 // --- the specialist --------------------------------------------------------------------------
 
-enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace, Tell, Dance, Play, Paint };
+enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace, Tell, Dance, Play, Paint, Offer, Thread };
 enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
 
 struct Memory {
@@ -731,6 +762,8 @@ private:
         else if (!moving && e.task == Task::Rest) act = Act::Rest;
         else if (!moving && e.task == Task::Supper && c.w.player(e.owner).tale >= 0) act = evening(c.w, e);
         else if (working && e.task == Task::Paint) act = Act::Paint;
+        else if (working && e.task == Task::Visit) act = Act::Offer;
+        else if (working && e.task == Task::Beads) act = Act::Thread;
         else if (!moving && (e.task == Task::Warm || e.task == Task::Supper)) act = Act::Warm;
         else if (e.work == Work::Throw) act = Act::Throw;
         else if (!moving && !child && e.work == Work::Brace) act = Act::Brace;
@@ -831,6 +864,8 @@ private:
             case Act::Dance: p = dance(c.time, static_cast<float>(e.seed % 2) * kPi); break;
             case Act::Play: p = play(c.time); break;
             case Act::Paint: p = dab(c.time); break;
+            case Act::Offer: p = offer(static_cast<float>(e.workTick) / kTicksPerSecond); break;
+            case Act::Thread: p = thread(c.time + static_cast<float>(e.seed % 7)); break;
             case Act::Brace: p = plant(breathe); held = Held::Spear; break;
             case Act::Tend: {
                 step = glm::clamp(reach - 0.45f, -0.1f, 0.3f);
@@ -897,6 +932,8 @@ private:
                 p.hand[R] = {-0.17f, 0.74f, 0.19f};
             }
             if (haunch) p.lean += 0.14f, p.hand[R] = {-0.11f, 0.68f, 0.17f};
+            if (e.gift == Gift::Food) p.hand[L] = {0.25f, 0.41f, 0.1f}, held = Held::Basket;
+            if (e.gift == Gift::Furs) p.hand[R] = {-0.12f, 0.45f, 0.24f}, p.hand[L] = {0.12f, 0.45f, 0.24f}, p.lean += 0.05f;
             if (load && isPlant(e.cargoFrom)) p.hand[L] = {0.25f, 0.41f, 0.1f}, held = Held::Basket;
             if (load && e.cargoFrom == Type::Shoal) p.hand[R] = {-0.23f, 0.43f, 0.09f};
             if (load && e.cargoFrom == Type::Snare) p.hand[R] = {-0.24f, 0.62f, 0.12f};
@@ -957,6 +994,12 @@ private:
             case Held::Basket: add(M::Basket, glm::translate(mat4(1), afoot ? q.hand[L] : q.grip), plain); break;
             default: break;
         }
+        const vec3 palms = (q.hand[R] + q.hand[L]) * 0.5f;
+        if (act == Act::Thread) add(M::Strand, glm::translate(mat4(1), q.hand[L] + vec3(0, 0.01f, 0.03f)) * glm::scale(mat4(1), vec3(0.8f)), plain);
+        if (e.gift == Gift::Beads && (afoot || act == Act::Offer))
+            add(M::Strand, glm::translate(mat4(1), act == Act::Offer ? palms + vec3(0, 0.02f, 0.04f) : q.hand[L] + vec3(0, -0.01f, 0.02f)) * euler(0, std::sin(c.time * 5) * (moving ? 0.18f : 0.03f), 0), plain);
+        if (e.gift == Gift::Furs && (afoot || act == Act::Offer)) add(M::Pelts, glm::translate(mat4(1), palms + vec3(0, 0.06f, 0.03f)), plain);
+        if (e.gift == Gift::Food && act == Act::Offer) add(M::Basket, glm::translate(mat4(1), palms + vec3(0, 0.04f, 0.04f)), plain);
         if (act == Act::Knap) {
             add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, -0.01f, 0.03f)), plain);
             add(M::FlintLump, glm::translate(mat4(1), q.hand[L] + vec3(-0.02f, 0.01f, 0.05f)), plain);
@@ -1001,6 +1044,15 @@ private:
         const Deed& d = pl.deeds[static_cast<size_t>(pl.tale)];
         const bool glad = d.kind != Deed::Death && d.kind != Deed::Famine && d.kind != Deed::Robbed && !pl.grief;
         return glad && e.seed % 5 < (w.child(e) ? 4u : 2u) ? Act::Dance : Act::Warm;
+    }
+
+    // The strands a tribe keeps are worn, the oldest first.
+    static bool adorned(const World& w, const Entity& e) {
+        int left = e.owner ? w.player(e.owner).beads : 0;
+        if (!left) return false;
+        for (const Entity& o : w.entities())
+            if (o.type != Type::None && o.owner == e.owner && isHuman(o.type) && !w.child(o) && (o.born < e.born || (o.born == e.born && o.id.v < e.id.v)) && !--left) return false;
+        return true;
     }
 
     static bool woman(const Entity& e) {
@@ -1110,9 +1162,11 @@ private:
             else if (she) p.wear(style < 0.75f ? Wear::Braids : Wear::Loose);
             else p.wear(roll(19) < 0.36f ? Wear::Mane : roll(19) < 0.68f ? Wear::Topknot : Wear::Ropes);
             if (!she && roll(20) < 0.80f) p.wear(roll(20) < 0.45f ? Wear::BeardLong : Wear::BeardShort);
-            if (hunter) p.wear(Wear::Mantle), p.wear(Wear::Teeth), p.wear(Wear::Cape);
+            const bool strand = adorned(c.w, e);
+            if (strand) p.wear(Wear::Beads);
+            if (hunter) p.wear(Wear::Mantle), p.wear(strand ? Wear::Beads : Wear::Teeth), p.wear(Wear::Cape);
             else if (roll(21) < 0.62f) p.wear(Wear::Cape), p.wear(Wear::Mantle);
-            else if (!she) p.wear(Wear::Teeth);
+            else if (!she && !strand) p.wear(Wear::Teeth);
             if (!hood && (hunter || roll(22) < 0.3f)) p.wear(Wear::Feathers);
         }
         const int warlike[] = {1, 2, 5, 3}, peaceful[] = {0, 3, 4, 1, 0, 4};

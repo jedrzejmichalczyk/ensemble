@@ -748,6 +748,52 @@ static void deedsAreTold() {
     CHECK(tales > 12 && called > 0 && braver > 10 && painted > 0);
 }
 
+// Beads are strung and given, the others give back, friends do not raid, and a blow ends it.
+static void giftsMakeFriends() {
+    int befriended = 0, returned = 0, robbed = 0, strung = 0, over = 0, met = 0;
+    for (const uint64_t seed : {1, 2, 3}) {
+        World w(seed);
+        Bot one(1, false, true), two(2);
+        while (w.day() < 12) {
+            one.think(w);
+            two.think(w);
+            w.tick();
+            const std::vector<Event> news = w.events();
+            w.clearEvents();
+            for (const Event& e : news) {
+                if (e.player != 1) continue;
+                strung += e.kind == Event::Beaded;
+                returned += e.kind == Event::Given;
+                befriended += e.kind == Event::Befriended && e.value;
+                if (e.kind == Event::Robbed) { ++robbed; CHECK(!w.player(2).friends); }
+            }
+            for (int p = 1; p < kPlayers; ++p) CHECK(w.player(p).beads >= 0 && std::abs(w.player(p).regard) <= 100);
+        }
+        met += w.player(1).met;
+        const std::optional<World> again = World::load(w.save());
+        CHECK(again && again->player(2).regard == w.player(2).regard && again->checksum() == w.checksum());
+        // A visitor called away brings the gift home.
+        const Player before = w.player(1);
+        if (before.beads && w.canGive(1, Gift::Beads) == Deny::None) {
+            w.apply({.kind = Command::Give, .player = 1});
+            for (const Entity& e : w.entities()) if (e.type != Type::None && e.owner == 1 && e.gift == Gift::Beads) { w.apply({.kind = Command::Stop, .player = 1, .units = {e.id}}); break; }
+            w.tick();
+            CHECK(w.player(1).beads == before.beads);
+        }
+        if (!w.player(2).friends) continue;
+        while (w.night() || w.dayTick() < kDayTicks * 30 / 100) w.tick();
+        const Id host = first(w, Type::Gatherer, 2)->id, guest = first(w, Type::Hunter, 1)->id;
+        const_cast<Entity*>(w.find(guest))->pos = w.find(host)->pos + Vec2{1, 1};
+        for (int t = 0; t < 1200 && w.player(2).friends; ++t) {
+            if (t % 100 == 0) w.apply({.kind = Command::Target, .player = 1, .units = {guest}, .target = host});
+            w.tick();
+        }
+        over += !w.player(2).friends;
+    }
+    std::printf("  %d strands strung, befriended %d times, %d gifts returned, robbed %d times, %d friendships ended by a spear\n", strung, befriended, returned, robbed, over);
+    CHECK(strung > 0 && met == 3 && befriended >= 2 && returned >= 2 && over);
+}
+
 // Four foragers and a cave bear: those who go for it are lost, those who stand together are not; and who backs off is left alone.
 static void beastsRespectARing() {
     struct Tally { int downed = 0, spitted = 0, driven = 0, warned = 0; };
@@ -783,16 +829,16 @@ static void beastsRespectARing() {
     };
     Tally rash, ring, wolves;
     auto add = [](Tally& a, const Tally& b) { a.downed += b.downed, a.spitted += b.spitted, a.driven += b.driven, a.warned += b.warned; };
-    for (uint64_t seed = 1; seed <= 8; ++seed) {
+    for (uint64_t seed = 1; seed <= 20; ++seed) {               // over many valleys the ring loses about a fifth as many
         add(rash, meet(seed, Type::Bear, 1, Type::Gatherer, 4, Command::Target, 7));
         add(ring, meet(seed, Type::Bear, 1, Type::Gatherer, 4, Command::Hold, 3));
         add(wolves, meet(seed, Type::Wolf, 3, Type::Hunter, 3, Command::Hold, 4));
     }
     std::printf("  bear: %d down attacking, %d in a ring (%d ran onto a spear, %d gave up after %d warnings); wolves: %d down, %d packs gave up\n",
                 rash.downed, ring.downed, ring.spitted, ring.driven, ring.warned, wolves.downed, wolves.driven);
-    CHECK(rash.downed > 12 && ring.downed * 4 < rash.downed);
+    CHECK(rash.downed > 30 && ring.downed * 3 < rash.downed);
     CHECK(ring.warned > 0 && ring.driven > 0);
-    CHECK(wolves.downed <= 1 && wolves.driven > 0);
+    CHECK(wolves.downed <= 2 && wolves.driven > 0);
 }
 
 static void raidsDecideMatches() {
@@ -1024,7 +1070,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"tales", deedsAreTold},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

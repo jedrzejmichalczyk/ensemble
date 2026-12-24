@@ -13,6 +13,7 @@ enum class M : int {
     Spear,          // from y=-0.55 to y=0.75, flint tip at the top
     Hammerstone, Basket /* origin at the handle, hangs down */, FishInHand /* mouth at origin, 0.3 long along +Y */,
     MeatHaunch, FlintLump, LogBundle /* logs along +Z, centred */, Torch, Flute,
+    Strand /* of beads, hanging from the origin */, Pelts /* a rolled bundle, across X */,
     // --- animals. Body: centre of the barrel at origin. Heads: neck joint at origin.
     DeerBody, DeerHead, WolfBody, WolfHead, LionBody, LionHead, BearBody, BearHead, MammothBody, MammothHead /* with tusks, no trunk */,
     ThinLeg, ThickLeg /* unit segments like limbs, hoof/paw at y=1 */, MammothLeg, Tail /* unit segment */, TrunkSegment /* unit segment */,

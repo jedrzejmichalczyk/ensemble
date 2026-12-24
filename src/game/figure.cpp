@@ -636,6 +636,22 @@ void teeth(Work& w) {       // a necklace of claws and canines
     }
 }
 
+// Two strands of ivory beads and shells, with a pierced tooth.
+void beads(Work& w) {
+    for (int row = 0; row < 2; ++row) {
+        const float deep = row ? 0.150f : 0.108f, wide = row ? 0.082f : 0.076f;
+        const int n = row ? 21 : 17;
+        std::vector<vec3> pts;
+        for (int i = 0; i <= n; ++i) {
+            const float a = kPi * (0.02f + 0.96f * static_cast<float>(i) / static_cast<float>(n)), s = std::sin(a);
+            pts.push_back({std::cos(a) * wide, 0.906f - deep * s, 0.010f + 0.096f * std::sin(s * 1.5708f)});
+        }
+        thong(w, pts, 0.0026f, on(Chest, Neck, 0.92f, Stuff::Hide), vec3(0.3f, 0.22f, 0.18f), 1);
+        for (size_t i = 1; i + 1 < pts.size(); ++i)
+            bead(w, pts[i] + vec3(0, 0, 0.003f), i % 4 == 2 ? vec3(0.0085f, 0.0095f, 0.0065f) : vec3(0.0072f), on(Chest, Neck, 0.94f, i % 4 == 0 ? Stuff::Pigment : Stuff::Bone, 0.6f));
+    }
+}
+
 // A band round the brow with feathers standing behind the ear.
 void feathers(Work& w) {
     const auto head = on(Head, Head, 1, Stuff::Hide);
@@ -913,6 +929,7 @@ void sculpt(Work& w, Wear id) {
         case Wear::Mantle: mantle(w); break;
         case Wear::WolfHood: wolfHood(w); break;
         case Wear::Teeth: teeth(w); break;
+        case Wear::Beads: beads(w); break;
         case Wear::Feathers: feathers(w); break;
         case Wear::Mane: mane(w); break;
         case Wear::Topknot: topknot(w); break;
