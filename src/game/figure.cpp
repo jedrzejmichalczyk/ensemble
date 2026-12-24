@@ -214,8 +214,10 @@ Clay face(const Features& f) {
 
     // nose
     const float nz = 0.0805f + 0.0135f * f.noseLong, W = f.noseWide, bz = 0.0690f + 0.0050f * f.noseHook + 0.0065f * f.noseLong;
-    c.color(plain).melt(0.0110f).limb(at(0, 0.1150f, 0.0585f), at(0, 0.0905f, bz), 0.0062f, 0.0070f * W);
-    c.color(warm).melt(0.0080f).limb(at(0, 0.0905f, bz), at(0, 0.0705f, nz), 0.0068f * W, 0.0080f * W);
+    c.color(plain).melt(0.0110f).limb(at(0, 0.1170f, 0.0580f), at(0, 0.0880f, bz - 0.0028f), 0.0058f, 0.0066f * W);
+    c.limb(at(0, 0.0960f, bz - 0.0115f), at(0, 0.0680f, nz - 0.0150f), 0.0066f, 0.0088f * W);             // what a hooked nose stands on
+    c.melt(0.0080f).limb(at(0, 0.0935f, bz - 0.0022f), at(0, 0.0705f, nz), 0.0060f * W, 0.0078f * W);
+    c.color(warm).melt(0.0060f).ball(at(0, 0.0705f, nz), vec3(0.0076f * W));
     c.melt(0.0050f).limb(at(0, 0.0670f, nz - 0.0045f), at(0, 0.0595f, 0.0680f), 0.0040f, 0.0046f);
     c.both([&] {
         c.color(warm).melt(0.0085f).ball(at(0.0108f * W, 0.0655f, nz - 0.0135f), {0.0052f, 0.0058f, 0.0090f}, {0, 0.25f, 0});
@@ -488,15 +490,22 @@ struct Tailor {
             const float y = rowY(i);
             raw[0][i] = std::min(std::abs(from({0.30f * step01(0.70f, 0.60f, y) + 0.10f, y, 0}, {-1, 0, 0}).x), r.shoulder.x - 0.030f), raw[1][i] = raw[2][i] = 0;
             if (y > 0.66f) raw[0][i] = std::max(raw[0][i], r.shoulder.x - 0.036f);
-            for (const float x : {0.0f, 0.03f, 0.055f}) raw[1][i] = std::max(raw[1][i], from({x, y, 0.25f}, {0, 0, -1}).z), raw[2][i] = std::max(raw[2][i], -from({x, y, -0.25f}, {0, 0, 1}).z);
+            for (const float x : {0.0f, 0.03f, 0.055f, 0.075f, 0.09f}) {
+                const float side = x / (raw[0][i] + 0.0025f), round = side < 0.92f ? std::cbrt(1 - side * side * side) : 9.0f;      // so that no rib shows through
+                raw[1][i] = std::max(raw[1][i], from({x, y, 0.25f}, {0, 0, -1}).z / round), raw[2][i] = std::max(raw[2][i], -from({x, y, -0.25f}, {0, 0, 1}).z / round);
+            }
         }
         float* out[3] = {wide, front, back};
-        for (int k = 0; k < 3; ++k)
+        for (int k = 0; k < 3; ++k) {
+            for (int i = kRows - 2; i >= 0; --i) raw[k][i] = std::max(raw[k][i], raw[k][i + 1] - 0.0034f);          // it falls from the chest to the belt, and does not follow the waist
+            float over = 0;
             for (int i = 0; i < kRows; ++i) {
                 float sum = 0, all = 0;
-                for (int j = 0; j < kRows; ++j) { const float f = std::exp(-static_cast<float>((i - j) * (i - j)) / 14.0f); sum += raw[k][j] * f, all += f; }
-                out[k][i] = std::max(sum / all, raw[k][i]) + 0.0025f;
+                for (int j = 0; j < kRows; ++j) { const float f = std::exp(-static_cast<float>((i - j) * (i - j)) / 9.0f); sum += raw[k][j] * f, all += f; }
+                out[k][i] = sum / all, over = std::max(over, raw[k][i] - out[k][i]);
             }
+            for (int i = 0; i < kRows; ++i) out[k][i] += std::min(over, 0.006f) + 0.0015f;
+        }
     }
     static float rowY(int i) { return 0.55f + 0.32f * static_cast<float>(i) / (kRows - 1); }
     float trunk(vec3 p) const {
@@ -504,7 +513,7 @@ struct Tailor {
         const auto i = static_cast<size_t>(f);
         const float k = f - static_cast<float>(i), x = glm::mix(wide[i], wide[i + 1], k), z = p.z > 0 ? glm::mix(front[i], front[i + 1], k) : glm::mix(back[i], back[i + 1], k);
         const vec2 q(std::abs(p.x) / x, std::abs(p.z) / z);
-        return (std::pow(std::pow(q.x, 2.5f) + std::pow(q.y, 2.5f), 0.4f) - 1) * std::min(x, z) * 0.9f + 0.06f * step01(0.83f, 0.89f, p.y);
+        return (std::cbrt(q.x * q.x * q.x + q.y * q.y * q.y) - 1) * std::min(x, z) * 0.9f + 0.06f * step01(0.83f, 0.89f, p.y);
     }
     bool sleeve(vec3 p) const { return std::abs(p.x) > (p.y < 0.60f ? hips + 0.075f : r.shoulder.x + 0.030f); }
     // along the forearm: 0 at the elbow, 1 in the palm
@@ -517,8 +526,10 @@ struct Tailor {
     // How far outside of the garment p is, if it had no openings.
     float form(vec3 p, float d, bool armless = false) const {
         const float t = fall(p), a = std::atan2(p.z, p.x);
-        const float creases = 0.0016f * std::sin(p.y * 105 + p.x * 60 + 2.2f * std::sin(p.x * 44 + p.z * 31));
-        if (!armless && sleeve(p)) return d - ease - creases * 1.2f;
+        if (!armless && sleeve(p)) return d - ease - 0.0019f * std::sin(p.y * 105 + p.x * 60 + 2.2f * std::sin(p.x * 44 + p.z * 31));
+        const vec2 pit(std::abs(p.x) - armpit(0.79f, r, of(build).limb), p.y - 0.79f);          // it is drawn together at the armpits, and gathered above the belt
+        const float creases = 0.0017f * std::sin(std::atan2(pit.y, pit.x) * 9 + 1.5f * std::sin(p.x * 31)) * std::exp(-glm::dot(pit, pit) / 0.0060f) * step01(0.012f, 0.055f, glm::length(pit))
+                            + 0.0026f * std::sin(a * 15 + 1.3f * std::sin(a * 4 + p.y * 20)) * std::exp(-(p.y - 0.605f) * (p.y - 0.605f) / 0.0016f);
         const float folds = 0.0060f * std::sin(a * 9 + p.y * 12 + 0.5f) * t + 0.0035f * std::sin(a * 17 + 2) * t;
         const vec2 rad(glm::mix(hips, hips + flare, std::sqrt(t)) + ease, glm::mix(0.080f, 0.080f + flare * 0.9f, std::sqrt(t)) + ease);
         const float skirt = (glm::length(vec2(p.x, p.z) / rad) - 1) * rad.y, chest = std::min(d, trunk(p)) - ease - creases * (1 - t) - waist * std::exp(-(p.y - 0.60f) * (p.y - 0.60f) / 0.004f);
@@ -526,7 +537,9 @@ struct Tailor {
     }
     // Between the sleeve and the side, or they would grow together: more than 0 inside the gap.
     float slit(vec3 p, float cell) const { return std::min(std::max(cell * 0.55f, 0.0035f) - std::abs(std::abs(p.x) - armpit(p.y, r, of(build).limb)), std::min(0.785f - p.y, p.y - 0.58f)); }
-    float neck(vec3 p) const { return p.y - 0.886f + 0.22f * std::max(p.z, 0.0f); }
+    float round(vec3 p) const { return glm::length(vec2(p.x * 0.94f, p.z + 0.014f)); }                    // how far from the neck
+    float neck(vec3 p) const { return std::min(kNeck * (build == Build::Child ? 0.80f : 1.0f) - round(p), p.y - 0.825f); }
+    static constexpr float kNeck = 0.066f;
     void bones(vec3 p, Paint& a, bool armless = false) const {
         if ((!armless && sleeve(p)) || p.y > 0.62f) {                             // as the flesh under it
             ribs(p, a, r, of(build).limb, 0.004f);
@@ -536,7 +549,7 @@ struct Tailor {
         else bind(a, Chest, Pelvis, step01(0.52f, 0.64f, p.y));
     }
     vec3 lo() const { return {-r.palm.x - 0.05f, hem - 0.05f, -0.20f}; }
-    vec3 hi() const { return {r.palm.x + 0.05f, 0.94f, 0.20f}; }
+    vec3 hi() const { return {r.palm.x + 0.05f, 0.965f, 0.20f}; }
 };
 
 // Bands round the body or an arm, laid on top of the garment.
@@ -610,7 +623,7 @@ void shirt(Work& w, Build build) {
     const vec3 lo = t.lo(), hi = t.hi();
     band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.030f; }, 0.0125f, 0.0030f, Stuff::Pigment, vec3(0.92f), {-0.20f, lo.y, -0.20f}, {0.20f, t.hem + 0.08f, 0.20f});
     band(w, t, true, [&](vec3 p) { return t.sleeve(p) || p.y > 0.60f ? (t.reach(p) - 0.71f) * 0.19f : 1.0f; }, 0.0085f, 0.0026f, Stuff::Pigment, vec3(0.92f), {lo.x, 0.48f, -0.08f}, {hi.x, 0.62f, 0.10f});
-    band(w, t, false, [&](vec3 p) { return std::abs(p.x) < 0.09f ? t.neck(p) + 0.014f : 1.0f; }, 0.0120f, 0.0034f, Stuff::Pigment, vec3(0.95f), {-0.10f, 0.80f, -0.12f}, {0.10f, hi.y, 0.12f});
+    band(w, t, false, [&](vec3 p) { return std::max(std::abs(t.round(p) - t.kNeck * (build == Build::Child ? 0.80f : 1.0f) - 0.010f), 0.0085f + 0.822f - p.y); }, 0.0085f, 0.0034f, Stuff::Pigment, vec3(0.95f), {-0.10f, 0.80f, -0.12f}, {0.10f, hi.y, 0.10f});
     // belt, pouch and knife
     band(w, t, false, [&](vec3 p) { return p.y - 0.572f - 0.05f * p.z; }, 0.0130f, 0.0060f, Stuff::Hide, vec3(0.42f, 0.32f, 0.26f), {-0.19f, 0.53f, -0.17f}, {0.19f, 0.62f, 0.17f});
     if (build != Build::Child) {
@@ -641,7 +654,7 @@ void ivory(Work& w, Build build) {
             vec3 p = ray(a);
             const vec3 middle(arm ? toward.x : 0.0f, p.y, arm ? toward.z : 0.0f), in = glm::normalize(middle - p);
             for (int k = 0; k < 14; ++k) p += in * std::min(t.form(p, (arm ? t.flesh : t.torso).dist(p), !arm) * 0.95f, 0.05f);
-            if (glm::distance(p, last) < step) continue;
+            if (glm::distance(p, last) < step || std::abs(t.form(p, (arm ? t.flesh : t.torso).dist(p), !arm)) > 0.003f || (arm && std::abs(p.x) < armpit(p.y, t.r, of(build).limb) + 0.006f)) continue;
             last = p, line.push_back(p - in * 0.0016f);
         }
         if (w.tiny) { if (line.size() > 1) thong(w, line, 0.0062f, on(bone, other, share, Stuff::Bone, 0), vec3(0.95f), 0.7f, {0, 1, 0}); return; }
@@ -669,7 +682,7 @@ void coat(Work& w, Build build) {
     const auto down = [&](vec3 p, vec3 n) { return t.sleeve(p) ? n * 0.10f + glm::normalize(t.r.palm - t.r.elbow) * vec3(p.x > 0 ? 1 : -1, 1, 1) : n * 0.12f + vec3(p.x * 0.7f, -1, p.z * 0.4f); };
     engine::cover(w.s, t.flesh, t.lo(), t.hi() + vec3(0.02f), w.cell(),
         [&](vec3 p, float d) {
-            const float end = t.sleeve(p) ? (t.reach(p) - 0.82f) * 0.19f : std::max(t.hemAt(p) - p.y, t.neck(p) - 0.010f);
+            const float end = t.sleeve(p) ? (t.reach(p) - 0.82f) * 0.19f : std::max(t.hemAt(p) - p.y, t.neck(p));
             return std::max({t.form(p, d), end, t.slit(p, w.cell())});
         },
         [&](vec3 p, vec3 n, Paint& a) {
@@ -713,12 +726,13 @@ void hood(Work& w, bool up) {
                 const float in = glm::length((q - vec3(0, 0.092f, 0.024f)) / vec3(0.0760f, 0.0950f, 0.1000f)) - 1;
                 return std::max({d, -in * 0.076f, (p.z - mouth.z) * 0.9f + 0.10f * (p.y - mouth.y)});
             }, paint);
-        fur(w, from, 900, 0.026f, 0.0068f, 81, [&](vec3 p, vec3 n) { return p.z > 0.045f + kChin.z ? vec3(0) : n * 0.15f + vec3(p.x * 1.5f, -0.75f, -0.55f); }, vec3(0.70f), vec3(1.10f));
+        fur(w, from, 900, 0.026f, 0.0068f, 81, [&](vec3 p, vec3 n) { return p.z > 0.045f + kChin.z || glm::dot(n, p - at(0, 0.092f, 0.024f)) < 0 ? vec3(0) : n * 0.15f + vec3(p.x * 1.5f, -0.75f, -0.55f); }, vec3(0.70f), vec3(1.10f));
         const size_t ruff = w.mark();
         engine::cover(w.s, c, at(-0.13f, -0.05f, 0.0f), at(0.13f, 0.24f, 0.10f), w.close ? 0.0050f : w.tiny ? 0.0130f : 0.0085f,
             [&](vec3 p, float) { return glm::length(vec2(rim(p) * 0.086f, p.z - mouth.z + 0.10f * (p.y - mouth.y))) - 0.0150f; }, [&](vec3 p, vec3 n, Paint& a) { paint(p, n, a), a.color = vec3(0.46f), a.ink = 0; });
         fur(w, ruff, 760, 0.052f, 0.0066f, 83, [&](vec3 p, vec3 n) {
             const vec2 out = glm::normalize(vec2(p.x - mouth.x, p.y - mouth.y) + vec2(1e-4f));
+            if (n.x * out.x + n.y * out.y < -0.25f) return vec3(0);          // none into the face
             return vec3(out.x, out.y * 0.85f - 0.10f, 0.34f) + n * 0.10f;
         }, vec3(0.50f), vec3(1.25f));
     } else {
@@ -906,12 +920,18 @@ engine::Painter hairy(Stuff m = Stuff::Hair) {
 }
 
 // The scalp, down to a hairline where the hair thins out. Combed towards `to`.
-void scalp(Work& w, float line, float lift, float sides = 0, float recede = 0.012f, float temple = 0, vec3 to = {0, 0.150f, -0.112f}, float shaved = 0) {
+// The skull as hair sees it.
+Clay cranium() {
     Clay c;
     c.bone(Head).melt(0.03f);
     c.ball(kChin + vec3(0, 0.142f, -0.020f), {0.0700f, 0.0655f, 0.0850f});
     c.ball(kChin + vec3(0, 0.150f, 0.020f), {0.0565f, 0.0440f, 0.0425f});
     c.ball(kChin + vec3(0, 0.080f, -0.050f), {0.0560f, 0.0500f, 0.0500f});
+    return c;
+}
+
+void scalp(Work& w, float line, float lift, float sides = 0, float recede = 0.012f, float temple = 0, vec3 to = {0, 0.150f, -0.112f}, float shaved = 0) {
+    const Clay c = cranium();
     // the hairline: across the brow, down before the ear, round behind it to the nape
     const auto edge = [=](vec3 q) {
         const float ahead = step01(0.005f, 0.042f, q.z), ax = std::abs(q.x);
@@ -1043,6 +1063,7 @@ void ropes(Work& w) {       // long matted ropes, some ringed with bone
 
 // One half of the hair, combed from the parting down over the ear and gathered behind it.
 void parted(Work& w, float s) {
+    const Clay bone = cranium();
     const int n = locks(w, 46);
     for (int i = 0; i < n; ++i) {
         const auto h = static_cast<uint32_t>(i) * 23 + 1800;
@@ -1050,6 +1071,8 @@ void parted(Work& w, float s) {
         const vec3 part = onSkull(glm::mix(0.0f, kPi, t), glm::mix(0.72f, 1.5f, std::sin(t * kPi)) * (t > 0.6f ? 1.4f - 0.9f * t : 1.0f)) + vec3(s * 0.003f, 0.002f, 0), gather = kChin + vec3(s * 0.066f, 0.052f, -0.026f);
         std::vector<vec3> pts{part};
         for (int k = 1; k < 7; ++k) pts.push_back(over(glm::mix(part, gather, static_cast<float>(k) / 7), (w.close ? 0.0095f : 0.0130f) + 0.0035f * hash01(h + 2)));
+        for (int k = 0; k < 6; ++k)          // or the temples show through
+            for (vec3& p : pts) p += glm::normalize(p - kChin - vec3(0, 0.12f, -0.02f)) * std::max(0.0f, (w.close ? 0.0085f : 0.0115f) - bone.dist(p)) * step01(0.060f, 0.100f, p.y - kChin.y);
         pts.push_back(gather);
         strand(w, pts, broad(w, 0.0110f), 0.34f, glm::normalize(pts[3] - kChin - vec3(0, 0.12f, -0.02f)), vec3(0.80f) * tone, vec3(0.98f) * tone, hairy(), 0.6f);
     }
@@ -1069,8 +1092,8 @@ void loose(Work& w) {       // a wild fall of hair to the ribs, one side held by
     for (float s : {-1.0f, 1.0f}) parted(w, s);
     for (int i = 0; i < locks(w, 190); ++i) {
         const auto h = static_cast<uint32_t>(i) * 29 + 2100;
-        const float around = (hash01(h) * 2 - 1) * kPi, up = 0.02f + 1.45f * hash01(h + 1);
-        if (std::abs(around) < 1.0f && up < 0.70f) continue;
+        const float n = static_cast<float>(i), around = (glm::fract(n * 0.7549f) * 2 - 1) * kPi, up = 0.02f + 1.45f * glm::fract(n * 0.5698f + 0.1f * hash01(h));      // spread evenly, or the scalp shows
+        if (std::abs(around) < 0.62f && up < 0.80f) continue;
         const vec3 root = onSkull(around, up);
         const float side = root.x > 0.004f ? 1.0f : -1.0f, ahead = step01(1.9f, 0.9f, std::abs(around));
         lockFrom(w, root, glm::normalize(vec3(side * (0.55f + 0.5f * ahead) + root.x * 5, -0.55f, -0.62f - 0.3f * ahead)), 0.085f + 0.03f * hash01(h + 2), 0.10f + 0.11f * hash01(h + 4), broad(w, 0.0095f), h + 5);
@@ -1187,8 +1210,8 @@ void head(Work& w, const Features& f) {
             return std::max(d, -std::max(l.slit, 0.0112f - glm::length(e)));
         },
         [&](vec3 p, vec3, Paint& a) {
-            bind(a, Head, Head, 1), a.ink = 0.45f;
             const vec3 q = p - kChin, e = near(p);
+            bind(a, Head, Head, 1), a.ink = 0.45f * step01(0.070f, 0.050f, q.z);           // no line round the nose
             const float ax = std::abs(q.x), blood = std::exp(-glm::dot(vec3(ax, q.y, q.z) - vec3(0.038f, 0.066f, 0.046f), vec3(ax, q.y, q.z) - vec3(0.038f, 0.066f, 0.046f)) / 0.00034f);
             a.color *= glm::mix(vec3(1), vec3(1.10f, 0.88f, 0.84f), blood * (f.man ? 0.55f : 0.85f));
             const float hollow = std::exp(-glm::dot(e, e) / 0.00042f);

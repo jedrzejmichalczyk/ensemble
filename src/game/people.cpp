@@ -1105,6 +1105,8 @@ private:
         } else {
             constexpr int cold[] = {1, 0, 0, 1, 2, 2};
             k.chill = cold[static_cast<size_t>((c.w.now() + kDayTicks * 6 - static_cast<int>(who * 0.12f * kDayTicks)) / kDayTicks % 6)];
+            const float above = c.w.map().height(e.pos).toFloat() - kSnowLine.toFloat() + 0.6f * who;           // on the ice, whatever the season
+            if (above > 0) k.chill = std::max(k.chill, above > 1.6f || c.w.storm(e.pos) > Fixed::ratio(1, 4) ? 2 : 1), k.boots = true;
         }
         k.legs = k.chill > 0;
         k.coat = coats && k.chill == 2;
