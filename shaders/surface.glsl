@@ -160,6 +160,7 @@ vec3 snowOn(vec3 albedo, float up, vec2 where, float cover, float lying) {
 }
 
 vec3 settleSnow(vec3 albedo, float up, vec2 where, float cover) {
+    if (F.ambient.w <= 0.0) return albedo;
     float n = noise(where * 2.7) * 0.7 + noise(where * 9.0) * 0.3;
     return snowOn(albedo, up, where, cover, smoothstep(0.0, 1.0, F.ambient.w * 1.9 - n * 0.9));
 }

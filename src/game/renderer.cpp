@@ -16,6 +16,7 @@ constexpr auto kDepth = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
 constexpr uint32_t kShadowSize = 2048;
 
 bool castsShadow(size_t m) { return m < static_cast<size_t>(M::TallReeds) && m != static_cast<size_t>(M::Flame) && m != static_cast<size_t>(M::Fish); }
+bool isCrown(size_t m) { return m == static_cast<size_t>(M::PineCrown) || m == static_cast<size_t>(M::PineFar) || m == static_cast<size_t>(M::BirchCrown) || m == static_cast<size_t>(M::BirchFar); }
 // Which shape throws the shadow of another: nobody counts needles in a shadow.
 size_t shadowOf(size_t m) {
     switch (static_cast<M>(m)) {
@@ -299,10 +300,13 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
     if (!cmd) fail("command buffer");
 
     // --- upload
+    const bool staged = list.stage != nullptr;
     std::vector<Instance> all;
     std::array<uint32_t, static_cast<size_t>(M::Count)> first{}, shown{}, casting{};       // of each shape first those in the picture, then those of which only the shadow may be
     const Sight eye(list.frame.viewProj), sun(list.frame.shadowProj);
     std::vector<Instance> outside;
+    const glm::mat4 rows = glm::transpose(list.frame.viewProj);
+    auto away = [&](const Instance& i) { return glm::dot(rows[staged ? 3 : 2], vec4(i.row0.w, i.row1.w, i.row2.w, 1)); };
     for (size_t m = 0; m < list.meshes.size(); ++m) {
         first[m] = static_cast<uint32_t>(all.size());
         outside.clear();
@@ -315,6 +319,7 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
             else if (castsShadow(m) && sun.meets(at, radius)) outside.push_back(i);
         }
         shown[m] = static_cast<uint32_t>(all.size()) - first[m];
+        std::sort(all.begin() + first[m], all.end(), [&](const Instance& a, const Instance& b) { return away(a) < away(b); });     // what hides others first, so that they need not be painted
         all.insert(all.end(), outside.begin(), outside.end());
         casting[m] = static_cast<uint32_t>(all.size()) - first[m];
     }
@@ -338,18 +343,19 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
     }
     r.resize(size);
     if (!output) output = r.final.handle;
-    const bool staged = list.stage != nullptr;
 
     SDL_PushGPUVertexUniformData(cmd, 0, &list.frame, sizeof list.frame);
     SDL_PushGPUFragmentUniformData(cmd, 0, &list.frame, sizeof list.frame);
 
-    auto drawMeshes = [&](SDL_GPURenderPass* pass, bool shadows) {
+    enum Which { Shadows, Crowns, Others };
+    auto drawMeshes = [&](SDL_GPURenderPass* pass, Which which) {
+        const bool shadows = which == Shadows;
         const SDL_GPUBufferBinding b[] = {{r.meshVerts, 0}, {r.instances.handle(), 0}};
         SDL_BindGPUVertexBuffers(pass, 0, b, 2);
         for (size_t m = 0; m < list.meshes.size(); ++m) {
             const uint32_t n = shadows ? casting[m] : shown[m];
             const engine::MeshRange range = r.models.range[shadows ? shadowOf(m) : m];
-            if (n && range.count && (!shadows || castsShadow(m))) SDL_DrawGPUPrimitives(pass, range.count, n, range.first, first[m]);
+            if (n && range.count && (shadows ? castsShadow(m) : isCrown(m) == (which == Crowns))) SDL_DrawGPUPrimitives(pass, range.count, n, range.first, first[m]);
         }
     };
 
@@ -386,7 +392,7 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
             SDL_DrawGPUPrimitives(pass, r.groundCount, 1, 0, 0);
         }
         SDL_BindGPUGraphicsPipeline(pass, r.shadow);
-        drawMeshes(pass, true);
+        drawMeshes(pass, Shadows);
         SDL_BindGPUGraphicsPipeline(pass, r.personShadow);
         drawPeople(pass, true);
         SDL_EndGPURenderPass(pass);
@@ -409,11 +415,28 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         SDL_GPUTextureSamplerBinding tex[4] = {
             {r.shadowMap.handle, r.compare}, {r.sight.handle, r.linear}, {ui.glyphs().handle, r.linear}, {r.paint.handle, r.linear}};
 
-        SDL_GPUBufferBinding b{};
+        // First the farthest, which has no depth; then the crowns of the trees, so that what they hide need not be painted; then the
+        // ground and what lies on it like paint, and at last what stands there.
         if (staged) {
             SDL_PushGPUFragmentUniformData(cmd, 1, &list.sky, sizeof list.sky);
             SDL_BindGPUGraphicsPipeline(pass, r.sky);
-            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        } else {
+            const glm::vec3 right(list.frame.right), up(list.frame.up);
+            // Centre of the picture on the plane, recovered from the view matrix.
+            const glm::vec4 probe = glm::inverse(list.frame.viewProj) * glm::vec4(0, 0, 0.5f, 1);
+            const glm::vec4 center(glm::dot(glm::vec3(probe), right), glm::dot(glm::vec3(probe), up), 0, 0);
+            SDL_PushGPUFragmentUniformData(cmd, 1, &center, sizeof center);
+            SDL_BindGPUGraphicsPipeline(pass, r.backdrop);
+            SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
+        }
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+
+        SDL_BindGPUGraphicsPipeline(pass, r.mesh);
+        SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
+        drawMeshes(pass, Crowns);
+
+        SDL_GPUBufferBinding b{};
+        if (staged) {
             tex[3].texture = r.stagePaint.handle;
             b = {r.stageVerts, 0};
             const SDL_GPUBufferBinding i{r.stageIndices, 0};
@@ -423,15 +446,6 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
             SDL_DrawGPUIndexedPrimitives(pass, r.stageCount, 1, 0, 0, 0);
         } else {
-            const glm::vec3 right(list.frame.right), up(list.frame.up);
-            // Centre of the picture on the plane, recovered from the view matrix.
-            const glm::vec4 probe = glm::inverse(list.frame.viewProj) * glm::vec4(0, 0, 0.5f, 1);
-            const glm::vec4 center(glm::dot(glm::vec3(probe), right), glm::dot(glm::vec3(probe), up), 0, 0);
-            SDL_PushGPUFragmentUniformData(cmd, 1, &center, sizeof center);
-            SDL_BindGPUGraphicsPipeline(pass, r.backdrop);
-            SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
-            SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-
             b = {r.groundVerts, 0};
             SDL_BindGPUGraphicsPipeline(pass, r.ground);
             SDL_BindGPUVertexBuffers(pass, 0, &b, 1);
@@ -449,7 +463,7 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         }
         SDL_BindGPUGraphicsPipeline(pass, r.mesh);
         SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
-        drawMeshes(pass, false);
+        drawMeshes(pass, Others);
         for (SDL_GPUGraphicsPipeline* p : {r.person, r.personOutline}) {
             SDL_BindGPUGraphicsPipeline(pass, p);
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
