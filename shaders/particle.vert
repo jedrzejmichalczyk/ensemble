@@ -13,7 +13,7 @@ void main() {
     const vec2 corners[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
     vUv = corners[gl_VertexIndex];
     float c = cos(iInfo.y), s = sin(iInfo.y);
-    vec2 q = mat2(c, s, -s, c) * vUv * iPosSize.w;
+    vec2 q = mat2(c, s, -s, c) * (vUv * vec2(1.0 + max(-iInfo.w, 0.0), 1.0)) * iPosSize.w;
     vec3 off = iInfo.w > 0.5 ? vec3(q.x, 0.0, q.y) : F.right.xyz * q.x + F.up.xyz * q.y;
     vWorld = iPosSize.xyz + off;
     vColor = iColor;

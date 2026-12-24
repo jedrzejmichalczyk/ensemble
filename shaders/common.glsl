@@ -13,7 +13,7 @@ layout(std140, set = FRAME_SET, binding = 0) uniform Frame {
     vec4 screen;     // w, h, map size, light count
     vec4 focus;      // xyz middle of the picture, w = mist, below 0 none at all
     vec4 air;        // rgb skylight in the mist, w = its level
-    vec4 lens;       // x tangent of half the angle of view or 0, y eye to focus, z haze per tile, w glow of the haze round the sun
+    vec4 lens;       // x tangent of half the angle of view or 0, y eye to focus, z haze per tile, w glow of the haze round the sun; in the game y how hard it storms, z and w the year, see meadow.glsl
     vec4 low;        // grading of shade, w = colour of cold things
     vec4 high;       // grading of light, w = contrast
     vec4 reel;       // x how far the painting has come alive, y bars above and below, z light in the house, w what lies lower has lost the sun

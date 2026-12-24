@@ -377,8 +377,10 @@ private:
         const float storm = c.w.storm(exactly(c.cam.target)).toFloat(), snow = std::max(c.snow, storm * 1.1f);
         if (snow <= 0.2f) return;
         const float span = c.cam.height * 2.4f;
-        const int flakes = static_cast<int>(420 * smooth01((snow - 0.2f) * 1.6f) * (1 + storm * 3.0f));
-        const float gale = c.time * 3.5f * storm;         // up there it comes sideways
+        const int flakes = static_cast<int>(420 * smooth01((snow - 0.2f) * 1.6f) * (1 + storm * 5.0f));
+        const float gale = c.time * 5.5f * storm;         // up there it comes sideways
+        const vec3 way(c.fx.wind.x * 1.6f + 5.5f * storm, -1.0f, c.fx.wind.z * 1.6f);
+        const float slant = std::atan2(glm::dot(way, Camera::up()), glm::dot(way, Camera::right())), drawnOut = 8.0f * smooth01((storm - 0.2f) * 1.6f);
         auto wrap = [&](float v, float centre) { return centre - span / 2 + glm::mod(v - centre + span / 2, span); };
         for (int i = 0; i < flakes; ++i) {
             const uint32_t h = static_cast<uint32_t>(i) * 2654435761u;
@@ -389,7 +391,7 @@ private:
             const vec3 p(x, y + c.cam.lift, z);
             if (!c.onScreen(p, 0.2f)) continue;
             const float a = 0.85f * smooth01(y * 3) * smooth01((6 - y) * 0.8f);
-            c.out.particles.push_back({p, (0.02f + hash01(h + 5) * 0.028f) * (1 + storm * 0.5f), {1.25f, 1.3f, 1.4f, a}, Snow, 0, hash01(h + 6), 0});
+            c.out.particles.push_back({p, (0.02f + hash01(h + 5) * 0.028f) * (1 - storm * 0.40f), {1.25f, 1.3f, 1.4f, a * (1 - storm * 0.2f)}, Snow, storm > 0 ? slant : 0, hash01(h + 6), -drawnOut * (0.6f + 0.8f * hash01(h + 7))});
         }
     }
 };

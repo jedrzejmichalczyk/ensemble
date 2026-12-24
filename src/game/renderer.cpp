@@ -194,8 +194,7 @@ struct Renderer::Impl {
         };
         const Crags crags(m);
         auto vertex = [&](int x, int y) {
-            const vec3 normal = glm::normalize(vec3(at(x - 1, y) - at(x + 1, y), 2, at(x, y - 1) - at(x, y + 1)));
-            return GroundVertex{{static_cast<float>(x), at(x, y), static_cast<float>(y)}, normal, crags.foot(x, y)};
+            return GroundVertex{{static_cast<float>(x), at(x, y), static_cast<float>(y)}, crags.smooth(x, y), crags.foot(x, y)};
         };
         std::vector<GroundVertex> v;
         v.reserve(static_cast<size_t>(n) * n * 6 * 5);
@@ -206,7 +205,8 @@ struct Renderer::Impl {
                     continue;
                 }
                 const GroundVertex a = vertex(x, y), b = vertex(x, y + 1), c = vertex(x + 1, y + 1), d = vertex(x + 1, y);
-                for (const auto& q : {a, b, c, a, c, d}) v.push_back(q);
+                if (std::abs(a.pos.y - c.pos.y) > std::abs(b.pos.y - d.pos.y)) for (const auto& q : {a, b, d, b, c, d}) v.push_back(q);     // see Crags::build
+                else for (const auto& q : {a, b, c, a, c, d}) v.push_back(q);
             }
         groundCount = static_cast<uint32_t>(v.size());
         groundVerts = gpu.vertexBuffer(v.data(), static_cast<uint32_t>(v.size() * sizeof(GroundVertex)));

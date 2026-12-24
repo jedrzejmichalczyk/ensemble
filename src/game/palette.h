@@ -44,7 +44,8 @@ inline Mood weathered(Mood m, float day, float snow, float gloom) {
     m.high = glm::mix(m.high, vec3(1.01f, 1.0f, 0.985f), snow * 0.55f);
     m.low = glm::mix(m.low, vec3(0.88f, 0.98f, 1.15f), snow * 0.6f);
     m.mist += 0.03f * snow + 0.16f * gloom;
-    m.sun = glm::mix(m.sun, vec3(0.26f, 0.31f, 0.40f) * day + vec3(0.05f), gloom * 0.8f);
+    m.sun = glm::mix(m.sun, vec3(0.20f, 0.24f, 0.31f) * day + vec3(0.03f), gloom * 0.92f);
+    m.sky = glm::mix(m.sky, vec3(0.36f, 0.42f, 0.52f) * day + vec3(0.05f, 0.06f, 0.09f), gloom * 0.6f);
     m.cold = glm::mix(m.cold, 0.60f, gloom), m.contrast = glm::mix(m.contrast, 0.22f, gloom * 0.7f);
     return m;
 }

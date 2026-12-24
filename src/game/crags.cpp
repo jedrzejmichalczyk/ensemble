@@ -75,20 +75,36 @@ vec3 Crags::shape(int gx, int gy) const {
     return p + vec3(push.x, (ledge + broken) * in, push.y);
 }
 
+vec3 Crags::smooth(int x, int y) const {
+    auto at = [&](int a, int b) { return map_.vertex(std::clamp(a, 0, N), std::clamp(b, 0, N)).toFloat(); };
+    auto normal = [&](int a, int b) { return glm::normalize(vec3(at(a - 1, b) - at(a + 1, b), 2, at(a, b - 1) - at(a, b + 1))); };
+    const vec3 here = normal(x, y);
+    const float brink = glm::smoothstep(0.0f, 0.12f, foot(x, y));
+    if (brink <= 0) return here;
+    vec3 round(0);                      // where the land breaks off the corners of the tiles would show; a brink is worn round
+    for (int j = -2; j <= 2; ++j)
+        for (int i = -2; i <= 2; ++i) round += normal(x + i, y + j) * std::exp(-static_cast<float>(i * i + j * j) / 2.6f);
+    return glm::normalize(glm::mix(here, glm::normalize(round), brink));
+}
+
 void Crags::build(int x, int y, std::vector<GroundVertex>& out) const {
     for (int j = 0; j < kFine; ++j)
         for (int i = 0; i < kFine; ++i) {
             const int gx = x * kFine + i, gy = y * kFine + j;
             const glm::ivec2 corner[4] = {{gx, gy}, {gx, gy + 1}, {gx + 1, gy + 1}, {gx + 1, gy}};
-            for (const auto& t : {std::array{0, 1, 2}, std::array{0, 2, 3}}) {
+            // split along the way the land falls less, or every straight break in a slope would come out as a saw
+            const bool other = std::abs(point(gx, gy).y - point(gx + 1, gy + 1).y) > std::abs(point(gx, gy + 1).y - point(gx + 1, gy).y);
+            for (const auto& t : {other ? std::array{0, 1, 3} : std::array{0, 1, 2}, other ? std::array{1, 2, 3} : std::array{0, 2, 3}}) {
                 auto at = [&](int k) { return point(corner[t[static_cast<size_t>(k)]].x, corner[t[static_cast<size_t>(k)]].y); };
                 const vec3 facet = glm::normalize(glm::cross(at(1) - at(0), at(2) - at(0)));
                 for (int k : t) {       // broken, but not faceted like a gem: half way to the smooth form
                     const glm::ivec2 c = corner[k];
                     const vec3 soft = glm::cross(point(c.x, c.y + 1) - point(c.x, c.y - 1), point(c.x + 1, c.y) - point(c.x - 1, c.y));
                     const vec2 f = vec2(c.x - x * kFine, c.y - y * kFine) / static_cast<float>(kFine);
-                    out.push_back({point(c.x, c.y), glm::normalize(glm::normalize(soft) * 0.62f + facet * 0.38f),
-                                   glm::mix(glm::mix(foot(x, y), foot(x + 1, y), f.x), glm::mix(foot(x, y + 1), foot(x + 1, y + 1), f.x), f.y)});
+                    auto blend = [&](auto&& v) { return glm::mix(glm::mix(v(x, y), v(x + 1, y), f.x), glm::mix(v(x, y + 1), v(x + 1, y + 1), f.x), f.y); };
+                    const float in = blend([&](int a, int b) { return depth_[static_cast<size_t>(b * (N + 1) + a)]; });
+                    const vec3 rough = glm::normalize(glm::normalize(soft) * 0.62f + facet * 0.38f), even = glm::normalize(blend([&](int a, int b) { return smooth(a, b); }));
+                    out.push_back({point(c.x, c.y), glm::normalize(glm::mix(even, rough, glm::smoothstep(0.0f, 0.30f, in))), blend([&](int a, int b) { return foot(a, b); })});   // no crease where the walkable ground begins
                 }
             }
         }

@@ -19,7 +19,7 @@ struct FrameUniforms {              // std140
     glm::vec4 screen;               // width, height, map size in tiles, number of lights
     glm::vec4 focus;                // xyz the point in the middle of the picture, w = how thick the mist is, below 0 no air at all
     glm::vec4 air;                  // rgb what the mist scatters of the sky, w = the level it lies on
-    glm::vec4 lens;                 // x tangent of half the angle of view, 0 for the camera of the game; y from the eye to the focus; z haze per tile; w glow of the haze round the sun. In the game itself, with x = 0: z how green the year is, w how far autumn has got
+    glm::vec4 lens;                 // x tangent of half the angle of view, 0 for the camera of the game; y from the eye to the focus; z haze per tile; w glow of the haze round the sun. In the game itself, with x = 0: y how hard it storms, z how green the year is, w how far autumn has got
     glm::vec4 low;                  // grading: rgb what shade is tinted with, w = how much colour cold things keep
     glm::vec4 high;                 // ... rgb the same for light, w = contrast
     glm::vec4 reel;                 // tableaux: x how far the painting on the rock has come alive (1 = wholly), y black bars above and below (share of the height), z light in the house, w what lies lower than this has lost the sun already
@@ -56,7 +56,7 @@ struct Particle {                   // camera-facing ink shape, or a decal lying
     float shape;                    // see Shape
     float rotation;
     float seed;                     // 0..1, varies the hand-drawn wobble
-    float flat;                     // 1 = lies on the ground
+    float flat;                     // 1 = lies on the ground; below 0: drawn out that many times longer, along its rotation
 };
 enum Shape { Puff = 0, Leaf, Chip, Spark, Ripple, Drop, Ring, Shadow, Flame, Skull, Heart, Snow, Blaze /* a whole fire, for tableaux */ };
 

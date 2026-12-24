@@ -185,10 +185,10 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     f.screen = vec4(cam.screen, Map::N, 0);
     f.air = vec4(vec3(f.ambient) * glm::mix(vec3(0.85f, 0.95f, 1.1f), vec3(0.95f), day), std::max(cam.lift, 0.0f));
     f.focus = vec4(cam.focus(), mood.mist);
-    f.lens = {0, 0, s.year.fresh, s.year.fall};
+    f.lens = {0, s.gloom, s.year.fresh, s.year.fall};
+    f.reel = {1, 0, 1, 0};
     f.low = vec4(mood.low, mood.cold);
     f.high = vec4(mood.high, mood.contrast);
-    f.reel = {1, 0, 1, 0};
 
     // --- shadow camera: a box around the visible ground, snapped to texels so shadows do not crawl
     const ViewState::Portrait& pose = view.portrait;

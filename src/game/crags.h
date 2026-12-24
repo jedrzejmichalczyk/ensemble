@@ -16,6 +16,7 @@ public:
     explicit Crags(const sim::Map& map);
     bool at(int x, int y) const;                                        // is this tile rock?
     float foot(int x, int y) const { return foot_[static_cast<size_t>(y * (sim::Map::N + 1) + x)]; }        // at the corner of a tile
+    glm::vec3 smooth(int x, int y) const;                               // the normal of the height map there
     void build(int x, int y, std::vector<GroundVertex>& out) const;     // the triangles of one such tile
 
 private:

@@ -60,6 +60,7 @@ void main() {
     vec3 glow = vec3(0.0);
     float through = 1.0;
     const float TOP = 5.0;
+    vec2 gale = normalize(vec2(1.0, 0.18)), aslant = vec2(-gale.y, gale.x);      // as the flakes fly, see Camp::snowfall
     const int STEPS = 18;
     float way = (base + TOP - p.y) / max(eye.y, 0.2);
     if (way > 0.0) {
@@ -70,6 +71,11 @@ void main() {
             float high = max(q.y - base, 0.0);
             float drift = noise(q.xz * 0.19 + vec2(-t * 0.05, t * 0.02)) * 0.65 + noise(q.xz * 0.53 + vec2(-t * 0.09, 0.0) + q.y * 0.4) * 0.35;
             float thick = F.focus.w * exp(-high / 1.25) * smoothstep(0.22, 0.78, drift) * smoothstep(0.35, 0.8, texture(AT(sightMap), q.xz / F.screen.z).g);
+            if (F.lens.y > 0.01) {      // a storm: snow torn off the drifts goes by in veils, and between them one can see for a moment
+                vec2 blown = vec2(dot(q.xz, gale) - t * 6.5, dot(q.xz, aslant));
+                float veil = noise(blown * vec2(0.13, 0.42) + vec2(q.y * 0.30, noise(q.xz * 0.35) * 0.8)) * 0.62 + noise(blown * vec2(0.42, 1.7) + vec2(t * 0.8, q.y * 0.9)) * 0.38;
+                thick += F.lens.y * (0.025 + 0.42 * smoothstep(0.42, 0.72, veil) * exp(-max(q.y - base - 0.8, 0.0) / 2.0)) * smoothstep(0.35, 0.8, texture(AT(sightMap), q.xz / F.screen.z).g);
+            }
             float some = 1.0 - exp(-(thick + 0.006) * ds);
             glow += through * some * (F.air.rgb + sun * sunAt(q));
             through *= 1.0 - some;
