@@ -420,6 +420,12 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         title(kNames[e->name]);
         std::string role = w.child(*e) ? "Child, grown in " + clock(static_cast<int>(e->grownAt - w.now())) : d.name;
         if (!mine) role = std::string(d.name) + " of the other tribe";
+        else if (const std::string fame = fameOf(w, *e); !fame.empty() && !w.child(*e)) role += ", " + fame;
+        if (mine) {                             // their deeds, as they are painted on the wall
+            float from = at.x + size.x - 100 * s;
+            for (const Deed& deed : w.player(me_).deeds)
+                if (deed.who == e->name && deed.kind != Deed::Death && deed.kind != Deed::Buried && from > x + 190 * s) ui.glyph(glyphOf(deed), {from, at.y + 20 * s}, 32 * s, kOchre), from -= 36 * s;
+        }
         line(role, kOchre);
         if (mine) {
             std::string now = doing(w, *e);
@@ -447,6 +453,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             rest += (rest.empty() ? "With " : ", with ") + what;
         }
         if (!rest.empty()) line(rest, e->sick ? kMoss : kDim);
+        if (const float low = at.y + size.y - 24 * s; y < low - 8 * s && !e->downed()) write(ui, wayOf(*e, w.child(*e)), {x, low}, 20 * s, {kOchre.r * 0.8f, kOchre.g * 0.8f, kOchre.b * 0.8f, 0.85f});
         return;
     }
     if (e->type == Type::Grave) {
