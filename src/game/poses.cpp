@@ -729,6 +729,7 @@ Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
     p.look = kQuarter * 0.84f, p.nod = 0.03f + 0.03f * roll(1), p.tilt = 0.10f * (roll(2) - 0.5f) - 0.03f;
     p.gaze[0] = 0.12f;
     p.smile = 0.25f * (roll(3) - 0.35f), p.frown = m.hunter ? 0.35f * roll(4) : 0.0f;
+    if (m.child) p.smile = 0.30f + 0.35f * roll(3), p.wonder = 0.25f, p.tilt *= 1.8f;           // everything is worth a look
     // nobody keeps still for long
     p.look += 0.050f * wander(t * 0.45f, m.seed + 1), p.nod += 0.035f * wander(t * 0.38f, m.seed + 2), p.tilt += 0.050f * wander(t * 0.31f, m.seed + 3), p.twist += 0.03f * wander(t * 0.23f, m.seed + 4);
 

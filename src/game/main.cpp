@@ -523,7 +523,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
     if (!window) engine::fail("Could not open a window.");
     {
         engine::Gpu gpu(window, !args.has("--no-vsync"));
-        const Models models = buildModels(engine::kBrowser ? Fine::None : wantsPortraits() ? Fine::All : Fine::Busts);      // one thread in a browser: it would take ten seconds more to start
+        const Models models = buildModels(engine::kBrowser ? Fine::Heads : wantsPortraits() ? Fine::All : Fine::Busts);      // one thread in a browser: more than the heads would take too long
         engine::Ui ui(gpu);
         engine::Mixer mixer;
         Soundscape sounds(mixer, 1);

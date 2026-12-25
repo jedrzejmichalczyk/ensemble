@@ -1317,7 +1317,7 @@ void head(Work& w, const Features& f) {
             if (l.above > -0.001f && l.above < 0.0060f) bind(a, p.x > 0 ? LidL : LidR, Head, (w.close ? 0.10f : 0.7f) * step01(0.0060f, 0.0010f, l.above) * step01(0.022f, 0.012f, std::abs(e.x)));
         }
     };
-    engine::cover(w.s, c, kChin + vec3(-0.095f, -0.030f, -0.12f), kChin + vec3(0.095f, 0.225f, 0.115f), w.close ? 0.0020f : w.tiny ? 0.0088f : 0.0054f, shape, paint);
+    engine::cover(w.s, c, kChin + vec3(-0.095f, -0.030f, -0.12f), kChin + vec3(0.095f, 0.225f, 0.115f), w.close ? 0.0029f : w.tiny ? 0.0088f : 0.0054f, shape, paint);
     if (w.close) {
         finer(w, kChin + vec3(-0.0335f, 0.0265f, 0.0440f), kChin + vec3(0.0335f, 0.0545f, 0.0860f), c, shape, paint), mouth(w, f.young());
         for (const float side : {-1.0f, 1.0f}) {
@@ -1432,7 +1432,8 @@ Figures sculptFigures(Fine fine) {
     std::vector<Work> parts(N * (fine != Fine::None ? Figures::kLevels : Figures::kLevels - 1));
     const auto left = [&](size_t i) {           // below the edge of a portrait, or not of this kind
         const auto w = static_cast<Wear>(i % N);
-        return i >= N * 2 && fine == Fine::Busts && ((w >= Wear::ManShoes && w <= Wear::ChildLegs) || w >= Wear::Deer);
+        if (i < N * 2 || fine == Fine::All) return false;
+        return fine == Fine::Heads ? w < Wear::FaceHawk || w > Wear::FaceCrone : (w >= Wear::ManShoes && w <= Wear::ChildLegs) || w >= Wear::Deer;
     };
     std::vector<std::vector<engine::SkinVertex>> hairs(N);
     engine::manyHands(parts.size(), [&](size_t i) {

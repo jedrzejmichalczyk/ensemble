@@ -109,7 +109,7 @@ freely, because nothing they do flows back into the simulation.
 
 `figure.cpp` sculpts the anatomy of a man, a woman and a child, seven faces (two of them old), and everything they wear, each at three
 levels of detail, on all cores at start-up. The finest is for portraits and for films, and ends at the breast unless a screen can show more of it
-or `--fine` asks for it. `person.frag` paints skin, wrinkles, lips, hide, eyes, wounds and war paint by the *rest* position, so that paint stays
+or `--fine` asks for it; a browser has one core and makes only the heads that fine. `person.frag` paints skin, wrinkles, lips, hide, eyes, wounds and war paint by the *rest* position, so that paint stays
 put when a muscle moves.
 
 A movement goes through five hands:

@@ -132,7 +132,7 @@ Clay Clay::near(vec3 c, float radius) const {
     for (const Mass& m : all_) if (!m.cut) least = std::min(least, m.dist(c));
     out.all_.clear();
     for (const Mass& m : all_)
-        if (m.dist(c) - radius * 2 < (m.cut ? 0.05f : std::max(least, 0.0f) + 0.06f)) out.all_.push_back(m);
+        if (m.dist(c) - radius * 2 < (m.cut ? 0.0f : std::max(least, 0.0f)) + m.melt + 0.020f) out.all_.push_back(m);       // it reaches as far as it melts, and distances to a ball are only guessed
     return out;
 }
 

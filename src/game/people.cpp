@@ -651,13 +651,19 @@ private:
         m.has = m.fresh || posing_ >= 0 ? (logs || haunch ? 1.0f : 0.0f) : std::clamp(m.has + (logs || haunch ? c.dt / 0.42f : -c.dt / 0.34f), 0.0f, 1.0f);
         if (m.fresh && lies) m.fell = c.time - 3;            // has been lying there for a while
         m.lie = m.fresh ? (lies ? 1.0f : 0.0f) : std::clamp(m.lie + (lies ? 1.0f : -1.0f) * c.dt / 0.55f, 0.0f, 1.0f);
-        if (picked && c.view.orderAge < 1.0f && !dead_) {           // they answer
+        const bool talks = c.view.words.who == e.id.v && c.view.words.on() && !dead_;
+        if (picked && c.view.orderAge < 1.0f && !dead_) {           // one of them answers, the others nod
             const float t = c.view.orderAge;
-            p.jaw = std::max(p.jaw, std::abs(std::sin(t * 17) * std::sin(t * 7.3f + 0.5f)) * (1 - smooth01((t - 0.7f) / 0.3f))), p.frown += 0.3f * (1 - t);
+            p.frown += 0.3f * (1 - t);
+            if (!talks && !lies) p.nod += 0.16f * std::sin(kPi * std::min(t / 0.55f, 1.0f));
         }
         const bool changed = m.doing != doing;
         settle(m, p, doing, c.dt);
         Pose q = m.shown;
+        if (talks && act != Act::Portray) {                 // the same words as in the portrait, spoken up a little: it is far from there to here
+            const Mouth mouth = c.view.words.mouth();
+            q.jaw = std::max(q.jaw, 0.04f + 0.95f * mouth.open), q.smile = glm::mix(q.smile, mouth.wide, 0.6f), q.nod -= 0.07f * mouth.open;
+        }
         if (shiver > 0) q.hips.x += std::sin(c.time * 41) * 0.005f, q.tilt += std::sin(c.time * 37) * 0.03f, q.jaw += 0.10f + 0.10f * std::sin(c.time * 53);
         if (!dead_ && c.dt > 0) for (float& eye : q.shut) eye = std::max(eye, blink(c.time, e.seed));
         q.gaze[0] += 0.45f * noise1(c.time * 1.4f, e.seed + 21), q.gaze[1] += 0.25f * noise1(c.time * 1.1f, e.seed + 22);
