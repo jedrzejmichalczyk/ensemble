@@ -262,7 +262,7 @@ void addLock(Skin& out, const Lock& l, const Painter& paint, float soft) {
         if (glm::length(side) < 1e-3f) side = glm::cross(dir, vec3(0.3f, 1, 0.2f));
         last = side = glm::normalize(side);
         const vec3 up = glm::cross(side, dir);
-        const float w = !l.widths.empty() ? l.widths[i] : l.width * glm::mix(std::pow(std::max(1 - t, 0.0f), 0.80f) * (0.72f + 1.1f * t), 1.0f, l.blunt) * (l.blunt < 1 ? std::min(1.0f, 0.30f + 5 * t) : 1.0f);
+        const float w = !l.widths.empty() ? l.widths[i] : l.width * glm::mix(std::pow(std::max(1 - t, 0.0f), 0.80f) * (0.72f + 1.1f * t), 1.0f, l.blunt) * (l.blunt < 1 ? std::min(1.0f, 0.10f + 3.6f * t) : 1.0f);
         for (uint32_t s = 0; s < S; ++s) {
             const float a = 6.2831853f * static_cast<float>(s) / static_cast<float>(S) + 1.5707963f;
             const vec3 out_ = side * std::cos(a) + up * std::sin(a) * l.thick;
