@@ -215,6 +215,7 @@ For people there is a row to choose from, at rest or at every kind of work, and 
 ```
 ensemble --shot row.png  --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --acts 1 --zoom 9
 ensemble --shot cold.png --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --wardrobe 3 --zoom 9
+ensemble --shot load.png --focus Hearth --ticks 1500 --reveal --no-hud --alone --lineup 3 --only 4 --strip Walk --carry Tree --facing 90 --zoom 5
 ensemble --shot face.png --focus Hearth --ticks 4300 --reveal --no-hud --lineup 3 --only 1 --zoom 6 --portrait 62,3 --frame 0.86,0.92 --size 1200x1500
 ```
 

@@ -58,6 +58,8 @@ struct Memory {
     M load{};                                       // ... and what it is, for the moment it takes to put it down
     bool lit = false;                               // a torch stands in the ground beside them
     vec2 litAt{};
+    bool planted = false;                           // and the staff of an elder
+    vec2 plantedAt{};
     vec2 cape[3]{};                                 // each a spring: where it is and how fast it moves
     vec2 last{0};
     bool fresh = true, picked = false;
@@ -738,7 +740,13 @@ private:
             c.out.add(id, instance(frameAt(above + along * ((middle.y - 0.80f) / glm::normalize(way).y * scaled), along, glm::mat3(stand * on(Chest)) * edge) * big(size * scaled), plain, params));
         };
         if (hunter && held != Held::Spear && !(act == Act::Throw) && !lies) sling(M::Spear, {-0.010f, 0.740f, -0.150f}, {-0.46f, 1, -0.04f}, {0, 0, -1}, tools);
-        if (sage && held != Held::Staff && !lies) sling(M::Staff, {-0.010f, 0.720f, -0.150f}, {-0.40f, 1, -0.04f}, {0, 0, -1}, tools);
+        if (!sage || held == Held::Staff || lies) m.planted = false;
+        else if (afoot) m.planted = false, sling(M::Staff, {-0.010f, 0.720f, -0.150f}, {-0.40f, 1, -0.04f}, {0, 0, -1}, tools);
+        else {                                              // an elder at work sticks it into the earth beside them
+            if (!m.planted || posing_ >= 0) m.planted = true, m.plantedAt = vec2(at.x, at.z) + (vec2(std::cos(m.yaw), -std::sin(m.yaw)) * 0.40f - vec2(std::sin(m.yaw), std::cos(m.yaw)) * 0.20f) * scale;
+            const vec3 foot(m.plantedAt.x, c.ground(m.plantedAt), m.plantedAt.y);
+            c.out.add(M::Staff, instance(frameAt(foot + vec3(0, 0.49f * tools * scale, 0), {0.07f, 1, 0.03f}, vec3(std::sin(m.yaw), 0, std::cos(m.yaw))) * big(tools * scale), plain, params));
+        }
         if (!hunter && !child && !sage && held != Held::Axe && !lies && posing_ < 0 && !logs) sling(M::Axe, {-0.040f, 0.610f, -0.150f}, {0.42f, 1, -0.05f}, {1, -0.42f, 0}, 1.02f);
         const vec3 palms = (inHand(R) + inHand(L)) * 0.5f;
         if (act == Act::Thread) add(M::Strand, shift(inHand(L) + vec3(0, 0.01f, 0)), plain);
