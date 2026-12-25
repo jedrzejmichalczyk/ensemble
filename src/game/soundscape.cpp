@@ -235,7 +235,7 @@ void Soundscape::update(const World& w, const Camera& cam, float dt, bool paused
     if (paused) dt = 0;
     time_ += dt;
     const float hush = paused ? 0.35f : 1.0f;
-    const bool night = w.night(), winter = w.winter();
+    const bool night = w.dark(), winter = w.winter();
 
     // --- places: how much fire and water is close to the middle of the picture
     float fire = 0, firePan = 0, water = 0, waterPan = 0;

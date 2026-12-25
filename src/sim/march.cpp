@@ -72,7 +72,7 @@ void World::weary(Entity& e, bool fire, bool roof) {
     const auto i = static_cast<size_t>(Map::idx(tileOf(e.pos)));
     const Vec2 dir = e.facing;
     const Fixed up = clamp(map_.height(e.pos + dir * 0.5_fx) - map_.height(e.pos - dir * 0.5_fx), 0, 1.5_fx);
-    const Fixed toil = 2 + laden(e.owner) * 4 + up * 12 + Fixed::ratio(ground_.snow[i], kDeepSnow) * 6 + (night() ? 3 : 0) + storm(e.pos) * 5;
+    const Fixed toil = 2 + laden(e.owner) * 4 + up * 12 + Fixed::ratio(ground_.snow[i], kDeepSnow) * 6 + (dark() ? 3 : 0) + storm(e.pos) * 5;
     e.tired = std::min(kSpent, e.tired + toil.floor());
 }
 
@@ -81,7 +81,7 @@ void World::watchStep(Entity& e) {
     const Player& pl = player(e.owner);
     if (!pl.marching || e.pos == e.prev || (now_ + e.id.v) % 10) return;
     const auto i = static_cast<size_t>(Map::idx(tileOf(e.pos)));
-    int risk = (e.tired > 700 ? 9 : 0) + (e.tired >= kSpent * 95 / 100 ? 12 : 0) + (ground_.snow[i] > 200 ? 5 : 0) + (night() ? 6 : 0) + (storm(e.pos) * 8).floor() + (laden(e.owner) > 1 ? 5 : 0);
+    int risk = (e.tired > 700 ? 9 : 0) + (e.tired >= kSpent * 95 / 100 ? 12 : 0) + (ground_.snow[i] > 200 ? 5 : 0) + (dark() ? 6 : 0) + (storm(e.pos) * 8).floor() + (laden(e.owner) > 1 ? 5 : 0);
     if (risk < 6) return;
     if (pl.has(Tech::Boots)) risk /= 2;
     for (const Vec2 d : kCompass)

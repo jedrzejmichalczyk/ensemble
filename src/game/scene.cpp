@@ -151,8 +151,8 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
 
     // --- light of the hour
     const float hour = (static_cast<float>(w.dayTick()) + alpha) / kDayTicks;       // 0 midnight, 0.5 noon
-    const float sunUp = std::sin((hour - 0.22f) / 0.56f * glm::pi<float>());        // > 0 between dawn and dusk
-    const float day = smooth01(sunUp * 3.0f + 0.35f);
+    const palette::Sky sky = palette::sky(static_cast<float>(w.country().latitude), static_cast<float>(w.day() % 6) + hour, hour);
+    const float day = smooth01((sky.up + 4) / 12);
     s.snow += ((w.winter() ? 1.0f : 0.0f) - s.snow) * std::min(1.0f, dt * 0.05f);
     if (s.time < 1) s.snow = w.winter() ? 1.0f : 0.0f;
 
@@ -163,16 +163,23 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     // so that evening shadows reach towards the eye. It never stands high: this is the north in an ice age, and in winter it
     // hardly clears the hills. By night the moon drifts back the same way, so the light never jumps.
     const vec3 across = Camera::right(), away = glm::normalize(vec3(Camera::forward().x, 0, Camera::forward().z));
-    const float gone = hour < 0.22f ? hour + 0.22f : hour - 0.78f;                  // since dusk
-    const float turn = hour > 0.22f && hour < 0.78f ? glm::mix(-1.95f, -0.50f, (hour - 0.22f) / 0.56f) : glm::mix(-0.50f, -1.95f, smooth01(gone / 0.44f));
-    const float rise = glm::mix(0.46f, glm::mix(0.32f, glm::mix(0.62f, 0.38f, s.snow), glm::clamp(sunUp, 0.0f, 1.0f)), day);
+    // Where it does not set it goes all the way round.
+    const float moon = -1.225f - 0.725f * std::sin(hour * glm::two_pi<float>());
+    const float sun = -1.225f + (sky.half < 0.499f ? 0.725f * glm::clamp((hour - 0.5f) / std::max(sky.half, 0.05f), -1.0f, 1.0f) : sky.turn);
+    const float turn = glm::mix(moon, sun, smooth01((sky.up + 4) / 5));
+    const float rise = glm::mix(0.46f, glm::mix(0.30f, glm::mix(0.62f, 0.42f, s.snow), glm::clamp(sky.up / 45, 0.0f, 1.0f)), day);
     f.sunDir = vec4((away * std::cos(turn) + across * std::sin(turn)) * std::sqrt(1 - rise * rise) + vec3(0, rise, 0), s.time);
     const float storm = w.storm({Fixed(static_cast<int>(cam.target.x)), Fixed(static_cast<int>(cam.target.y))}).toFloat();
     s.gloom += (storm - s.gloom) * (s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.8f));     // no sun behind that
     const palette::Year year = palette::kYear[static_cast<size_t>(w.season())];
     const float turned = s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.05f);
     s.year.fresh += (year.fresh - s.year.fresh) * turned, s.year.fall += (year.fall - s.year.fall) * turned;
-    const palette::Mood mood = palette::weathered(palette::at(hour), day, s.snow, s.gloom);
+    palette::Mood mood = palette::weathered(palette::under(sky), day, s.snow, s.gloom);
+    // Northern lights: from the last trees on they pass over the snow, green, and gone again.
+    const float lights = smooth01((static_cast<float>(w.country().latitude) - 60) / 10) * (1 - day) * (1 - s.gloom) *
+                         smooth01(0.5f + 0.9f * std::sin(s.time * 0.11f) + 0.4f * std::sin(s.time * 0.37f + 1));
+    mood.sky += vec3(0.010f, 0.070f, 0.040f) * lights * (0.8f + 0.2f * std::sin(s.time * 1.7f));
+    mood.sun = glm::mix(mood.sun, vec3(0.20f, 0.52f, 0.42f), 0.55f * lights);
     f.sunColor = vec4(mood.sun, 1 - day);
     f.ambient = vec4(mood.sky, s.snow);
     f.right = vec4(Camera::right(), cam.pixelsPerUnit());

@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 26;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 27;  // "ENSL"
 
 }  // namespace
 
@@ -55,7 +55,8 @@ std::vector<uint8_t> World::save() const {
     uint32_t magic = kMagic, version = kVersion;
     uint64_t seed = seed_, land = map_.fingerprint();
     Land kind = map_.kind;
-    all(w, magic, version, seed, kind, land);
+    int north = map_.north;
+    all(w, magic, version, seed, kind, north, land);
     const_cast<World*>(this)->archive(w);  // a Writer only looks
     uint64_t sum = hash(w.bytes);
     io(w, sum);
@@ -68,11 +69,12 @@ std::optional<World> World::load(std::span<const uint8_t> bytes) {
     uint64_t sum = 0, seed = 0, land = 0;
     uint32_t magic = 0, version = 0;
     Land kind{};
+    int north = 0;
     io(tail, sum);
     if (sum != hash(r.bytes)) return {};
-    all(r, magic, version, seed, kind, land);
-    if (magic != kMagic || version != kVersion || kind > Land::Crossing) return {};
-    std::optional<World> w(std::in_place, seed, kind);  // the land itself grows from the seed again
+    all(r, magic, version, seed, kind, north, land);
+    if (magic != kMagic || version != kVersion || kind > Land::Crossing || north < 0 || north > kFarthest) return {};
+    std::optional<World> w(std::in_place, seed, kind, false, north);  // the land itself grows from the seed again
     if (w->map_.fingerprint() != land) return {};          // the generator has changed: this would be another valley
     const size_t tiles = w->occupant_.size();
     w->archive(r);

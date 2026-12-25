@@ -26,8 +26,9 @@ class Map {
 public:
     static constexpr int N = 128;
 
-    void generate(uint64_t seed, Land land = Land::Valley);
+    void generate(uint64_t seed, Land land = Land::Valley, int north = 0);
     Land kind = Land::Valley;
+    int north = 0;                                 // which country of kNorth it lies in
 
     static bool inside(Tile t) { return t.x >= 0 && t.y >= 0 && t.x < N && t.y < N; }
     static int idx(Tile t) { return t.y * N + t.x; }

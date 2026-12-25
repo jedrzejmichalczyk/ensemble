@@ -6,11 +6,11 @@
 
 namespace sim {
 
-World::World(uint64_t seed, Land land, bool gentle) : seed_(seed), gentle_(gentle), rng_(seed ^ 0xA5A5A5A5ULL) {
+World::World(uint64_t seed, Land land, bool gentle, int north) : seed_(seed), gentle_(gentle), rng_(seed ^ 0xA5A5A5A5ULL) {
     ents_.reserve(kMaxEntities);  // never moves in memory, so a reference outlives a birth; unused room costs nothing
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);
-    map_.generate(seed, land);
+    map_.generate(seed, land, north);
     const size_t tiles = static_cast<size_t>(Map::N) * Map::N;
     occupant_.assign(tiles, 0);
     high_.resize(tiles);
@@ -262,7 +262,7 @@ void World::updateSight() {
         if (!e.owner) continue;
         int r = def(e.type).sight;
         if (isBuilding(e.type) && !e.built()) r = 2;
-        if (night() && isHuman(e.type)) r -= 2;
+        if (dark() && isHuman(e.type)) r -= 2;
         if (e.type == Type::Campfire && !e.lit()) r = 2;
         const Tile c = tileOf(e.pos);
         auto& s = sight_[e.owner];

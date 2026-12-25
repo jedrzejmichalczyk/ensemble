@@ -334,7 +334,7 @@ struct Journal;                               // journal.h: the record of a matc
 
 class World {
 public:
-    explicit World(uint64_t seed, Land land = Land::Valley, bool gentle = false);     // gentle: winters burn no more wood than need be
+    explicit World(uint64_t seed, Land land = Land::Valley, bool gentle = false, int north = 0);     // gentle: winters burn no more wood than need be
     World(World&&) = default;
     World& operator=(World&&) = default;
 
@@ -395,7 +395,11 @@ public:
     const Entity* campOf(int p) const;                              // their hearth
     bool bedtime(const Entity& e) const;                            // a winter night, and nobody told them to stay up
     bool asleep(int p) const;                                       // the whole tribe, and it is night
-    bool night() const { const int t = dayTick(); return t > kDusk || t < kDayTicks * 20 / 100; }
+    bool night() const { const int t = dayTick(); return t > kDusk || t < kDayTicks * 20 / 100; }     // the hours for sleeping, wherever the sun is
+    int north() const { return map_.north; }
+    const Country& country() const { return kNorth[map_.north]; }
+    Sun sun() const { const Country& c = country(); return winter() ? c.winter : season() == Season::Summer ? c.summer : c.between; }     // of this day
+    bool dark() const { const int t = dayTick() * 10 / (kDayTicks / 100); return t < sun().dawn || t >= sun().dusk; }
 
     // Free of everything. Where fences, gates and pits count, ask whether somebody is let through.
     bool passable(Tile t, Gait as) const {

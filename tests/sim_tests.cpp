@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -787,6 +788,34 @@ static void deedsAreTold() {
     CHECK(tales > 12 && called > 0 && braver > 10 && painted > 0);
 }
 
+// Dawn and dusk of every country are what its latitude makes them, and the dark counts for fires and beasts, not for bedtime.
+static void sunFollowsLatitude() {
+    const double pi = std::acos(-1.0);
+    for (const Country& c : kNorth)
+        for (const auto& [noon, sun] : {std::pair{4.5, c.winter}, std::pair{0.5, c.between}, std::pair{2.5, c.summer}, std::pair{3.5, c.between}}) {      // noon of a day of the year
+            const double tilt = -23.4 * std::cos(2 * pi * (noon - 5) / 6) * pi / 180, half = std::acos(std::clamp(-std::tan(c.latitude * pi / 180) * std::tan(tilt), -1.0, 1.0)) / pi * 500;
+            CHECK(std::abs(sun.dusk - sun.dawn - half * 2) < 4);
+            CHECK(sun.dawn == sun.dusk || sun.dawn + sun.dusk == 1000);
+        }
+    int dark[kFarthest + 1][6] = {}, noon[kFarthest + 1] = {}, burns[kFarthest + 1] = {};
+    for (int n = 0; n <= kFarthest; ++n) {
+        World w(1, Land::Valley, false, n);
+        CHECK(w.north() == n);
+        burns[n] = w.burns(1);
+        while (w.day() < 7 || w.dayTick() < kDayTicks * 29 / 100) {
+            dark[n][w.day() % 6] += w.dark();
+            if (w.day() == 5 && w.dayTick() == kDayTicks / 2) noon[n] = w.temperature();
+            w.tick();
+            w.clearEvents();
+        }
+        CHECK(w.night() == false);
+        if (n) CHECK(dark[n][4] >= dark[n - 1][4] && dark[n][2] <= dark[n - 1][2] && noon[n] < noon[n - 1] && burns[n] >= burns[n - 1]);
+        std::printf("  %-20s %d N: dark %2d%% of a winter day, %2d%% of a summer day; %3d degrees at noon in winter; a hearth burns %d\n", kNorth[n].name, kNorth[n].latitude,
+                    dark[n][4] * 100 / kDayTicks, dark[n][2] * 100 / kDayTicks, noon[n], burns[n]);
+    }
+    CHECK(dark[kFarthest][4] == kDayTicks && dark[kFarthest][5] == kDayTicks && !dark[kFarthest][2] && burns[0] > 600 && burns[0] < 660);
+}
+
 // Everybody belongs to somebody: two families to begin with, children of a couple, no couple of one blood, and those who are left mourn.
 static void familiesHold() {
     int born = 0, couples = 0, nursed = 0, lines = 0;
@@ -1293,7 +1322,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"sun", sunFollowsLatitude}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

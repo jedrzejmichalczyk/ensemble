@@ -23,13 +23,13 @@ void World::tickAnimal(Entity& e) {
     const bool asleep = e.type == Type::Bear && winter() && e.task == Task::Idle;
     if (asleep) { e.work = Work::None; return; }
     if (beast && e.task == Task::Idle && e.cooldown == 0 && beat % 12 == 0) {
-        Fixed best = e.type == Type::Bear || !night() ? 4 : 8;
+        Fixed best = e.type == Type::Bear || !dark() ? 4 : 8;
         for (uint16_t slot : actors_)
             if (const Entity& h = ents_[slot]; isHuman(h.type) && !h.downed() && !h.within && distance(h.pos, e.pos) < best && !firelit(h.pos) && reachable(e.pos, h.pos, gaitOf(e.type, 0))) {
                 best = distance(h.pos, e.pos);
                 e.target = h.id;
             }
-        if (Entity* prey = get(e.target); prey && isHuman(prey->type) && best < (e.type == Type::Bear || !night() ? 4 : 8)) stalk(e, *prey);
+        if (Entity* prey = get(e.target); prey && isHuman(prey->type) && best < (e.type == Type::Bear || !dark() ? 4 : 8)) stalk(e, *prey);
     }
     switch (e.task) {
         case Task::Menace: menace(e); break;

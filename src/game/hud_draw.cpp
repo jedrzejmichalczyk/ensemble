@@ -309,8 +309,9 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
 
     // The sky: sun by day, moon by night, each crossing its arc.
     const float hour = static_cast<float>(w.dayTick()) / kDayTicks;
-    const bool night = w.night();
-    const float along = night ? std::fmod(hour - 0.78f + 1, 1.0f) / 0.42f : (hour - 0.20f) / 0.58f;
+    const bool night = w.dark();
+    const float dawn = static_cast<float>(w.sun().dawn) / 1000, dusk = static_cast<float>(w.sun().dusk) / 1000;
+    const float along = dusk - dawn < 0.01f || dusk - dawn > 0.99f ? hour : night ? std::fmod(hour - dusk + 1, 1.0f) / (1 - dusk + dawn) : (hour - dawn) / (dusk - dawn);
     const vec2 horizon(width / 2, 38 * s);
     for (int i = 0; i <= 12; ++i) {
         const float a = static_cast<float>(i) / 12 * 3.14159f;
@@ -560,7 +561,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                     line(std::string(near->type == Type::Tree ? "Nearest tree: " : "Nearest flint: ") + std::to_string(far) + (far == 1 ? " step" : " steps") + (far > 9 ? ". Too far, build a new one by the trees." : ""), far > 9 ? kOchre : kMoss);
                 }
             } else if (e->type == Type::DryingRack || e->type == Type::Smokehouse) {
-                const bool rack = e->type == Type::DryingRack, off = rack && (w.winter() || w.night());
+                const bool rack = e->type == Type::DryingRack, off = rack && (w.winter() || w.dark());
                 const int rate = (rack ? kDayTicks * 58 / 100 / kDryTicks : kDayTicks / kSmokeTicks);
                 line(!pl.raw ? "Idle: there is no raw meat." : off ? (w.winter() ? "Idle: nothing dries in the frost." : "Waiting for daylight.") : !rack && !pl.wood ? "Idle: it needs wood." : (rack ? "Drying. " : "Smoking. ") + std::to_string(pl.raw) + " raw meat to go.", pl.raw && !off && (rack || pl.wood) ? kMoss : kOchre);
                 line("Up to " + std::to_string(rate) + " a day. Dried meat in store: " + std::to_string(pl.dried) + ".", kBone);

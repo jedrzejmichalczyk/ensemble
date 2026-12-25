@@ -199,7 +199,7 @@ void World::menace(Entity& e) {
             else if (e.spell <= now_ || d > 11) slink(e, 25, false);
             else sidestep(e, to * 0.45_fx);
         } else if (beat && e.spell <= now_ + secs(2)) {
-            if (company(t->pos, t->owner) >= kin * (night() ? 4 : 3)) { if (e.spell <= now_) slink(e, 40, true); }
+            if (company(t->pos, t->owner) >= kin * (dark() ? 4 : 3)) { if (e.spell <= now_) slink(e, 40, true); }
             else lunge(e, t->id);
         }
         return;

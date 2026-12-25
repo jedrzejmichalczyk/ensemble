@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <iterator>
 #include <string_view>
 #include "sim/fixed.h"
 
@@ -268,5 +269,25 @@ constexpr Fixed treeTall(uint32_t seed) { return ancient(seed) ? 1.45_fx + 0.25_
 constexpr Fixed trunkLength(uint32_t seed) { return 2.9_fx * treeGirth(seed) * treeTall(seed); }
 constexpr Fixed boulderRadius(uint32_t seed) { return 0.38_fx + 0.24_fx * chance(seed + 3); }
 constexpr int kHeave = 55;         // ticks one person needs to set a boulder rolling
+
+// How far north. Every land lies a good way beyond the last, and the sun follows from its latitude: a year has six days, so the thaw
+// and autumn are the equinoxes and the solstice falls between the two days of winter. The test "sun" does the sum.
+struct Sun { int dawn = 0, dusk = 0; };     // in thousandths of a day. Both 0: it does not rise. 0 and 1000: it does not set
+struct Country {
+    const char* name;
+    int latitude;
+    int colder;             // degrees, in summer half of it
+    int trees;              // of a hundred that would stand in the valley
+    Sun winter, between, summer;
+    const char* blurb;
+};
+inline constexpr Country kNorth[] = {
+    {"The valley", 50, 0, 100, {323, 677}, {250, 750}, {177, 823}, "Woods, lakes and neighbours."},
+    {"The thin woods", 58, 3, 50, {351, 649}, {250, 750}, {149, 851}, "Half the trees, no hazel, and a winter day of seven hours."},
+    {"The last trees", 66, 6, 20, {406, 594}, {250, 750}, {94, 906}, "A few trees by the water. In winter the sun hardly clears the hills."},
+    {"The bare land", 72, 9, 4, {0, 0}, {250, 750}, {0, 1000}, "Great herds, mammoths, ivory, and almost nothing that burns. All winter long the sun does not rise."},
+    {"The end of the land", 78, 12, 0, {0, 0}, {250, 750}, {0, 1000}, "Beyond it is only the sea. Seals come ashore, and one night lasts from autumn to the thaw."},
+};
+constexpr int kFarthest = static_cast<int>(std::size(kNorth)) - 1;
 
 }  // namespace sim

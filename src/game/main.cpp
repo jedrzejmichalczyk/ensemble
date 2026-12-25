@@ -248,7 +248,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         saved = sim::readSave(args.text("--load"));
         if (!saved) { SDL_Log("cannot read %s", args.text("--load").c_str()); return 2; }
     }
-    sim::World world = saved ? std::move(saved->world) : sim::World(seed, landOf(args));
+    sim::World world = saved ? std::move(saved->world) : sim::World(seed, landOf(args), args.has("--gentle"), std::clamp(static_cast<int>(args.number("--north", 0)), 0, sim::kFarthest));
     const glm::vec2 frame = args.pair("--frame", ',', {1.6f, 0.8f});
     const double nearest = args.has("--portrait") ? frame.x : std::min(args.number("--zoom", Camera{}.height), args.number("--glide", 1e9));
     const Models models = buildModels(size.y / nearest > kPortraitPixels ? Fine::All : args.has("--no-hud") ? Fine::None : Fine::Busts);
@@ -637,7 +637,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
 
         while (!leave) {  // one turn of this loop is one valley
             const bool resumed = next.has_value();
-            sim::World world = next ? std::move(next->world) : sim::World(seed, land, choices.gentle);
+            sim::World world = next ? std::move(next->world) : sim::World(seed, land, choices.gentle, land == sim::Land::Valley ? std::clamp(static_cast<int>(args.number("--north", 0)), 0, sim::kFarthest) : 0);
             land = world.map().kind;
             sim::Journal journal(world);  // everything that happens, to be played back when something looks wrong
             world.record(&journal);

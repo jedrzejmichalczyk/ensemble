@@ -183,7 +183,7 @@ class Camp : public Part {
         shell(c.out, e.type, base, tint, params, stores);
         if (e.type == Type::Cave && e.owner) c.out.add(M::CavePaint, instance(base * glm::scale(mat4(1), vec3(1.14f, 1.42f, 1.14f)), tint, params));
 
-        const bool cold = c.w.night() || c.w.temperature() < 6;
+        const bool cold = c.w.dark() || c.w.temperature() < 6;
         if (cold && (e.type == Type::Hut || e.type == Type::Lodge)) {
             const vec3 top = at + (e.type == Type::Hut ? vec3(0, 2.05f, 0) : vec3(-0.48f, 2.25f, 0));
             for (int i = burst(2.6f, c.dt); i > 0; --i) smoke(c.fx, top, 0.14f, 0.7f, 0.55f, 0.5f);

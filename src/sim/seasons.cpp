@@ -12,7 +12,11 @@ int World::temperature() const {
     static constexpr int byHour[] = {-4, -5, -5, 0, 8, 13, 16, 17, 14, 9, 3, -1};  // from midnight
     const int slot = kDayTicks / 12, t = dayTick();
     const int a = byHour[t / slot % 12], b = byHour[(t / slot + 1) % 12];
-    return a + (b - a) * (t % slot) / slot + byDay[day() % 6];
+    int hour = a + (b - a) * (t % slot) / slot;
+    const Country& c = country();
+    if (sun().dawn == sun().dusk) hour = hour / 4 - 3;              // no sun, no noon
+    else if (!sun().dawn) hour = hour / 2 + 4;                      // no night either
+    return hour + byDay[day() % 6] - (season() == Season::Summer ? c.colder / 2 : c.colder);
 }
 
 int World::temperature(Vec2 at) const { return temperature() - (max(map_.height(at) - 4, 0) * 2.8_fx).floor(); }
