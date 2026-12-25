@@ -15,6 +15,7 @@ enum Glyph : int {
     GlHand, GlDeer, GlMammoth, GlBison, GlWolf, GlBear, GlFish, GlSpiral, GlHunt, GlDance, GlHandPrint2,   // cave wall
     GlRoot, GlNut, GlDried, GlFat, GlSnare, GlBeads,                                      // the larder
     GlDig, GlStoragePit, GlTrapPit, GlRoastPit, GlEarthHouse, GlFence, GlPalisade, GlGate, GlDitch, GlLevel,           // works in the earth
+    GlLamp, GlSeal, GlNorth,                                                              // the north
     GlCount
 };
 static_assert(GlHand == 47 && GlHandPrint2 == 57);  // surface.glsl paints these on the cave wall

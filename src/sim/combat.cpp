@@ -70,9 +70,9 @@ void World::fight(Entity& e) {
                 return;
             }
     }
-    if (t && t->type == Type::Carcass && (e.type == Type::Gatherer || e.lastWork == Type::Carcass)) {
+    if (t && t->type == Type::Carcass && (e.type == Type::Gatherer || e.lastWork == Type::Carcass || e.lastWork == Type::Seal)) {
         e.work = Work::None;
-        e.lastWork = Type::Carcass;
+        e.lastWork = t->was == Type::Seal ? Type::Seal : Type::Carcass;
         e.home = t->pos;
         e.task = Task::Gather;
         return;
@@ -172,6 +172,7 @@ void World::hurl(Entity& e, Entity& t) {
 void World::hurt(Entity& v, int damage, Cause cause, Id by) {
     if (v.downed()) return;
     if (v.type == Type::Bear && winter() && v.task == Task::Idle) damage *= 3;  // speared in its sleep
+    if (v.type == Type::Seal && v.task != Task::Flee) damage *= 2;  // it had not seen a thing
     if (v.type == Type::Hunter && damage > 2 && players_[v.owner].has(Tech::Shields)) damage = damage * 3 / 4;
     const Entity* a = get(by);
     if (a && isHuman(a->type) && isAnimal(v.type) && v.type != Type::Deer && cause == Cause::Spear && dot(v.facing, normalize(a->pos - v.pos)) < 0) damage = damage * 3 / 2;   // behind the ribs
@@ -249,6 +250,7 @@ void World::perish(Entity& v, Cause cause, Id by) {
     if (v.type == Type::Cave) { v.owner = 0; v.hp = def(v.type).hp; return; }  // rock does not fall; its people are driven out
     if (isBarrier(v.type)) emit({.kind = Event::Breached, .player = v.owner, .at = v.pos, .who = by, .type = v.type});
     if (!isAnimal(v.type)) { remove(v); return; }
+    if (v.type == Type::Seal) seals_ = std::max(0, seals_ - 1);
     if (v.type == Type::Wolf)                                       // one of them dead is one too many
         nearby(v.pos, 9, [&](Entity& w) { if (w.type == Type::Wolf && w.id != v.id && distance(w.pos, w.home) > 5) slink(w, 60, true); });
     if (a && a->owner && !connected(a->pos, v.pos, 0, 0.6_fx, peopleOf(a->owner)))      // it staggers its last few steps, not into a thicket
@@ -257,7 +259,7 @@ void World::perish(Entity& v, Cause cause, Id by) {
     v.amount = def(v.type).amount * (winter() && v.type != Type::Bear ? 2 : 3) / 3;  // winter game is lean; a sleeping bear is not
     v.parts = def(v.type).parts;
     constexpr int fatness[] = {25, 60, 100, 40};                    // percent: thin in spring, sleek in autumn
-    if (v.type != Type::Bear) v.parts.fat = v.parts.fat * fatness[static_cast<int>(season())] / 100;
+    if (v.type != Type::Bear && v.type != Type::Seal) v.parts.fat = v.parts.fat * fatness[static_cast<int>(season())] / 100;
     v.hp = 0;
     v.trapped = 0;
     idle(v);
@@ -282,7 +284,7 @@ void World::stand(Entity& v, const Entity& a, int damage) {
         std::vector<Entity*> band;
         nearby(v.pos, 6, [&](Entity& f) {
             const bool free = f.task == Task::Idle || f.task == Task::Gather || f.task == Task::Warm || f.task == Task::Supper || f.id == v.id;
-            if (f.owner == v.owner && isHuman(f.type) && !f.downed() && !f.within && free && f.task != Task::Hold && f.task != Task::Tend && !(f.id == v.id && f.pushed && f.task != Task::Idle && f.task != Task::Gather)) band.push_back(&f);
+            if (f.owner == v.owner && isHuman(f.type) && answers(f, v.pos) && !f.downed() && !f.within && free && f.task != Task::Hold && f.task != Task::Tend && !(f.id == v.id && f.pushed && f.task != Task::Idle && f.task != Task::Gather)) band.push_back(&f);
         });
         ring(band, v.pos, now_ + 5 * kTicksPerSecond);
         for (uint16_t slot : actors_)

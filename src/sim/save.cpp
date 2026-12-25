@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 24;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 27;  // "ENSL"
 
 }  // namespace
 
@@ -24,7 +24,7 @@ template <class A> void io(A& a, Entity& e) {
     all(a, e.id, e.was, e.owner, e.pos, e.prev, e.facing, e.hp);
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
     all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts);
-    all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
+    all(a, e.name, e.life, e.old, e.missing, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
     all(a, e.within, e.upTill, e.wary, e.nerve, e.broke, e.darts, e.spell, e.rushing, e.heart, e.gift, e.rite, e.goods, e.trapped, e.rounds);
     all(a, e.tired, e.harm, e.airborne, e.high, e.rush, e.brink, e.leap);
     all(a, e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.burnt, e.fallDir, e.log);
@@ -32,14 +32,16 @@ template <class A> void io(A& a, Entity& e) {
     e.step = step;
 }
 template <class A> void io(A& a, Deed& v) { all(a, v.kind, v.type, v.day, v.who, v.cause, v.told, v.painted); }
+template <class A> void io(A& a, Moment& v) { all(a, v.kind, v.type, v.day, v.who, v.cause, v.times); }
+template <class A> void io(A& a, Life& v) { all(a, v.name, v.day, v.gone, v.end, v.mother, v.father, v.mate, v.since, v.came, v.story); }
 template <class A> void io(A& a, Player& p) {
-    all(a, p.deeds, p.teller, p.tale, p.taleEnds, p.called, p.beads, p.regard, p.friends, p.met, p.owes, p.giftOn);
-    all(a, p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.unburied, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
-    all(a, p.marching, p.embers, p.bearers, p.farthest, p.there, p.arrived, p.ends);
+    all(a, p.lives, p.deeds, p.teller, p.tale, p.taleEnds, p.called, p.beads, p.regard, p.friends, p.met, p.owes, p.giftOn);
+    all(a, p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.unburied, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry, p.dark);
+    all(a, p.marching, p.embers, p.bearers, p.farthest, p.there, p.arrived, p.leaving, p.saveFat);
 }
 
 template <class Archive> void World::archive(Archive& a) {
-    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, ground_.dug, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
+    all(a, gentle_, rng_.state, now_, came_, seals_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, ground_.dug, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
 }
 
 uint64_t World::checksum() const {
@@ -53,7 +55,8 @@ std::vector<uint8_t> World::save() const {
     uint32_t magic = kMagic, version = kVersion;
     uint64_t seed = seed_, land = map_.fingerprint();
     Land kind = map_.kind;
-    all(w, magic, version, seed, kind, land);
+    int north = map_.north;
+    all(w, magic, version, seed, kind, north, land);
     const_cast<World*>(this)->archive(w);  // a Writer only looks
     uint64_t sum = hash(w.bytes);
     io(w, sum);
@@ -66,11 +69,12 @@ std::optional<World> World::load(std::span<const uint8_t> bytes) {
     uint64_t sum = 0, seed = 0, land = 0;
     uint32_t magic = 0, version = 0;
     Land kind{};
+    int north = 0;
     io(tail, sum);
     if (sum != hash(r.bytes)) return {};
-    all(r, magic, version, seed, kind, land);
-    if (magic != kMagic || version != kVersion || kind > Land::Crossing) return {};
-    std::optional<World> w(std::in_place, seed, kind);  // the land itself grows from the seed again
+    all(r, magic, version, seed, kind, north, land);
+    if (magic != kMagic || version != kVersion || kind > Land::Crossing || north < 0 || north > kFarthest) return {};
+    std::optional<World> w(std::in_place, seed, kind, false, north);  // the land itself grows from the seed again
     if (w->map_.fingerprint() != land) return {};          // the generator has changed: this would be another valley
     const size_t tiles = w->occupant_.size();
     w->archive(r);

@@ -6,11 +6,11 @@
 
 namespace sim {
 
-World::World(uint64_t seed, Land land) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL) {
+World::World(uint64_t seed, Land land, bool gentle, int north, uint32_t now) : seed_(seed), gentle_(gentle), rng_(seed ^ 0xA5A5A5A5ULL), now_(now), came_(now) {
     ents_.reserve(kMaxEntities);  // never moves in memory, so a reference outlives a birth; unused room costs nothing
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);
-    map_.generate(seed, land);
+    map_.generate(seed, land, north);
     const size_t tiles = static_cast<size_t>(Map::N) * Map::N;
     occupant_.assign(tiles, 0);
     high_.resize(tiles);
@@ -62,16 +62,6 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
     e.born = now_;
     e.darts = t == Type::Hunter ? 3 : 1;
     e.seed = rng_.next();
-    if (isHuman(t)) {
-        // Do not reuse a name while someone who bears it is alive or mourned.
-        for (int tries = 0; tries < 40; ++tries) {
-            e.name = static_cast<uint16_t>(rng_.range(0, kNameCount - 1));
-            const auto& gone = players_[owner].fallen;
-            bool taken = std::find(gone.begin(), gone.end(), e.name) != gone.end();
-            for (const Entity& o : ents_) taken |= isHuman(o.type) && o.name == e.name;
-            if (!taken) break;
-        }
-    }
     e.facing = normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx});
     ents_[slot] = std::move(e);
     occupy(ents_[slot], true);
@@ -140,6 +130,21 @@ Fixed World::gap(Vec2 from, const Entity& to) const {
     return max(distance(from, to.workPos()) - def(to.type).radius, 0);
 }
 
+const char* fate(Cause c) {
+    switch (c) {
+        case Cause::Spear: return "a spear";
+        case Cause::Claws: return "beasts";
+        case Cause::Cold: return "the cold";
+        case Cause::Hunger: return "hunger";
+        case Cause::Illness: return "a fever";
+        case Cause::Trunk: return "a falling tree";
+        case Cause::Rock: return "falling rocks";
+        case Cause::Fire: return "the fire";
+        case Cause::Fall: return "a fall";
+        default: return "";
+    }
+}
+
 std::string listed(const Parts& p) {
     std::string s;
     const auto add = [&](int n, const char* what) { if (n) s += ", " + std::to_string(n) + what; };
@@ -157,6 +162,17 @@ const char* bearing(Vec2 from, Vec2 to) {
     if (b * 2 < a) return names[x > 0 ? 0 : 4];
     if (a * 2 < b) return names[y > 0 ? 2 : 6];
     return names[y > 0 ? (x > 0 ? 1 : 3) : (x > 0 ? 7 : 5)];
+}
+
+std::string whatEndedThem(const Player& p) {
+    int of[static_cast<size_t>(Cause::Fall) + 1] = {};
+    for (int i : p.fallen) ++of[static_cast<size_t>(p.lives[static_cast<size_t>(i)].end)];
+    const int cold = of[static_cast<size_t>(Cause::Cold)] + of[static_cast<size_t>(Cause::Illness)], hunger = of[static_cast<size_t>(Cause::Hunger)];
+    const int beasts = of[static_cast<size_t>(Cause::Claws)], spears = of[static_cast<size_t>(Cause::Spear)], most = std::max({cold, hunger, beasts, spears});
+    if (!most) return "";
+    if (cold == most) return p.dark ? "The wood ran out on day " + std::to_string(p.dark) + ", and then the fire. Most died of the cold and of fevers." : "Most died of the cold and of fevers, too far from a fire.";
+    if (hunger == most) return "There was too little to eat. Most died of hunger.";
+    return beasts == most ? "Most were killed by beasts." : "Most were killed by the other tribe.";
 }
 
 void World::rollCall() {
@@ -199,17 +215,21 @@ void World::tick() {
     fleeFire();
     weather();
     if (dayTick() == kMealtime) eveningMeal();
+    pairUp();
     tales();
     neighbours();
     burials();
     if (dayTick() == kMorning && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();
     wildlife();
+    tides();
+    endure();
     recountPop();
     if (now_ % 4 == 0) updateSight();
     if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); watchJourney(); }
     if (now_ % 20 == 0 && storm() > 0 && storm() < 0.18_fx && dayTick() < kDayTicks * 60 / 100) emit({.kind = Event::StormComing, .player = 1, .at = center(map_.start[0])});
     rumours();
+    if (players_[1].leaving != Type::Count) *this = further();
     if (journal_ && now_ % Journal::kEvery == 0) journal_->marks.push_back({now_, checksum()});
 }
 
@@ -245,7 +265,7 @@ void World::updateSight() {
         if (!e.owner) continue;
         int r = def(e.type).sight;
         if (isBuilding(e.type) && !e.built()) r = 2;
-        if (night() && isHuman(e.type)) r -= 2;
+        if (dark() && isHuman(e.type)) r -= 2;
         if (e.type == Type::Campfire && !e.lit()) r = 2;
         const Tile c = tileOf(e.pos);
         auto& s = sight_[e.owner];

@@ -21,6 +21,7 @@ constexpr Fixed reachFor(Type t) {
 void World::gather(Entity& e) {
     if (e.lastWork == Type::Snare) { trap(e); return; }
     Entity* r = get(e.target);
+    if (e.lastWork == Type::Seal && (!r || r->type != Type::Carcass || r->amount <= 0)) { waitForSeal(e); return; }
     if (e.stuck > 80 && r) { r = nullptr; e.stuck = 0; }  // cannot get at this one, try a neighbour
     if (!r || !isResource(r->type) || r->amount <= 0 || !ripe(r->type)) {
         e.work = Work::None;
@@ -60,7 +61,7 @@ void World::gather(Entity& e) {
     if (r->type == Type::Flint && pl.has(Tech::BonePicks) && now_ % 3 == 0) ++speed;
     if (pl.has(Tech::ToolAge) && now_ % 5 == 0) ++speed;
     if ((pl.owed || pl.lean > 1) && now_ % 3 == 0) --speed;
-    if (pl.grief && now_ % 4 == 0) --speed;                // hard to swing an axe with a heavy heart
+    if (e.missing > now_ ? now_ % 2 == 0 : pl.grief && now_ % 4 == 0) --speed;    // hard to swing an axe with a heavy heart, and harder if it was one's own
     if ((e.sick || child(e) || (e.type == Type::Hunter && r->type == Type::Tree)) && now_ % 2 == 0) --speed;  // a spear is no axe
     speed = std::max(speed, 0);
     e.work = Work::Swing;
@@ -210,21 +211,45 @@ void World::construct(Entity& e) {
     }
 }
 
-// A fire is a hungry animal: it eats the tribe's wood, faster in the dark, and cooks in return.
+// Faster in the dark and in the cold; out of the wind, wood lasts longer.
+int World::appetite(const Entity& f, bool dark, bool cold) const {
+    bool sheltered = false;
+    for (uint16_t s : actors_) sheltered |= ents_[s].type == Type::Cave && ents_[s].owner == f.owner && distance(ents_[s].pos, f.pos) < 6;
+    return (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (dark ? 2 : 1) * 10 / (cold ? 16 : 10);
+}
+int World::burns(int p) const {
+    const Sun sun = country().winter;
+    const int dark = kDayTicks / 100 * (1000 - sun.dusk + sun.dawn) / 10;
+    int wood = 0;
+    for (uint16_t s : actors_)
+        if (const Entity& f = ents_[s]; f.owner == p && (f.type == Type::Hearth || f.type == Type::Campfire) && f.built() && (f.type == Type::Hearth || f.lit()))
+            wood += (dark / appetite(f, true, true) + (kDayTicks - dark) / appetite(f, false, true)) * (gentle_ ? 1 : kWinterFire);
+    return wood;
+}
+// The same for fat, when there is no wood: a hearth burns three pieces in the time a lamp burns one, and the roofs want theirs for half the day.
+int World::fatPerDay(int p) const {
+    int fat = 0;
+    for (uint16_t s : actors_)
+        if (const Entity& f = ents_[s]; f.owner == p && f.built()) fat += f.type == Type::Hearth ? 3 * kDayTicks / kLampTicks : isRoof(f.type) ? kDayTicks / kLampTicks / 2 : 0;
+    return fat;
+}
+int World::winterDays() const { return day() % 6 == 5 ? 1 : 2; }
+
+// A fire is a hungry animal: it eats the tribe's wood, and cooks in return.
 void World::burn(Entity& f) {
     if (!f.built()) return;
     Player& pl = players_[f.owner];
     const bool wasLit = f.fuel > 0;
     const int before = f.fuel;
-    bool sheltered = false;                                         // out of the wind, wood lasts longer
-    for (uint16_t s : actors_) sheltered |= ents_[s].type == Type::Cave && ents_[s].owner == f.owner && distance(ents_[s].pos, f.pos) < 6;
-    const int appetite = (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (night() ? 2 : 1) * 10 / (winter() ? 18 : 10);
-    if ((now_ + f.id.v) % static_cast<uint32_t>(appetite) == 0 && f.fuel > 0) --f.fuel;
+    const int bite = winter() && !gentle_ ? kWinterFire : 1, half = fuelRoom(f.type) / 2;
+    if ((now_ + f.id.v) % static_cast<uint32_t>(f.burnt ? kLampTicks / 3 / kLampWood : appetite(f, dark(), winter())) == 0) f.fuel = std::max(0, f.fuel - (f.burnt ? 1 : bite));
     // On the march nobody feeds a fire that was left behind.
     const bool tended = !pl.marching || std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].owner == f.owner && isHuman(ents_[s].type) && distance(ents_[s].pos, f.pos) < 8; });
-    if (f.fuel < fuelRoom(f.type) && tended && pl.wood > 0 && now_ % 10 == 0) { --pl.wood; ++f.fuel; }
+    if (const int more = std::min({bite, pl.wood, fuelRoom(f.type) - f.fuel}); more > 0 && tended && now_ % 10 == 0) { pl.wood -= more; f.fuel += more; f.burnt = false; }
     else if (f.fuel < 5 && tended && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
-    if (tended && !pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
+    else if (f.fuel < 5 && tended && pl.burnsFat() && f.type == Type::Hearth && now_ % 10 == 0) { --pl.parts.fat; f.fuel += kLampWood; f.burnt = true; }
+    if (tended && !pl.wood && f.fuel <= half && before > half) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
+    if (wasLit && !f.fuel && f.type == Type::Hearth && tended) pl.dark = day();
     if (wasLit != (f.fuel > 0)) emit({.kind = f.fuel ? Event::FireLit : Event::FireOut, .player = f.owner, .at = f.pos, .who = f.id});
     // The fire cooks what the evening will take. The rest is for the racks. Cooked overnight it would be stale by morning, so what
     // lies cold in a pit stays there till then, or till noon if there is a roasting pit for it.
@@ -239,6 +264,7 @@ void World::burn(Entity& f) {
 }
 
 void World::tickBuilding(Entity& b) {
+    if (isRoof(b.type) && b.owner) trimLamp(b);
     if (!b.built() || b.queue.empty()) return;
     Job& j = b.queue.front();
     const int need = j.unit != Type::None ? def(j.unit).makeTicks : def(j.tech).ticks;
@@ -256,6 +282,8 @@ void World::tickBuilding(Entity& b) {
     }
     recountPop();
     if (pl.pop >= pl.popCap) return;  // wait for a hut
+    const int mother = motherToBe(b.owner);
+    if (mother < 0) return;           // ... or for whoever has her hands free
     b.queue.erase(b.queue.begin());
     // Step out on the side that faces the rally point.
     const Vec2 want = b.rally.value_or(b.pos + Vec2{0, 4});
@@ -271,7 +299,8 @@ void World::tickBuilding(Entity& b) {
             }
     const uint8_t owner = b.owner;
     const auto rally = b.rally;
-    const Id who = spawn(done.unit, owner, door);  // `b` may dangle from here on
+    const Id who = person(done.unit, owner, door);  // `b` may dangle from here on
+    bear(*get(who), mother);
     get(who)->grownAt = now_ + kChildTicks;
     ++pl.births;
     emit({.kind = Event::Born, .player = owner, .at = door, .who = who, .target = who, .type = done.unit});

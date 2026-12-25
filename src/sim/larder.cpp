@@ -58,7 +58,7 @@ void World::cure(const Entity& b) {
     Player& pl = players_[b.owner];
     if (!b.built() || pl.raw <= 0) return;
     if (b.type == Type::DryingRack) {
-        if (winter() || night() || (now_ + b.id.v) % kDryTicks) return;
+        if (winter() || dark() || (now_ + b.id.v) % kDryTicks) return;
     } else {
         if ((now_ + b.id.v) % kSmokeTicks) return;
         if (!pl.wood) return;

@@ -87,13 +87,15 @@ void main() {
         a = mix(a, 0.95, dash);
     }
 
-    // a crust of ice creeps out from the banks
-    float frozen = d + (noise(xz * 2.3) - 0.5) * 0.3 - 0.34 * F.ambient.w;
+    // a crust of ice creeps out from the banks; far north (reel.w, in the game) it closes everything
+    float frozen = d + (noise(xz * 2.3) - 0.5) * 0.3 - (0.34 + 3.0 * F.reel.w * F.reel.w) * F.ambient.w;
     float ice = step(0.01, F.ambient.w) * (1.0 - smoothstep(-0.01, 0.01, frozen));
     float fracture = pen(noise(xz * 2.8) - 0.5, 0.8), iceEdge = pen(frozen, 1.2);
     if (ice > 0.0) {
         float crack = fracture * smoothstep(0.45, 0.65, noise(xz * 1.2 + 4.0));
         vec3 sheet = mix(vec3(0.36, 0.43, 0.48), vec3(0.09, 0.14, 0.19), crack * 0.7) * (F.ambient.rgb + F.sunColor.rgb * 0.6 * sun + lamps);
+        vec3 drift = vec3(0.62, 0.68, 0.76) * (F.ambient.rgb + F.sunColor.rgb * 0.6 * sun + lamps);       // the wind lays snow on it
+        sheet = mix(sheet, drift, smoothstep(0.38, 0.58, noise(xz * 0.33 + 7.0) * 0.7 + noise(xz * vec2(1.1, 0.5)) * 0.3) * smoothstep(0.4, 0.9, F.reel.w) * 0.9);
         c = mix(c, sheet, ice);
         a = mix(a, 0.9, ice);
     }

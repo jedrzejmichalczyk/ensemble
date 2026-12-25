@@ -17,22 +17,35 @@ Fixed World::laden(int p) const {
     return pl.marching ? min(Fixed::ratio(burden(p), std::max(1, packRoom(p))), 2) : 0_fx;
 }
 
-// The fire that made the old camp cannot be carried whole: on the march a new hearth is only a ring of stones and its first wood.
-Cost World::costOf(int p, Type building) const {
-    return building == Type::Hearth && player(p).marching ? Cost{0, 60, 0} : def(building).cost;
+// With less wood it is a small one, and without any it is made of bones.
+Cost World::firstFire(int p) const {
+    const Player& pl = player(p);
+    return pl.wood < kFirstFire / 3 && pl.parts.bone >= 12 ? Cost{0, 0, 0, {.bone = 12}} : Cost{0, std::clamp(pl.wood, kFirstFire / 3, kFirstFire), 0};
 }
 
-// `most` says what matters: BerryBush food, Tree firewood, None to go light. What does not fit stays behind.
-void World::packUp(Entity& hearth, Type most) {
+// The fire that made the old camp cannot be carried whole: on the march a new hearth is only a ring of stones and its first wood.
+Cost World::costOf(int p, Type building) const {
+    if (building == Type::Hearth && player(p).marching) return firstFire(p);
+    Cost c = def(building).cost;
+    if (north() >= kOpen && c.wood >= 20 && building != Type::Campfire) c.parts.bone += c.wood / 10, c.wood /= 2;     // where nothing grows, bones and tusks hold up the hides
+    return c;
+}
+
+// Whoever has come as far as the last trees builds with bones, or not at all.
+Tech World::needs(Type building) const { return building == Type::BoneHouse && north() >= 2 ? Tech::Count : def(building).needs; }
+
+// `most` says what matters: BerryBush food, Tree firewood, None to go light. What does not fit stays behind; `aside` of the wood comes along in any case.
+void World::packUp(Entity& hearth, Type most, int aside) {
     const uint8_t p = hearth.owner;
     Player& pl = players_[p];
     recountPop();
-    const int room = packRoom(p) * (most == Type::None ? 60 : 100) / 100, before = burden(p);
+    const int room = packRoom(p) * (most == Type::None ? 60 : 100) / 100 - aside, before = burden(p);
     pl.embers = hearth.lit() ? kEmberTicks : 0;
-    pl.wood += hearth.fuel / 2;                                     // the half-burnt logs come along
+    pl.wood += hearth.fuel / 2 - aside;                             // the half-burnt logs come along
     pl.parts.hide = std::min(pl.parts.hide, 24);
     pl.parts.bone = std::min(pl.parts.bone, 12);
     pl.stone = std::min(pl.stone, 10);
+    pl.parts.fat = std::min(pl.parts.fat, packRoom(p) / 8);         // what the bladders hold
     const int light = pl.parts.fat + pl.nuts + pl.dried, eats = pl.food + pl.berries + pl.roots + pl.raw + light / 2;    // dried is half the weight
     const int left = std::max(0, room - (burden(p) - eats - pl.wood));
     const int share = most == Type::BerryBush ? 75 : most == Type::Tree ? 35 : 60;
@@ -43,7 +56,7 @@ void World::packUp(Entity& hearth, Type most) {
     for (int* have : {&pl.parts.fat, &pl.nuts, &pl.dried}) { *have = std::min(*have, spare); spare -= *have; }
     spare /= 2;
     for (int* have : {&pl.food, &pl.roots, &pl.berries, &pl.raw}) { *have = std::min(*have, spare); spare -= *have; }
-    pl.wood = wood;
+    pl.wood = wood + aside;
     pl.marching = true;
     const Vec2 at = hearth.pos;
     remove(hearth);
@@ -72,7 +85,7 @@ void World::weary(Entity& e, bool fire, bool roof) {
     const auto i = static_cast<size_t>(Map::idx(tileOf(e.pos)));
     const Vec2 dir = e.facing;
     const Fixed up = clamp(map_.height(e.pos + dir * 0.5_fx) - map_.height(e.pos - dir * 0.5_fx), 0, 1.5_fx);
-    const Fixed toil = 2 + laden(e.owner) * 4 + up * 12 + Fixed::ratio(ground_.snow[i], kDeepSnow) * 6 + (night() ? 3 : 0) + storm(e.pos) * 5;
+    const Fixed toil = 2 + laden(e.owner) * 4 + up * 12 + Fixed::ratio(ground_.snow[i], kDeepSnow) * 6 + (dark() ? 3 : 0) + storm(e.pos) * 5;
     e.tired = std::min(kSpent, e.tired + toil.floor());
 }
 
@@ -81,7 +94,7 @@ void World::watchStep(Entity& e) {
     const Player& pl = player(e.owner);
     if (!pl.marching || e.pos == e.prev || (now_ + e.id.v) % 10) return;
     const auto i = static_cast<size_t>(Map::idx(tileOf(e.pos)));
-    int risk = (e.tired > 700 ? 9 : 0) + (e.tired >= kSpent * 95 / 100 ? 12 : 0) + (ground_.snow[i] > 200 ? 5 : 0) + (night() ? 6 : 0) + (storm(e.pos) * 8).floor() + (laden(e.owner) > 1 ? 5 : 0);
+    int risk = (e.tired > 700 ? 9 : 0) + (e.tired >= kSpent * 95 / 100 ? 12 : 0) + (ground_.snow[i] > 200 ? 5 : 0) + (dark() ? 6 : 0) + (storm(e.pos) * 8).floor() + (laden(e.owner) > 1 ? 5 : 0);
     if (risk < 6) return;
     if (pl.has(Tech::Boots)) risk /= 2;
     for (const Vec2 d : kCompass)

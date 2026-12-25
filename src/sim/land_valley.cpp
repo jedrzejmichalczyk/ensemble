@@ -1,4 +1,4 @@
-// One wide valley with lakes and single mountains, closed all around.
+// One wide valley with lakes and single mountains, closed all around. The further north, the fewer mountains, and the last land ends at the sea.
 #include <algorithm>
 #include "sim/noise.h"
 
@@ -20,15 +20,18 @@ bool Map::valley(uint32_t seed, Rng& rng) {
     constexpr Vec2 kFront{0.7071_fx, 0.7071_fx}, kAlong{0.7071_fx, -0.7071_fx};
     struct Massif { Vec2 at; Fixed half, tall; };
     std::vector<Massif> massifs;
+    const bool open = north >= kOpen, coast = north == kFarthest;
+    const size_t massifCount = open ? coast ? 3 : 5 : static_cast<size_t>(10 - north);
     const int aside = rng.range(-5, 5), beyond = rng.range(20, 22);  // one draw at a time: compilers disagree about the order within a sum
     const Vec2 behind = kFront * -beyond + kAlong * aside;
     const Fixed wide = rng.range(9, 12), tall = Fixed(rng.range(56, 72)) / 10;
-    for (int s = 1; s < 3; ++s) massifs.push_back({center(start[s]) + behind, wide, tall});  // one looms over each camp
-    for (int tries = 0; tries < 300 && massifs.size() < 10; ++tries) {
+    for (int s = 1; s < 3 && !open; ++s) massifs.push_back({center(start[s]) + behind, wide, tall});  // one looms over each camp
+    for (int tries = 0; tries < 300 && massifs.size() < massifCount; ++tries) {
         const Massif m{{rng.range(18, N - 18), rng.range(18, N - 18)}, rng.range(7, 15), Fixed(rng.range(42, 88)) / 10};
         bool room = distance(m.at, mid) > 24;
         for (int s = 1; s < 3; ++s) room &= distance(m.at, center(start[s])) > 29 && distance(m.at, lakes[s].at) > 17;
         for (const Massif& o : massifs) room &= distance(m.at, o.at) > 24;
+        room &= !coast || m.at.x + m.at.y > kShore + 34;
         if (room) massifs.push_back(m);
     }
     auto lift = [&](Vec2 p) {  // how much rock there is above the plain
@@ -45,8 +48,10 @@ bool Map::valley(uint32_t seed, Rng& rng) {
         }
         return most;
     };
+    // Steps from the sea, in the last land. The shore runs across the top of the picture, with bays in it.
+    auto inland = [&](Vec2 p) { return (p.x + p.y - kShore + (valueNoise(p * 0.07_fx, seed + 41) - 0.5_fx) * 16) * 0.7071_fx; };
     auto plain = [&](Vec2 p) {
-        Fixed h = 0.35_fx + fbm(p * 0.045_fx, seed, 4) * 3.2_fx;
+        Fixed h = 0.35_fx + fbm(p * 0.045_fx, seed, 4) * (open ? 2.4_fx : 3.2_fx);
         for (int s = 1; s < 3; ++s) h = lerp(h, 1.1_fx, falloff(p, center(start[s]), 17));
         return h;
     };
@@ -81,6 +86,8 @@ bool Map::valley(uint32_t seed, Rng& rng) {
             // high at the back of the picture, low in front where it would only stand in the way
             const Fixed back = clamp((Fixed(N) - (x + y)) / 60, 0, 1);
             h = lerp(h, 2.6_fx + back * 3.4_fx + fbm(p * 0.22_fx, seed + 10, 3) * (3 + back * 4), smooth(rim));
+            if (coast)
+                if (const Fixed off = inland(p); off < 9) h = off < 0 ? max(off * 0.14_fx, -1.6_fx) : lerp(min(off * 0.13_fx, h), h, smooth(clamp((off - 3) / 6, 0, 1)));
             height_[static_cast<size_t>(y * (N + 1) + x)] = max(h, -1.6_fx);
         }
 
@@ -92,10 +99,23 @@ bool Map::valley(uint32_t seed, Rng& rng) {
             if (h <= 0.25_fx || h >= 5) continue;
             Fixed f = (fbm(Vec2{x, y} * 0.075_fx, seed + 20, 3) - 0.47_fx) * 6;
             for (int s = 1; s < 3; ++s) f -= falloff(center(t), center(start[s]), 15) * 3;
-            forest[static_cast<size_t>(idx(t))] = static_cast<uint8_t>((clamp(f, 0, 1) * 255).floor());
+            forest[static_cast<size_t>(idx(t))] = static_cast<uint8_t>((clamp(f, 0, 1) * 255 * kNorth[north].trees / 100).floor());
         }
+    // Seals have their places along the shore. Each keeps some steps from the next.
+    const Vec2 up = Vec2{-1, -1} * 0.7071_fx;
+    for (int tries = 0; coast && tries < 4000 && holes.size() < 7; ++tries) {
+        const int x = rng.range(6, kShore - 4);
+        const Tile t{x, kShore - x + rng.range(-9, 12)};
+        if (!inside(t) || !passableGround(t) || water(t) || height(t) > 0.55_fx) continue;
+        for (int k = 1; k <= 4; ++k)
+            if (const Vec2 sea = center(t) + up * k; inside(tileOf(sea)) && height(sea) < -0.25_fx) {
+                if (std::none_of(holes.begin(), holes.end(), [&](const Hole& o) { return distance(o.shore, center(t)) < 9; })) holes.push_back({center(t), sea});
+                break;
+            }
+    }
+    if (coast && holes.size() < 5) return false;
     // Both camps must be able to reach each other on foot, and each must have a cave within a morning's walk.
-    for (int s = 1; s < 3; ++s)
+    for (int s = 1; s < 3 && !open; ++s)
         if (std::none_of(caves.begin(), caves.end(), [&](Tile c) { return distance(center(c), center(start[s])) < 30; })) return false;
     return passableGround(start[2]) && reached > static_cast<size_t>(N * N * 2 / 5);
 }

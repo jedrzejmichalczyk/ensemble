@@ -32,6 +32,11 @@ int World::company(Vec2 at, uint8_t owner, Fixed radius) {
     return n;
 }
 
+// Who comes when somebody cries out for beasts: whoever is near. A child in the light of a fire stays there, no beast comes so close.
+bool World::answers(const Entity& e, Vec2 cry) const {
+    return distance(e.pos, cry) < 6 && !(child(e) && firelit(e.pos));
+}
+
 // How many it takes to go for this one, counted as above. With fewer, people of sense only defend themselves.
 int World::match(const Entity& b) {
     if (b.type == Type::Bear) return 6;
@@ -81,7 +86,7 @@ void World::alarm(Entity& b, Entity& t) {
     nearby(t.pos, 6, [&](Entity& f) {
         const Entity* site = f.task == Task::Build ? find(f.target) : nullptr;
         const bool free = f.task == Task::Idle || f.task == Task::Gather || (site && site->type != Type::Cave) || f.task == Task::Warm || f.task == Task::Supper || f.task == Task::Visit || (f.task == Task::Return && !f.hasLoot());
-        if (f.owner != t.owner || !isHuman(f.type) || f.downed() || f.within || f.scared(now_) || !free) return;
+        if (f.owner != t.owner || !isHuman(f.type) || f.downed() || f.within || f.scared(now_) || !free || !answers(f, t.pos)) return;
         band.push_back(&f);
         spears += f.type == Type::Hunter;
     });
@@ -194,7 +199,7 @@ void World::menace(Entity& e) {
             else if (e.spell <= now_ || d > 11) slink(e, 25, false);
             else sidestep(e, to * 0.45_fx);
         } else if (beat && e.spell <= now_ + secs(2)) {
-            if (company(t->pos, t->owner) >= kin * (night() ? 4 : 3)) { if (e.spell <= now_) slink(e, 40, true); }
+            if (company(t->pos, t->owner) >= kin * (dark() ? 4 : 3)) { if (e.spell <= now_) slink(e, 40, true); }
             else lunge(e, t->id);
         }
         return;

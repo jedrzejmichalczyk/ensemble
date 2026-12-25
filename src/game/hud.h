@@ -36,6 +36,7 @@ public:
     bool quit = false;
     bool sound = true;
     bool scenes = true;                                                     // whether the great moments are shown, see show.h
+    bool gentle = false;                                                    // the winters of the next valley, see World
     bool hush = false, onStage = false;                                     // a tableau is on: the last word has to wait for it, or is said in front of it
     enum class Wheel { Guess, Slide, Zoom } wheel = Wheel::Guess;            // what two fingers or a wheel do
     enum class Wish { None, Save, Load, Continue, NewValley, Crossing, Again, Morning };
@@ -43,6 +44,7 @@ public:
     size_t morning = 0;                                                     // which one, for Wish::Morning
     std::vector<std::string> mornings;                                      // the saves that can be gone back to, newest first
     void showWall();                                                        // what the tribe remembers
+    void showKin(int life = -1);                                            // ... and who it is: everybody who ever lived in it, and one of them told in full
     void showElders();                                                      // what the elders know, before a crossing
     void showTitle(bool canContinue);                                       // the opening screen, over a sleeping valley
     bool onTitle() const;
@@ -67,14 +69,15 @@ private:
         sim::Command command;               // sent when pressed ...
         sim::Type place = sim::Type::None;  // ... or a building to put down
         SDL_Keycode hotkey = 0;
-        bool wall = false;                  // ... or the paintings to look at
-        enum class Opens : uint8_t { Nothing, Plans, Digging, Back } opens = Opens::Nothing;     // ... or another set of buttons
+        bool wall = false, kin = false;     // ... or the paintings to look at, or the families
+        enum class Opens : uint8_t { Nothing, Plans, Digging, Way, Back } opens = Opens::Nothing;     // ... or another set of buttons
     };
     struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false; };
 
     void say(const sim::World& w, std::string text, glm::vec4 color, const sim::Vec2* at = nullptr, bool grave = false);
     std::string supper(const sim::World& w);
     void drawWall(engine::Ui& ui, const sim::World& w);
+    void drawKin(engine::Ui& ui, const sim::World& w);
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
     void lay(const sim::World& w, glm::vec2 at);                            // puts down what is being placed
@@ -88,6 +91,7 @@ private:
     void leftDown(const SDL_MouseButtonEvent& b, const sim::World& w, const Scene& scene, Camera& cam);
     void leftUp(const sim::World& w, const Scene& scene, const Camera& cam);
     void rightDown(const sim::World& w, const Scene& scene, const Camera& cam);
+    const sim::Map::Hole* holeAt(const sim::World& w, glm::vec2 at) const;
     sim::Id pick(const sim::World& w, const Scene& scene, const Camera& cam, glm::vec2 at) const;
     void order(sim::Command::Kind kind, std::vector<sim::Id> units, glm::vec2 at = {}, sim::Id target = {});
     std::vector<sim::Id> myPeople(const sim::World& w) const;
@@ -102,6 +106,7 @@ private:
     void drawMinimap(engine::Ui& ui, const sim::World& w, const Camera& cam);
     bool robbedLately(const sim::World& w) const;
     void drawTribe(engine::Ui& ui, const sim::World& w);
+    void drawWay(engine::Ui& ui, const sim::World& w);
     void drawMessages(engine::Ui& ui, const sim::World& w);
     void drawOverlay(engine::Ui& ui, const sim::World& w);
 

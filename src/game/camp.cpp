@@ -183,10 +183,15 @@ class Camp : public Part {
         shell(c.out, e.type, base, tint, params, stores);
         if (e.type == Type::Cave && e.owner) c.out.add(M::CavePaint, instance(base * glm::scale(mat4(1), vec3(1.14f, 1.42f, 1.14f)), tint, params));
 
-        const bool cold = c.w.night() || c.w.temperature() < 6;
+        const bool cold = c.w.dark() || c.w.temperature() < 6;
         if (cold && (e.type == Type::Hut || e.type == Type::Lodge)) {
             const vec3 top = at + (e.type == Type::Hut ? vec3(0, 2.05f, 0) : vec3(-0.48f, 2.25f, 0));
             for (int i = burst(2.6f, c.dt); i > 0; --i) smoke(c.fx, top, 0.14f, 0.7f, 0.55f, 0.5f);
+        }
+        if (c.w.lampLit(e) && c.night > 0.05f) {        // a hollow stone with fat in it: the skins shine from within
+            const float flicker = 1 + 0.05f * std::sin(c.time * 7 + params.x) + 0.03f * std::sin(c.time * 17 + params.x * 3);
+            c.light(at + vec3(0, 0.6f, 0), 1.5f * size, vec3(1.15f, 0.55f, 0.18f) * (c.night * flicker));
+            c.out.decals.push_back({at + kToEye * (size * 0.42f) + vec3(0, 0.06f, 0), size * 0.8f, {0.85f, 0.42f, 0.12f, 0.34f * c.night * flicker}, Shadow, 0, 0, 1});
         }
         if (e.type == Type::Smokehouse && c.w.player(e.owner).raw > 0 && c.w.player(e.owner).wood > 0)
             for (int i = burst(4.0f, c.dt); i > 0; --i) smoke(c.fx, at + vec3(0, 2.6f, 0), 0.17f, 0.7f, 0.5f, 0.55f);

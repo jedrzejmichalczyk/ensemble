@@ -153,7 +153,7 @@ void Earthworks::draw(Ctx& c, const Entity& e, vec3 at) {
             shadow(2.2f, 0.45f);
             base = glm::scale(base, vec3(1, 1 - 0.25f * hurt, 1));
             c.out.add(M::EarthHouse, instance(base, tint, params));
-            if (c.w.night() || c.w.temperature() < 6)
+            if (c.w.dark() || c.w.temperature() < 6)
                 for (int i = static_cast<int>(2.4f * c.dt + Effects::random()); i > 0; --i)
                     c.fx.spawn({.look = {at + vec3(-0.1f, 1.0f, -0.1f) - Camera::forward() * c.fx.forward, 0.20f, {0.40f, 0.37f, 0.34f, 0.40f}, Puff, Effects::random(0, 6.28f), Effects::random(), 0},
                                 .velocity = c.fx.wind * Effects::random(0.6f, 1.2f) + vec3(0, 0.45f, 0), .drag = 0.05f, .life = Effects::random(5, 8), .grow = 0.13f});

@@ -31,7 +31,13 @@ void Bot::think(World& w) {
             else if (e.lastWork != Type::None) ++busy[static_cast<size_t>(def(e.lastWork).res)];
         }
     }
-    if (!hearth) return;
+    if (!hearth) { if (pl.marching) settle(w); return; }
+    // Whoever wants to go further makes ready first: coats and lamps before the trees end, and people enough to spare.
+    const bool ready = roaming_ == 2 || (pl.has(Tech::Furs) && (w.north() < 1 || (pl.has(Tech::Lamps) && pl.has(Tech::FurCoats))) && pl.pop >= 9 && (pl.wood >= kFirstFire + 10 || (w.north() >= kOpen && pl.parts.bone >= 12 && pl.parts.fat >= 150)) && pl.eats() >= w.mealFor(me_) * 2);
+    if (roaming_ && ready && w.now() % 100 < 20 && w.canGo(me_) == Deny::None && w.day() % 6 < 3 && w.dayTick() < kDayTicks / 2) {
+        w.apply({.kind = Command::North, .player = me_, .units = {hearth->id}, .type = pl.eats() < w.mealFor(me_) * 3 ? Type::BerryBush : Type::Tree});
+        return;
+    }
     const bool abed = (w.supper(me_) || (w.longNight() && w.night())) && pl.wood >= 40;     // orders would only keep people up
     auto send = [&](Command c) { c.player = me_; w.apply(c); };
     auto countOf = [&](Type t) { return have[static_cast<size_t>(t)]; };
@@ -39,12 +45,14 @@ void Bot::think(World& w) {
     // --- what to produce
     const int wantGatherers = pl.has(Tech::ToolAge) ? 20 : 15;
     // Once there are hands enough, everything is put aside for the Tool Age.
-    const bool saving = gatherers.size() >= 9 && !pl.has(Tech::ToolAge) && pl.has(Tech::Furs);
+    const bool saving = !roaming_ && gatherers.size() >= 9 && !pl.has(Tech::ToolAge) && pl.has(Tech::Furs);
     if (!saving && static_cast<int>(gatherers.size()) + kids + training < wantGatherers && hearth->queue.empty() && pl.eats() >= def(Type::Gatherer).cost.food + pl.pop * (w.winter() ? 25 : 14))
         if (w.canQueue(me_, *hearth, Type::Gatherer, Tech::Count) == Deny::None)
             send({.kind = Command::Train, .units = {hearth->id}, .type = Type::Gatherer});
+    // From autumn on people cut wood for the winter first, and half of what it will take is not for building or learning.
+    const int winterWood = w.day() % 6 >= 3 ? w.burns(me_) * w.winterDays() : 0, putBy = winterWood / 2;
     auto research = [&](const Entity& at, Tech t) {
-        if (at.queue.empty() && w.canQueue(me_, at, Type::None, t) == Deny::None) {
+        if (at.queue.empty() && w.canQueue(me_, at, Type::None, t) == Deny::None && (!def(t).cost.wood || pl.wood >= def(t).cost.wood + putBy)) {
             send({.kind = Command::Research, .units = {at.id}, .tech = t});
             return true;
         }
@@ -53,10 +61,10 @@ void Bot::think(World& w) {
     std::vector<Id> owned;
     for (const Entity& e : w.entities())
         if (e.owner == me_ && isBuilding(e.type) && e.built()) owned.push_back(e.id);
-    if (gatherers.size() >= 7 && !saving)
+    if (gatherers.size() >= (roaming_ ? 5u : 7u) && !saving)
         for (Id id : owned)
-            for (Tech t : {Tech::Furs, Tech::HaftedAxe, Tech::Baskets, Tech::Grindstone, Tech::BoneHooks, Tech::Boiling, Tech::Atlatl, Tech::FurCoats, Tech::Harpoons, Tech::Shields, Tech::Boots, Tech::BonePicks, Tech::Figures, Tech::Flute})
-                if (const Entity* b = w.find(id); b && research(*b, t)) break;
+            for (Tech t : {Tech::Furs, roaming_ ? Tech::Lamps : Tech::Furs, roaming_ ? Tech::FurCoats : Tech::Furs, Tech::HaftedAxe, Tech::Baskets, w.north() ? Tech::Lamps : Tech::Grindstone, Tech::Grindstone, Tech::BoneHooks, Tech::Boiling, Tech::Atlatl, Tech::FurCoats, Tech::Harpoons, Tech::Lamps, Tech::Shields, Tech::Boots, Tech::BonePicks, Tech::Figures, Tech::Flute})
+                if (const Entity* b = w.find(id); b && (lodge || t == Tech::Furs) && research(*b, t)) break;      // clothes first, then hunters, then the finer things
     if (gatherers.size() >= 9) research(*hearth, Tech::ToolAge);
     const size_t wantHunters = pl.has(Tech::ToolAge) ? 8 : gatherers.size() >= 8 ? 4 : w.day() >= 6 && gatherers.size() >= 5 ? 3 : 1;
     if (lodge && hunters.size() < wantHunters && w.now() % 400 < 20)
@@ -80,19 +88,22 @@ void Bot::think(World& w) {
         return best;
     };
     auto build = [&](Type t, Vec2 around, int minGap, size_t hands = 2) {
-        if (gatherers.empty() || !pl.canPay(def(t).cost) || pl.wood < def(t).cost.wood + 15) return false;  // the fire comes first
+        const Cost price = w.costOf(me_, t);
+        if (gatherers.empty() || !pl.canPay(price) || pl.wood < price.wood + 15 + (t == Type::Campfire ? 0 : putBy)) return false;  // the fire comes first
         for (int r = 0; r < 14; ++r)
             for (int y = -r; y <= r; ++y)
                 for (int x = -r; x <= r; ++x) {
                     if (std::max(std::abs(x), std::abs(y)) != r) continue;
                     const Vec2 at = around + Vec2{x, y};
+                    if (t == Type::Campfire && distance(at, around - Vec2{3, 3}) > 5.4_fx) continue;      // further from the cave it warms nobody
                     if (distance(at, home) < minGap || !w.canPlace(me_, t, World::cornerFor(t, at)) || !w.reachable(home + Vec2{0, 2}, at, peopleOf(me_))) continue;
                     // Leave a walkable lane around every building.
                     bool open = true;
                     const Tile c = World::cornerFor(t, at);
                     const int n = def(t).footprint;
-                    for (int j = -1; j <= n && open; ++j)
-                        for (int i = -1; i <= n && open; ++i) open = w.walkable({c.x + i, c.y + j});
+                    if (t != Type::Campfire)
+                        for (int j = -1; j <= n && open; ++j)
+                            for (int i = -1; i <= n && open; ++i) open = w.walkable({c.x + i, c.y + j});
                     if (!open) continue;
                     std::vector<const Entity*> crew = gatherers;
                     std::sort(crew.begin(), crew.end(), [&](const Entity* a, const Entity* b) {
@@ -132,12 +143,12 @@ void Bot::think(World& w) {
         for (const Entity& e : w.entities())
             if (e.type == Type::Cave && e.owner == me_ && !w.warmRoof(e)) dark = &e;
         if (dark && std::any_of(w.entities().begin(), w.entities().end(), [&](const Entity& f) { return f.type == Type::Campfire && f.owner == me_ && distance(f.pos, dark->pos) < 6; })) dark = nullptr;  // it only wants wood
-        const bool bones = pl.has(Tech::ToolAge) && pl.canPay(def(Type::BoneHouse).cost);
+        const bool bones = (w.needs(Type::BoneHouse) == Tech::Count || pl.has(w.needs(Type::BoneHouse))) && pl.canPay(w.costOf(me_, Type::BoneHouse));
         const bool sew = gatherers.size() >= 5 && !countOf(Type::HideFrame) && w.day() >= 2;
         if (tight && bones) placed = build(Type::BoneHouse, home, 6);
         else if (sew && !tight) placed = build(Type::HideFrame, home, 5);
-        else if (tight && pl.has(Tech::BonePicks) && pl.canPay(def(Type::EarthHouse).cost)) placed = build(Type::EarthHouse, home, 5);
-        else if (tight && pl.canPay(def(Type::Hut).cost)) placed = build(Type::Hut, home, 5);
+        else if (tight && pl.has(Tech::BonePicks) && pl.canPay(w.costOf(me_, Type::EarthHouse))) placed = build(Type::EarthHouse, home, 5);
+        else if (tight && pl.canPay(w.costOf(me_, Type::Hut))) placed = build(Type::Hut, home, 5);
         else if (dark && pl.wood > 80 && w.night()) placed = build(Type::Campfire, dark->pos + Vec2{3, 3}, 0);
         else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);
         else if (pl.raw > 70 * countOf(Type::DryingRack) && countOf(Type::DryingRack) < 4 && !w.winter()) placed = build(Type::DryingRack, home, 5);
@@ -152,7 +163,7 @@ void Bot::think(World& w) {
         else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) placed = build(Type::Lodge, home, 6);
         else if (sew) placed = build(Type::HideFrame, home, 5);
         else if (const Entity* deer = gatherers.size() >= 8 && countOf(Type::TrapPit) < 3 && !w.winter() ? nearest(Type::Deer, home, 26) : nullptr) placed = build(Type::TrapPit, deer->home, 0, 2);
-        else if (gatherers.size() >= 9 && !countOf(Type::Workshop)) placed = build(Type::Workshop, home, 5);
+        else if (gatherers.size() >= (roaming_ || w.north() ? 6u : 9u) && !countOf(Type::Workshop)) placed = build(Type::Workshop, home, 5);
         else if (pl.raw > 120 && !countOf(Type::Smokehouse) && pl.has(Tech::Furs)) placed = build(Type::Smokehouse, home, 5);
         else if (pl.grief > 0 && !countOf(Type::SpiritPole) && pl.has(Tech::ToolAge) && pl.canPay(def(Type::SpiritPole).cost)) placed = build(Type::SpiritPole, home, 4);
         else if (const Entity* fish = nearest(Type::Shoal, home, 36); fish && gatherers.size() >= 9 && countOf(Type::DryingRack) < 7 && !covered(fish->pos, Res::Food))
@@ -195,7 +206,7 @@ void Bot::think(World& w) {
     }
 
     // --- who does what: keep food : wood : flint near 6 : 3 : 1
-    const int weight[3] = {pl.eats() > w.mealFor(me_) * 6 ? 3 : 6, pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
+    const int weight[3] = {pl.eats() > w.mealFor(me_) * 6 ? 3 : 6, pl.wood < winterWood || (roaming_ && w.season() == Season::Spring && pl.wood < 150) ? 9 : pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
     const bool cold = pl.wood < 40;  // a fire without wood kills faster than hunger
     if (!abed && idle.empty() && (gatherers.size() > 6 || cold) && w.now() % 200 < 20) {
         // Nobody is free: call one person off the most crowded job if another is short of hands.
@@ -248,6 +259,27 @@ void Bot::think(World& w) {
         }
     }
 
+    // By the sea most of the hunters sit at the holes, two to each, until there is oil enough for the dark.
+    if (w.north() == kFarthest && !w.map().holes.empty() && w.now() % 100 < 20 && pl.parts.fat < 260) {
+        size_t n = 0;
+        for (const Entity* h : hunters) {
+            const size_t post = n++ / 2 % w.map().holes.size();
+            if (h->task != Task::Idle || h->sick || h->hp * 10 < def(h->type).hp * 6) continue;
+            std::vector<Vec2> holes;
+            for (const Map::Hole& o : w.map().holes) if (w.reachable(home, o.shore, peopleOf(me_))) holes.push_back(o.shore);
+            std::sort(holes.begin(), holes.end(), [&](Vec2 a, Vec2 c) { return distance(a, home) < distance(c, home); });
+            if (!holes.empty()) send({.kind = Command::Seals, .units = {h->id}, .at = holes[std::min(post, holes.size() - 1)]});
+        }
+    }
+
+    // Where little grows, the great beasts are food, light and walls.
+    if (w.north() >= 2 && !m_.stage && !w.night() && !w.winter() && w.now() % 400 < 20 && hunters.size() >= 4) {
+        Command c{.kind = Command::Target};
+        for (const Entity* h : hunters) if (!h->sick && !h->cargo && h->task != Task::Attack && h->hp * 10 > def(h->type).hp * 7) c.units.push_back(h->id);
+        if (c.units.size() >= 4)
+            if (const Entity* prey = nearest(Type::Mammoth, home, 45)) { c.target = prey->id; send(c); }
+    }
+
     // --- spears that have nothing to guard against bring in hides and meat
     if (!m_.stage && !w.night() && pl.parts.hide < 40 && w.now() % 100 < 20)
         for (const Entity* h : hunters)
@@ -293,6 +325,31 @@ void Bot::give(World& w, const Entity& hearth) {
     if (first && pl.beads < 2 && pl.parts.bone >= 10)
         for (const Entity& e : w.entities())
             if (e.type == Type::Workshop && e.owner == me_ && e.built()) { w.apply({.kind = Command::Beads, .player = me_, .units = {e.id}}); return; }
+}
+
+// In a new land: to the place the elders know, unless a wood on the way is thicker, and a fire there.
+void Bot::settle(World& w) {
+    Command all{.kind = Command::Move, .player = me_, .at = center(w.map().start[me_]) + Vec2{0, 2}};
+    bool there = false, busy = false;
+    for (const Entity& e : w.entities()) {
+        if (e.type == Type::None || e.owner != me_ || !isHuman(e.type)) continue;
+        busy |= e.task == Task::Build;
+        there |= distance(e.pos, all.at) < 5 && !w.child(e);
+        if (e.task == Task::Idle && !e.downed()) all.units.push_back(e.id);
+    }
+    if (busy || all.units.empty()) return;
+    if (there) {
+        for (int r = 0; r < 12; ++r)
+            for (int k = 0; k < 8 * std::max(r, 1); ++k) {
+                const Fixed a = Fixed::ratio(6283 * k, 8000 * std::max(r, 1));
+                const Vec2 at = center(w.map().start[me_]) + Vec2{sin(a), cos(a)} * r;
+                if (!w.canPlace(me_, Type::Hearth, World::cornerFor(Type::Hearth, at))) continue;
+                all.kind = Command::Build, all.at = at, all.type = Type::Hearth;
+                w.apply(all);
+                return;
+            }
+    }
+    w.apply(all);
 }
 
 // The neighbours leave everybody alone for the first year. After that they come every other day or so: first two of

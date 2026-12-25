@@ -12,8 +12,9 @@ Fixed Map::height(Vec2 p) const {
                 lerp(vertex(xi, yi + 1), vertex(xi + 1, yi + 1), fx), fy);
 }
 
-void Map::generate(uint64_t seed64, Land land) {
+void Map::generate(uint64_t seed64, Land land, int far) {
     kind = land;
+    north = far;
     for (bool good = false; !good; seed64 = seed64 * 6364136223846793005ULL + 1442695040888963407ULL) {
         const auto seed = static_cast<uint32_t>(seed64 ^ (seed64 >> 32));
         Rng rng(seed64);
@@ -21,6 +22,7 @@ void Map::generate(uint64_t seed64, Land land) {
         solid_.assign(static_cast<size_t>(N) * N, 0);
         forest.assign(static_cast<size_t>(N) * N, 0);
         caves.clear();
+        holes.clear();
         ways.clear();
         good = land == Land::Crossing ? crossing(seed, rng) : valley(seed, rng);
     }

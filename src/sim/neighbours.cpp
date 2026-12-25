@@ -33,14 +33,15 @@ const Entity* World::campOf(int p) const {
 }
 
 // The nearest grown person with nothing better to do.
-Entity* World::volunteer(int p, const Entity& at) {
+Entity* World::volunteer(int p, const Entity& at, bool own) {
     Entity* who = nullptr;
+    const auto far = [&](const Entity& e) { return distance(e.pos, at.pos) - (own && akin(e, at) ? 20 : 0); };
     for (uint16_t s : actors_) {
         Entity& e = ents_[s];
         if (e.owner != p || !isHuman(e.type) || child(e) || e.sick || e.downed() || e.within || e.scared(now_) || e.wary > now_) continue;
         if (e.task != Task::Idle && !(e.task == Task::Gather && !e.cargo)) continue;
         if (e.hp * 10 < def(e.type).hp * 7 || !reachable(e.pos, at, peopleOf(e.owner))) continue;
-        if (!who || distance(e.pos, at.pos) < distance(who->pos, at.pos)) who = &e;
+        if (!who || far(e) < far(*who)) who = &e;
     }
     if (who) {
         const Type habit = who->lastWork;

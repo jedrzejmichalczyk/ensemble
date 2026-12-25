@@ -145,10 +145,11 @@ Entity* World::nearestShelter(const Entity& e, bool fireOnly) {
     return best;
 }
 
-bool World::warmRoof(const Entity& hut) const {
+bool World::warmRoof(const Entity& hut, bool lamp) const {
+    if (lamp && lampLit(hut)) return true;
     const int far = hut.type == Type::Cave ? 6 : hut.type == Type::EarthHouse ? 20 : 13;  // embers can be carried into a hut; a cave wants its own fire at the mouth
     for (uint16_t slot : actors_)
-        if (const Entity& f = ents_[slot]; (f.type == Type::Hearth || f.type == Type::Campfire) && f.owner == hut.owner && f.lit() && distance(f.pos, hut.pos) < far) return true;
+        if (const Entity& f = ents_[slot]; (f.type == Type::Hearth || f.type == Type::Campfire) && f.owner == hut.owner && f.lit() && !f.burnt && distance(f.pos, hut.pos) < far) return true;    // burning low on fat it has no embers to spare
     return false;
 }
 
@@ -200,7 +201,13 @@ void World::sicken(Entity& e) {
     if (e.sick || e.downed()) return;
     e.sick = kSickTicks;
     e.pushed = false;
-    emit({.kind = Event::Sick, .player = e.owner, .at = e.pos, .target = e.id});
+    Entity* own = child(e) ? ownPeople(e) : nullptr;                // mother or father come by themselves; if they are far, somebody has to be sent
+    if (own) {
+        const Type habit = own->lastWork;
+        assign(*own, e);
+        own->lastWork = habit;
+    }
+    emit({.kind = Event::Sick, .player = e.owner, .at = e.pos, .who = own ? own->id : Id{}, .target = e.id});
 }
 
 void World::feel(Entity& e) {
@@ -214,11 +221,11 @@ void World::feel(Entity& e) {
 
     const Player& pl = player(e.owner);
     const Def& d = def(e.type);
-    bool fire = false, roof = false, cosy = false, cave = false;
+    bool fire = false, low = true, roof = false, cosy = false, cave = false;
     for (uint16_t slot : actors_) {
         const Entity& b = ents_[slot];
         if (b.owner != e.owner) continue;
-        if (b.type == Type::Hearth || b.type == Type::Campfire) fire |= b.lit() && distance(b.pos, e.pos) < 5;
+        if (b.type == Type::Hearth || b.type == Type::Campfire) { if (b.lit() && distance(b.pos, e.pos) < (b.burnt ? 3 : 5)) fire = true, low &= b.burnt; }
         else if (b.type == Type::Cave) { if (gap(e.pos, b) < 1.4_fx) { roof = cave = true; cosy |= warmRoof(b); } }
         else if (isRoof(b.type)) { if (b.built() && gap(e.pos, b) < 1.2_fx) { roof = true; cave |= b.type != Type::Hut; cosy |= warmRoof(b); } }
     }
@@ -226,8 +233,8 @@ void World::feel(Entity& e) {
     weary(e, fire, roof || cave);
     if (fire) players_[e.owner].embers = kEmberTicks;
     const int cold = temperature(e.pos);
-    const int chill = std::max(0, 12 - cold) + (wet ? 9 : 0) + (roof || cave ? 0 : (storm(e.pos) * 36).floor());
-    if (fire) e.warmth += 40;
+    const int chill = std::max(0, 12 - cold) + std::max(0, -18 - cold) * 3 + (wet ? 9 : 0) + (roof || cave ? 0 : (storm(e.pos) * 36).floor());
+    if (fire) e.warmth += low ? 12 : 40;
     else if (cosy && !wet) e.warmth += cave || e.within ? 20 : 8;
     else e.warmth += chill ? -(chill * (pl.has(Tech::FurCoats) ? 1 : pl.has(Tech::Furs) ? 2 : 4) / 2 / (cave ? 20 : roof ? 12 : child(e) ? 4 : 5) + 1) : 6;
     e.warmth = std::clamp(e.warmth, 0, kWarm);
@@ -247,14 +254,18 @@ void World::feel(Entity& e) {
     const bool resting = e.task == Task::Rest && (fire || (child(e) ? cosy : roof)) && e.path.empty();
     if (e.sick && child(e)) {
         // A child gets through a fever by the fire with a grown-up at its side, and hardly ever alone. Anybody will do.
-        bool carer = false;
+        const Entity* carer = nullptr;
         for (uint16_t slot : actors_) {
             Entity& h = ents_[slot];
             if (h.owner != e.owner || !isHuman(h.type) || h.downed() || h.sick || child(h)) continue;
-            carer |= h.task == Task::Tend && h.target == e.id;
+            if (h.task == Task::Tend && h.target == e.id) carer = &h;
         }
         const bool held = carer && resting;
         e.sick = std::max(0, e.sick - (held ? 25 : 10));
+        if (!e.sick) {
+            remember(e.owner, e.life, {.kind = Moment::Fever, .who = carer ? carer->life : -1});
+            if (carer) remember(e.owner, carer->life, {.kind = Moment::Sat, .who = e.life});
+        }
         if (!held && beat % (resting ? 6 : 3) == 0) {
             hurt(e, 1, Cause::Illness);
             if (e.downed()) return;
@@ -340,7 +351,7 @@ void World::lieDown(Entity& e) {
         e.tended = 0;
         e.hp = std::max(4, def(e.type).hp / 5);
         e.sick = 0;
-        emit({.kind = Event::Saved, .player = e.owner, .at = e.pos, .target = e.id});
+        emit({.kind = Event::Saved, .player = e.owner, .at = e.pos, .target = e.id, .cause = e.harm});
         idle(e);
         sicken(e);  // the wound will fester; only rest helps now
         e.warmth = std::max(e.warmth, 700);  // wrapped in somebody else's hides: enough to reach a fire, if there is one
@@ -348,7 +359,7 @@ void World::lieDown(Entity& e) {
         return;
     }
     if ((now_ + e.id.v) % 10) return;
-    // Whoever is closest drops what they are doing and runs.
+    // Whoever is closest drops what they are doing and runs. Their own people come from twice as far.
     Entity* helper = nullptr;
     Fixed best = 14;
     for (uint16_t slot : actors_) {
@@ -356,7 +367,7 @@ void World::lieDown(Entity& e) {
         if (h.owner != e.owner || !isHuman(h.type) || h.id == e.id || h.downed()) continue;
         if (h.task == Task::Tend && h.target == e.id) return;
         if (h.task == Task::Attack || h.task == Task::Tend || h.task == Task::Move || child(h)) continue;
-        if (const Fixed d = distance(h.pos, e.pos); d < best) { best = d; helper = &h; }
+        if (const Fixed d = distance(h.pos, e.pos) / (akin(h, e) ? 2 : 1); d < best) { best = d; helper = &h; }
     }
     if (!helper) return;
     const Type habit = helper->lastWork;
@@ -389,8 +400,9 @@ void World::die(Entity& e) {
     const bool young = child(e);
     const Vec2 facing = e.facing;
     Player& pl = players_[owner];
-    pl.fallen.push_back(name);
-    pl.ends.push_back(e.harm);
+    const int life = e.life;
+    pl.fallen.push_back(life);
+    miss(e);
     if (pl.marching && !child(e)) {                                 // and what they carried stays with them
         const int all = std::max(2, pl.bearers + 1);
         for (int* have : {&pl.food, &pl.berries, &pl.roots, &pl.nuts, &pl.dried, &pl.parts.fat, &pl.raw, &pl.wood, &pl.stone}) *have -= *have / all;
@@ -401,6 +413,7 @@ void World::die(Entity& e) {
     const Id cairn = spawn(Type::Grave, owner, at);  // takes over the slot just freed, so nothing moves
     Entity& g = *get(cairn);
     g.name = name;
+    g.life = life;
     g.seed = seed;
     g.was = was;
     g.facing = facing;

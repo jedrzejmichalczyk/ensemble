@@ -12,8 +12,8 @@ public:
     explicit Show(const Models& m) : theatre_(m) {}
 
     bool wanted = true;                                 // the player may have had enough of them
-    uint8_t seen = 0;                                   // which have been shown in this game; kept with the saves
-    void newGame(uint8_t alreadySeen);
+    uint16_t seen = 0;                                   // which have been shown in this game; kept with the saves
+    void newGame(uint16_t alreadySeen, int north);
 
     void title();                                       // the cave; it stays until something else is asked for
     // stays: until leave(), for the last picture of a game. fromDark: there is nothing on the screen that would have to go first
@@ -53,7 +53,7 @@ private:
     Tableau due_ = Tableau::Count;                      // seen coming, waiting for a quiet moment
     bool dueStays_ = false;
     uint32_t dueAt_ = 0, dueUntil_ = 0;                 // ticks
-    bool longNight_ = false;
+    bool longNight_ = false, noSun_ = false;
 };
 
 }  // namespace game

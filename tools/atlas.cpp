@@ -57,6 +57,7 @@ void draw(const World& w, Picture& p, int ox, int oy, int size) {
             case Type::Cave: p.dot(x, y, r * 1.8f, {0, 0, 0}); break;
             case Type::Deer: p.dot(x, y, r, {0.95f, 0.55f, 0.2f}); break;
             case Type::Mammoth: p.dot(x, y, r * 1.5f, {0.35f, 0.2f, 0.1f}); break;
+            case Type::Seal: p.dot(x, y, r, {0.8f, 0.85f, 0.9f}); break;
             case Type::Wolf: case Type::Lion: case Type::Bear: p.dot(x, y, r, {0.9f, 0.1f, 0.1f}); break;
             case Type::BerryBush: p.dot(x, y, r, {0.8f, 0.2f, 0.7f}); break;
             case Type::Flint: p.dot(x, y, r * 0.8f, {0.7f, 0.7f, 0.75f}); break;

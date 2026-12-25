@@ -40,7 +40,7 @@ const stored = (name) => new Promise((done) => {
     await frames();
     await page.mouse.move(320, 180);            // away from the edge, where the view would slide
     await page.waitForTimeout(2000);
-    const shot = await page.screenshot(picture ? { path: picture } : {});
+    const shot = await page.screenshot({ path: picture, timeout: 120000 });      // without a graphics card a single frame can take seconds
     expect(shot.length > 100000, `the picture is not empty: ${shot.length} bytes`);
 
     await page.keyboard.press("F5", { delay: 500 });

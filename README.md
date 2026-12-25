@@ -1,5 +1,7 @@
 # Ensemble
 
+**Keep the fire burning and your people alive through the Ice Age winters.**
+
 A real-time strategy game about the first people, written in C++20 with its own engine.
 
 ![The title: a family by the fire in the mouth of a cave, mammoths passing below the mountains](docs/title.jpg)
@@ -39,6 +41,12 @@ sleepers nod by the fire:
 
 ![Eight portraits: two hunters in wolf hoods, an old woman with claw marks across the cheek, a child, a sleeper by the fire, somebody freezing, somebody grieving, somebody talking](docs/portraits.jpg)
 
+And they belong to somebody. A tribe begins as two families; every child after that has a mother and a father, the grown find each other
+by the fire in the evening, and never among their own kin. When somebody is struck down it is mostly a daughter or a brother who comes
+running, and when somebody dies it is their own people who mourn. All of it is remembered, line by line, for as long as the game lasts:
+
+![Who we are: a tree of four generations, and the life of Varg, whom his daughter Pia saved from the beasts](docs/family.jpg)
+
 Under the skin is a skeleton with muscles on it. Feet stand where they are put, backs bend under a load, a throw begins in the legs, and hair
 and fur lie in thousands of single strands. At night whoever leaves the fire takes a torch.
 
@@ -72,6 +80,21 @@ and throw up banks, fences and palisades. Which of it people of the Ice Age real
 [the sources](docs/HISTORY.md#digging-fences-and-walls-pits-well-supported-houses-argued-over-defences-not-found).
 
 ![A camp behind a palisade and a ditch: an earth house, a hut, storage pits and people digging](docs/digging.jpg)
+
+## Further north
+
+Once you have lived through a winter, you need not stay. In the thaw or in summer the tribe can take what it can carry and go on to the next land,
+eight degrees or so further north. It is the same people, with all they know and all they have been through, and everything else begins again.
+
+![The chart of the way north: five lands from 50 to 78 degrees, with their midwinter sun, their cold and their trees](docs/way.jpg)
+
+There are fewer trees each time, and in the end none. But there are the great herds, mammoths and ivory, and at the end of the land the sea with its seals.
+The winter days grow shorter as they really do at that latitude. From 72 degrees on the sun does not rise all winter, and in summer it does not set. On the last coast
+one night lasts from autumn to the thaw. Four camps at noon on the first day of winter, each further north than the last:
+
+![Four winter camps at noon: long shadows among spruces at 58 degrees, a red low sun and a few trees at 66, blue twilight at 72, night at 78](docs/north.jpg)
+
+What burns there, when there is no wood? Bones, and fat in hollow stones. You decide how hard the game is by how far you dare to go.
 
 ## Get it
 
@@ -132,8 +155,11 @@ live must reach it. Most groups do not.
 
 ## How to survive
 
-- **Fire first.** The hearth burns wood, twice as fast at night and faster still in winter. Without wood it dies, and
-  the cold comes in. People carry wood to it by themselves as long as the tribe has some.
+- **Fire first.** The hearth burns wood, twice as fast in the dark. Without wood it dies, and the cold comes in. People carry wood
+  to it by themselves as long as the tribe has some.
+- **Winter eats wood.** Its two days burn about 1,260 for a single hearth, more than five times as much as two days in summer. The bar at the top
+  counts how many winter nights your wood will last. Cut it in time, and think twice what you build in autumn. A hearth close to a cave of yours
+  burns a third less. Whoever looks away for a winter comes back to a cold hearth. The menu has gentle winters too: they burn a third.
 - **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter at the top shows how many evenings your food lasts.
   If there is not enough, people are weak; from the second hungry evening on they waste away.
 - **The year has six days, and each has its food.** Thaw: fish run up the shallows, cattail roots can be dug, everything else is
@@ -174,18 +200,27 @@ live must reach it. Most groups do not.
   of mammoths. Hides go into huts, and at the tanning frame into sewn clothes, boots and fur coats. Bones become hooks,
   picks, harpoons and flutes at the knapping floor. After the Tool Age, mammoth bones make a house for ten. When the wood
   runs out, fires burn the bones.
+- **Going north** (`W` at the hearth shows the way). You can leave once you have lived through a winter where you are, in the thaw or in summer,
+  if nobody has collapsed, no child is ill, and there is something to light the first fire with. You arrive the next morning with as much as people can carry, so plan it like a march. Sewn clothes, fur
+  coats and stone lamps decide whether you live. Of the tribes that the computer led there unprepared, not one lived through a winter at 72 degrees.
+- **Burn fat.** With stone lamps (learned at the knapping floor) whoever is under a roof without a fire burns a little fat and stays warm, and the hearth burns low on fat when
+  wood and bones are gone. It warms little and cooks slowly, and fat is food as well. `L` at the hearth or a hut saves it. The bar counts how many nights it lasts.
+- **Where nothing grows, bones build.** From 72 degrees on, what you build takes half the wood and some bones. By the sea the waves bring driftwood.
+- **Wait for seals.** They lie on the beach in summer, and in winter they breathe where the ice is open. Right click a seal or a hole in the ice, and whoever you send sits
+  down and does not stir. A seal that sees anybody move is gone. Each gives 45 pieces of fat. Barbed harpoons (learned at the knapping floor) hold one that tries to get away.
 - **Caves are found, not built.** Most have a bear or lions in them. Drive them out, or go in winter while the bear sleeps,
   then right click the cave with a gatherer to move in. They open at the foot of the cliffs. It sleeps six, keeps food fresh twice as long and, with a campfire at its mouth,
   is the warmest place in the valley.
 - **Children catch fevers.** One in three does. By the fire with a grown-up at their side they get well; alone they go
-  down. Right click the child with an adult.
-- **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
+  down. Mother or father go by themselves if they are near. If not, right click the child with an adult.
+- **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half. It also needs a
+  couple whose youngest is out of arms, after half a day; point at the button and you see whose it would be.
   A hunter is a grown gatherer whom you teach. Hunters can cut wood too, at half the speed.
 - **Beasts weigh you up before they strike.** `!` over a beast means it is thinking about it, `!!` that it comes.
   Wolves circle and look for whoever is alone, hurt or running. A cave lion creeps up, and the first blow out of hiding is the worst.
   A bear rears up and warns: back away and it lets go. Many of its charges are only meant to frighten.
 - **Stand together (`G`).** Back to back, spears planted: beasts think twice, and a charging one runs onto the points.
-  People near by do this without being told when they are too few to attack. Four foragers who go for a bear are mostly lost,
+  People near by do this without being told when they are too few to attack; children who stand by a fire stay there. Four foragers who go for a bear are mostly lost,
   four who stand together mostly walk away.
 - **To kill a big beast, go in threes or more.** While it is busy with one, the others go round to its flank, where a spear bites
   half as deep again. A wounded lion or bear runs for its den, limping, and fights to the end there. One dead wolf sends off the pack.
@@ -194,6 +229,9 @@ live must reach it. Most groups do not.
   people come by themselves; in summer call them from the hearth (`J`), at the price of the last daylight. The hungry tell no stories.
 - **The wall that remembers.** In a cave of your own, or on a spirit pole, somebody can paint the greatest deeds with ochre and fat.
   A tribe knows about fourteen stories by heart and forgets the least of them; what is painted stays. `Y` shows the wall, and so does the end of the game.
+- **Know whom you send.** `U` shows who belongs to whom, and what each of them has been through; so does a click on the line under a name. Whoever loses
+  one of their own works half as fast for a day, or a quarter of that if they could say goodbye at the grave. Send the last grown-up of a family after a bear, and think of who
+  stays behind.
 - **Gifts to the neighbours.** From the morning of day 4 you know where the others live. At the knapping floor you order strands of
   beads (4 bones, strung by the fire); from the hearth somebody carries beads (`Z`), furs (`U`) or food (`I`) over to them. The way is long
   and beasts live along it. Several gifts make friends: friends do not raid, and send food when you starve. They give something back and expect

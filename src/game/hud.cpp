@@ -21,7 +21,8 @@ void Hud::showTitle(bool canContinue) {
     state_->title = paused = true;
     state_->canContinue = canContinue;
 }
-void Hud::showWall() { state_->wall = paused = true; }
+void Hud::showWall() { state_->wall = paused = true; state_->kin = false; }
+void Hud::showKin(int life) { state_->wall = state_->kin = paused = true; if (life >= 0) state_->chosen = life; }
 void Hud::showElders() { state_->elders = paused = true; }
 int Hud::pace() const { return state_->dream > kTicksPerSecond ? 12 : speed; }
 bool Hud::onTitle() const { return state_->title; }
@@ -81,7 +82,7 @@ void Hud::onTick(const World& w) {
         st.quiet = w.now() + 20 * kTicksPerSecond;
         st.alert = flat(e.at);
     };
-    const sim::Vec2 home = sim::center(w.map().start[me_]);
+    const sim::Vec2 home = homeOf(w, me_);
     for (const Event& e : w.events()) {
         if (e.kind == Event::PlayerFallen) {
             if (st.ending == Ending::None) st.ending = e.player == me_ ? Ending::Defeat : Ending::Victory;
@@ -91,22 +92,33 @@ void Hud::onTick(const World& w) {
             if (const Entity* t = w.find(e.target); t && t->owner == me_) { alarm(e); say(w, nameOf(w, e.target) + " has fallen into a pit of the other tribe!", kRed, &e.at); }
         if (e.player != me_) continue;
         const std::string name = nameOf(w, e.target);
+        const auto lifeOf = [&](Id id) { const Entity* p = w.find(id); return p ? p->life : -1; };
         switch (e.kind) {
-            case Event::Born: say(w, nameOf(w, e.target) + " is born", kMoss, &e.at); break;
+            case Event::Born: say(w, name + " is born, " + kinOf(w.player(me_), lifeOf(e.target)), kMoss, &e.at); break;
+            case Event::Paired: say(w, nameOf(w, e.who) + " and " + name + " have moved together. They are a couple now.", kMoss, &e.at); break;
             case Event::Grown: say(w, name + " is grown", kMoss, &e.at); break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
             case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : e.cause == Cause::Fall ? " lies broken after a fall! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
-            case Event::Saved: say(w, name + " is saved", kMoss, &e.at); break;
+            case Event::Saved: {
+                std::string by;
+                if (const int l = lifeOf(e.target); l >= 0)
+                    for (const Moment& m : w.player(me_).lives[static_cast<size_t>(l)].story) if (m.kind == Moment::Saved && m.who >= 0) by = kNames[w.player(me_).lives[static_cast<size_t>(m.who)].name];
+                say(w, by.empty() ? name + " is saved" : by + " has saved " + name, kMoss, &e.at);
+                break;
+            }
             case Event::Death:
                 if (isHuman(e.type)) {
                     alarm(e);
-                    say(w, std::string(kNames[e.value]) + (w.player(me_).marching ? " is dead. We pile stones over them." : " is dead. Click them to choose what goes into the grave."), kBone, &e.at, true);
+                    const Player& us = w.player(me_);
+                    std::string known;
+                    for (const int l : us.fallen) if (us.lives[static_cast<size_t>(l)].name == e.value) known = farewell(us, l);
+                    say(w, std::string(kNames[e.value]) + " is dead" + (known.empty() ? "" : ", " + known) + (us.marching ? ". We pile stones over them." : ". Click them to choose what goes into the grave."), kBone, &e.at, true);
                 } else if (isBuilding(e.type) && !isBarrier(e.type)) {     // see Breached
                     alarm(e);
                     say(w, "The " + lower(def(e.type).name) + (e.type == Type::Cave ? " is lost" : " is destroyed"), kRed, &e.at);
                 }
                 break;
-            case Event::Sick: if (fresh(e.kind, e.target.v, 40)) { alarm(e); say(w, name + (w.find(e.target) && w.child(*w.find(e.target)) ? ", a child, has a fever. Send a grown-up to sit with them." : " is ill"), kMoss, &e.at); } break;
+            case Event::Sick: if (fresh(e.kind, e.target.v, 40)) { alarm(e); say(w, name + (w.find(e.target) && w.child(*w.find(e.target)) ? ", a child, has a fever. " + (e.who ? nameOf(w, e.who) + " goes to sit with " + (her(w.find(e.target)->name) ? "her." : "him.") : "Send a grown-up to sit with them.") : " is ill"), kMoss, &e.at); } break;
             case Event::Freezing:
                 if (fresh(e.kind, 0, 15) && fresh(e.kind, e.target.v, 60)) { alarm(e); say(w, name + " is freezing", kBlue, &e.at); }
                 break;
@@ -216,6 +228,12 @@ void Hud::onTick(const World& w) {
             case Event::Tumbled: if (isHuman(e.type) && fresh(e.kind, e.target.v, 4)) alarm(e); break;
             case Event::StormComing: say(w, "Clouds gather over the heights. Nobody should be up there now.", kBlue); break;
             case Event::ColdEmbers: say(w, "The embers have died. A new fire will take long to drill.", kRed); break;
+            case Event::NoFat: if (fresh(e.kind, 0, 60)) say(w, "The last fat is in the lamps. After that it is dark and cold in there.", kRed, &e.at); break;
+            case Event::North:
+                say(w, upper(landName(e.value)) + ", " + std::to_string(kNorth[e.value].latitude) + "° north. Find a good place and build a hearth: food and wood are on our backs, and the embers will not live long.", kOchre, nullptr, true);
+                say(w, "The elders say one could stay to the " + std::string(bearing(middleOf(w, me_), e.at)) + ", where the ring is on the map.", kDim, &e.at);
+                break;
+            case Event::Endured: if (st.ending == Ending::None) { st.ending = Ending::Endured; paused = true; } break;
             case Event::Arrived: if (st.ending == Ending::None) { st.ending = Ending::Arrived; paused = true; } break;
             case Event::Rockfall: if (w.map().kind == Land::Crossing) { if (fresh(e.kind, 0, 20)) { alarm(e); say(w, "Rocks are coming down!", kRed, &e.at); } } else say(w, "The thaw has loosened the crags. Rocks are coming down to the " + std::string(bearing(home, e.at)) + ".", kRed, &e.at); break;
             case Event::Rumour:
@@ -234,13 +252,30 @@ void Hud::onTick(const World& w) {
     const Player& own = w.player(me_);
     st.larder = {own.food, own.berries, own.roots, own.nuts, own.dried, own.parts.fat, own.raw};
     st.dream = w.asleep(me_) && w.now() >= st.quiet ? st.dream + 1 : 0;
-    if (st.clockKnown && w.night() && !st.night) say(w, w.longNight() ? "A winter night. All go in to sleep; Stop (S) keeps somebody on watch." : "Night falls. Stay near the fire.", kBlue);
+    if (st.clockKnown && w.night() && !st.night) say(w, w.longNight() ? "A winter night. All go in to sleep; Stop (S) keeps somebody on watch." : w.dark() ? "Night falls. Stay near the fire." : "It is time to sleep, but the sun stays up.", kBlue);
     if (w.day() % 6 == 3 && w.dayTick() == kDayTicks / 2) {
         const Player& pl = w.player(me_);
         const int meal = pl.pop * kWinterMeal * 2, keeps = pl.dried + pl.nuts + pl.roots + pl.parts.fat;
         say(w, "Winter comes tomorrow. Two days without plants will take " + std::to_string(meal) + " food. What we have that keeps: " + std::to_string(keeps) + ".", keeps < meal ? kRed : kBlue);
     }
-    if (st.clockKnown && w.winter() && !st.winter) say(w, "Winter has come. Keep the fires fed.", kBlue);
+    const int burns = w.burns(me_) * 2;
+    if (burns && w.day() % 6 == 2 && w.dayTick() == kDayTicks * 3 / 10)
+        say(w, "In two days it is winter. Its two nights will burn " + std::to_string(burns) + " wood. We have " + std::to_string(own.wood) + ". What we build now, we cannot burn then.", own.wood < burns ? kOchre : kBlue, nullptr, true);
+    if (burns && w.day() % 6 == 3 && w.dayTick() == kDayTicks * 52 / 100)
+        say(w, "The fires will burn " + std::to_string(burns) + " wood this winter. We have " + std::to_string(own.wood) + ".", own.wood < burns ? kRed : kBlue, nullptr, true);
+    // The sun: what the calendar of the north says, once a year, when it matters.
+    const Sun sun = w.sun();
+    if (st.clockKnown && w.north() && w.dayTick() == kDayTicks * 27 / 100) {
+        const bool up = sun.dawn || sun.dusk;
+        if (!up && !st.polar) say(w, "The sun does not rise today, and it will not rise tomorrow. Stay by the fire, stay together.", kBlue, nullptr, true);
+        if (up && st.polar) say(w, "The sun! It is back over the hills.", kOchre, nullptr, true);
+        if (sun.dawn == 0 && sun.dusk == 1000 && w.day() % 6 == 1) say(w, "The sun does not set these days. It circles, and the herds never sleep.", kOchre);
+        st.polar = !up;
+    }
+    if (st.clockKnown && w.winter() && !st.winter) {
+        say(w, "Winter has come. Keep the fires fed.", kBlue);
+        if (!w.map().holes.empty()) say(w, "The sea is closed. Where the ice is open seals come up to breathe: right click a hole, and whoever you send waits there.", kBlue, nullptr, true);
+    }
     if (st.clockKnown && w.season() != st.season) {
         if (w.season() == Season::Spring) say(w, "The thaw. Fish run up the shallows, cattails sprout. The game is thin and the bushes are bare.", kMoss);
         if (w.season() == Season::Summer) say(w, "Summer. The bushes are full.", kMoss);
@@ -325,6 +360,7 @@ Outline outline(const World& w, const Scene& scene, const Camera& cam, const Ent
         case Type::Tree: tall = e.felled() ? 0.3f : 3.4f; wide = 0.55f; break;
         case Type::Mammoth: tall = 1.6f; wide = 0.9f; break;
         case Type::Bear: case Type::Lion: tall = 0.8f; wide = 0.6f; break;
+        case Type::Seal: tall = 0.4f; wide = 0.6f; break;
         case Type::Shoal: tall = 0.1f; wide = 0.7f; break;
         case Type::Boulder: tall = 0.9f; wide = 0.6f; break;
         case Type::BerryBush: case Type::Flint: tall = 0.5f; wide = 0.6f; break;
@@ -410,6 +446,14 @@ void Hud::leftUp(const World& w, const Scene& scene, const Camera& cam) {
     }
 }
 
+// In winter seals breathe where the ice is open. One can point at such a place before there is one to be seen.
+const sim::Map::Hole* Hud::holeAt(const World& w, vec2 at) const {
+    if (w.winter())
+        for (const sim::Map::Hole& h : w.map().holes)
+            if (distance(flat(h.shore + (h.sea - h.shore) * sim::Fixed::ratio(6, 10)), at) < 1.9f && w.explored(me_, sim::tileOf(h.shore))) return &h;
+    return nullptr;
+}
+
 void Hud::rightDown(const World& w, const Scene& scene, const Camera& cam) {
     State& st = *state_;
     if (st.drawing) { st.drawing = false; return; }         // the line first, then the plan
@@ -438,7 +482,8 @@ void Hud::rightDown(const World& w, const Scene& scene, const Camera& cam) {
         if (t && !(people.size() == 1 && people[0] == target)) {
             order(Command::Target, people, at, target);
             st.knowsOrder |= isResource(t->type);
-        } else order(Command::Move, people, at);
+        } else if (const sim::Map::Hole* hole = holeAt(w, at); hole && !t) order(Command::Seals, people, flat(hole->shore));
+        else order(Command::Move, people, at);
         view_.orderHostile = t && ((t->owner && t->owner != me_) || isAnimal(t->type));
     } else {
         std::vector<Id> buildings;
@@ -456,7 +501,7 @@ Pointing Hud::pointing(const World& w) const {
     if (state_->modal() || state_->at(mouse_)) return Pointing::Plain;
     if (attackMove_) return Pointing::Aim;
     const Entity* e = state_->placing == Type::None ? w.find(view_.hovered) : nullptr;
-    if (!e) return Pointing::Plain;
+    if (!e) return view_.overHole && !myPeople(w).empty() ? Pointing::Take : Pointing::Plain;
     if (e->owner == me_) return Pointing::Own;
     if (myPeople(w).empty()) return Pointing::Plain;
     if (e->owner || isAnimal(e->type)) return Pointing::Strike;
@@ -515,15 +560,18 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Newest: wish_ = Wish::Continue; break;
             case Act::Sound: sound = !sound; break;
             case Act::Scenes: scenes = !scenes; break;
+            case Act::Winters: gentle = !gentle; break;
             case Act::Wheel: wheel = wheel == Wheel::Guess ? Wheel::Slide : wheel == Wheel::Slide ? Wheel::Zoom : Wheel::Guess; break;
             case Act::NewValley:
-                if (st.title) st.title = paused = false;     // it is already waiting behind the title
+                if (st.title && gentle == w.gentle()) st.title = paused = false;     // it is already waiting behind the title
                 else wish_ = Wish::NewValley;
                 break;
             case Act::Crossing: wish_ = Wish::Crossing; break;
             case Act::Again: wish_ = Wish::Again; break;
             case Act::Morning: wish_ = Wish::Morning; morning = r->arg; break;
             case Act::Wall: showWall(); break;
+            case Act::Kin: showKin(); break;
+            case Act::Life: showKin(static_cast<int>(r->arg)); break;
             case Act::Panel: break;
         }
         return;
@@ -620,12 +668,14 @@ void Hud::press(const World& w, const Button& b) {
         return;
     }
     if (b.wall) { showWall(); return; }
+    if (b.kin) { showKin(); return; }
     if (b.place != Type::None) {
         st.putAway();
         st.placing = b.place;
     } else if (b.opens != Button::Opens::Nothing) {
         st.buildMenu = b.opens == Button::Opens::Plans;
         st.digMenu = b.opens == Button::Opens::Digging;
+        st.wayMenu = b.opens == Button::Opens::Way;
     } else if (b.command.kind == Command::AttackMove || b.command.kind == Command::Kindle) {
         attackMove_ = true;
         torch_ = b.command.kind == Command::Kindle;
@@ -666,15 +716,20 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     }
     if (c == SDLK_M) { sound = !sound; return; }
     if (c == SDLK_F9 && !st.title) { wish_ = Wish::Load; return; }
-    if (st.wall && (c == SDLK_ESCAPE || c == SDLK_Y)) { st.wall = false; paused = st.modal(); return; }
-    if (st.wall) return;
+    if (st.wall && (c == SDLK_ESCAPE || c == (st.kin ? SDLK_U : SDLK_Y))) { st.wall = false; paused = st.modal(); return; }
     if (c == SDLK_Y && !st.title && !st.elders) { showWall(); return; }
+    if (c == SDLK_U && !st.title && !st.elders) {
+        const Entity* who = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
+        showKin(who && who->owner == me_ ? who->life : -1);
+        return;
+    }
+    if (st.wall) return;
     if (st.title || st.elders || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
     if (c == SDLK_ESCAPE || c == SDLK_F10) {        // in full screen some browsers keep Escape for themselves
         if (st.pauseMenu) st.pauseMenu = paused = false;
         else if (st.drawing) st.drawing = false;
         else if (st.placing != Type::None || attackMove_) { st.placing = Type::None; attackMove_ = false; }
-        else if (st.buildMenu || st.digMenu) st.putAway();
+        else if (st.buildMenu || st.digMenu || st.wayMenu) st.putAway();
         else if (!view_.selected.empty()) view_.selected.clear();
         else st.pauseMenu = paused = true;
         return;
@@ -751,7 +806,7 @@ vec2 Hud::aim(const World& w, const Scene& scene, const Camera& cam) const {
 // N goes from one kind of useful thing to the next, nearest first; with shift, to the next one of the same kind.
 void Hud::leapTo(const World& w, Camera& cam, bool same) {
     State& st = *state_;
-    constexpr Type kinds[] = {Type::BerryBush, Type::Reeds, Type::Hazel, Type::Snare, Type::TrapPit, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Cave, Type::Mammoth, Type::Boulder};
+    constexpr Type kinds[] = {Type::BerryBush, Type::Reeds, Type::Hazel, Type::Snare, Type::TrapPit, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Seal, Type::Cave, Type::Mammoth, Type::Boulder};
     constexpr size_t n = std::size(kinds);
     size_t at = n - 1;
     for (size_t i = 0; i < n; ++i) if (kinds[i] == st.leapt) at = i;
@@ -986,10 +1041,14 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
     if (st.keys == SDL_CursorVisible()) st.keys ? SDL_HideCursor() : SDL_ShowCursor();
     if (st.keys && !st.modal()) mouse_ = aim(w, scene, cam);
     view_.hovered = st.at(mouse_) || st.modal() || !(st.mouseInside || st.keys) ? Id{} : pick(w, scene, cam, mouse_);
+    view_.overHole = !w.map().holes.empty() && !st.at(mouse_) && !st.modal() && holeAt(w, groundAt(w, scene, cam, mouse_));
+    const Entity* only = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
+    const bool way = st.wayMenu && only && only->type == Type::Hearth && only->owner == me_;       // the only list that belongs to a fire and not to people
     if (myPeople(w).empty()) {
         attackMove_ = false;
         st.putAway();
     }
+    st.wayMenu = way;
     view_.ghost = {};
     if (st.placing != Type::None && !st.at(mouse_)) view_.ghost = ghost(w, site(w, groundAt(w, scene, cam, mouse_)));
 }
@@ -1040,7 +1099,7 @@ void Hud::layoutButtons(const World& w) {
                 Button& b = add(slot++, glyphOf(w, Entity{.type = plan.type}), d.name, d.blurb, plan.key);
                 b.cost = w.costOf(me_, plan.type);
                 b.place = plan.type;
-                b.state = !grown ? Deny::People : d.needs != Tech::Count && !pl.has(d.needs) ? Deny::Know : pl.canPay(b.cost) ? Deny::None : Deny::Cost;
+                b.state = !grown ? Deny::People : w.needs(plan.type) != Tech::Count && !pl.has(w.needs(plan.type)) ? Deny::Know : pl.canPay(b.cost) ? Deny::None : Deny::Cost;
             }
             add(11, engine::GlCancel, "Back", "Put the plans away.", SDLK_ESCAPE).opens = Button::Opens::Back;
             return;
@@ -1086,6 +1145,21 @@ void Hud::layoutButtons(const World& w) {
         return;
     }
     if (!e || e->owner != me_ || !isBuilding(e->type) || !e->built()) return;
+    if (st.wayMenu && e->type == Type::Hearth) {
+        auto go = [&](int at, int glyph, const char* title, const char* body, SDL_Keycode hotkey, Type most) {
+            Button& b = add(at, glyph, title, body, hotkey);
+            b.command.kind = Command::North;
+            b.command.units = {e->id};
+            b.command.type = most;
+            b.state = w.canGo(me_);
+            b.cost = w.firstFire(me_);
+        };
+        const std::string all = " Everybody comes along, and everything we have learned. The camp stays behind.";
+        go(0, engine::GlFood, "Go, food first", ("Full packs, mostly food. There will be little to burn on the first evenings." + all).c_str(), SDLK_Q, Type::BerryBush);
+        go(1, engine::GlWood, "Go, wood first", ("Full packs, mostly firewood. It is worth more with every step north, but it does not fill a stomach." + all).c_str(), SDLK_W, Type::Tree);
+        add(11, engine::GlCancel, "Stay", "This is a good place.", SDLK_ESCAPE).opens = Button::Opens::Back;
+        return;
+    }
     int slot = 0;
     auto train = [&](Type unit, int glyph, const char* title, const char* body, SDL_Keycode hotkey) {
         Button& b = add(slot++, glyph, title, body, hotkey);
@@ -1095,8 +1169,11 @@ void Hud::layoutButtons(const World& w) {
         b.command.units = {e->id};
         b.command.type = unit;
     };
-    if (e->type == Type::Hearth)
+    if (e->type == Type::Hearth) {
         train(Type::Gatherer, engine::GlChild, "Raise a child", "A new life for the tribe. Children gather plants and look after snares until they are grown.", SDLK_C);
+        if (const int mother = w.motherToBe(me_, static_cast<int>(e->queue.size())); mother >= 0)
+            buttons_.back().body += std::string(" It would be a child of ") + kNames[pl.lives[static_cast<size_t>(mother)].name] + " and " + kNames[pl.lives[static_cast<size_t>(pl.lives[static_cast<size_t>(mother)].mate)].name] + ".";
+    }
     if (e->type == Type::Hearth) {
         const bool called = pl.called == w.day();
         Button& b = add(slot++, engine::GlDance, called ? "Let them work" : "Call to the fire", "This evening all come, eat and listen to stories. It costs the last light of the day. Whoever has heard a tale is braver until the next evening, children learn from it, and grief grows lighter. In autumn and winter they come by themselves.", SDLK_J);
@@ -1147,9 +1224,18 @@ void Hud::layoutButtons(const World& w) {
         pack(engine::GlWood, "Pack up, wood first", "Break camp and march. Full packs, mostly firewood: warm nights, hungry evenings. Heavy loads tire people.", SDLK_W, Type::Tree);
         pack(engine::GlBoot, "Pack up, travel light", "Break camp and march with half-empty packs. Quick and less tiring, but nothing may go wrong.", SDLK_E, Type::None);
     }
+    if (e->type == Type::Hearth && w.map().kind == Land::Valley && w.north() < kFarthest) {
+        Button& b = add(slot++, engine::GlNorth, "Further north", ("After a winter lived through here, the tribe can go on to " + landName(w.north() + 1) + ". Look at the way first: this only opens it.").c_str(), SDLK_W);
+        b.opens = Button::Opens::Way;       // to look costs nothing
+    }
+    if (pl.has(Tech::Lamps) && (e->type == Type::Hearth || isRoof(e->type))) {
+        Button& b = add(slot++, engine::GlLamp, pl.saveFat ? "Burn the fat" : "Keep the fat", pl.saveFat ? "The lamps are cold, and all the fat is for eating. Light them again: a piece of fat keeps a roof warm for half a minute."
+                                                                                                  : "The lamps burn wherever people are under a roof in the cold and no fire is near, and the hearth burns fat when the wood is gone. Put them out and keep the fat for eating.", SDLK_L);
+        b.command.kind = Command::Lamps;
+    }
     if (e->type == Type::Lodge)
         train(Type::Hunter, engine::GlHunter, "Teach a hunter", "A grown gatherer takes up the spear. Nobody new is born of it.", SDLK_T);
-    constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T, SDLK_G, SDLK_B, SDLK_S, SDLK_X, SDLK_H, SDLK_U, SDLK_I, SDLK_G, SDLK_O, SDLK_W};     // not P or M: those are taken
+    constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T, SDLK_G, SDLK_B, SDLK_S, SDLK_X, SDLK_H, SDLK_U, SDLK_I, SDLK_G, SDLK_O, SDLK_W, SDLK_L};     // not P or M: those are taken
     static_assert(std::size(techKey) == static_cast<size_t>(Tech::Count));
     for (int i = 0; i < static_cast<int>(Tech::Count); ++i) {
         const Tech t = static_cast<Tech>(i);

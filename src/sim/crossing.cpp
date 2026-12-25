@@ -26,9 +26,12 @@ void World::settleCrossing() {
     const Id fire = spawn(Type::Hearth, 1, home);
     get(fire)->progress = def(Type::Hearth).makeTicks;
     get(fire)->fuel = fuelRoom(Type::Hearth);
-    for (const Vec2 off : {Vec2{-2, 2}, Vec2{-1, 3}, Vec2{0, 3}, Vec2{1, 3}}) spawn(Type::Gatherer, 1, home + off);
-    for (const Vec2 off : {Vec2{3, 0}, Vec2{3, 1}}) spawn(Type::Hunter, 1, home + off);
-    get(spawn(Type::Gatherer, 1, home + Vec2{-2, 3}))->grownAt = now_ + kChildTicks;
+    const Vec2 six[] = {home + Vec2{-2, 2}, home + Vec2{-1, 3}, home + Vec2{0, 3}, home + Vec2{1, 3}, home + Vec2{3, 0}, home + Vec2{3, 1}};
+    family(1, six, 2);
+    Entity& kid = *get(person(Type::Gatherer, 1, home + Vec2{-2, 3}));
+    kid.grownAt = now_ + kChildTicks;
+    if (const int mother = motherToBe(1); mother >= 0) bear(kid, mother);
+    for (Life& l : pl.lives) l.story.clear();                       // that was long ago
 
     // The old land is nearly empty: a few berries, a few thin deer, wood enough.
     s.cluster(Type::BerryBush, s.around(home, 8), 2);

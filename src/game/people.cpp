@@ -1080,19 +1080,7 @@ private:
 
 std::unique_ptr<Part> makePeople(const Models& m) { return std::make_unique<People>(m.figures); }
 
-// One gatherer in six has grey hair. It changes nothing but how they look and sound: the world does not know about it.
-bool elder(const Entity& e, bool child) { return !child && e.type == Type::Gatherer && engine::hash01(e.seed + 77) < 0.17f; }
-
-bool woman(const Entity& e) {
-    static const std::array<bool, kNameCount> table = [] {
-        std::array<bool, kNameCount> t{};
-        for (const std::string_view n : {"Bena", "Isha", "Sefa", "Nuri", "Yara", "Emi", "Lune", "Ansa", "Mika", "Ulla", "Sorrel", "Ama", "Ibi", "Zuri", "Fenna", "Nema",
-                                         "Wila", "Tamsin", "Oona", "Kaya", "Marra", "Suri", "Vala", "Bryn", "Dara", "Fia", "Hesta", "Inka", "Liv", "Nild", "Orla", "Reva", "Tove",
-                                         "Una", "Wren", "Zel", "Cora", "Elva", "Greta", "Ilse", "Kestrel", "Lark", "Mab", "Petra", "Runa", "Ursa"})
-            for (size_t i = 0; i < t.size(); ++i) t[i] = t[i] || n == kNames[i];
-        return t;
-    }();
-    return table[static_cast<size_t>(e.name) % table.size()];
-}
+bool elder(const Entity& e, bool child) { return !child && e.old; }
+bool woman(const Entity& e) { return her(e.name); }
 
 }  // namespace game

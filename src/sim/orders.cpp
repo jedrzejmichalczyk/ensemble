@@ -39,7 +39,7 @@ Deny World::canQueue(int p, const Entity& at, Type unit, Tech tech) const {
         for (const Entity& e : ents_)
             if (e.owner == p)
                 for (const Job& j : e.queue) coming += j.unit != Type::None;
-        return pl.pop + coming >= pl.popCap ? Deny::Pop : Deny::None;
+        return pl.pop + coming >= pl.popCap ? Deny::Pop : motherToBe(p, coming) < 0 ? Deny::Parents : Deny::None;
     }
     if (tech >= Tech::Count || def(tech).at != at.type || pl.has(tech)) return Deny::Busy;
     for (const Entity& e : ents_)
@@ -159,7 +159,7 @@ void World::apply(const Command& given) {
             const bool fire = c.type == Type::Campfire || c.type == Type::Hearth;         // on the march everybody can make one
             const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return (e->type == Type::Gatherer || (fire && pl.marching)) && !child(*e); });
             if (!builder) { deny(Deny::People); break; }
-            if (def(c.type).needs != Tech::Count && !pl.has(def(c.type).needs)) { deny(Deny::Know); break; }
+            if (const Tech first = needs(c.type); first != Tech::Count && !pl.has(first)) { deny(Deny::Know); break; }
             if (!pl.canPay(costOf(c.player, c.type))) { deny(Deny::Cost); break; }
             const bool drawn = isLine(c.type) || c.type == Type::Level;
             const Tile corner = cornerFor(c.type, c.at);
@@ -268,6 +268,25 @@ void World::apply(const Command& given) {
             who->task = Task::Visit;
             break;
         }
+        case Command::North: {
+            Entity* b = c.units.empty() || c.player != 1 ? nullptr : get(c.units[0]);
+            if (!b || b->owner != c.player || b->type != Type::Hearth) break;
+            if (const Deny why = canGo(c.player); why != Deny::None) { deny(why); break; }
+            for (const Job& j : b->queue) pay(j.unit != Type::None ? def(j.unit).cost : def(j.tech).cost, -1);
+            players_[c.player].leaving = c.type;                    // once this tick is over
+            break;
+        }
+        case Command::Seals:
+            for (Id id : c.units)
+                if (Entity* e = get(id); e && e->owner == c.player && isHuman(e->type) && !e->downed() && !child(*e) && !map_.holes.empty()) {
+                    idle(*e);
+                    e->pushed = e->aggressive = false;
+                    e->task = Task::Gather;
+                    e->lastWork = Type::Seal;
+                    e->home = c.at;
+                }
+            break;
+        case Command::Lamps: players_[c.player].saveFat ^= true; break;
         case Command::Pack: {
             Entity* b = c.units.empty() ? nullptr : get(c.units[0]);
             if (!b || b->owner != c.player || b->type != Type::Hearth || !b->built()) break;
@@ -348,6 +367,13 @@ void World::assign(Entity& e, const Entity& t) {
     if (child(e) && (isAnimal(t.type) || (isResource(t.type) && !isPlant(t.type)) || (isBuilding(t.type) && !t.built()))) return;
     idle(e);
     e.target = t.id;
+    if (t.type == Type::Seal) {                                     // not to walk up to it: to wait where it breathes
+        e.task = Task::Gather;
+        e.lastWork = Type::Seal;
+        e.home = t.pos;
+        e.target = {};
+        return;
+    }
     if (t.type == Type::Cave && !t.owner) { e.task = Task::Build; return; }  // to move in
     if (t.type == Type::Boulder) {
         if (child(e)) return;
@@ -399,7 +425,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     e.task = Task::Attack;
-    e.lastWork = isAnimal(t.type) ? Type::Carcass : Type::None;
+    e.lastWork = t.type == Type::Seal ? Type::Seal : isAnimal(t.type) ? Type::Carcass : Type::None;
     e.home = t.pos;
 }
 

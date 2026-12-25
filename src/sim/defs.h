@@ -2,6 +2,8 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <iterator>
+#include <string_view>
 #include "sim/fixed.h"
 
 namespace sim {
@@ -18,8 +20,10 @@ constexpr int kChildTicks = kDayTicks * 3 / 2;     // a childhood lasts a day an
 constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved; halved with every further fall
 constexpr int kTendTicks = 5 * kTicksPerSecond;
 constexpr int kGriefTicks = 120 * kTicksPerSecond;
+constexpr int kMissing = kDayTicks;                  // how long their own people are heavy-hearted, see kin.cpp
 constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
+constexpr int kWinterFire = 3;                       // armfuls a fire eats in a hard winter where a gentle one takes one
 constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
 constexpr int kLoot = 120;                           // what one raider drags home from a plundered store
 constexpr int kDryTicks = 30, kSmokeTicks = 20;      // to dry one piece of meat on a rack by day; to smoke one, day and night
@@ -31,17 +35,21 @@ constexpr int kPitMeat = 60;                         // pieces of raw meat one s
 constexpr int kRoast = 60, kRoastWood = 6;           // pieces of raw meat a roasting pit holds, and what heats its stones
 constexpr int roasted(int raw) { return raw * 8 / 5; }   // what it makes of them. An open fire makes five of four
 constexpr int kLongest = 24, kWidest = 8;            // steps in one order: along a fence or ditch, and across ground to be levelled
+constexpr int kFirstFire = 60;                       // wood for the ring of stones that is a hearth on the march
 constexpr int kPack = 40;                            // what a grown person carries on the march
 constexpr int kEmberTicks = kDayTicks * 3 / 4;       // embers wrapped in moss and fungus live this long
 constexpr int kSpent = 1000;                         // nothing left in the legs
 constexpr int kGoodLand = 17;                        // this near to the middle of it, one has arrived
 constexpr int kWavers = 40, kBreaks = 20;             // courage, of 100: below the first they give ground, below the second they run
+constexpr int kLampTicks = 12 * kTicksPerSecond;      // one piece of fat in a lamp
+constexpr int kLampWood = 2;                         // ... and in a hearth it does for so many armfuls, burning low: as much as three lamps
+constexpr int kSeals = 10;                           // along the last shore
 constexpr int kPlayers = 3;  // 0 is nature
 
 enum class Type : uint8_t {
     None,
     Gatherer, Hunter,
-    Deer, Wolf, Lion, Bear, Mammoth, Carcass, Grave,
+    Deer, Wolf, Lion, Bear, Mammoth, Seal, Carcass, Grave,
     Tree, BerryBush, Flint, Shoal, Reeds, Hazel,
     Hearth, Hut, DryingRack, Stockpile, Lodge, Campfire, Cave,
     HideFrame, Workshop, Smokehouse, BoneHouse, SpiritPole, Snare,
@@ -51,7 +59,7 @@ enum class Type : uint8_t {
     Count
 };
 enum class Res : uint8_t { Food, Wood, Stone, Count };
-enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Grindstone, Boiling, Palisades, Count };
+enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Grindstone, Boiling, Palisades, Lamps, Count };
 enum class Season : uint8_t { Spring, Summer, Autumn, Winter };
 enum class Kind : uint8_t { None, Human, Animal, Resource, Building, Marker, Loose };
 
@@ -109,6 +117,8 @@ inline constexpr auto kDefs = [] {
         .sight = 5, .damage = 15, .range = 0.6_fx, .reload = 40, .amount = 260, .parts = {.fur = 16, .bone = 10, .fat = 50}};
     at(Type::Mammoth) = {.name = "Mammoth", .kind = Kind::Animal, .hp = 260, .speed = 1.35_fx, .radius = 0.9_fx,
         .sight = 6, .damage = 26, .range = 0.8_fx, .reload = 44, .amount = 450, .parts = {.hide = 24, .bone = 24, .ivory = 8, .fat = 60}};
+    at(Type::Seal) = {.name = "Seal", .kind = Kind::Animal, .hp = 26, .speed = 1.0_fx, .radius = 0.4_fx,
+        .sight = 5, .amount = 110, .parts = {.hide = 6, .bone = 3, .fat = 45}};
     at(Type::Carcass) = {.name = "Carcass", .kind = Kind::Resource, .radius = 0.4_fx, .amount = 1};
     at(Type::Grave) = {.name = "Cairn", .kind = Kind::Marker, .radius = 0.3_fx};
     at(Type::Tree) = {.name = "Tree", .kind = Kind::Resource, .radius = 0.25_fx, .footprint = 1, .amount = 80, .res = Res::Wood};
@@ -190,12 +200,13 @@ inline constexpr std::array<TechDef, static_cast<size_t>(Tech::Count)> kTechs{{
     {"Hide boots", "Everybody walks a tenth faster.", Type::HideFrame, {40, 0, 0, {.hide = 14, .bone = 2}}, 450, Tech::Furs},
     {"Hide shields", "Hunters take a quarter less harm from claws and spears.", Type::Lodge, {40, 50, 0, {.hide = 18}}, 600},
     {"Antler picks", "Flint breaks loose a third faster, and digging goes half again as fast. Earth houses and ditches can be dug.", Type::Workshop, {40, 30, 0, {.bone = 8}}, 450},
-    {"Barbed harpoons", "Every catch brings three more fish.", Type::Workshop, {60, 30, 0, {.bone = 12}}, 550, Tech::BoneHooks},
+    {"Barbed harpoons", "Every catch brings three more fish, and a seal that is hit cannot slip back into the sea so fast.", Type::Workshop, {60, 30, 0, {.bone = 12}}, 550, Tech::BoneHooks},
     {"Bone flute", "Music against sorrow. Mourning passes twice as fast.", Type::Workshop, {40, 0, 0, {.bone = 6}}, 400},
     {"Ivory figures", "A small carved mother in every hand. Children come in two thirds of the time.", Type::Workshop, {80, 0, 20, {.ivory = 6}}, 800, Tech::ToolAge},
     {"Grindstone", "Cattail roots are pounded into flour. They feed half as many again.", Type::Workshop, {30, 0, 40}, 450},
     {"Boiling stones", "Hot stones in a hide full of water draw the grease out of every bone. Bones give twice the fat.", Type::HideFrame, {30, 30, 0, {.hide = 6}}, 450},
     {"Palisades", "Trunks are pointed, set in the earth and lashed together: palisades and gates.", Type::Lodge, {80, 100, 40}, 700, Tech::ToolAge},
+    {"Stone lamps", "A hollow stone, a wick of moss, and fat. Where no fire is near, whoever is inside burns a little fat and stays warm. When the wood is gone, the hearth burns low on fat as well.", Type::Workshop, {40, 0, 30, {.fat = 6}}, 450},
 }};
 constexpr const TechDef& def(Tech t) { return kTechs[static_cast<size_t>(t)]; }
 
@@ -226,8 +237,18 @@ inline constexpr const char* kNames[] = {
     "Ash", "Wila", "Gur", "Tamsin", "Eko", "Rowan", "Skar", "Oona", "Brin", "Kaya", "Dov", "Marra", "Pell", "Suri", "Thorn", "Vala",
     "Arn", "Bryn", "Cade", "Dara", "Esk", "Fia", "Garr", "Hesta", "Inka", "Joss", "Kell", "Liv", "Moss", "Nild", "Orla", "Pike",
     "Quill", "Reva", "Sten", "Tove", "Una", "Varg", "Wren", "Yric", "Zel", "Birk", "Cora", "Dunn", "Elva", "Finn", "Greta", "Hob",
-    "Ilse", "Jorn", "Kestrel", "Lark", "Mab", "Nock", "Olin", "Petra", "Runa", "Sigg", "Tarn", "Ursa"};
+    "Ilse", "Jorn", "Kestrel", "Lark", "Mab", "Nock", "Olin", "Petra", "Runa", "Sigg", "Tarn", "Ursa",
+    "Alma", "Bo", "Dagny", "Edda", "Falk", "Gerd", "Hild", "Ivo", "Juna", "Kari", "Loke", "Meret", "Nils", "Odd", "Pia", "Rask",
+    "Saga", "Tor", "Ylva", "Asta", "Bera", "Cuan", "Disa", "Egil", "Frode", "Hanne", "Isak", "Jutta", "Leif", "Milla", "Njal", "Osk"};
 constexpr int kNameCount = static_cast<int>(sizeof(kNames) / sizeof(kNames[0]));
+constexpr bool her(int name) {      // a woman's name?
+    constexpr std::string_view hers[] = {"Bena", "Isha", "Sefa", "Nuri", "Yara", "Emi", "Lune", "Ansa", "Mika", "Ulla", "Sorrel", "Ama", "Ibi", "Zuri", "Fenna", "Nema",
+        "Wila", "Tamsin", "Oona", "Kaya", "Marra", "Suri", "Vala", "Bryn", "Dara", "Fia", "Hesta", "Inka", "Liv", "Nild", "Orla", "Reva", "Tove",
+        "Una", "Wren", "Zel", "Cora", "Elva", "Greta", "Ilse", "Kestrel", "Lark", "Mab", "Petra", "Runa", "Ursa",
+        "Alma", "Dagny", "Edda", "Gerd", "Hild", "Juna", "Kari", "Meret", "Pia", "Saga", "Ylva", "Asta", "Bera", "Disa", "Hanne", "Jutta", "Milla"};
+    for (const std::string_view n : hers) if (n == kNames[name % kNameCount]) return true;
+    return false;
+}
 
 // Gathering happens in strokes, so what the player sees is exactly what the economy does:
 // a stroke lasts `cycle` ticks and pays out on tick `strike`.
@@ -255,5 +276,25 @@ constexpr Fixed treeTall(uint32_t seed) { return ancient(seed) ? 1.45_fx + 0.25_
 constexpr Fixed trunkLength(uint32_t seed) { return 2.9_fx * treeGirth(seed) * treeTall(seed); }
 constexpr Fixed boulderRadius(uint32_t seed) { return 0.38_fx + 0.24_fx * chance(seed + 3); }
 constexpr int kHeave = 55;         // ticks one person needs to set a boulder rolling
+
+// How far north. Every land lies a good way beyond the last, and the sun follows from its latitude: a year has six days, so the thaw
+// and autumn are the equinoxes and the solstice falls between the two days of winter. The test "sun" does the sum.
+struct Sun { int dawn = 0, dusk = 0; };     // in thousandths of a day. Both 0: it does not rise. 0 and 1000: it does not set
+struct Country {
+    const char* name;
+    int latitude;
+    int colder;             // degrees, in summer half of it
+    int trees;              // of a hundred that would stand in the valley
+    Sun winter, between, summer;
+    const char* blurb;
+};
+inline constexpr Country kNorth[] = {
+    {"The valley", 50, 0, 100, {323, 677}, {250, 750}, {177, 823}, "Woods, lakes and neighbours."},
+    {"The thin woods", 58, 4, 45, {351, 649}, {250, 750}, {149, 851}, "Half the trees, no hazel, and a winter day of seven hours."},
+    {"The last trees", 66, 8, 14, {406, 594}, {250, 750}, {94, 906}, "A few trees by the water. In winter the sun hardly clears the hills."},
+    {"The bare land", 72, 14, 2, {0, 0}, {250, 750}, {0, 1000}, "Great herds, mammoths, ivory, and almost nothing that burns. All winter long the sun does not rise."},
+    {"The end of the land", 78, 20, 0, {0, 0}, {250, 750}, {0, 1000}, "Beyond it is only the sea. Seals come ashore, and one night lasts from autumn to the thaw."},
+};
+constexpr int kFarthest = static_cast<int>(std::size(kNorth)) - 1;
 
 }  // namespace sim

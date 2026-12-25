@@ -12,7 +12,11 @@ int World::temperature() const {
     static constexpr int byHour[] = {-4, -5, -5, 0, 8, 13, 16, 17, 14, 9, 3, -1};  // from midnight
     const int slot = kDayTicks / 12, t = dayTick();
     const int a = byHour[t / slot % 12], b = byHour[(t / slot + 1) % 12];
-    return a + (b - a) * (t % slot) / slot + byDay[day() % 6];
+    int hour = a + (b - a) * (t % slot) / slot;
+    const Country& c = country();
+    if (sun().dawn == sun().dusk) hour = hour / 4 - 3;              // no sun, no noon
+    else if (!sun().dawn) hour = hour / 2 + 4;                      // no night either
+    return hour + byDay[day() % 6] - (season() == Season::Summer ? c.colder / 2 : c.colder);
 }
 
 int World::temperature(Vec2 at) const { return temperature() - (max(map_.height(at) - 4, 0) * 2.8_fx).floor(); }
@@ -69,7 +73,7 @@ void World::newcomers() {
     // Bands that small did not last alone. Word of a warm fire travels, and now and then somebody comes to stay.
     for (uint8_t p = 1; p < kPlayers; ++p) {
         const Player& pl = players_[p];
-        if (!pl.alive || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || pl.pop > 6 || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
+        if (!pl.alive || north() >= kOpen || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || pl.pop > 6 || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
         const Entity* fire = nullptr;
         for (uint16_t s : before) if (ents_[s].type == Type::Hearth && ents_[s].owner == p && ents_[s].lit()) fire = &ents_[s];
         if (!fire) continue;
@@ -77,8 +81,11 @@ void World::newcomers() {
         for (int tries = 0; tries < 60; ++tries) {
             const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * 13;
             if (!Map::inside(tileOf(at)) || !walkable(tileOf(at)) || map_.water(tileOf(at)) || !reachable(at, *fire, peopleOf(p))) continue;
-            const Id who = spawn(Type::Gatherer, p, at);
+            int women = 0, men = 0;
+            for (uint16_t s : before) if (const Entity& o = ents_[s]; o.owner == p && isHuman(o.type) && !o.old) ++(her(o.name) ? women : men);
+            const Id who = person(Type::Gatherer, p, at, women < men ? Sex::Her : women > men ? Sex::Him : Sex::Any);
             Entity& e = *get(who);
+            players_[p].lives.back().came = true;
             e.task = Task::Move;
             e.home = home + Vec2{0, 3};
             walkTo(e, e.home);
@@ -109,7 +116,7 @@ void World::passingHerds() {
     if (season() != Season::Autumn) return;
     for (uint8_t p = 1; p < kPlayers; ++p) {
         if (!players_[p].alive || (map_.kind == Land::Crossing && !players_[p].arrived)) continue;
-        const Vec2 home = center(map_.start[map_.kind == Land::Crossing ? 2 : p]);
+        const Vec2 home = homeOf(p);
         for (int tries = 0; tries < 80; ++tries) {
             const Fixed far = rng_.between(17, 23);
             const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * far;
@@ -132,7 +139,7 @@ void World::wildlife() {
     if (dayTick() == kDayTicks * 40 / 100 && !winter()) {  // where the deer are gone, new ones wander in after a while
         for (uint8_t p = 1; p < kPlayers; ++p) {
             if (map_.kind == Land::Crossing && p == 1) continue;    // the old land is hunted out for good
-            const Vec2 home = center(map_.start[p]);
+            const Vec2 home = homeOf(p);
             if (std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Deer && distance(ents_[s].pos, home) < 26; })) continue;
             for (int tries = 0; tries < 80; ++tries) {
                 const Fixed far = rng_.between(18, 24);                 // one draw after the other, see Map
@@ -160,9 +167,9 @@ void World::wildlife() {
 // The elders remember where the great beasts live, and the others.
 void World::rumours() {
     for (const auto& [day, beast] : {std::pair{1, Type::Mammoth}, std::pair{2, Type::Bear}, std::pair{3, Type::Hearth}}) {
-        if (now_ != static_cast<uint32_t>(kDayTicks * day)) continue;
+        if (now_ - came_ != static_cast<uint32_t>(kDayTicks * day)) continue;
         for (uint8_t p = 1; p < kPlayers; ++p) {
-            const Vec2 home = center(map_.start[p]);
+            const Vec2 home = homeOf(p);
             const Entity* best = nullptr;
             for (const Entity& e : ents_)
                 if (e.type == beast && e.owner != p && (!best || distance(e.pos, home) < distance(best->pos, home))) best = &e;

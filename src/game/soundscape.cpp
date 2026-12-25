@@ -129,6 +129,10 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             }
             case Event::TreeCracks: at(w, cam, e.at, S::Creak, 0.8f, 14, 0.2f); break;
             case Event::TreeLands: at(w, cam, e.at, S::Crash, 1.0f, 18, 0.3f); break;
+            case Event::Dived: at(w, cam, e.at, S::Splash, 0.7f, 12, 0.08f); break;
+            case Event::NoFat: if (mine) phrase({2, 0, -1}, 0.45f, 0.4f); break;
+            case Event::North: if (mine) { beats("X...x...X...x", 0.4f, 0.5f, 0.6f); phrase({0, 2, 4, 5, 99, 7}, 0.45f, 0.4f, 1.0f); } break;
+            case Event::Endured: if (mine) { phrase({0, 2, 4, 5, 7, 99, 5, 7, 9}, 0.36f, 0.55f); play(S::Cheer, 0.6f, 0, 1, 0.3f, 2.5f); } break;
             case Event::FishCaught: at(w, cam, e.at, S::SplashBig, 0.6f, 7, 0.05f); break;
             case Event::FishMissed: at(w, cam, e.at, S::Splash, 0.5f, 7, 0.05f); break;
             case Event::Deposit: at(w, cam, e.at, e.type == Type::Tree ? S::Clunk : e.type == Type::Flint ? S::Knock0 : S::Drop, 0.4f, 5, 0.02f); break;
@@ -188,7 +192,7 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                 if (mine && isHuman(e.type)) {
                     play(S::Lament, 0.9f, 0, 1, 0.5f, 0.3f);
                     beats("X...X.....X", 0.42f, 0.55f, 0.2f);
-                } else if (isAnimal(e.type)) at(w, cam, e.at, e.type == Type::Mammoth ? S::Trumpet : e.type == Type::Deer ? S::Bleat : e.type == Type::Wolf ? S::Yelp : S::Growl, 0.8f, 16, 0.35f, 0.02f);
+                } else if (isAnimal(e.type)) at(w, cam, e.at, e.type == Type::Mammoth ? S::Trumpet : e.type == Type::Deer ? S::Bleat : e.type == Type::Wolf ? S::Yelp : e.type == Type::Seal ? S::SplashBig : S::Growl, 0.8f, 16, 0.35f, 0.02f);
                 else if (isBuilding(e.type)) at(w, cam, e.at, S::Crash, 0.9f, 16, 0.2f);
                 break;
             case Event::PlayerFallen: mine ? play(S::Lament, 1, 0, 0.84f, 0.7f, 2) : beats("X.xxX.xxX.xxX", 0.17f, 0.6f, 0.5f); break;
@@ -212,7 +216,7 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::Freezing: if (mine && rest(RFreeze, 12)) phrase({-1, -3}, 0.6f, 0.4f); break;
             case Event::Denied: if (mine && rest(RDenied, 0.3)) play(S::Mallet0, 0.35f, 0, 0.6f); break;
             case Event::Strangers: if (mine) { play(S::Horn, 0.6f, 0, 0.8f, 0.8f); beats("X...X...X", 0.4f, 0.5f, 1.2f); } break;
-            case Event::Joined: if (mine) phrase({0, 2, 4, 2}, 0.3f, 0.45f); break;
+            case Event::Joined: case Event::Paired: if (mine) phrase({0, 2, 4, 2}, 0.3f, 0.45f); break;
             case Event::Rumour: if (mine) phrase({0, 2, 1, 0}, 0.4f, 0.35f); break;
             case Event::LowFire: if (mine) phrase({2, 0, -1}, 0.4f, 0.45f); break;
             case Event::Robbed: if (mine && rest(RHorn, 14)) { play(S::Horn, 0.8f, 0, 1.1f, 0.5f); beats("XXX.XXX", 0.16f, 0.5f, 0.7f); } break;
@@ -235,7 +239,7 @@ void Soundscape::update(const World& w, const Camera& cam, float dt, bool paused
     if (paused) dt = 0;
     time_ += dt;
     const float hush = paused ? 0.35f : 1.0f;
-    const bool night = w.night(), winter = w.winter();
+    const bool night = w.dark(), winter = w.winter();
 
     // --- places: how much fire and water is close to the middle of the picture
     float fire = 0, firePan = 0, water = 0, waterPan = 0;
