@@ -1069,16 +1069,19 @@ void topknot(Work& w) {     // shaved at the sides, the rest bound high with a b
 
 void ropes(Work& w) {       // long matted ropes, some ringed with bone
     scalp(w, 0.170f, 0.004f);
-    for (int i = 0; i < 46; ++i) {
+    for (int i = 0; i < 60; ++i) {
         const auto h = static_cast<uint32_t>(i) * 19 + 1500;
-        const float around = (static_cast<float>(i) / 45 * 2 - 1) * 2.95f, up = i % 3 == 0 ? 1.05f : i % 3 == 1 ? 0.62f : 0.16f;
+        const bool crown = i % 2 == 0;          // these grow from a whorl and lie on the skull before they fall, the others come out from under them
+        const float around = (static_cast<float>(i) / 59 * 2 - 1) * 3.05f, up = crown ? 0.98f + 0.14f * hash01(h + 4) : i % 4 == 1 ? 0.58f : 0.16f;
         if (std::abs(around) < 1.05f && up < 0.9f) continue;
         const vec3 root = onSkull(around, up), out = glm::normalize(vec3(root.x, 0, root.z + 0.01f));
         const float len = 0.17f + 0.09f * hash01(h), tone = 0.76f + 0.4f * hash01(h + 1);
         vec3 swing(out.x * 0.035f, 0, std::min(out.z, 0.0f) * 0.045f - 0.03f);
         if (std::abs(around) < 1.4f) swing.z -= 0.075f, swing.x += root.x > 0 ? 0.028f : -0.028f;
         const vec3 a = root + swing * 0.6f + vec3(0, 0.010f, 0), b = root + swing * 1.2f - vec3(0, len * 0.48f, 0), c = root + swing * 1.35f - vec3(0, len, 0) + (vec3(hash01(h + 2), 0, hash01(h + 3)) - 0.5f) * 0.025f;
-        strand(w, {root, a, b, c}, 0.0086f, 0.95f, out, vec3(0.74f) * tone, vec3(1.02f) * tone, hairy(), 0.62f, 6);
+        std::vector<vec3> pts{root - out * 0.010f + vec3(0, 0.012f, 0), root + swing * 0.30f - vec3(0, 0.012f, 0), b - swing * 0.25f, c};
+        if (crown) pts = {onSkull(around, 1.50f, -0.003f), onSkull(around, 1.32f, 0.0075f), onSkull(around, up, 0.0095f), glm::mix(root, a, 0.75f) + out * 0.006f, b, c};
+        strand(w, pts, 0.0086f, 0.95f, out, vec3(0.74f) * tone, vec3(1.02f) * tone, hairy(), 0.62f, 6);
         if (i % 4 == 1) bead(w, glm::mix(b, c, 0.35f), {0.0105f, 0.0075f, 0.0105f}, hairy(i % 8 == 1 ? Stuff::Bone : Stuff::Pigment));
     }
 }

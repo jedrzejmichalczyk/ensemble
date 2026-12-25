@@ -614,7 +614,7 @@ private:
         // --- what the fingers do
         if (held == Held::Axe) p.curl[R] = p.curl[L] = 1;
         else if (held == Held::Spear || held == Held::Staff) p.curl[R] = std::max(p.curl[R], act == Act::Stand ? p.curl[R] : 1.0f);
-        else if (held == Held::Hammerstone) p.curl[R] = 0.55f;
+        else if (held == Held::Hammerstone) p.curl[R] = 0.80f;
         else if (held == Held::Basket) p.curl[L] = 0.9f;
         const float shiver = cold && act != Act::Down ? 1.0f : 0.0f;
         who.armed = held == Held::Axe || held == Held::Spear;
@@ -723,13 +723,25 @@ private:
             case Held::Axe: add(M::Axe, frameAt(grip, shaft, up(q.edge)) * big(tools), plain); break;
             case Held::Spear: add(M::Spear, frameAt(grip, shaft, {0, 0, 1}) * big(tools * 1.04f), plain); break;
             case Held::Staff: add(M::Staff, frameAt(grip, shaft, {0, 0, 1}) * big(tools), plain); break;
-            case Held::Hammerstone: add(M::Hammerstone, fist(R, 0.028f, 0.040f) * big(tools), plain); break;
+            case Held::Hammerstone: add(M::Hammerstone, fist(R, -0.004f, 0.034f) * big(tools * 0.86f), plain); break;
             case Held::Basket: add(M::Basket, shift(afoot ? inHand(L) + vec3(0, -0.012f, 0) : up(q.grip)) * euler(0, moving && afoot ? 0.10f * std::sin(m.phase * 2 * kTau) : 0.0f, 0) * big(1.12f), plain); break;
             default: break;
         }
-        if (hunter && held != Held::Spear && !(act == Act::Throw) && !lies) add(M::Spear, on(Chest) * frameAt({-0.010f, 0.740f, -0.150f}, {-0.46f, 1, -0.04f}, {0, 0, -1}) * big(tools), plain);       // slung on the back
-        if (sage && held != Held::Staff && !lies) add(M::Staff, on(Chest) * frameAt({-0.010f, 0.720f, -0.150f}, {-0.40f, 1, -0.04f}, {0, 0, -1}) * big(tools), plain);
-        if (!hunter && !child && !sage && held != Held::Axe && !lies && posing_ < 0) add(M::Axe, on(Chest) * frameAt({-0.040f, 0.610f, -0.150f}, {0.42f, 1, -0.05f}, {1, -0.42f, 0}) * big(1.02f), plain);
+        // What is not needed is slung on the back. Over a cape it lies on the cape: high on one shoulder, and low on whatever way the hide swings.
+        const Person& worn = c.out.people.back();
+        const auto sling = [&](M id, vec3 middle, vec3 way, vec3 edge, float size) {
+            if (!(worn.wears >> static_cast<int>(Wear::Cape) & 1)) return add(id, on(Chest) * frameAt(middle, way, edge) * big(size), plain);
+            const auto touches = [&](float high, float out, int bone, int next, float share) {
+                const vec3 there = vec3(vec2(middle + way * ((high - middle.y) / way.y)), -out);
+                return glm::mix(game::moved(worn, next, there), game::moved(worn, bone, there), share);
+            };
+            const vec3 above = touches(0.80f, 0.178f, Chest, CapeTop, 0.6f), below = touches(0.45f, 0.218f, CapeTop, CapeTail, 0.45f), along = glm::normalize(above - below);
+            const float scaled = glm::length(vec3(stand[0]));
+            c.out.add(id, instance(frameAt(above + along * ((middle.y - 0.80f) / glm::normalize(way).y * scaled), along, glm::mat3(stand * on(Chest)) * edge) * big(size * scaled), plain, params));
+        };
+        if (hunter && held != Held::Spear && !(act == Act::Throw) && !lies) sling(M::Spear, {-0.010f, 0.740f, -0.150f}, {-0.46f, 1, -0.04f}, {0, 0, -1}, tools);
+        if (sage && held != Held::Staff && !lies) sling(M::Staff, {-0.010f, 0.720f, -0.150f}, {-0.40f, 1, -0.04f}, {0, 0, -1}, tools);
+        if (!hunter && !child && !sage && held != Held::Axe && !lies && posing_ < 0) sling(M::Axe, {-0.040f, 0.610f, -0.150f}, {0.42f, 1, -0.05f}, {1, -0.42f, 0}, 1.02f);
         const vec3 palms = (inHand(R) + inHand(L)) * 0.5f;
         if (act == Act::Thread) add(M::Strand, shift(inHand(L) + vec3(0, 0.01f, 0)), plain);
         if (e.gift == Gift::Beads && (afoot || act == Act::Offer))

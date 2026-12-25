@@ -205,7 +205,13 @@ void main() {
         else if (combed) {          // hair lying flat on what it grows from
             streak = 0.80 * noise(vec2(dot(r, vec3(310.0, 90.0, 260.0)), dot(r, vec3(20.0, 60.0, 30.0)))) + 0.38 * noise(vec2(dot(r, vec3(-240.0, 50.0, 330.0)), r.y * 40.0)) + 0.5;
             if (vStrand.z > 0.0) cover = 1.0 - smoothstep(-0.22, 0.22, vStrand.z * 1.5 - 0.25 - 0.55 * noise(vec2(dot(r, vec3(420.0, 160.0, 380.0)), dot(r, vec3(-90.0, 130.0, 60.0)))) - 0.45 * noise(r.xy * 900.0));
-        } else streak += 0.4;
+            float shorn = vStuff == HAIR && combed && !lock ? smoothstep(0.25, 0.55, vStrand.z) * smoothstep(0.97, 0.80, vStrand.z) : 0.0;
+        if (shorn > 0.0) {          // what a flint razor leaves: the skin, and the shadow of the hair in it
+            float grain = noise(vec2(dot(r, vec3(520.0, 90.0, 610.0)), r.y * 700.0));
+            albedo = mix(albedo, mix(P.dye[SKIN].rgb * vec3(0.62, 0.60, 0.62), P.dye[HAIR].rgb * 0.45, 0.38 + 0.34 * grain), shorn);
+            cover = max(cover, shorn), silk *= 1.0 - shorn, gloss *= 1.0 - 0.7 * shorn;
+        }
+    } else streak += 0.4;
         streak = clamp(streak, 0.0, 1.8);
         albedo *= mix(1.0, streak, 0.85) * mix(0.40, 1.06, smoothstep(0.1, 0.9, open));
         if (vStuff == FUR && r.y < 0.84 && r.z < -0.045 && r.y > 0.27) {    // the tribe's sign across the back of the cape, or of the coat
