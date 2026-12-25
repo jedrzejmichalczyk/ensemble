@@ -31,7 +31,10 @@ std::vector<SkinVertex> growFuzz(const engine::Skin& s, uint32_t seed) {
     uint32_t h = seed * 7919u + 13;
     for (size_t i = 0; i + 2 < s.i.size(); i += 3) {
         const SkinVertex* v[3] = {&s.v[s.i[i]], &s.v[s.i[i + 1]], &s.v[s.i[i + 2]]};
-        const Coat coat = coatOf(v[0]->bone[3]);
+        Coat coat = coatOf(v[0]->bone[3]);
+        const auto [least, most] = std::minmax({v[0]->strand[2], v[1]->strand[2], v[2]->strand[2]});
+        const bool brow = v[0]->bone[3] == static_cast<int>(Stuff::Hair) && most - least > 12;     // where the scalp gives way to the forehead: fine short hair, well out onto the skin
+        if (brow) coat = {90000, 0.0085f, 0.0006f, 0.02f, 0.10f, 0.80f};
         if (coat.many <= 0 || v[1]->bone[3] != v[0]->bone[3] || v[2]->bone[3] != v[0]->bone[3]) continue;
         const float area = 0.5f * glm::length(glm::cross(v[1]->pos - v[0]->pos, v[2]->pos - v[0]->pos));
         const float want = area * coat.many;
@@ -46,7 +49,7 @@ std::vector<SkinVertex> growFuzz(const engine::Skin& s, uint32_t seed) {
                 pos += v[j]->pos * share[j], n += of(v[j]->normal) * share[j], along += of(v[j]->along) * share[j];
                 color += vec3(v[j]->color[0], v[j]->color[1], v[j]->color[2]) / 255.0f * share[j], open += v[j]->color[3] / 255.0f * share[j], bald += v[j]->strand[2] / 255.0f * share[j];
             }
-            if (open < 0.22f || bald > 0.4f || glm::dot(n, n) < 1e-4f) continue;        // in the depth of the fur nobody sees them
+            if (open < 0.22f || (bald > 0.4f && !brow) || glm::dot(n, n) < 1e-4f) continue;        // in the depth of the fur nobody sees them
             float bare = 1;
             for (const vec3& q : wet) bare = std::min(bare, glm::dot(q - pos, q - pos));
             bare = std::sqrt(bare);
@@ -58,6 +61,7 @@ std::vector<SkinVertex> growFuzz(const engine::Skin& s, uint32_t seed) {
             const float len = coat.length * (0.55f + 0.9f * hash01(h + 6)) * std::clamp(bare * 6.0f, 0.22f, 1.0f), tone = 0.78f + 0.62f * hash01(h + 7) * hash01(h + 8);
             SkinVertex o = near;
             o.pos = pos + way * len * (near.strand[0] ? 0.15f : 0.8f);       // from the skin its root, from a lock anywhere
+            if (brow) o.pos -= glm::normalize(along) * (along.y > -0.3f ? 0.0075f : 0.0f) * hash01(h + 10) - n * 0.0006f;
             for (int j = 0; j < 3; ++j) o.normal[j] = signedByte(n[j]), o.along[j] = signedByte(way[j]), o.color[j] = byte(color[j] * tone * 1.06f);
             o.color[3] = byte(open);
             o.normal[3] = signedByte(len / kHairLong), o.along[3] = signedByte(hash01(h + 9) * 2 - 1);
