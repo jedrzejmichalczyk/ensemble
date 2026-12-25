@@ -34,6 +34,13 @@ template <size_t N> vec4 pick(const uint32_t (&tones)[N], uint32_t seed) { retur
 
 enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
 
+struct Footing {                // where a foot really is, in the world: once down it stays until it is lifted
+    vec2 at{0}, off{0}, from{0};
+    float yaw = 0, offYaw = 0, fromYaw = 0;
+    float step = -1, takes = 0.2f, high = 0;        // on its way to another place: how far, 0..1, how long that takes and how high it goes
+    bool down = false;
+};
+
 struct Memory {
     using Channels = std::array<float, kChannels>;
     Pose shown;
@@ -42,6 +49,8 @@ struct Memory {
     float lie = 0, run = 0;                         // 0 upright .. 1 on the ground; 0 walking .. 1 running
     float phase = 0, yaw = 0, turning = 0, stroke = 0, breath = 0, seenAt = 0;
     float pickedAt = -9, look = 0, nod = 0;         // when the player chose them; where the head is on its way to
+    Footing foot[2];
+    float still = 9;                                // seconds since they last walked
     vec2 cape[3]{};                                 // each a spring: where it is and how fast it moves
     vec2 last{0};
     bool fresh = true, picked = false;
@@ -158,6 +167,51 @@ private:
 
     // The offset between what is shown and what is asked for dies away like a weight on a spring that just does not swing. Whatever begins, begins on
     // time: the axe still lands on its tick, while the body is finding its way there from wherever it was.
+    // Feet do not slide. One that is down stays where it is in the world, whatever the posture and the body above it are up to, until the
+    // posture lifts it or it has been left too far behind: then it takes a step, and the other waits its turn.
+    static void stand(Memory& m, Pose& q, vec2 here, float scale, bool walks, bool changed, bool loose, float dt) {
+        const float sn = std::sin(m.yaw), cs = std::cos(m.yaw);
+        const vec2 root(q.root.x, q.root.z);
+        const auto out = [&](vec2 f) { f = (f + root) * scale; return here + vec2(f.x * cs + f.y * sn, f.y * cs - f.x * sn); };
+        const auto in = [&](vec2 w) { w = (w - here) / scale; return vec2(w.x * cs - w.y * sn, w.x * sn + w.y * cs) - root; };
+        vec2 want[2];
+        float face[2], lost[2];
+        for (int h = 0; h < 2; ++h) {
+            Footing& f = m.foot[h];
+            want[h] = out({q.foot[h].x, q.foot[h].z}), face[h] = m.yaw + (h == R ? -1.0f : 1.0f) * q.toe[h];
+            if (glm::distance(f.at, want[h]) > 1.1f * scale) f = {.at = want[h], .yaw = face[h]};              // new here, or carried off
+            lost[h] = std::max(glm::distance(f.at, want[h]) / scale / (walks ? 0.25f : 0.050f), std::abs(std::remainder(face[h] - f.yaw, kTau)) / (walks ? 1.1f : 0.42f));
+        }
+        for (int h = 0; h < 2; ++h) {
+            Footing& f = m.foot[h];
+            const Footing& other = m.foot[1 - h];
+            const bool lifted = q.foot[h].y > 0.057f;
+            if (loose || (lifted && f.step < 0)) {              // free: whatever it was off by is forgotten on the way
+                if (f.down || changed) f.off = f.at - want[h], f.offYaw = std::remainder(f.yaw - face[h], kTau), f.down = false;
+                const float k = std::exp(-dt * (loose ? 12.0f : 9.0f));
+                f.off *= k, f.offYaw *= k, f.step = -1;
+                f.at = want[h] + f.off, f.yaw = face[h] + f.offYaw;
+            } else if (f.step < 0) {
+                f.down = true;
+                const bool turnedFar = std::abs(std::remainder(face[h] - f.yaw, kTau)) > 1.05f;
+                if (dt > 0 && lost[h] > 1 && (turnedFar || (other.step < 0 && other.down && lost[h] >= lost[1 - h] * 0.98f))) {
+                    const float far = glm::distance(f.at, want[h]) / scale;
+                    f.step = 0, f.from = f.at, f.fromYaw = f.yaw, f.takes = std::clamp(0.17f + 0.55f * far, 0.17f, 0.30f), f.high = std::clamp(0.022f + 0.16f * far, 0.022f, 0.070f);
+                }
+            }
+            if (f.step >= 0) {
+                f.step += dt / f.takes;
+                const float t = std::min(f.step, 1.0f), k = smooth01(t);
+                f.at = glm::mix(f.from, want[h], k), f.yaw = f.fromYaw + std::remainder(face[h] - f.fromYaw, kTau) * k;
+                q.foot[h].y += f.high * std::sin(t * kPi), q.heel[h] += 0.55f * std::sin(std::sqrt(t) * kPi) * (1 - t);
+                if (f.step >= 1) f.step = -1, f.down = true;
+            }
+            const vec2 now = in(f.at);
+            q.foot[h].x = now.x, q.foot[h].z = now.y;
+            q.toe[h] = (h == R ? -1.0f : 1.0f) * std::clamp(std::remainder(f.yaw - m.yaw, kTau), -1.3f, 1.3f);
+        }
+    }
+
     static void settle(Memory& m, const Pose& p, uint32_t doing, float dt) {
         using Channels = Memory::Channels;
         static const Channels haste = [] {          // how quickly each part gets over what it was doing
@@ -186,8 +240,7 @@ private:
             if (dt > 0) m.speed[i] = m.fresh ? 0 : (now[i] - was[i]) / dt;
         }
         m.shown = std::bit_cast<Pose>(now);
-        const Pose going = std::bit_cast<Pose>(m.slide);
-        for (int h = 0; h < 2; ++h) m.shown.foot[h].y += std::min(glm::length(vec2(going.foot[h].x, going.foot[h].z)) * 0.045f, 0.055f);     // feet are lifted, not dragged
+        for (int h = 0; h < 2; ++h) m.shown.foot[h].x = p.foot[h].x, m.shown.foot[h].z = p.foot[h].z, m.shown.toe[h] = p.toe[h];        // where feet go is settled by stand()
         m.fresh = false;
     }
 
@@ -347,11 +400,13 @@ private:
             reach = glm::length(to) / scale;
             if (reach > 0.05f) want = std::atan2(to.x, to.y);
         }
-        const float turn = std::remainder(want - m.yaw, kTau) * (1 - std::exp(-c.dt * 11));
+        const float turn = std::remainder(want - m.yaw, kTau) * (1 - std::exp(-c.dt * (moving ? 11.0f : 7.5f)));
         m.yaw += turn;
         if (c.dt > 0) m.turning += (std::clamp(turn / c.dt, -5.0f, 5.0f) - m.turning) * std::min(1.0f, c.dt * 8);
         const bool runs = (moving && speed / scale > 1.45f && hurt < 0.3f && !sick) || (e.task == Task::Flee && moving);
         m.run = m.fresh ? (runs ? 1.0f : 0.0f) : m.run + ((runs ? 1.0f : 0.0f) - m.run) * std::min(1.0f, c.dt * 6);
+        if (posing_ < 0 && moving && m.still > 0.2f) m.phase = m.foot[L].down && glm::dot(m.foot[L].at - m.foot[R].at, vec2(std::sin(m.yaw), std::cos(m.yaw))) < 0 ? 0.20f : 0.70f;     // whichever foot is behind goes first
+        m.still = moving ? 0.0f : m.still + c.dt;
         if (posing_ < 0) m.phase = glm::fract(m.phase + moved / scale / glm::mix(kStride, kLope, m.run));
         else m.run = running_ ? 1.0f : 0.0f, m.phase = glm::fract(walked_ / scale / glm::mix(kStride, kLope, m.run));
         const Manner manner = mannerOf(e.seed, build, old, hunter);
@@ -560,13 +615,6 @@ private:
             p.look += t * 0.8f, p.twist += t * 0.3f, p.roll -= t * (0.12f + 0.30f * m.run);
         }
         const bool lies = act == Act::Rest || act == Act::Down;
-        if (!lies && !wading && at.y > 0) {                 // every foot finds its own ground
-            const float sn = std::sin(m.yaw), cs = std::cos(m.yaw), level = c.ground(here);
-            for (int h = 0; h < 2; ++h) {
-                const vec3 f = (p.foot[h] + p.root) * scale;
-                p.foot[h].y += std::clamp((c.ground(here + vec2(f.x * cs + f.z * sn, f.z * cs - f.x * sn)) - level) / scale / who.tall, -0.16f, 0.16f);
-            }
-        }
 
         // --- ease from one action into the next
         const uint32_t doing = static_cast<uint32_t>(act) | static_cast<uint32_t>(held) << 8 | burden << 12;
@@ -578,11 +626,16 @@ private:
             const float t = c.view.orderAge;
             p.jaw = std::max(p.jaw, std::abs(std::sin(t * 17) * std::sin(t * 7.3f + 0.5f)) * (1 - smooth01((t - 0.7f) / 0.3f))), p.frown += 0.3f * (1 - t);
         }
+        const bool changed = m.doing != doing;
         settle(m, p, doing, c.dt);
         Pose q = m.shown;
         if (shiver > 0) q.hips.x += std::sin(c.time * 41) * 0.005f, q.tilt += std::sin(c.time * 37) * 0.03f, q.jaw += 0.10f + 0.10f * std::sin(c.time * 53);
         if (!dead_ && c.dt > 0) for (float& eye : q.shut) eye = std::max(eye, blink(c.time, e.seed));
         q.gaze[0] += 0.45f * noise1(c.time * 1.4f, e.seed + 21), q.gaze[1] += 0.25f * noise1(c.time * 1.1f, e.seed + 22);
+
+        People::stand(m, q, here, scale, moving, changed, lies || m.lie > 0.02f || e.airborne || (posing_ >= 0 && moved < 1e-5f), c.dt);
+        if (!lies && !wading && at.y > 0)                   // every foot finds its own ground
+            for (int h = 0; h < 2; ++h) q.foot[h].y += std::clamp((c.ground(m.foot[h].at) - c.ground(here)) / scale / who.tall, -0.16f, 0.16f) * (1 - m.lie);
 
         // --- hang the meshes on the joints
         mat4 body = place(at, m.yaw, scale);

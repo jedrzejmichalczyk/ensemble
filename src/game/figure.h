@@ -56,5 +56,11 @@ struct Person {                 // one figure to draw, on two legs or on four
     uint8_t level = 0;          // of detail
     void wear(Wear w) { wears |= 1ull << static_cast<int>(w); }
 };
+// Where something bound to this bone is now, given where it was sculpted.
+inline glm::vec3 moved(const Person& p, int bone, glm::vec3 at) {
+    const glm::vec4 v(at, 1);
+    const auto b = static_cast<size_t>(bone) * 3;
+    return {glm::dot(p.bone[b], v), glm::dot(p.bone[b + 1], v), glm::dot(p.bone[b + 2], v)};
+}
 
 }  // namespace game

@@ -54,6 +54,7 @@ Studio mode renders pictures without opening a window:
   --wav FILE.wav   the sound that belongs to those pictures
   --prod           ... in which somebody clicks on what --focus found, once a second
   --blind          ... only the sound and none of the pictures, which is a hundred times faster
+  --steps          ... and write down where heels and balls of the feet are in every picture, to see whether they slide
   --glide H        zoom to this height during the film
   --pan X,Y        ... and move to this place
   --follow         ... or stay with what --focus found (with --look: the one nearest to that place)
@@ -340,7 +341,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
             if (!args.has("--follow")) cam.target = glm::mix(from, to, t);
             else {  // the middle of the picture is where the ground would be at height zero, so look past what stands higher
                 const glm::vec2 at = glm::mix(was, is, alpha);
-                const glm::vec3 seen = cam.atHeight(glm::vec2(cam.screen) * 0.5f, scene.height(world, at));
+                const glm::vec3 seen = cam.atHeight(glm::vec2(cam.screen) * 0.5f, scene.height(world, at) + (cam.height < 6 ? 0.65f : 0.0f));
                 const glm::vec2 want = at + cam.target - glm::vec2(seen.x, seen.z);
                 cam.target = i ? glm::mix(cam.target, want, 0.12f) : want;
             }
@@ -370,6 +371,21 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
             const int n = static_cast<int>(dt * engine::kSampleRate + 0.5f);
             track.resize(track.size() + static_cast<size_t>(n) * 2);
             mixer.mix(track.data() + track.size() - static_cast<size_t>(n) * 2, n);
+        }
+        if (const sim::Entity* e = args.has("--steps") ? world.find(star) : nullptr) {
+            const Person* who = nullptr;
+            const glm::vec3 at(e->pos.x.toFloat(), 0, e->pos.y.toFloat());
+            for (const Person& p : list.people)
+                if (const auto far = [&](const Person& q) { return glm::length(glm::vec2(q.origin.x - at.x, q.origin.z - at.z)); }; !who || far(p) < far(*who)) who = &p;
+            if (who) {
+                std::string line = "step";
+                for (const glm::vec3 p : {glm::vec3(who->origin), moved(*who, FootR, glm::vec3(-0.085f, 0, -0.03f)), moved(*who, ToeR, glm::vec3(-0.085f, 0, 0.075f)), moved(*who, FootL, glm::vec3(0.085f, 0, -0.03f)), moved(*who, ToeL, glm::vec3(0.085f, 0, 0.075f))}) {
+                    char text[64];
+                    SDL_snprintf(text, sizeof text, " %.4f %.4f %.4f", static_cast<double>(p.x), static_cast<double>(p.y), static_cast<double>(p.z));
+                    line += text;
+                }
+                SDL_Log("%s", line.c_str());
+            }
         }
         if (args.has("--blind")) continue;
         cam.lift += (scene.level(world, cam.target) - cam.lift) * 0.12f;

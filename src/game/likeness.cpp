@@ -22,12 +22,6 @@ struct Box {
 };
 
 // Where a spot of the resting body has gone to.
-vec3 moved(const Person& p, int bone, vec3 at) {
-    const vec4 v(at, 1);
-    const auto b = static_cast<size_t>(bone) * 3;
-    return {glm::dot(p.bone[b], v), glm::dot(p.bone[b + 1], v), glm::dot(p.bone[b + 2], v)};
-}
-
 struct Shot { vec3 at{0}; float height = 1, turn = 0, pitch = 0, sharp = 0; };      // what the picture is centred on, how much of it is seen, from where
 }  // namespace
 
