@@ -548,6 +548,7 @@ private:
     void rockfall(const Entity* below = nullptr);
     void sidestep(Entity& e, Vec2 way);
     Fixed tallness(const Entity& e) const;
+    void rollCall();
     void fillGrid();
     template <class F> void nearby(Vec2 p, Fixed radius, F&& f) {   // people and animals whose middle may be this near
         const int r = (radius + 0.5_fx).floor() / 2 + 1, cx = p.x.floor() / 2, cy = p.y.floor() / 2;
@@ -589,7 +590,7 @@ private:
     std::vector<uint32_t> free_;
     std::vector<uint32_t> generation_;
     std::vector<uint16_t> occupant_;                                // tile -> slot
-    std::vector<uint16_t> actors_;                                  // slots of people, animals and buildings
+    std::vector<uint16_t> actors_;                                  // slots of people, animals and buildings, see rollCall. Not saved
     Ground ground_;
     std::vector<uint16_t> burning_;
     Vec2 wind_{0.35_fx, 0.2_fx};

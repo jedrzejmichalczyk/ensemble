@@ -57,6 +57,7 @@ void World::apply(const Command& given) {
     c.at = {clamp(c.at.x, 0, Map::N), clamp(c.at.y, 0, Map::N)};
     c.to = {clamp(c.to.x, 0, Map::N), clamp(c.to.y, 0, Map::N)};
     if (journal_) journal_->orders.push_back({now_, c});
+    rollCall();                                                     // the same people in the same order, whether the game was just loaded or not
     Player& pl = players_[c.player];
     auto pay = [&](Cost k, int sign) {
         if (sign > 0) pl.eat(k.food);

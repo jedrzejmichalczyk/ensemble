@@ -6,7 +6,7 @@
 
 namespace sim {
 namespace {
-constexpr uint32_t kMagic = 0x4E534E45;  // "ENSN"
+constexpr uint32_t kMagic = 0x4F534E45;  // "ENSO"
 }
 
 template <class A> void io(A& a, Command& c) { all(a, c.kind, c.player, c.units, c.target, c.at, c.type, c.tech, c.to); }

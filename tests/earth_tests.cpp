@@ -428,9 +428,106 @@ static void palisadesHold() {
     CHECK(rings == 3);
 }
 
+// An order given straight after loading has to do what it would have done without saving.
+static void savedPitsCount() {
+    World w(3);
+    calm(w);
+    rich(w, 1);
+    const Vec2 at = meadow(w, 1, 10) + Vec2{0.5_fx, 0.5_fx};
+    auto pit = [&](World& in, int k) { in.apply({.kind = Command::Build, .player = 1, .units = crew(w, 1), .at = at + Vec2{Fixed(k % 4 * 2), Fixed(k / 4 * 2)}, .type = Type::TrapPit}); };
+    for (int k = 0; k < kTrapPits; ++k) pit(w, k);
+    w.tick();
+    CHECK(count(w, Type::TrapPit) == kTrapPits);
+    std::optional<World> again = World::load(w.save());
+    CHECK(again.has_value());
+    if (!again) return;
+    pit(w, kTrapPits);
+    pit(*again, kTrapPits);
+    CHECK(count(w, Type::TrapPit) == kTrapPits && count(*again, Type::TrapPit) == kTrapPits);
+    CHECK(w.checksum() == again->checksum());
+}
+
+// The ground is level, its site goes, and in the same moment a child is born to the other tribe in the very same place in memory.
+// Listed twice, it once stopped the world for good.
+static void nobodyIsListedTwice() {
+    World w(3);
+    calm(w);
+    rich(w, 1);
+    rich(w, 2);
+    const_cast<Player&>(w.player(1)).tech[static_cast<size_t>(Tech::BonePicks)] = false;
+    const Vec2 at = meadow(w, 1, 6) + Vec2{2.5_fx, 2.5_fx};
+    const Id fence = dug(w, Type::Fence, at, {crew(w, 1)[0]});       // something to clear away
+    CHECK(w.find(fence));
+    Entity& hearth = *first(w, Type::Hearth, 2);
+    w.apply({.kind = Command::Train, .player = 2, .units = {hearth.id}, .type = Type::Gatherer});
+    CHECK(hearth.queue.size() == 1);
+    w.apply({.kind = Command::Build, .player = 1, .units = {crew(w, 1)[0]}, .at = at, .type = Type::Level, .to = at});
+    const Entity* site = first(w, Type::Level, 1);
+    CHECK(site);
+    if (!site || hearth.queue.empty()) return;
+    const Id id = site->id;
+    int met = 0;
+    for (int i = 0; i < 4000 && !met; ++i) {
+        const Entity* s = w.find(id);
+        if (!s) break;
+        Entity* fire = first(w, Type::Hearth, 2);
+        fire->fuel = 20;
+        fire->queue.front().ticks = s->progress + 1 >= def(Type::Level).makeTicks ? def(Type::Gatherer).makeTicks : 0;
+        w.tick();
+        for (const Event& e : w.events()) met += e.kind == Event::Born && e.player == 2 && !w.find(id);
+        w.clearEvents();
+    }
+    CHECK(met == 1);
+    work(w, 100);
+}
+
+// Any orders at all, good or senseless, in and beyond the valley: nothing breaks, nothing hangs, and the books agree with the land.
+static void anyOrdersWillDo() {
+    constexpr Type kinds[] = {Type::StoragePit, Type::TrapPit, Type::RoastPit, Type::EarthHouse, Type::Fence, Type::Palisade, Type::Gate, Type::Ditch, Type::Level, Type::Level, Type::Hut, Type::Snare};
+    for (uint64_t seed = 1; seed <= 6; ++seed) {
+        World w(seed);
+        Bot a(1, false), b(2, false);
+        Rng rng(static_cast<uint32_t>(seed) * 77);
+        int orders = 0;
+        for (int i = 0; i < 2 * kDayTicks; ++i) {
+            a.think(w);
+            b.think(w);
+            if (i % 3000 == 0) rich(w, 1), rich(w, 2);
+            if (rng.range(0, 59) == 0) {
+                const int p = rng.range(1, 2), far = rng.range(0, 3) ? 14 : 130;
+                const Entity* hearth = first(w, Type::Hearth, p);
+                const std::vector<Id> all = crew(w, p);
+                Command c{.kind = Command::Build, .player = static_cast<uint8_t>(p), .at = hearth ? hearth->pos : Vec2{64, 64}};
+                for (int k = 0; k < 3 && !all.empty(); ++k) c.units.push_back(all[static_cast<size_t>(rng.range(0, static_cast<int>(all.size()) - 1))]);
+                c.type = kinds[rng.range(0, static_cast<int>(std::size(kinds)) - 1)];
+                c.at.x += rng.range(-far, far);
+                c.at.y += rng.range(-far, far);
+                c.to = c.at;
+                c.to.x += rng.range(-15, 15);
+                c.to.y += rng.range(-15, 15);
+                w.apply(c);
+                ++orders;
+            }
+            w.tick();
+            w.clearEvents();
+            if (i % 200) continue;
+            for (const Entity& e : w.entities()) {
+                if (e.type == Type::None || !isBuilding(e.type)) continue;
+                const Tile c = World::cornerFor(e.type, e.pos);
+                for (int k = 0, n = def(e.type).footprint; k < n * n; ++k) CHECK(w.occupantOf({c.x + k % n, c.y + k / n}) == &e);
+            }
+            bool agree = true;
+            for (int y = 0; y <= Map::N; ++y)
+                for (int x = 0; x <= Map::N; ++x) agree &= abs(w.map().vertex(x, y) - w.map().wild(x, y) - Fixed::ratio(w.ground().dug[static_cast<size_t>(y * (Map::N + 1) + x)], 100)) < 0.01_fx;
+            CHECK(agree);
+        }
+        std::printf("  seed %llu: %d orders\n", static_cast<unsigned long long>(seed), orders);
+    }
+}
+
 int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
-        {"terraces", roofsStandLevel}, {"ditches", ditchesStay}, {"frost", frostIsHard}, {"pits", pitsKeepMeat}, {"roasting", stonesRoast}, {"traps", trapsCatch}, {"fences", fencesSort}, {"palisades", palisadesHold}};
+        {"terraces", roofsStandLevel}, {"ditches", ditchesStay}, {"frost", frostIsHard}, {"pits", pitsKeepMeat}, {"roasting", stonesRoast}, {"traps", trapsCatch}, {"fences", fencesSort}, {"palisades", palisadesHold}, {"loading", savedPitsCount}, {"listing", nobodyIsListedTwice}, {"nonsense", anyOrdersWillDo}};
     for (const auto& [name, fn] : tests) {
         if (argc > 1 && std::string(argv[1]) != name) continue;
         std::printf("%s\n", name);

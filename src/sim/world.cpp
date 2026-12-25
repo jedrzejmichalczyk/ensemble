@@ -75,7 +75,8 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
     e.facing = normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx});
     ents_[slot] = std::move(e);
     occupy(ents_[slot], true);
-    if (!isResource(t) && t != Type::Grave) actors_.push_back(static_cast<uint16_t>(slot));
+    // Whoever held this place may have gone only a moment ago, and be listed still. Nobody may be listed twice: `separate` would never end.
+    if (const auto s = static_cast<uint16_t>(slot); !isResource(t) && t != Type::Grave && std::find(actors_.begin(), actors_.end(), s) == actors_.end()) actors_.push_back(s);
     return ents_[slot].id;
 }
 
@@ -107,8 +108,9 @@ bool World::canPlace(int p, Type b, Tile corner) const {
     for (int y = 0; y < n; ++y)
         for (int x = 0; x < n; ++x) {
             const Tile t{corner.x + x, corner.y + y};
+            if (!map_.passableGround(t)) return false;              // outside the valley as well
             const Fixed high = b == Type::Level ? (map_.wild(t.x, t.y) + map_.wild(t.x + 1, t.y + 1)) / 2 : map_.height(t);
-            if (!map_.passableGround(t) || !(walkable(t) || yields(p, b, t)) || !explored(p, t) || (high < 0.08_fx && !isBarrier(b))) return false;
+            if (!(walkable(t) || yields(p, b, t)) || !explored(p, t) || (high < 0.08_fx && !isBarrier(b))) return false;
             lo = min(lo, map_.height(t));
             hi = max(hi, map_.height(t));
         }
@@ -157,11 +159,15 @@ const char* bearing(Vec2 from, Vec2 to) {
     return names[y > 0 ? (x > 0 ? 1 : 3) : (x > 0 ? 7 : 5)];
 }
 
-void World::tick() {
-    ++now_;
+void World::rollCall() {
     actors_.clear();
     for (size_t i = 1; i < ents_.size(); ++i)
         if (const Kind k = def(ents_[i].type).kind; k == Kind::Human || k == Kind::Animal || k == Kind::Building) actors_.push_back(static_cast<uint16_t>(i));
+}
+
+void World::tick() {
+    ++now_;
+    rollCall();
     fillGrid();
     // Indexing (not iterators): spawning during the loop may grow the vector.
     for (size_t i = 1; i < ents_.size(); ++i) {

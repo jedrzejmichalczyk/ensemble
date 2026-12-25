@@ -48,9 +48,9 @@ void World::moveEarth(int x, int y, Fixed by) {
     survey(x, y);
 }
 
-// Corners that cannot be moved: rock, water, and what others stand on.
+// Corners that cannot be moved: rock, water, what others stand on, and the edge of the world.
 bool World::fast(int x, int y, const Entity* but) const {
-    if (map_.wild(x, y) < 0.02_fx) return true;
+    if (x < 0 || y < 0 || x > Map::N || y > Map::N || map_.wild(x, y) < 0.02_fx) return true;
     return std::any_of(std::begin(kRound), std::end(kRound), [&](Tile d) {
         const Tile t{x + d.x, y + d.y};
         if (!map_.passableGround(t)) return true;
@@ -156,6 +156,7 @@ void World::shape(const Entity& site, int left) {
     for (int k = 0; k < 4; ++k) {
         const int x = c.x + k % 2, y = c.y + k / 2, bx = bank.x + k % 2, by = bank.y + k / 2;
         toward(x, y, map_.wild(x, y) - kDeep);
+        if (fast(bx, by, &site)) continue;
         const bool ditch = map_.vertex(bx, by) < map_.wild(bx, by) - 0.05_fx || std::any_of(std::begin(kRound), std::end(kRound), [&](Tile d) {
             const Entity* o = occupantOf({bx + d.x, by + d.y});
             return o && o->type == Type::Ditch;
