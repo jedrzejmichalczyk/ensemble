@@ -48,6 +48,8 @@ All rules live here. No graphics, no libraries, no floating point.
 - **High places** are colder, keep their snow all year, and have storms that follow the hour (`seasons.cpp`).
 - **Burial** (`burial.cpp`): the dead stay in the world as `Type::Grave`, and `Entity::rite` says how far the living have come. A grave takes over the slot of the person, so code that runs after harm was done must ask `isHuman` again.
 - **Neighbours** (`neighbours.cpp`): beads, gifts, and `Player::regard`, what one tribe thinks of the other. The computer chieftain reads it before it raids, returns gifts and feeds hungry friends.
+- **Kin** (`kin.cpp`): `Player::lives` keeps everybody who ever lived in the tribe, with parents, partner and the moments of their life; `Entity::life` is their place in it.
+  Couples, births, mourning and who comes first to help are decided here. Stories are made from the same events as the deeds: `World::emit` passes each on to `remember`.
 - **Culture** (`culture.cpp`): every event passes through `World::emit`, and what is worth telling becomes a `Deed` of the tribe. Tales, paintings and the wall are all made from these.
 - **Beasts** (`hunt.cpp`): how wolves, lions and bears threaten before they attack, standing together, planted spears, and when a beast gives up. What animals do otherwise is in `animals.cpp`.
 - **Courage** (`nerve.cpp`): who notices an enemy, who holds, who runs, picking up spears, and fighting hand to hand.

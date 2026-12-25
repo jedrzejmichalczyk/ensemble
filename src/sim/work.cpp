@@ -60,7 +60,7 @@ void World::gather(Entity& e) {
     if (r->type == Type::Flint && pl.has(Tech::BonePicks) && now_ % 3 == 0) ++speed;
     if (pl.has(Tech::ToolAge) && now_ % 5 == 0) ++speed;
     if ((pl.owed || pl.lean > 1) && now_ % 3 == 0) --speed;
-    if (pl.grief && now_ % 4 == 0) --speed;                // hard to swing an axe with a heavy heart
+    if (e.missing > now_ ? now_ % 2 == 0 : pl.grief && now_ % 4 == 0) --speed;    // hard to swing an axe with a heavy heart, and harder if it was one's own
     if ((e.sick || child(e) || (e.type == Type::Hunter && r->type == Type::Tree)) && now_ % 2 == 0) --speed;  // a spear is no axe
     speed = std::max(speed, 0);
     e.work = Work::Swing;
@@ -271,6 +271,8 @@ void World::tickBuilding(Entity& b) {
     }
     recountPop();
     if (pl.pop >= pl.popCap) return;  // wait for a hut
+    const int mother = motherToBe(b.owner);
+    if (mother < 0) return;           // ... or for whoever has her hands free
     b.queue.erase(b.queue.begin());
     // Step out on the side that faces the rally point.
     const Vec2 want = b.rally.value_or(b.pos + Vec2{0, 4});
@@ -286,7 +288,8 @@ void World::tickBuilding(Entity& b) {
             }
     const uint8_t owner = b.owner;
     const auto rally = b.rally;
-    const Id who = spawn(done.unit, owner, door);  // `b` may dangle from here on
+    const Id who = person(done.unit, owner, door);  // `b` may dangle from here on
+    bear(*get(who), mother);
     get(who)->grownAt = now_ + kChildTicks;
     ++pl.births;
     emit({.kind = Event::Born, .player = owner, .at = door, .who = who, .target = who, .type = done.unit});

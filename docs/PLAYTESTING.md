@@ -59,6 +59,9 @@ So it is not quick hands that save a tribe, but thinking of winter in time. Four
 cold hearth for a third of the winter. The price is time: the bots reach the Tool Age after 31 minutes instead of 22. Bots know neither fear nor
 boredom, so people have to say whether it is fair.
 
+Families changed births, not the odds. A mother has her hands full for a while, so a tribe has about 15 children in nine days instead of 18, and 20 people instead of 21. Asked for
+orders once a minute, today's bot (which saves half of the winter's wood) lost 3 of 24 tribes with families and 2 of 24 without; left alone after the first 20 seconds, 12 and 11.
+
 ## What walls and pits are worth
 
 Measured with two bots in the same valleys (December 2026). On day 6 the first tribe was given a square palisade with four gates round its hearth, or a

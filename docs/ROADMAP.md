@@ -100,7 +100,10 @@ air pass, the length of the grass and the four samples of anti-aliasing.
   that burned fat are known from the Ice Age ([sources](HISTORY.md#stories-music-and-pictures-mixed)). The Inuit, a people of our own time and no window into
   the Ice Age, heated, cooked and melted snow with [seal oil](https://en.wikipedia.org/wiki/Qulliq), while those who lived inland on
   caribou [hardly knew the lamp](https://en.wikisource.org/wiki/The_Caribou_Eskimos/Part_1/Chapter_2) and cooked over small fires.
-- **Bonds.** Couples, parents and children, elders who teach. Losing someone should be felt by particular people.
+- **Bonds** are begun: families, couples, a life story for everybody, and grief for those whose dead they are. Still open: one real strength and one weakness each, elders who teach.
+- **Marrying out.** The key to other people. Nobody pairs with their own kin, so a small tribe runs out of partners after two generations and needs its
+  neighbours: gifts first, then a meeting, then a son or a daughter who goes over to them, or comes. From then on there are cousins in the other camp: they warn, they take people in, and a
+  raid on them costs both sides. The people of Sunghir seem to have lived like that 34,000 years ago ([sources](HISTORY.md#families-mixed)).
 - **Burial and memory** are done: a cave wall, graves with ochre, beads and spears. Still open: scavengers that come for the unburied, giving the fallen back to the neighbours.
 - **A ring of mammoth bones**, as at Kostenki: the great work of a tribe, raised over several winters, where neighbours meet.
 - **Ornaments and gifts** are done. Still open: marriages between the tribes, trade, neighbours who come to help against beasts or strangers.

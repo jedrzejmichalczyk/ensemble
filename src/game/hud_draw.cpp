@@ -365,13 +365,14 @@ void Hud::drawTribe(Ui& ui, const World& w) {
             ui.glyph(glyphOf(w, e), p + (cell - size) / 2, size, stateTint(e, st.time));
         }
         st.regions.push_back({p, vec2(cell), Act::Person, e.id.v});
-        if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, std::string(kNames[e.name]) + (w.child(e) ? ", child" : e.type == Type::Hunter ? ", hunter" : ", gatherer"), p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kBone);
+        if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, std::string(kNames[e.name]) + (w.child(e) ? ", child" : e.type == Type::Hunter ? ", hunter" : ", gatherer") + (kinOf(w.player(me_), e.life).empty() ? "" : ", " + kinOf(w.player(me_), e.life)), p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kBone);
     }
-    for (uint16_t name : w.player(me_).fallen) {
+    for (const int life : w.player(me_).fallen) {
         const vec2 p = spot();
         ui.glyph(engine::GlHandPrint2, p, cell, {0.55f, 0.55f, 0.55f, 0.9f});
-        st.regions.push_back({p, vec2(cell)});
-        if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, std::string(kNames[name]) + ", gone", p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kDim);
+        st.regions.push_back({p, vec2(cell), Act::Life, static_cast<uint32_t>(life)});
+        const std::string known = farewell(w.player(me_), life);
+        if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, kNames[w.player(me_).lives[static_cast<size_t>(life)].name] + (known.empty() ? std::string(", gone") : ", " + known + ", gone"), p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kDim);
     }
 }
 
@@ -454,6 +455,13 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                 if (deed.who == e->name && deed.kind != Deed::Death && deed.kind != Deed::Buried && from > x + 190 * s) ui.glyph(glyphOf(deed), {from, at.y + 20 * s}, 32 * s, kOchre), from -= 36 * s;
         }
         line(role, kOchre);
+        if (mine) {                             // whose they are: a click tells their whole life
+            const std::string kin = upper(kinOf(w.player(me_), e->life));
+            const float from = y - 20 * s;
+            const bool over = st.mouseInside && Region{{x, from}, {wide, 24 * s}}.has(mouse_);
+            if (!kin.empty()) line(kin + ".", over ? kBone : kDim);
+            st.regions.push_back({{x, at.y + 14 * s}, {wide, y - at.y - 34 * s}, Act::Life, static_cast<uint32_t>(e->life)});
+        }
         if (mine) {
             std::string now = doing(w, *e);
             if (e->downed()) now += " (" + clock(std::max(0, static_cast<int>(e->diesAt()) - static_cast<int>(w.now()))) + ")";
@@ -467,6 +475,11 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             meter("Courage", static_cast<float>(e->nerve) / 100, e->nerve < kWavers ? kRed : kMoss, e->scared(w.now()) ? "broken" : e->nerve < kWavers ? "wavers" : "steady");
         std::string rest;
         if (!w.child(*e) && !e->sick) rest = e->darts ? std::to_string(e->darts) + (e->darts == 1 ? " spear to throw." : " spears to throw.") : "No spears left to throw.";
+        if (e->missing > w.now() && !e->sick) {
+            const std::vector<Moment>& story = w.player(me_).lives[static_cast<size_t>(e->life)].story;
+            const auto last = std::find_if(story.rbegin(), story.rend(), [](const Moment& m) { return m.kind == Moment::Lost; });
+            if (last != story.rend()) rest = std::string("Mourns ") + kNames[w.player(me_).lives[static_cast<size_t>(last->who)].name] + " and works half as fast.";
+        }
         if (e->sick) rest = w.child(*e) ? "A fever. Needs the fire and a grown-up at their side." : "Ill. Rest by a fire, in a hut or a cave.";
         if (e->cargo) rest += (rest.empty() ? "Carries " : " Carries ") + std::to_string(e->cargo) +
                               (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : std::string(" ") + wordFor(e->cargoFrom));
@@ -770,7 +783,7 @@ void Hud::drawKeys(Ui& ui) {
         {"N", "point to plants, snares, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
         {"B   D", "build, dig and fence; then the letter on the plan"}, {"Return", "put it down there; a fence: here it begins, there it ends"}, {"A  F  G  S  R", "attack, set fire, stand together, stop, rest"},
         {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
-        {"Y", "what the tribe remembers"}, {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
+        {"Y   U", "what the tribe remembers, and who its people are"}, {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
     const vec2 size = vec2(1420, 640) * s, at = (st.screen - size) * 0.5f;
     ui.slab(at, size);
     centred(ui, "The keys", {st.screen.x / 2, at.y + 66 * s}, 48 * s, kBone, Font::Title);
@@ -821,7 +834,117 @@ void Hud::drawWall(Ui& ui, const World& w) {
         centred(ui, text.substr(0, cut), {mid, cell.y + 165 * s}, 20 * s, ink);
         if (cut != std::string::npos) centred(ui, text.substr(cut + 1), {mid, cell.y + 186 * s}, 20 * s, ink);
     }
-    centred(ui, "Painted deeds stay for good. The pale ones are only told, and the least of them are forgotten.", {st.screen.x / 2 - 110 * s, at.y + size.y - 46 * s}, 22 * s, kDim);
+    centred(ui, "Painted deeds stay for good. The pale ones are only told, and the least of them are forgotten.", {st.screen.x / 2 - 240 * s, at.y + size.y - 46 * s}, 22 * s, kDim);
+}
+
+// The families, the oldest at the top, and on the right the life of the one that was chosen.
+void Hud::drawKin(Ui& ui, const World& w) {
+    State& st = *state_;
+    const float s = st.s;
+    const Player& us = w.player(me_);
+    const std::vector<Life>& all = us.lives;
+    const vec2 size = vec2(1480, 830) * s, at = (st.screen - size) * 0.5f;
+    ui.slab(at, size);
+    centred(ui, "Who we are", {at.x + 505 * s, at.y + 68 * s}, 50 * s, kOchre, Font::Title);
+    const int n = static_cast<int>(all.size());
+    if (!n) return;
+    const auto of = [&](int i) -> const Life& { return all[static_cast<size_t>(i)]; };
+    // Everybody stands below their parents and beside their partner.
+    std::vector<int> row(all.size());
+    for (bool moved = true; moved;) {
+        moved = false;
+        for (int i = 0; i < n; ++i) {
+            int r = row[static_cast<size_t>(i)];
+            for (const int up : {of(i).mother, of(i).father}) if (up >= 0) r = std::max(r, row[static_cast<size_t>(up)] + 1);
+            if (of(i).mate >= 0) r = std::max(r, row[static_cast<size_t>(of(i).mate)]);
+            if (r != row[static_cast<size_t>(i)] && r < n) row[static_cast<size_t>(i)] = r, moved = true;
+        }
+    }
+    const int deep = *std::max_element(row.begin(), row.end()), top = std::max(0, deep - 4), rows = deep - top + 1;
+    std::vector<float> across(all.size(), 500.0f);
+    const float tall = std::min(150.0f, 640.0f / static_cast<float>(rows));
+    float face = std::min(76.0f, tall - 50);
+    std::vector<std::vector<int>> lines(static_cast<size_t>(rows));
+    for (int r = top; r <= deep; ++r) {
+        std::vector<int>& line = lines[static_cast<size_t>(r - top)];
+        for (int i = 0; i < n; ++i) if (row[static_cast<size_t>(i)] == r) line.push_back(i);
+        const auto place = [&](int i) {         // under the parents, or beside whoever has some
+            const Life& l = of(i);
+            const int one = l.mother >= 0 ? l.mother : l.father, two = l.father >= 0 ? l.father : l.mother;
+            if (one >= 0) return (across[static_cast<size_t>(one)] + across[static_cast<size_t>(two)]) / 2;
+            if (l.mate >= 0 && of(l.mate).mother >= 0) return (across[static_cast<size_t>(of(l.mate).mother)] + across[static_cast<size_t>(of(l.mate).father)]) / 2 + 0.1f;
+            return 500.0f;
+        };
+        std::stable_sort(line.begin(), line.end(), [&](int a, int b) { return place(a) < place(b); });
+        for (size_t k = 0; k + 1 < line.size(); ++k) {     // partners move together where they can
+            const auto mate = std::find(line.begin() + static_cast<long>(k) + 1, line.end(), of(line[k]).mate);
+            if (mate != line.end()) std::rotate(line.begin() + static_cast<long>(k) + 1, mate, mate + 1), ++k;
+        }
+        const float step = std::min(118.0f, 930.0f / static_cast<float>(line.size()));
+        face = std::min(face, step - 10);
+        for (size_t k = 0; k < line.size(); ++k) across[static_cast<size_t>(line[k])] = 505 + (static_cast<float>(k) - static_cast<float>(line.size() - 1) / 2) * step;
+    }
+    const auto spot = [&](int i) { return at + vec2(across[static_cast<size_t>(i)], 150 + static_cast<float>(row[static_cast<size_t>(i)] - top) * tall) * s; };
+    if (st.chosen < 0 || st.chosen >= n || row[static_cast<size_t>(st.chosen)] < top) st.chosen = lines[0][0];
+    const auto near = [&](int i) { return i == st.chosen || kinship(us, st.chosen, i) != Kin::None; };
+    const float half = face * 0.5f * s;
+    for (int i = 0; i < n; ++i) {               // who came from whom
+        const Life& l = of(i);
+        if (row[static_cast<size_t>(i)] < top) continue;
+        if (l.mate > i && row[static_cast<size_t>(l.mate)] == row[static_cast<size_t>(i)]) {
+            const vec4 ink = near(i) && near(l.mate) ? kOchre : vec4(kOchre.r, kOchre.g, kOchre.b, 0.35f);
+            const vec2 a = spot(i), b = spot(l.mate), dip(0, std::abs(a.x - b.x) > 125 * s ? half + 7 * s : 0);
+            ui.stroke(a + dip, b + dip, 2.4f * s, 2.4f * s, ink);
+        }
+        const int one = l.mother >= 0 ? l.mother : l.father, two = l.father >= 0 ? l.father : l.mother;
+        if (one < 0 || row[static_cast<size_t>(one)] < top) continue;
+        const bool close = i == st.chosen || one == st.chosen || two == st.chosen;
+        const vec4 ink = close ? kBone : vec4(kDim.r, kDim.g, kDim.b, 0.30f);
+        const vec2 from = std::abs(spot(one).x - spot(two).x) < 125 * s ? (spot(one) + spot(two)) * 0.5f : spot(one), to = spot(i) - vec2(0, half + 2 * s);
+        ui.stroke(from + vec2(0, one == two ? half + 24 * s : 3 * s), to, 1.6f * s, 1.6f * s, ink);
+    }
+    for (int i = 0; i < n; ++i) {
+        if (row[static_cast<size_t>(i)] < top) continue;
+        const Life& l = of(i);
+        const vec2 p = spot(i) - half, box = vec2(2 * half);
+        st.choices.push_back({p, box, Act::Life, static_cast<uint32_t>(i)});
+        const bool over = st.keys ? st.choices.size() - 1 == st.focus : st.mouseInside && Region{p, box}.has(mouse_);
+        ui.rect(p - 3 * s, box + 6 * s, i == st.chosen ? kBone : over ? kOchre : kShade, 12 * s);
+        const Entity* e = l.gone ? nullptr : w.bodyOf(me_, i);
+        if (!e) {
+            ui.rect(p, box, {0.10f, 0.075f, 0.055f, 1}, 10 * s);
+            ui.glyph(engine::GlHandPrint2, p + half * 0.2f, half * 1.6f, {0.62f, 0.30f, 0.20f, 0.9f});
+        } else if (!drawFace(ui, w, *e, p, 2 * half)) {
+            ui.rect(p, box, {0.10f, 0.075f, 0.055f, 1}, 10 * s);
+            ui.glyph(glyphOf(w, *e), p + half * 0.2f, half * 1.6f, kBone);
+        }
+        const std::string name = kNames[l.name];
+        const float px = 20 * s;
+        const vec2 under(spot(i).x, spot(i).y + half + 19 * s);
+        ui.rect({under.x - ui.textWidth(name, px) / 2 - 4 * s, under.y - 16 * s}, {ui.textWidth(name, px) + 8 * s, 21 * s}, {0.07f, 0.05f, 0.035f, 0.85f}, 4 * s);
+        centred(ui, name, under, px, i == st.chosen ? kBone : l.gone ? kDim : vec4(0.85f, 0.76f, 0.62f, 1));
+        st.regions.push_back({p, box + vec2(0, 24 * s), Act::Life, static_cast<uint32_t>(i)});
+    }
+
+    const Life& l = of(st.chosen);
+    const Entity* e = l.gone ? nullptr : w.bodyOf(me_, st.chosen);
+    const float x = at.x + 1030 * s, wide = 400 * s, low = at.y + 730 * s;
+    ui.rect({x - 24 * s, at.y + 40 * s}, {2 * s, 690 * s}, {kDim.r, kDim.g, kDim.b, 0.35f});
+    float y = at.y + 84 * s;
+    write(ui, kNames[l.name], {x, y}, 46 * s, l.gone ? kDim : kBone, Font::Title);
+    y += 34 * s;
+    if (const std::string kin = upper(kinOf(us, st.chosen)); !kin.empty()) y = paragraph(ui, kin + ".", {x, y}, wide, 23 * s, kOchre) + 2 * s;
+    if (e) y = paragraph(ui, wayOf(*e, w.child(*e)), {x, y}, wide, 21 * s, kDim) + 2 * s;
+    y += 14 * s;
+    std::vector<std::pair<int, std::string>> told{{l.day, l.came ? "Saw our fire and stayed" : l.mother >= 0 && l.day > 1 ? "Was born" : "Came here with the first of us"}};
+    for (const Moment& m : l.story) told.push_back({m.day, sim::told(us, st.chosen, m)});
+    if (l.gone) told.push_back({l.gone, std::string("Died: ") + (*fate(l.end) ? fate(l.end) : "nobody knows how")});
+    const size_t room = static_cast<size_t>(std::max(3.0f, (low - y) / (44 * s))), skip = told.size() > room ? told.size() - room : 0;
+    if (skip) { write(ui, "And before that, much more.", {x, y}, 20 * s, kDim); y += 28 * s; }
+    for (size_t i = skip; i < told.size() && y < low; ++i) {
+        write(ui, "Day " + std::to_string(told[i].first), {x, y}, 20 * s, kDim);
+        y = paragraph(ui, told[i].second + ".", {x + 74 * s, y}, wide - 74 * s, 23 * s, l.gone && i + 1 == told.size() ? kRed : kBone) + 5 * s;
+    }
 }
 
 void Hud::drawOverlay(Ui& ui, const World& w) {
@@ -874,7 +997,9 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
     st.regions.push_back({{0, 0}, st.screen});
     if (st.help) { drawKeys(ui); return; }
     if (st.wall) {
-        drawWall(ui, w);
+        if (st.kin) drawKin(ui, w);
+        else drawWall(ui, w);
+        choice(st.kin ? "What happened" : "Who we are", {st.screen.x / 2 + (st.kin ? 375 : 380) * s, st.screen.y / 2 + 362 * s}, 220, st.kin ? Act::Wall : Act::Kin);
         choice("Back", {st.screen.x / 2 + 590 * s, st.screen.y / 2 + 362 * s}, 180, Act::Continue);
         return;
     }
@@ -899,9 +1024,12 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         for (size_t i = 0; i < n; ++i) {
             const size_t row = i / across, here = std::min(across, n - row * across);
             const float x = mid + (static_cast<float>(i % across) - static_cast<float>(here - 1) / 2) * 290 * s, y = first + step * static_cast<float>(row) + 48 * s, a = shown(1.3f + 0.45f * static_cast<float>(i));
-            const char* name = kNames[pl.fallen[i]];
+            const Life& l = pl.lives[static_cast<size_t>(pl.fallen[i])];
+            const char* name = kNames[l.name];
             ui.painted(name, {x - ui.paintedWidth(name, 40 * s) / 2, y}, 40 * s, {0.86f, 0.45f, 0.18f, a}, 1.15f);
-            if (i < pl.ends.size()) centred(ui, fate(pl.ends[i]), {x, y + 29 * s}, 23 * s, faint(kBone, 0.75f * a));
+            const std::string known = step > 88 * s ? farewell(pl, pl.fallen[i]) : "";
+            if (!known.empty()) centred(ui, known, {x, y + 27 * s}, 22 * s, faint(kBone, 0.95f * a));
+            centred(ui, fate(l.end), {x, y + (known.empty() ? 28 : 48) * s}, 20 * s, faint(kBone, 0.6f * a));
         }
         for (size_t i = 0; i < dawns; ++i) choice(mornings[i], {mid + (static_cast<float>(i) - static_cast<float>(dawns - 1) / 2) * 262 * s, bottom - 108 * s}, 250, Act::Morning, static_cast<uint32_t>(i));
         choice(won ? "Stay a while" : "Begin again", {mid - 250 * s, bottom - 42 * s}, 220, won ? Act::Continue : Act::Again);
@@ -932,8 +1060,10 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
             const size_t cols = 4;
             for (size_t i = 0; i < pl.fallen.size() && i < 20; ++i) {
                 const float cx = mid + (static_cast<float>(i % cols) - 1.5f) * 200 * s, cy = y + (38 + static_cast<float>(i / cols) * 50) * s;
-                centred(ui, kNames[pl.fallen[i]], {cx, cy}, 25 * s, kBone);
-                if (i < pl.ends.size()) centred(ui, fate(pl.ends[i]), {cx, cy + 20 * s}, 18 * s, kDim);
+                const Life& l = pl.lives[static_cast<size_t>(pl.fallen[i])];
+                const std::string known = farewell(pl, pl.fallen[i]);
+                centred(ui, kNames[l.name], {cx, cy}, 25 * s, kBone);
+                centred(ui, known.empty() ? fate(l.end) : known, {cx, cy + 20 * s}, 18 * s, kDim);
             }
         }
         if (won) {

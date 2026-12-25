@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <string_view>
 #include "sim/fixed.h"
 
 namespace sim {
@@ -18,6 +19,7 @@ constexpr int kChildTicks = kDayTicks * 3 / 2;     // a childhood lasts a day an
 constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved; halved with every further fall
 constexpr int kTendTicks = 5 * kTicksPerSecond;
 constexpr int kGriefTicks = 120 * kTicksPerSecond;
+constexpr int kMissing = kDayTicks;                  // how long their own people are heavy-hearted, see kin.cpp
 constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
 constexpr int kWinterFire = 3;                       // armfuls a fire eats in a hard winter where a gentle one takes one
@@ -227,8 +229,18 @@ inline constexpr const char* kNames[] = {
     "Ash", "Wila", "Gur", "Tamsin", "Eko", "Rowan", "Skar", "Oona", "Brin", "Kaya", "Dov", "Marra", "Pell", "Suri", "Thorn", "Vala",
     "Arn", "Bryn", "Cade", "Dara", "Esk", "Fia", "Garr", "Hesta", "Inka", "Joss", "Kell", "Liv", "Moss", "Nild", "Orla", "Pike",
     "Quill", "Reva", "Sten", "Tove", "Una", "Varg", "Wren", "Yric", "Zel", "Birk", "Cora", "Dunn", "Elva", "Finn", "Greta", "Hob",
-    "Ilse", "Jorn", "Kestrel", "Lark", "Mab", "Nock", "Olin", "Petra", "Runa", "Sigg", "Tarn", "Ursa"};
+    "Ilse", "Jorn", "Kestrel", "Lark", "Mab", "Nock", "Olin", "Petra", "Runa", "Sigg", "Tarn", "Ursa",
+    "Alma", "Bo", "Dagny", "Edda", "Falk", "Gerd", "Hild", "Ivo", "Juna", "Kari", "Loke", "Meret", "Nils", "Odd", "Pia", "Rask",
+    "Saga", "Tor", "Ylva", "Asta", "Bera", "Cuan", "Disa", "Egil", "Frode", "Hanne", "Isak", "Jutta", "Leif", "Milla", "Njal", "Osk"};
 constexpr int kNameCount = static_cast<int>(sizeof(kNames) / sizeof(kNames[0]));
+constexpr bool her(int name) {      // a woman's name?
+    constexpr std::string_view hers[] = {"Bena", "Isha", "Sefa", "Nuri", "Yara", "Emi", "Lune", "Ansa", "Mika", "Ulla", "Sorrel", "Ama", "Ibi", "Zuri", "Fenna", "Nema",
+        "Wila", "Tamsin", "Oona", "Kaya", "Marra", "Suri", "Vala", "Bryn", "Dara", "Fia", "Hesta", "Inka", "Liv", "Nild", "Orla", "Reva", "Tove",
+        "Una", "Wren", "Zel", "Cora", "Elva", "Greta", "Ilse", "Kestrel", "Lark", "Mab", "Petra", "Runa", "Ursa",
+        "Alma", "Dagny", "Edda", "Gerd", "Hild", "Juna", "Kari", "Meret", "Pia", "Saga", "Ylva", "Asta", "Bera", "Disa", "Hanne", "Jutta", "Milla"};
+    for (const std::string_view n : hers) if (n == kNames[name % kNameCount]) return true;
+    return false;
+}
 
 // Gathering happens in strokes, so what the player sees is exactly what the economy does:
 // a stroke lasts `cycle` ticks and pays out on tick `strike`.

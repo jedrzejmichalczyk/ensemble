@@ -16,7 +16,7 @@ using glm::vec2, glm::vec3, glm::vec4;
 inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;
@@ -147,6 +147,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Untold: return "Everything worth telling is on the wall already.";
         case Deny::Late: return "Too late for this evening.";
         case Deny::Frozen: return "The ground is frozen hard: digging takes four times as long. A fire close by would thaw it.";
+        case Deny::Parents: return "Every mother has a small one in her arms, or there is no couple. In the evening, by the fire, the grown and the lonely find each other.";
         case Deny::Unknown: return "We do not know where others live. Send a hunter to look, or wait for a clear morning.";
         case Deny::None: break;
     }
@@ -180,6 +181,8 @@ inline int glyphOf(const Deed& d) {
     return engine::GlSpiral;
 }
 
+inline std::string upper(std::string s) { if (!s.empty()) s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0]))); return s; }
+
 // What they are like. Nothing comes of it, but it is good to know with whom one is dealing.
 inline const char* wayOf(const Entity& e, bool child) {
     static constexpr const char* kYoung[] = {"Asks why.", "Collects feathers.", "Wants to be a wolf.", "Is not tired at all.", "Has lost two teeth and is proud of it.", "Throws stones at the lake until it gives up."};
@@ -205,20 +208,6 @@ inline std::string fameOf(const World& w, const Entity& e) {
     return best->type == Type::Mammoth ? "slayer of mammoths" : best->type == Type::Bear ? "slayer of bears" : best->type == Type::Lion ? "slayer of lions" : best->type == Type::Wolf ? "slayer of wolves" : "";
 }
 
-inline const char* fate(Cause c) {
-    switch (c) {
-        case Cause::Spear: return "a spear";
-        case Cause::Claws: return "beasts";
-        case Cause::Cold: return "the cold";
-        case Cause::Hunger: return "hunger";
-        case Cause::Illness: return "a fever";
-        case Cause::Trunk: return "a tree";
-        case Cause::Rock: return "falling rocks";
-        case Cause::Fire: return "fire";
-        case Cause::Fall: return "a fall";
-        default: return "";
-    }
-}
 // Where the tribe is: in the mountains the weather at home says little.
 inline sim::Vec2 middleOf(const World& w, int player) {
     sim::Vec2 sum;
@@ -232,7 +221,8 @@ struct Hud::State {
     vec2 screen{1600, 900};
     float s = 1;                    // UI scale
     float time = 0;
-    bool buildMenu = false, digMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, canContinue = false;
+    bool buildMenu = false, digMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, kin = false, canContinue = false;
+    int chosen = -1;                // whose life is told, a place in Player::lives
     Type placing = Type::None;
     bool drawing = false, held = false;                 // a line or an area, the button still down; it begins at ...
     vec2 drawnFrom{0};

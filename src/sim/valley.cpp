@@ -12,11 +12,8 @@ void World::settleValley() {
         const Id fire = spawn(Type::Hearth, p, c);
         get(fire)->progress = def(Type::Hearth).makeTicks;
         get(fire)->fuel = fuelRoom(Type::Hearth);
-        for (int i = 0; i < 5; ++i) {
-            const Vec2 off[5] = {{-2, 2}, {-1, 3}, {0, 3}, {1, 3}, {2, 2}};
-            spawn(Type::Gatherer, p, c + off[i]);
-        }
-        spawn(Type::Hunter, p, c + Vec2{3, 0});
+        const Vec2 six[] = {c + Vec2{-2, 2}, c + Vec2{-1, 3}, c + Vec2{0, 3}, c + Vec2{1, 3}, c + Vec2{2, 2}, c + Vec2{3, 0}};
+        family(p, six, 1);
         s.cluster(Type::BerryBush, s.around(c, 7), 6);
         s.cluster(Type::Flint, s.around(c, 10), 4);
         s.cluster(Type::Tree, s.around(c, 8), 9);

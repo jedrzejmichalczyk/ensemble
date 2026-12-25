@@ -62,16 +62,6 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
     e.born = now_;
     e.darts = t == Type::Hunter ? 3 : 1;
     e.seed = rng_.next();
-    if (isHuman(t)) {
-        // Do not reuse a name while someone who bears it is alive or mourned.
-        for (int tries = 0; tries < 40; ++tries) {
-            e.name = static_cast<uint16_t>(rng_.range(0, kNameCount - 1));
-            const auto& gone = players_[owner].fallen;
-            bool taken = std::find(gone.begin(), gone.end(), e.name) != gone.end();
-            for (const Entity& o : ents_) taken |= isHuman(o.type) && o.name == e.name;
-            if (!taken) break;
-        }
-    }
     e.facing = normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx});
     ents_[slot] = std::move(e);
     occupy(ents_[slot], true);
@@ -140,6 +130,21 @@ Fixed World::gap(Vec2 from, const Entity& to) const {
     return max(distance(from, to.workPos()) - def(to.type).radius, 0);
 }
 
+const char* fate(Cause c) {
+    switch (c) {
+        case Cause::Spear: return "a spear";
+        case Cause::Claws: return "beasts";
+        case Cause::Cold: return "the cold";
+        case Cause::Hunger: return "hunger";
+        case Cause::Illness: return "a fever";
+        case Cause::Trunk: return "a falling tree";
+        case Cause::Rock: return "falling rocks";
+        case Cause::Fire: return "the fire";
+        case Cause::Fall: return "a fall";
+        default: return "";
+    }
+}
+
 std::string listed(const Parts& p) {
     std::string s;
     const auto add = [&](int n, const char* what) { if (n) s += ", " + std::to_string(n) + what; };
@@ -161,7 +166,7 @@ const char* bearing(Vec2 from, Vec2 to) {
 
 std::string whatEndedThem(const Player& p) {
     int of[static_cast<size_t>(Cause::Fall) + 1] = {};
-    for (Cause c : p.ends) ++of[static_cast<size_t>(c)];
+    for (int i : p.fallen) ++of[static_cast<size_t>(p.lives[static_cast<size_t>(i)].end)];
     const int cold = of[static_cast<size_t>(Cause::Cold)] + of[static_cast<size_t>(Cause::Illness)], hunger = of[static_cast<size_t>(Cause::Hunger)];
     const int beasts = of[static_cast<size_t>(Cause::Claws)], spears = of[static_cast<size_t>(Cause::Spear)], most = std::max({cold, hunger, beasts, spears});
     if (!most) return "";
@@ -210,6 +215,7 @@ void World::tick() {
     fleeFire();
     weather();
     if (dayTick() == kMealtime) eveningMeal();
+    pairUp();
     tales();
     neighbours();
     burials();

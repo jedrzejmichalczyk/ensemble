@@ -54,7 +54,9 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
                          hunt WHO #id tears a building down instead: slow, but it hides nothing
   rest WHO               stop WHO
   hold WHO               stand together, spears planted: beasts think twice, and a charging one runs onto the points
-  child                  raise a child at the hearth
+  child                  raise a child at the hearth. Needs a couple whose youngest is no longer in arms; couples find each other
+                         in the evening by the fire, never among their own kin
+  life NAME              who somebody is and what they have been through, the dead too
   beads                  somebody strings a strand of beads in the workshop (4 bones, 40 s, faster in winter)
   lay beads|spear        puts something into the grave of the next of your dead before it is closed: less grief, braver mourners
   give beads|furs|food   somebody carries a gift to the rivals (1 strand, 6 furs or 60 food). Friends do not raid and help in hunger; it fades by 3 of 100 a day
@@ -165,7 +167,8 @@ struct Game {
             if (e.kind == Event::PlayerFallen) s = e.player == kMe ? "*** YOUR TRIBE HAS FALLEN *** " + whatEndedThem(w.player(kMe)) : "*** THE RIVAL TRIBE HAS FALLEN. YOU WIN ***", bad = true;
             else if (e.player != kMe) continue;
             else switch (e.kind) {
-                case Event::Born: s = nameOf(e.target) + " is born"; break;
+                case Event::Born: s = nameOf(e.target) + " is born, " + kinOf(w.player(kMe), w.find(e.target)->life); break;
+                case Event::Paired: s = nameOf(e.who) + " and " + nameOf(e.target) + " are a couple now"; break;
                 case Event::Grown: s = nameOf(e.target) + " is grown"; break;
                 case Event::Trained: s = nameOf(e.who) + " is now a hunter"; break;
                 case Event::Downed: s = "! " + nameOf(e.target) + " has fallen at " + at(e.at) + " (" + (w.find(e.who) ? nameOf(e.who) : e.value ? "HUNGER" : e.cause == Cause::Trunk ? "a FALLING TREE" : e.cause == Cause::Rock ? "a BOULDER" : e.cause == Cause::Fire ? "FIRE" : e.cause == Cause::Fall ? "A FALL" : "cold or illness") + "), 45 s to save them"; bad = true; break;
@@ -175,7 +178,7 @@ struct Game {
                 case Event::Unearthed: s = "the roasting pit is opened: " + std::to_string(e.value) + " food"; break;
                 case Event::Breached: s = "! your " + lower(def(e.type).name) + " is broken through at " + at(e.at); bad = e.type != Type::Fence; break;
                 case Event::Death: if (isBarrier(e.type)) break; s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
-                case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: send an adult to sit with them by the fire (help WHO NAME)" : " is ill"); bad |= w.find(e.target) && w.child(*w.find(e.target)); break;
+                case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: " + (e.who ? nameOf(e.who) + " goes to sit with them" : std::string("send an adult to sit with them by the fire (help WHO NAME)")) : " is ill"); bad |= w.find(e.target) && w.child(*w.find(e.target)); break;
                 case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
                 case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
                 case Event::FireLit: s = "fire lit at " + at(e.at); break;
@@ -228,7 +231,8 @@ struct Game {
                 case Event::ColdEmbers: s = "! the embers have died, a new fire takes five times as long"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 4", "the ground is frozen, digging takes four times as long unless a campfire burns close by"};
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 4", "the ground is frozen, digging takes four times as long unless a campfire burns close by", "no mother for a child now: each has a small one in her arms, or there is no couple"};
+                    static_assert(std::size(why) == static_cast<size_t>(Deny::Parents) + 1);
                     s = std::string(e.value == static_cast<int>(Deny::Far) || e.value == static_cast<int>(Deny::Frozen) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
@@ -334,6 +338,17 @@ struct Game {
             w.apply({.kind = Command::Pack, .player = kMe, .units = {b->id}, .type = what == "food" ? Type::BerryBush : what == "wood" ? Type::Tree : Type::None});
             hear();
             return;
+        }
+        if (verb == "life") {                                       // LIFE NAME: what they have been through
+            in >> what;
+            const Player& p = w.player(kMe);
+            for (size_t i = 0; i < p.lives.size(); ++i) {
+                if (lower(kNames[p.lives[i].name]) != lower(what)) continue;
+                news += "  " + std::string(kNames[p.lives[i].name]) + ": " + kinOf(p, static_cast<int>(i)) + "\n";
+                for (const Moment& m : p.lives[i].story) news += "    day " + std::to_string(m.day) + ": " + told(p, static_cast<int>(i), m) + "\n";
+                return;
+            }
+            return fail("nobody of that name ever lived here");
         }
         if (verb == "beads" || verb == "give") {
             in >> what;
@@ -487,7 +502,7 @@ struct Game {
         if (p.grief) o << "MOURNING for " << p.grief / kTicksPerSecond << " s more: slower work\n";
         if (!p.fallen.empty()) {
             o << "the dead:";
-            for (uint16_t n : p.fallen) o << ' ' << kNames[n];
+            for (int i : p.fallen) o << ' ' << kNames[p.lives[static_cast<size_t>(i)].name] << " (" << fate(p.lives[static_cast<size_t>(i)].end) << (farewell(p, i).empty() ? "" : "; ") << farewell(p, i) << ')';
             o << '\n';
         }
         o << "known:";
@@ -498,6 +513,8 @@ struct Game {
             o << "  " << kNames[e.name] << (w.child(e) ? " (child)" : e.type == Type::Hunter ? " (hunter)" : "") << " at " << at(e.pos) << ": " << taskName(e.task);
             if (const Entity* t = w.find(e.target)) o << " -> " << nameOf(t->id);
             o << ", hp " << e.hp << "/" << def(e.type).hp;
+            if (const std::string kin = kinOf(p, e.life); !kin.empty()) o << ", " << kin;
+            if (e.missing > w.now()) o << ", MOURNS, works half as fast";
             if (e.warmth < 700) o << ", warmth " << e.warmth / 10 << "%";
             if (e.tired > 250) o << (e.tired > 850 ? ", SPENT" : e.tired > 550 ? ", weary" : ", tired");
             if (e.sick) o << ", ILL " << e.sick / kTicksPerSecond << " s";
@@ -636,11 +653,6 @@ template <class F> void crew(int n, F&& job) {
 
 // --- many crossings ---------------------------------------------------------------------------------
 
-const char* causeName(Cause c) {
-    constexpr const char* names[] = {"nothing known", "spears", "beasts", "cold", "hunger", "illness", "trees", "rocks", "fire", "falls"};
-    return names[static_cast<size_t>(c)];
-}
-
 struct Trip { int left = 0, came = 0, born = 0, far = 0, camps = 0, food = 0, wood = 0; double minutes = 0; std::vector<Cause> ends; };
 
 Trip trip(uint64_t seed, Leader leader) {
@@ -657,7 +669,7 @@ Trip trip(uint64_t seed, Leader leader) {
     t.came = p.arrived ? p.pop : 0;
     t.far = p.farthest;
     t.minutes = (w.now() - from) / 1200.0;
-    t.ends = p.ends;
+    for (int i : p.fallen) t.ends.push_back(p.lives[static_cast<size_t>(i)].end);
     t.camps = leader.camps;
     t.food = p.eats();
     t.wood = p.wood;
@@ -675,7 +687,7 @@ int cross(int seeds, bool each) {
         std::map<std::string, int> ends;
         for (int s = 0; s < seeds; ++s) {
             const Trip& t = all[static_cast<size_t>(l * seeds + s)];
-            for (Cause c : t.ends) ++ends[causeName(c)];
+            for (Cause c : t.ends) ++ends[fate(c)];
             camps += t.camps;
             if (each) std::printf("   valley %2d: %d of %d came through, %.1f min, reached %d%%, %d camps\n", s + 1, t.came, t.left, t.minutes, t.far, t.camps);
             if (!t.came) { far += t.far; continue; }

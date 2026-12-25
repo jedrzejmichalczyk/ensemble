@@ -200,7 +200,13 @@ void World::sicken(Entity& e) {
     if (e.sick || e.downed()) return;
     e.sick = kSickTicks;
     e.pushed = false;
-    emit({.kind = Event::Sick, .player = e.owner, .at = e.pos, .target = e.id});
+    Entity* own = child(e) ? ownPeople(e) : nullptr;                // mother or father come by themselves; if they are far, somebody has to be sent
+    if (own) {
+        const Type habit = own->lastWork;
+        assign(*own, e);
+        own->lastWork = habit;
+    }
+    emit({.kind = Event::Sick, .player = e.owner, .at = e.pos, .who = own ? own->id : Id{}, .target = e.id});
 }
 
 void World::feel(Entity& e) {
@@ -247,14 +253,18 @@ void World::feel(Entity& e) {
     const bool resting = e.task == Task::Rest && (fire || (child(e) ? cosy : roof)) && e.path.empty();
     if (e.sick && child(e)) {
         // A child gets through a fever by the fire with a grown-up at its side, and hardly ever alone. Anybody will do.
-        bool carer = false;
+        const Entity* carer = nullptr;
         for (uint16_t slot : actors_) {
             Entity& h = ents_[slot];
             if (h.owner != e.owner || !isHuman(h.type) || h.downed() || h.sick || child(h)) continue;
-            carer |= h.task == Task::Tend && h.target == e.id;
+            if (h.task == Task::Tend && h.target == e.id) carer = &h;
         }
         const bool held = carer && resting;
         e.sick = std::max(0, e.sick - (held ? 25 : 10));
+        if (!e.sick) {
+            remember(e.owner, e.life, {.kind = Moment::Fever, .who = carer ? carer->life : -1});
+            if (carer) remember(e.owner, carer->life, {.kind = Moment::Sat, .who = e.life});
+        }
         if (!held && beat % (resting ? 6 : 3) == 0) {
             hurt(e, 1, Cause::Illness);
             if (e.downed()) return;
@@ -340,7 +350,7 @@ void World::lieDown(Entity& e) {
         e.tended = 0;
         e.hp = std::max(4, def(e.type).hp / 5);
         e.sick = 0;
-        emit({.kind = Event::Saved, .player = e.owner, .at = e.pos, .target = e.id});
+        emit({.kind = Event::Saved, .player = e.owner, .at = e.pos, .target = e.id, .cause = e.harm});
         idle(e);
         sicken(e);  // the wound will fester; only rest helps now
         e.warmth = std::max(e.warmth, 700);  // wrapped in somebody else's hides: enough to reach a fire, if there is one
@@ -348,7 +358,7 @@ void World::lieDown(Entity& e) {
         return;
     }
     if ((now_ + e.id.v) % 10) return;
-    // Whoever is closest drops what they are doing and runs.
+    // Whoever is closest drops what they are doing and runs. Their own people come from twice as far.
     Entity* helper = nullptr;
     Fixed best = 14;
     for (uint16_t slot : actors_) {
@@ -356,7 +366,7 @@ void World::lieDown(Entity& e) {
         if (h.owner != e.owner || !isHuman(h.type) || h.id == e.id || h.downed()) continue;
         if (h.task == Task::Tend && h.target == e.id) return;
         if (h.task == Task::Attack || h.task == Task::Tend || h.task == Task::Move || child(h)) continue;
-        if (const Fixed d = distance(h.pos, e.pos); d < best) { best = d; helper = &h; }
+        if (const Fixed d = distance(h.pos, e.pos) / (akin(h, e) ? 2 : 1); d < best) { best = d; helper = &h; }
     }
     if (!helper) return;
     const Type habit = helper->lastWork;
@@ -389,8 +399,9 @@ void World::die(Entity& e) {
     const bool young = child(e);
     const Vec2 facing = e.facing;
     Player& pl = players_[owner];
-    pl.fallen.push_back(name);
-    pl.ends.push_back(e.harm);
+    const int life = e.life;
+    pl.fallen.push_back(life);
+    miss(e);
     if (pl.marching && !child(e)) {                                 // and what they carried stays with them
         const int all = std::max(2, pl.bearers + 1);
         for (int* have : {&pl.food, &pl.berries, &pl.roots, &pl.nuts, &pl.dried, &pl.parts.fat, &pl.raw, &pl.wood, &pl.stone}) *have -= *have / all;
@@ -401,6 +412,7 @@ void World::die(Entity& e) {
     const Id cairn = spawn(Type::Grave, owner, at);  // takes over the slot just freed, so nothing moves
     Entity& g = *get(cairn);
     g.name = name;
+    g.life = life;
     g.seed = seed;
     g.was = was;
     g.facing = facing;

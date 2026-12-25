@@ -71,6 +71,7 @@ void World::keep(uint8_t owner, Deed d, int most) {
 // Everything that happens passes by here; what is worth telling stays.
 void World::emit(Event e) {
     events_.push_back(e);
+    remember(e);
     auto nameOf = [&](Id id) { const Entity* p = find(id); return p && isHuman(p->type) ? p->name : uint16_t{0}; };
     switch (e.kind) {
         case Event::Death:

@@ -83,7 +83,7 @@ Studio mode renders pictures without opening a window:
   --portrait Y,P   a free camera turned Y degrees and raised P, for posters
   --frame H,L      with --portrait: H tiles high, looking L tiles above the ground
   --no-hud
-  --wall           what the tribe remembers
+  --wall           what the tribe remembers; --kin N: who its people are, and the life of number N
   --select         select what the picture is centred on
   --do "E D W @84,20 down @84,26"   keys and mouse, as a player would use them: letters, Esc, Return, a place in
                    tiles, down, up, right, click, shift, noshift, and a number of ticks to wait
@@ -315,6 +315,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
 
     if (args.has("--elders")) hud.showElders();
     if (args.has("--wall")) hud.showWall();
+    if (args.has("--kin")) hud.showKin(static_cast<int>(args.number("--kin", 0)));
     ViewState view = hud.view();
     view.revealAll = args.has("--reveal");
     view.lineUp = static_cast<int>(args.number("--lineup", 0));

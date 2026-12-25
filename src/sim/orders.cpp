@@ -39,7 +39,7 @@ Deny World::canQueue(int p, const Entity& at, Type unit, Tech tech) const {
         for (const Entity& e : ents_)
             if (e.owner == p)
                 for (const Job& j : e.queue) coming += j.unit != Type::None;
-        return pl.pop + coming >= pl.popCap ? Deny::Pop : Deny::None;
+        return pl.pop + coming >= pl.popCap ? Deny::Pop : motherToBe(p, coming) < 0 ? Deny::Parents : Deny::None;
     }
     if (tech >= Tech::Count || def(tech).at != at.type || pl.has(tech)) return Deny::Busy;
     for (const Entity& e : ents_)

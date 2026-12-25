@@ -41,6 +41,12 @@ sleepers nod by the fire:
 
 ![Eight portraits: two hunters in wolf hoods, an old woman with claw marks across the cheek, a child, a sleeper by the fire, somebody freezing, somebody grieving, somebody talking](docs/portraits.jpg)
 
+And they belong to somebody. A tribe begins as two families; every child after that has a mother and a father, the grown find each other
+by the fire in the evening, and never among their own kin. When somebody is struck down it is mostly a daughter or a brother who comes
+running, and when somebody dies it is their own people who mourn. All of it is remembered, line by line, for as long as the game lasts:
+
+![Who we are: a tree of four generations, and the life of Varg, whom his daughter Pia saved from the beasts](docs/family.jpg)
+
 Under the skin is a skeleton with muscles on it. Feet stand where they are put, backs bend under a load, a throw begins in the legs, and hair
 and fur lie in thousands of single strands. At night whoever leaves the fire takes a torch.
 
@@ -183,8 +189,9 @@ live must reach it. Most groups do not.
   then right click the cave with a gatherer to move in. They open at the foot of the cliffs. It sleeps six, keeps food fresh twice as long and, with a campfire at its mouth,
   is the warmest place in the valley.
 - **Children catch fevers.** One in three does. By the fire with a grown-up at their side they get well; alone they go
-  down. Right click the child with an adult.
-- **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half.
+  down. Mother or father go by themselves if they are near. If not, right click the child with an adult.
+- **A child is a commitment.** It costs 100 food, needs a burning hearth and a fed tribe, and is grown after a day and a half. It also needs a
+  couple whose youngest is out of arms, after half a day; point at the button and you see whose it would be.
   A hunter is a grown gatherer whom you teach. Hunters can cut wood too, at half the speed.
 - **Beasts weigh you up before they strike.** `!` over a beast means it is thinking about it, `!!` that it comes.
   Wolves circle and look for whoever is alone, hurt or running. A cave lion creeps up, and the first blow out of hiding is the worst.
@@ -199,6 +206,9 @@ live must reach it. Most groups do not.
   people come by themselves; in summer call them from the hearth (`J`), at the price of the last daylight. The hungry tell no stories.
 - **The wall that remembers.** In a cave of your own, or on a spirit pole, somebody can paint the greatest deeds with ochre and fat.
   A tribe knows about fourteen stories by heart and forgets the least of them; what is painted stays. `Y` shows the wall, and so does the end of the game.
+- **Know whom you send.** `U` shows who belongs to whom, and what each of them has been through; so does a click on the line under a name. Whoever loses
+  one of their own works half as fast for a day, or a quarter of that if they could say goodbye at the grave. Send the last grown-up of a family after a bear, and think of who
+  stays behind.
 - **Gifts to the neighbours.** From the morning of day 4 you know where the others live. At the knapping floor you order strands of
   beads (4 bones, strung by the fire); from the hearth somebody carries beads (`Z`), furs (`U`) or food (`I`) over to them. The way is long
   and beasts live along it. Several gifts make friends: friends do not raid, and send food when you starve. They give something back and expect

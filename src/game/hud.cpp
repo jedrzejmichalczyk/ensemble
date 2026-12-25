@@ -21,7 +21,8 @@ void Hud::showTitle(bool canContinue) {
     state_->title = paused = true;
     state_->canContinue = canContinue;
 }
-void Hud::showWall() { state_->wall = paused = true; }
+void Hud::showWall() { state_->wall = paused = true; state_->kin = false; }
+void Hud::showKin(int life) { state_->wall = state_->kin = paused = true; if (life >= 0) state_->chosen = life; }
 void Hud::showElders() { state_->elders = paused = true; }
 int Hud::pace() const { return state_->dream > kTicksPerSecond ? 12 : speed; }
 bool Hud::onTitle() const { return state_->title; }
@@ -91,22 +92,33 @@ void Hud::onTick(const World& w) {
             if (const Entity* t = w.find(e.target); t && t->owner == me_) { alarm(e); say(w, nameOf(w, e.target) + " has fallen into a pit of the other tribe!", kRed, &e.at); }
         if (e.player != me_) continue;
         const std::string name = nameOf(w, e.target);
+        const auto lifeOf = [&](Id id) { const Entity* p = w.find(id); return p ? p->life : -1; };
         switch (e.kind) {
-            case Event::Born: say(w, nameOf(w, e.target) + " is born", kMoss, &e.at); break;
+            case Event::Born: say(w, name + " is born, " + kinOf(w.player(me_), lifeOf(e.target)), kMoss, &e.at); break;
+            case Event::Paired: say(w, nameOf(w, e.who) + " and " + name + " have moved together. They are a couple now.", kMoss, &e.at); break;
             case Event::Grown: say(w, name + " is grown", kMoss, &e.at); break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
             case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : e.cause == Cause::Fall ? " lies broken after a fall! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
-            case Event::Saved: say(w, name + " is saved", kMoss, &e.at); break;
+            case Event::Saved: {
+                std::string by;
+                if (const int l = lifeOf(e.target); l >= 0)
+                    for (const Moment& m : w.player(me_).lives[static_cast<size_t>(l)].story) if (m.kind == Moment::Saved && m.who >= 0) by = kNames[w.player(me_).lives[static_cast<size_t>(m.who)].name];
+                say(w, by.empty() ? name + " is saved" : by + " has saved " + name, kMoss, &e.at);
+                break;
+            }
             case Event::Death:
                 if (isHuman(e.type)) {
                     alarm(e);
-                    say(w, std::string(kNames[e.value]) + (w.player(me_).marching ? " is dead. We pile stones over them." : " is dead. Click them to choose what goes into the grave."), kBone, &e.at, true);
+                    const Player& us = w.player(me_);
+                    std::string known;
+                    for (const int l : us.fallen) if (us.lives[static_cast<size_t>(l)].name == e.value) known = farewell(us, l);
+                    say(w, std::string(kNames[e.value]) + " is dead" + (known.empty() ? "" : ", " + known) + (us.marching ? ". We pile stones over them." : ". Click them to choose what goes into the grave."), kBone, &e.at, true);
                 } else if (isBuilding(e.type) && !isBarrier(e.type)) {     // see Breached
                     alarm(e);
                     say(w, "The " + lower(def(e.type).name) + (e.type == Type::Cave ? " is lost" : " is destroyed"), kRed, &e.at);
                 }
                 break;
-            case Event::Sick: if (fresh(e.kind, e.target.v, 40)) { alarm(e); say(w, name + (w.find(e.target) && w.child(*w.find(e.target)) ? ", a child, has a fever. Send a grown-up to sit with them." : " is ill"), kMoss, &e.at); } break;
+            case Event::Sick: if (fresh(e.kind, e.target.v, 40)) { alarm(e); say(w, name + (w.find(e.target) && w.child(*w.find(e.target)) ? ", a child, has a fever. " + (e.who ? nameOf(w, e.who) + " goes to sit with " + (her(w.find(e.target)->name) ? "her." : "him.") : "Send a grown-up to sit with them.") : " is ill"), kMoss, &e.at); } break;
             case Event::Freezing:
                 if (fresh(e.kind, 0, 15) && fresh(e.kind, e.target.v, 60)) { alarm(e); say(w, name + " is freezing", kBlue, &e.at); }
                 break;
@@ -530,6 +542,8 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Again: wish_ = Wish::Again; break;
             case Act::Morning: wish_ = Wish::Morning; morning = r->arg; break;
             case Act::Wall: showWall(); break;
+            case Act::Kin: showKin(); break;
+            case Act::Life: showKin(static_cast<int>(r->arg)); break;
             case Act::Panel: break;
         }
         return;
@@ -626,6 +640,7 @@ void Hud::press(const World& w, const Button& b) {
         return;
     }
     if (b.wall) { showWall(); return; }
+    if (b.kin) { showKin(); return; }
     if (b.place != Type::None) {
         st.putAway();
         st.placing = b.place;
@@ -672,9 +687,14 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     }
     if (c == SDLK_M) { sound = !sound; return; }
     if (c == SDLK_F9 && !st.title) { wish_ = Wish::Load; return; }
-    if (st.wall && (c == SDLK_ESCAPE || c == SDLK_Y)) { st.wall = false; paused = st.modal(); return; }
-    if (st.wall) return;
+    if (st.wall && (c == SDLK_ESCAPE || c == (st.kin ? SDLK_U : SDLK_Y))) { st.wall = false; paused = st.modal(); return; }
     if (c == SDLK_Y && !st.title && !st.elders) { showWall(); return; }
+    if (c == SDLK_U && !st.title && !st.elders) {
+        const Entity* who = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
+        showKin(who && who->owner == me_ ? who->life : -1);
+        return;
+    }
+    if (st.wall) return;
     if (st.title || st.elders || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
     if (c == SDLK_ESCAPE || c == SDLK_F10) {        // in full screen some browsers keep Escape for themselves
         if (st.pauseMenu) st.pauseMenu = paused = false;
@@ -1101,8 +1121,11 @@ void Hud::layoutButtons(const World& w) {
         b.command.units = {e->id};
         b.command.type = unit;
     };
-    if (e->type == Type::Hearth)
+    if (e->type == Type::Hearth) {
         train(Type::Gatherer, engine::GlChild, "Raise a child", "A new life for the tribe. Children gather plants and look after snares until they are grown.", SDLK_C);
+        if (const int mother = w.motherToBe(me_, static_cast<int>(e->queue.size())); mother >= 0)
+            buttons_.back().body += std::string(" It would be a child of ") + kNames[pl.lives[static_cast<size_t>(mother)].name] + " and " + kNames[pl.lives[static_cast<size_t>(pl.lives[static_cast<size_t>(mother)].mate)].name] + ".";
+    }
     if (e->type == Type::Hearth) {
         const bool called = pl.called == w.day();
         Button& b = add(slot++, engine::GlDance, called ? "Let them work" : "Call to the fire", "This evening all come, eat and listen to stories. It costs the last light of the day. Whoever has heard a tale is braver until the next evening, children learn from it, and grief grows lighter. In autumn and winter they come by themselves.", SDLK_J);

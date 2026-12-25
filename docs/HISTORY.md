@@ -113,6 +113,16 @@ No garment survives. Cut, fringes, borders of ochre, wolf hair round the hood an
 
 **In the game:** anybody grown can hunt deer, carry meat and learn the spear. "Hunter" means who has a spear in hand, not a caste.
 
+## Families (mixed)
+
+- **Groups were small, and people married out of them.** Four people buried at Sunghir about 34,000 years ago were no close relatives of each other, and their
+  parents had not been related either. That works in small groups only if partners come from other groups ([Sikora and others 2017](https://escholarship.org/uc/item/7vx791kv);
+  [in plain words](https://www.cam.ac.uk/research/news/prehistoric-humans-are-likely-to-have-formed-mating-networks-to-avoid-inbreeding)). It is a handful of genomes, and the authors say so.
+- **Neanderthals too lived in tens, not hundreds.** In a cave in the Altai a father and his teenage daughter were found among others who were related. Ten to
+  twenty people fit their genomes best, and more women than men seem to have come from elsewhere ([Skov and others 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9581778)).
+- **In the game** a tribe begins with two families, and nobody pairs with parents, children, brothers, sisters, grandparents or grandchildren. Cousins may, for now: the next step is that
+  partners come from the neighbours. How fast children follow each other is a rule of the game and has nothing to do with life then.
+
 ## Stories, music and pictures (mixed)
 
 - **Talk by the fire is different.** Among the Ju/'hoansi of the Kalahari talk by day is much about work, complaints and gossip; by the

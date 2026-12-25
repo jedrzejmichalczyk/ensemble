@@ -77,8 +77,11 @@ void World::newcomers() {
         for (int tries = 0; tries < 60; ++tries) {
             const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * 13;
             if (!Map::inside(tileOf(at)) || !walkable(tileOf(at)) || map_.water(tileOf(at)) || !reachable(at, *fire, peopleOf(p))) continue;
-            const Id who = spawn(Type::Gatherer, p, at);
+            int women = 0, men = 0;
+            for (uint16_t s : before) if (const Entity& o = ents_[s]; o.owner == p && isHuman(o.type) && !o.old) ++(her(o.name) ? women : men);
+            const Id who = person(Type::Gatherer, p, at, women < men ? Sex::Her : women > men ? Sex::Him : Sex::Any);
             Entity& e = *get(who);
+            players_[p].lives.back().came = true;
             e.task = Task::Move;
             e.home = home + Vec2{0, 3};
             walkTo(e, e.home);

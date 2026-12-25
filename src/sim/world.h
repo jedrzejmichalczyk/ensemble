@@ -86,6 +86,9 @@ struct Entity {
 
     // the body
     uint16_t name = 0;
+    int life = -1;             // who they are: a place in Player::lives. The grave keeps it
+    bool old = false;          // grey hair, and no more children
+    uint32_t missing = 0;      // has lost somebody of their own: works half as fast until then
     int warmth = kWarm;
     int sick = 0;              // ticks of illness left; rest by a fire or hut shortens it
     int tired = 0;             // 0..kSpent, on the march
@@ -158,7 +161,28 @@ struct Deed {                                 // something worth telling, see cu
 };
 std::string told(const Deed& d);              // "Reva killed a cave bear"
 
+// kin.cpp: what became of somebody, one line of it
+struct Moment {
+    enum Kind : uint8_t { Grew, Spear, Kill, Spitted, Saved, Helped, Fever, Sat, Paired, Child, Lost, Buried, Thief, Painted, Gift, Ran } kind{};
+    Type type = Type::None;    // of beast
+    uint16_t day = 0;          // the first time
+    int who = -1;              // the other one, a place in Player::lives
+    Cause cause = Cause::None;
+    int times = 1;
+};
+struct Life {                                 // one for everybody who ever sat at this fire
+    uint16_t name = 0, day = 0;               // born then, or came then
+    uint16_t gone = 0;                        // the day they died; 0: they live
+    Cause end = Cause::None;
+    int mother = -1, father = -1, mate = -1;  // places in the same list; -1: nobody here knows
+    uint16_t since = 0;                       // the day they came together
+    bool came = false;                        // from another fire
+    std::vector<Moment> story;
+};
+enum class Kin : uint8_t { None, Mate, Parent, Child, Sibling, Grandparent, Grandchild };
+
 struct Player {
+    std::vector<Life> lives;
     // neighbours.cpp
     int beads = 0;             // strands. Those that are kept are worn
     int regard = 0;            // what we think of the other tribe, -100..100
@@ -183,7 +207,7 @@ struct Player {
     int pop = 0, popCap = 0;
     int grief = 0;             // ticks of mourning left
     int unburied = 0;          // how many of the dead still wait; grief does not fade before that is done
-    std::vector<uint16_t> fallen;  // names of the dead, in order
+    std::vector<int> fallen;   // the dead, in order: places in `lives`
     int births = 0;
     int owed = 0;              // food missing from the last meal; people are weak until it is paid
     std::array<bool, static_cast<size_t>(Tech::Count)> tech{};
@@ -200,7 +224,6 @@ struct Player {
     int farthest = 0;          // of the way, in percent, the first of them
     int there = 0;             // how many stand in the good land
     uint32_t arrived = 0;      // when all did
-    std::vector<Cause> ends;   // what the dead died of, in the order of `fallen`
     bool has(Tech t) const { return tech[static_cast<size_t>(t)]; }
     bool canPay(Cost c) const { return eats() >= c.food && wood >= c.wood && stone >= c.stone && parts.covers(c.parts); }
 };
@@ -279,7 +302,8 @@ struct Event {
         Pitfall,               // `target`, of `type`, has fallen into a pit of `player` at `at`; value 1: too big for it, and the pit is gone
         Escaped,               // ... and has got out again
         Breached,              // the fence or palisade of `player` (type) is broken through at `at`
-        Unearthed              // the roasting pit `who` has been opened: `value` roast meat
+        Unearthed,             // the roasting pit `who` has been opened: `value` roast meat
+        Paired                 // `who` and `target` are a couple now
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -291,12 +315,19 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
 std::string listed(const Parts& p);   // ", 5 hides, 4 bones"
 
+// kin.cpp
+Kin kinship(const Player& p, int of, int to);                     // what `to` is to `of`
+std::string kinOf(const Player& p, int life);                     // "daughter of Sefa and Ott, with Tavi, mother of two"
+std::string told(const Player& p, int life, const Moment& m);     // "Killed two wolves"
+std::string farewell(const Player& p, int life);                  // the one thing to say of them at the end: "mother of Ibi and Reva"
+
+const char* fate(Cause c);                                        // "beasts"
 std::string whatEndedThem(const Player& p);   // in one sentence, so that one knows better next time
 
 struct Journal;                               // journal.h: the record of a match
@@ -359,6 +390,8 @@ public:
     bool supper(int p) const;                                       // the end of such a day, or when called: all gather, eat and listen
     int nextDeed(int p, bool toPaint) const;                        // what is worth telling, or painting; -1: nothing
     Deny canGive(int p, Gift g) const;
+    int motherToBe(int p, int after = 0) const;                     // whose child would be next (a place in Player::lives), and after so many others; -1: nobody's
+    const Entity* bodyOf(int p, int life) const;                    // the living one
     const Entity* campOf(int p) const;                              // their hearth
     bool bedtime(const Entity& e) const;                            // a winter night, and nobody told them to stay up
     bool asleep(int p) const;                                       // the whole tribe, and it is night
@@ -412,6 +445,17 @@ private:
     void emit(Event e);                                             // culture.cpp: some of it is remembered
     void keep(uint8_t owner, Deed d, int most);
     void tales();
+    // kin.cpp
+    enum class Sex : uint8_t { Any, Her, Him };
+    Id person(Type t, uint8_t owner, Vec2 pos, Sex sex = Sex::Any);  // somebody with a name and a life before them
+    void family(uint8_t owner, std::span<const Vec2> six, int hunters);  // the first people: two families
+    void bear(Entity& child, int mother);
+    void remember(uint8_t owner, int life, Moment m);
+    void remember(const Event& e);
+    void miss(const Entity& dead);
+    Entity* ownPeople(const Entity& e);
+    void pairUp();
+    bool akin(const Entity& a, const Entity& b) const { return a.owner == b.owner && kinship(player(a.owner), a.life, b.life) != Kin::None; }
     // burial.cpp
     void entomb(Entity& g);
     void burials();
@@ -430,7 +474,7 @@ private:
     void keepGift(Entity& e);
     void esteem(int p, int by);
     void befriend(int p);
-    Entity* volunteer(int p, const Entity& at);
+    Entity* volunteer(int p, const Entity& at, bool own = false);    // own: their family would rather do it themselves
     void paint(Entity& e);
     int spirit(const Entity& e) const;
 

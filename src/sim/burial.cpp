@@ -76,7 +76,7 @@ void World::burials() {
             } else if (const Fixed far = distance(g.pos, camp->pos); !busy[g.owner] && !night() && far < kNear &&
                        dayTick() < kMealtime - 50 * kTicksPerSecond - far.floor() * 30 &&          // there and back before dark
                        std::none_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type != Type::None && distance(ents_[s].pos, g.pos) < 6 && (menaces(ents_[s], g.owner) || (isAnimal(ents_[s].type) && ents_[s].type != Type::Deer)); }))
-                if (Entity* who = volunteer(g.owner, g)) {
+                if (Entity* who = volunteer(g.owner, g, true)) {
                     who->task = Task::Bury;
                     who->target = g.id;
                     who->pushed = false;
@@ -141,16 +141,17 @@ void World::bury(Entity& e) {
     }
 }
 
-// Whoever is near and can leave their work comes and stands by, children too.
+// Whoever is near and can leave their work comes and stands by, children too. Their own people come first, and from far away.
 void World::summonMourners(const Entity& g, const Entity& bearer) {
     int come = 0;
     for (uint16_t s : actors_) come += ents_[s].type != Type::None && ents_[s].task == Task::Mourn && ents_[s].target == g.id;
-    for (uint16_t s : actors_) {
+    for (const bool own : {true, false}) for (uint16_t s : actors_) {
         Entity& e = ents_[s];
-        if (come >= 6) break;
+        if (come >= (own ? 8 : 6)) break;
+        if (!isHuman(e.type) || akin(e, g) != own) continue;
         if (e.owner != g.owner || !isHuman(e.type) || e.id == bearer.id || e.sick || e.downed() || e.within || e.scared(now_) || e.wary > now_) continue;
         if (e.task != Task::Idle && !(e.task == Task::Gather && !e.cargo)) continue;
-        if (distance(e.pos, g.pos) > 20 || !connected(e.pos, g.pos, 0, 1.5_fx, peopleOf(e.owner))) continue;
+        if (distance(e.pos, g.pos) > (own ? 45 : 20) || !connected(e.pos, g.pos, 0, 1.5_fx, peopleOf(e.owner))) continue;
         const Type habit = e.lastWork;
         idle(e);
         e.lastWork = habit;
@@ -179,6 +180,8 @@ void World::lay(const Entity& bearer, Entity& g) {
     g.rite = Rite::Buried;
     const int gifts = (g.goods & kWithBeads ? 1 : 0) + (g.goods & kWithSpear ? 1 : 0);
     pl.grief = std::max(0, pl.grief - kGriefTicks / 2 - gifts * kGriefTicks / 3);
+    for (uint16_t s : actors_)                                       // whoever has said goodbye carries less
+        if (Entity& e = ents_[s]; e.type != Type::None && akin(e, g) && (e.id == bearer.id || (e.task == Task::Mourn && e.target == g.id))) e.missing = std::min(e.missing, now_ + kMissing / 4);
     if (gifts)                                                       // they have seen that nobody here is forgotten
         for (uint16_t s : actors_)
             if (Entity& e = ents_[s]; e.type != Type::None && e.owner == g.owner && (e.id == bearer.id || (e.task == Task::Mourn && e.target == g.id))) e.heart = now_ + kDayTicks;
