@@ -37,7 +37,7 @@ float hairs(float across, float t, float which, float many, float fray, inout fl
 vec3 sheen(vec3 along, vec3 n, vec3 l, vec3 view, vec3 tone, float sharp) {
     vec3 h = normalize(l + view);
     float up = dot(normalize(along + n * 0.10), h), down = dot(normalize(along - n * 0.16), h), faces = smoothstep(-0.25, 0.35, dot(n, l));
-    return (vec3(0.13) * pow(max(1.0 - up * up, 0.0), sharp) + tone * 1.6 * pow(max(1.0 - down * down, 0.0), sharp * 0.18)) * faces;
+    return (vec3(mix(0.035, 0.13, smoothstep(120.0, 420.0, F.right.w))) * pow(max(1.0 - up * up, 0.0), sharp) + tone * mix(0.55, 1.6, smoothstep(120.0, 420.0, F.right.w)) * pow(max(1.0 - down * down, 0.0), sharp * 0.18)) * faces;
 }
 
 // A stroke of pigment laid on with fingers: solid in the middle, broken where the skin is rough.
@@ -241,7 +241,7 @@ void main() {
         gloss = 0.35, power = 34.0;
     }
     if (vStuff < PELT) albedo *= mix(0.80, 1.10, smoothstep(0.05, 1.00, r.y));        // painted lightest where one looks first: the face
-    vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.40)) * P.look.w * mix(1.45, 1.0, close);      // small figures are lifted out of the dark ground
+    vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.40)) * P.look.w * mix(vStuff == HAIR ? 0.95 : 1.45, 1.0, close);      // small figures are lifted out of the dark ground, but dark hair stays dark
     if (vStuff == HAIR) matter *= mix(1.0, 1.0 / (1.0 + 5.0 * max(matter.g - 0.06, 0.0)), close);       // or white hair is one white patch
     if (vStuff == SKIN) matter *= mix(vec3(0.74, 0.72, 0.74), vec3(0.66, 0.65, 0.68), close);        // these were dark people, and the light of a portrait is bright
     if (vStuff != EYE && vStuff != SKIN) matter = mix(matter, settleSnow(matter, n.y, r.xz * 6.0 + r.y, 0.55), smoothstep(0.075, 0.105, length(r - CHIN - vec3(0.0, 0.085, 0.045))));       // none in the hood
