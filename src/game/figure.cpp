@@ -437,7 +437,7 @@ void garbWoman(Work& w, bool child) {
             const float form = glm::mix(std::min(skirt, d - 0.007f), d - 0.006f, step01(0.50f, 0.60f, p.y));
             const float hem = 0.318f + 0.016f * std::sin(a * 9) * std::sin(a * 21 + 2) + 0.05f * std::pow(std::abs(std::cos(a)), 4.0f);
             const float neckline = child ? p.y - 0.865f + 0.05f * std::abs(p.z) : p.y - 0.842f - 0.42f * p.x;     // bare right shoulder
-            const float arm = std::abs(p.x) - (child ? 0.108f : 0.112f) - std::max(0.0f, p.y - 0.80f) * 0.1f - 0.5f * std::clamp(0.775f - p.y, 0.0f, 0.066f) - (p.y < 0.56f ? 0.03f : 0.0f);
+            const float arm = std::abs(p.x) - (child ? 0.108f : 0.112f) - std::max(0.0f, p.y - 0.80f) * 0.1f - 2.2f * std::clamp(0.795f - p.y, 0.0f, 0.04f);      // the armhole ends at the armpit
             return std::max({std::abs(form + fold - thick * 0.3f) - thick * 0.5f, neckline * 0.8f, hem - p.y, arm});
         },
         [&](vec3 p, vec3 n, Paint& a) {
