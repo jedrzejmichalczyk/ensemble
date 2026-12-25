@@ -1042,7 +1042,8 @@ void Hud::layoutButtons(const World& w) {
     }
     if (e->type == Type::Lodge)
         train(Type::Hunter, engine::GlHunter, "Teach a hunter", "A grown gatherer takes up the spear. Nobody new is born of it.", SDLK_T);
-    constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T, SDLK_G, SDLK_B, SDLK_S, SDLK_P, SDLK_H, SDLK_U, SDLK_I};
+    constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T, SDLK_G, SDLK_B, SDLK_S, SDLK_P, SDLK_H, SDLK_U, SDLK_I, SDLK_G, SDLK_O, SDLK_P};
+    static_assert(std::size(techKey) == static_cast<size_t>(Tech::Count));
     for (int i = 0; i < static_cast<int>(Tech::Count); ++i) {
         const Tech t = static_cast<Tech>(i);
         if (def(t).at != e->type || pl.has(t)) continue;

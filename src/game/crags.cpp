@@ -56,7 +56,7 @@ vec3 Crags::shape(int gx, int gy) const {
     const int x = std::min(gx / kFine, N - 1), y = std::min(gy / kFine, N - 1);
     const vec2 f = vec2(gx - x * kFine, gy - y * kFine) / static_cast<float>(kFine), q = vec2(x, y) + f;
     auto blend = [&](auto&& v) { return glm::mix(glm::mix(v(x, y), v(x + 1, y), f.x), glm::mix(v(x, y + 1), v(x + 1, y + 1), f.x), f.y); };
-    auto height = [&](int a, int b) { return map_.vertex(a, b).toFloat(); };
+    auto height = [&](int a, int b) { return map_.wild(a, b).toFloat(); };
     const float h = blend(height), in = blend([&](int a, int b) { return depth_[static_cast<size_t>(b * (N + 1) + a)]; });
     vec3 p(q.x, h, q.y);
     if (in < 0.01f) return p;
@@ -76,7 +76,7 @@ vec3 Crags::shape(int gx, int gy) const {
 }
 
 vec3 Crags::smooth(int x, int y) const {
-    auto at = [&](int a, int b) { return map_.vertex(std::clamp(a, 0, N), std::clamp(b, 0, N)).toFloat(); };
+    auto at = [&](int a, int b) { return map_.wild(std::clamp(a, 0, N), std::clamp(b, 0, N)).toFloat(); };
     auto normal = [&](int a, int b) { return glm::normalize(vec3(at(a - 1, b) - at(a + 1, b), 2, at(a, b - 1) - at(a, b + 1))); };
     const vec3 here = normal(x, y);
     const float brink = glm::smoothstep(0.0f, 0.12f, foot(x, y));
@@ -104,7 +104,7 @@ void Crags::build(int x, int y, std::vector<GroundVertex>& out) const {
                     auto blend = [&](auto&& v) { return glm::mix(glm::mix(v(x, y), v(x + 1, y), f.x), glm::mix(v(x, y + 1), v(x + 1, y + 1), f.x), f.y); };
                     const float in = blend([&](int a, int b) { return depth_[static_cast<size_t>(b * (N + 1) + a)]; });
                     const vec3 rough = glm::normalize(glm::normalize(soft) * 0.62f + facet * 0.38f), even = glm::normalize(blend([&](int a, int b) { return smooth(a, b); }));
-                    out.push_back({point(c.x, c.y), glm::normalize(glm::mix(even, rough, glm::smoothstep(0.0f, 0.30f, in))), blend([&](int a, int b) { return foot(a, b); })});   // no crease where the walkable ground begins
+                    out.push_back({point(c.x, c.y), glm::normalize(glm::mix(even, rough, glm::smoothstep(0.0f, 0.30f, in))), blend([&](int a, int b) { return foot(a, b); }), 0});   // no crease where the walkable ground begins
                 }
             }
         }

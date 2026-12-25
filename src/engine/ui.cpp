@@ -42,9 +42,8 @@ Ui::Ui(Gpu& gpu) : gpu_(gpu) {
     }
     atlas_ = gpu.texture(SDL_GPU_TEXTUREFORMAT_R8_UNORM, kAtlas, kAtlas * 2, SDL_GPU_TEXTUREUSAGE_SAMPLER);
     gpu.upload(atlas_, pixels.data(), 1);
-    const uint32_t sheet = kGlyphColumns * kGlyphCell;
-    glyphs_ = gpu.texture(SDL_GPU_TEXTUREFORMAT_R8_UNORM, sheet, sheet, SDL_GPU_TEXTUREUSAGE_SAMPLER);
-    gpu.upload(glyphs_, rasteriseGlyphs(kGlyphColumns).data(), 1);
+    glyphs_ = gpu.texture(SDL_GPU_TEXTUREFORMAT_R8_UNORM, kGlyphColumns * kGlyphCell, kGlyphRows * kGlyphCell, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+    gpu.upload(glyphs_, rasteriseGlyphs().data(), 1);
 }
 
 Ui::~Ui() {
@@ -67,8 +66,8 @@ void Ui::frame(vec2 p, vec2 s, vec4 c, float width) { quad(p, p + s, {0, 0}, {1,
 void Ui::slab(vec2 p, vec2 s, vec4 tint) { quad(p, p + s, {0, 0}, {1, 1}, tint, {UiSlab, 10 * scale_, s.x, s.y}); }
 
 void Ui::glyph(int i, vec2 p, float size, vec4 c) {
-    const vec2 cell(static_cast<float>(i % kGlyphColumns), static_cast<float>(i / kGlyphColumns));
-    quad(p, p + size, cell / float(kGlyphColumns), (cell + 1.0f) / float(kGlyphColumns), c, {UiGlyph, 0, size, size});
+    const vec2 cell(static_cast<float>(i % kGlyphColumns), static_cast<float>(i / kGlyphColumns)), all(kGlyphColumns, kGlyphRows);
+    quad(p, p + size, cell / all, (cell + 1.0f) / all, c, {UiGlyph, 0, size, size});
 }
 
 void Ui::minimap(vec2 c, float half) {  // uv follow the dimetric camera: +x goes down-left, +z down-right

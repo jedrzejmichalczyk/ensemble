@@ -34,6 +34,9 @@ struct Ghost {                          // building being placed
     sim::Type type = sim::Type::None;
     sim::Tile corner;
     bool allowed = false;
+    std::vector<sim::Tile> tiles;       // of a fence, a ditch, an area ...
+    std::vector<bool> fits;             // ... and for each of them whether it can be done there
+    sim::Tile bank{};                   // the side the earth of a ditch goes to
 };
 
 struct ViewState {                      // what the player is doing, for markers

@@ -640,6 +640,95 @@ Art paint(int glyph) {
             a.s(40, 88, 54, 91, 4, 3);
             a.dot(35, 77, 4);
             break;
+        case GlDig:  // a stick levers up a clod
+            a.line({{88, 6}, {60, 48}, {44, 70}}, 5, 3.4f);
+            a.fill({{47, 60}, {36, 84}, {30, 78}}, 1.5f);
+            a.line({{4, 78}, {24, 79}, {34, 90}, {52, 88}, {62, 76}, {96, 77}}, 3.4f, 3.4f);
+            a.dot(20, 62, 8);
+            a.dot(10, 69, 5);
+            a.dot(33, 66, 4.5f);
+            a.dot(26, 47, 3.5f);
+            break;
+        case GlStoragePit:  // a joint down in the ground, a lid of poles over it
+            a.line({{4, 34}, {24, 33}}, 3.4f, 3.4f);
+            a.line({{76, 33}, {96, 34}}, 3.4f, 3.4f);
+            a.line({{24, 33}, {25, 70}, {36, 90}, {64, 90}, {75, 70}, {76, 33}}, 3.6f, 3.6f);
+            a.line({{16, 20}, {84, 18}}, 3.6f, 3);
+            a.line({{30, 26}, {38, 12}}, 2.4f, 1.6f);
+            a.line({{58, 26}, {66, 10}}, 2.4f, 1.6f);
+            a.fill({{40, 52}, {56, 46}, {64, 56}, {58, 70}, {44, 68}}, 3);
+            a.line({{44, 66}, {36, 78}}, 3, 3);
+            a.dot(35, 80, 4);
+            break;
+        case GlTrapPit:  // a stag going down among stakes
+            a.line({{4, 40}, {24, 40}, {30, 92}, {70, 92}, {76, 40}, {96, 40}}, 3.4f, 3.4f);
+            a.fill({{42, 38}, {62, 24}, {68, 32}, {52, 52}, {44, 50}}, 2);
+            a.line({{46, 46}, {40, 60}}, 4, 3.4f);
+            a.s(39, 62, 34, 70, 5, 2.6f);
+            a.line({{36, 56}, {24, 52}, {16, 56}}, 1.8f, 1);
+            a.line({{36, 54}, {26, 42}, {24, 30}}, 1.8f, 1);
+            a.line({{64, 28}, {76, 14}}, 2.6f, 1.6f);
+            a.line({{60, 26}, {62, 10}}, 2.6f, 1.6f);
+            a.line({{52, 52}, {56, 66}}, 2.6f, 1.6f);
+            a.line({{44, 92}, {43, 76}}, 2.6f, 0.8f);
+            a.line({{58, 92}, {60, 74}}, 2.6f, 0.8f);
+            break;
+        case GlEarthHouse:  // a low roof, the floor below the grass
+            a.line({{2, 56}, {16, 56}}, 3.4f, 3.4f);
+            a.line({{84, 56}, {98, 56}}, 3.4f, 3.4f);
+            a.fill({{12, 54}, {28, 30}, {50, 20}, {72, 30}, {88, 54}, {74, 54}, {62, 42}, {50, 37}, {38, 42}, {26, 54}}, 2);
+            a.line({{20, 56}, {22, 86}, {78, 86}, {80, 56}}, 3.4f, 3.4f);
+            a.line({{50, 82}, {44, 72}, {50, 58}, {56, 72}, {50, 82}}, 3.6f, 3);
+            a.line({{56, 18}, {60, 9}, {54, 2}}, 2, 1);
+            break;
+        case GlFence:  // stakes and brush
+            a.soft = 0.8f;
+            for (int i = 0; i < 5; ++i) {
+                const float x = 12 + 19 * static_cast<float>(i);
+                a.line({{x - 2, 90}, {x + 1, 28 + 6 * static_cast<float>(i % 2)}}, 3.4f, 2);
+            }
+            a.line({{4, 50}, {26, 44}, {48, 52}, {72, 45}, {96, 50}}, 2.4f, 2);
+            a.line({{4, 66}, {28, 72}, {50, 64}, {74, 71}, {96, 65}}, 2.4f, 2);
+            for (int i = 0; i < 4; ++i) {
+                const float x = 20 + 20 * static_cast<float>(i);
+                a.line({{x, 58}, {x + 9, 36}}, 1.6f, 0.8f);
+                a.line({{x, 60}, {x - 9, 40}}, 1.6f, 0.8f);
+            }
+            break;
+        case GlPalisade:  // pointed trunks
+            a.soft = 0;
+            for (int i = 0; i < 5; ++i) {
+                const float x = 10 + 20 * static_cast<float>(i), top = 14 + 5 * static_cast<float>(i % 2);
+                a.fill({{x - 6, 92}, {x - 6, top + 14}, {x, top - 6}, {x + 6, top + 14}, {x + 6, 92}}, 1.4f);
+            }
+            a.slit({{0, 44}, {100, 46}}, 2.2f);
+            a.line({{2, 45}, {98, 47}}, 1.3f, 1.3f);
+            break;
+        case GlGate:  // the way in between
+            a.soft = 0;
+            for (float x : {9.0f, 25.0f, 75.0f, 91.0f}) a.fill({{x - 5.5f, 92}, {x - 5.5f, 26}, {x, 8}, {x + 5.5f, 26}, {x + 5.5f, 92}}, 1.4f);
+            a.line({{16, 34}, {84, 32}}, 4, 4);
+            a.line({{42, 92}, {58, 62}}, 1, 1);
+            a.dot(50, 50, 6);
+            a.line({{50, 56}, {50, 74}}, 4, 3.4f);
+            a.line({{50, 74}, {42, 92}}, 3, 2);
+            a.line({{50, 74}, {58, 92}}, 3, 2);
+            a.line({{50, 60}, {40, 70}}, 2.4f, 1.6f);
+            a.line({{50, 60}, {61, 68}}, 2.4f, 1.6f);
+            break;
+        case GlDitch:  // cut on one side, thrown up on the other
+            a.line({{2, 52}, {16, 52}, {28, 86}, {46, 86}, {58, 50}}, 3.8f, 3.8f);
+            a.fill({{54, 54}, {64, 32}, {76, 22}, {86, 32}, {96, 54}}, 2.5f);
+            a.line({{36, 74}, {42, 48}, {58, 26}}, 2.2f, 2.2f);
+            a.fill({{66, 16}, {52, 20}, {60, 32}}, 0.8f);
+            break;
+        case GlLevel:  // a slope, and the floor cut into it
+            a.line({{4, 88}, {28, 76}, {32, 58}, {72, 57}, {76, 40}, {96, 22}}, 4.2f, 4.2f);
+            for (int i = 0; i < 3; ++i) a.dot(40 + 12 * static_cast<float>(i), 80 + 4 * static_cast<float>(i % 2), 2.8f);
+            a.line({{36, 44}, {66, 43}}, 2, 2);
+            a.fill({{30, 44}, {40, 38}, {40, 50}}, 0.6f);
+            a.fill({{72, 43}, {62, 37}, {62, 49}}, 0.6f);
+            break;
     }
     return a;
 }
@@ -682,9 +771,9 @@ float noise(vec2 p) {
 
 }  // namespace
 
-std::vector<uint8_t> rasteriseGlyphs(int columns) {
-    const int n = columns * kGlyphCell;
-    std::vector<uint8_t> px(static_cast<size_t>(n) * static_cast<size_t>(n), 0);
+std::vector<uint8_t> rasteriseGlyphs() {
+    constexpr int n = kGlyphColumns * kGlyphCell;
+    std::vector<uint8_t> px(static_cast<size_t>(n) * static_cast<size_t>(kGlyphRows * kGlyphCell), 0);
     constexpr float unit = 100.0f / kGlyphCell;  // field units per texel
     for (int g = 0; g < GlCount; ++g) {
         const Art art = paint(g);
@@ -716,7 +805,7 @@ std::vector<uint8_t> rasteriseGlyphs(int columns) {
                     const float thin = noise(seed * 0.09f), pit = noise(seed * 0.42f);
                     a *= 1.0f - (wall ? 0.28f : 0.14f) * glm::smoothstep(0.45f, 0.85f, thin) - (wall ? 0.4f : 0.15f) * glm::smoothstep(0.72f, 0.92f, pit);
                 }
-                const int ox = g % columns * kGlyphCell, oy = g / columns * kGlyphCell;
+                const int ox = g % kGlyphColumns * kGlyphCell, oy = g / kGlyphColumns * kGlyphCell;
                 px[static_cast<size_t>(oy + y) * static_cast<size_t>(n) + static_cast<size_t>(ox + x)] = static_cast<uint8_t>(a * 255.0f + 0.5f);
             }
     }

@@ -2,8 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 #include <span>
-#include "game/crags.h"
+#include "game/soil.h"
 
 namespace game {
 using engine::Gpu, engine::Texture, engine::StreamBuffer, engine::Vertex, engine::UiVertex, engine::fail;
@@ -50,16 +51,19 @@ struct Renderer::Impl {
     SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_4;
     SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline, *groundShadow, *air, *sky, *stage;
     SDL_GPUSampler *linear, *compare;
-    SDL_GPUBuffer *meshVerts, *groundVerts, *figureVerts, *figureIndices;
+    SDL_GPUBuffer *meshVerts, *figureVerts, *figureIndices;
     SDL_GPUBuffer *stageVerts = nullptr, *stageIndices = nullptr;
-    uint32_t groundCount = 0, stageCount = 0, stageSerial = 0;
+    uint32_t stageCount = 0, stageSerial = 0;
+    struct Land { SDL_GPUBuffer* verts = nullptr; uint32_t count = 0; vec3 middle{0}; float radius = 0; };
+    Soil soil;
+    std::array<Land, static_cast<size_t>(Soil::kAcross) * Soil::kAcross + 1> land;     // field by field, and at last all the rock
     StreamBuffer instances, particles, uiVerts;
     Texture shadowMap, colorMs, depth, scene, bloomA, bloomB, wideA, wideB, haze, final;
     Texture sight, paint, heights, minimap, stagePaint;
     std::vector<float> sightNow;
     std::array<vec4, static_cast<size_t>(M::Count)> ball{};     // around each shape: middle and radius
 
-    Impl(Gpu& g, const sim::World& w, const Models& m) : gpu(g), models(m), instances(g), particles(g), uiVerts(g) {
+    Impl(Gpu& g, const sim::World& w, const Models& m) : gpu(g), models(m), soil(w.map()), instances(g), particles(g), uiVerts(g) {
         if (!SDL_GPUTextureSupportsSampleCount(g.device(), kHdr, samples) || !SDL_GPUTextureSupportsSampleCount(g.device(), kDepth, samples))
             samples = SDL_GPU_SAMPLECOUNT_1;
         makePipelines();
@@ -77,7 +81,7 @@ struct Renderer::Impl {
         const Figures& f = m.figures;
         figureVerts = g.vertexBuffer(f.vertices.data(), static_cast<uint32_t>(f.vertices.size() * sizeof(engine::SkinVertex)));
         figureIndices = g.vertexBuffer(f.indices.data(), static_cast<uint32_t>(f.indices.size() * sizeof(uint32_t)), true);
-        makeGround(w);
+        layGround(w, true);
         shadowMap = g.texture(kDepth, kShadowSize, kShadowSize, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
         sight = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, Map::N, Map::N, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         paint = g.texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, Map::N, Map::N, SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -87,7 +91,8 @@ struct Renderer::Impl {
     ~Impl() {
         for (Texture* t : {&shadowMap, &colorMs, &depth, &scene, &bloomA, &bloomB, &wideA, &wideB, &haze, &final, &sight, &paint, &heights, &minimap, &stagePaint}) gpu.release(*t);
         SDL_ReleaseGPUBuffer(gpu.device(), meshVerts);
-        for (SDL_GPUBuffer* b : {groundVerts, figureVerts, figureIndices, stageVerts, stageIndices}) if (b) SDL_ReleaseGPUBuffer(gpu.device(), b);
+        for (SDL_GPUBuffer* b : {figureVerts, figureIndices, stageVerts, stageIndices}) if (b) SDL_ReleaseGPUBuffer(gpu.device(), b);
+        for (const Land& l : land) if (l.verts) SDL_ReleaseGPUBuffer(gpu.device(), l.verts);
     }
 
     void setStage(const Stage& s) {
@@ -125,7 +130,8 @@ struct Renderer::Impl {
         const SDL_GPUVertexAttribute groundAttrs[] = {
             {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GroundVertex, pos)},
             {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(GroundVertex, normal)},
-            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, offsetof(GroundVertex, foot)}};
+            {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, offsetof(GroundVertex, foot)},
+            {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT, offsetof(GroundVertex, dug)}};
         static_assert(sizeof(Particle) == 48);
         const SDL_GPUVertexBufferDescription particleBuffers[] = {{0, sizeof(Particle), SDL_GPU_VERTEXINPUTRATE_INSTANCE, 0}};
         const SDL_GPUVertexAttribute particleAttrs[] = {
@@ -186,37 +192,36 @@ struct Renderer::Impl {
                            .attributes = uiAttrs, .color = outputFormat(), .cull = SDL_GPU_CULLMODE_NONE, .blend = true});
     }
 
-    void makeGround(const sim::World& w) {
-        const Map& m = w.map();
-        const int n = Map::N;
-        auto at = [&](int x, int y) {
-            x = std::clamp(x, 0, n);
-            y = std::clamp(y, 0, n);
-            return m.vertex(x, y).toFloat();
-        };
-        const Crags crags(m);
-        auto vertex = [&](int x, int y) {
-            return GroundVertex{{static_cast<float>(x), at(x, y), static_cast<float>(y)}, crags.smooth(x, y), crags.foot(x, y)};
-        };
+    // The rock once and for all; of the rest whatever people have dug at since the last time.
+    void layGround(const sim::World& w, bool all) {
         std::vector<GroundVertex> v;
-        v.reserve(static_cast<size_t>(n) * n * 6 * 5);
-        for (int y = 0; y < n; ++y)
-            for (int x = 0; x < n; ++x) {
-                if (crags.at(x, y)) {
-                    crags.build(x, y, v);
-                    continue;
-                }
-                const GroundVertex a = vertex(x, y), b = vertex(x, y + 1), c = vertex(x + 1, y + 1), d = vertex(x + 1, y);
-                if (std::abs(a.pos.y - c.pos.y) > std::abs(b.pos.y - d.pos.y)) for (const auto& q : {a, b, d, b, c, d}) v.push_back(q);     // see Crags::build
-                else for (const auto& q : {a, b, c, a, c, d}) v.push_back(q);
-            }
-        groundCount = static_cast<uint32_t>(v.size());
-        groundVerts = gpu.vertexBuffer(v.data(), static_cast<uint32_t>(v.size() * sizeof(GroundVertex)));
+        auto lay = [&](Land& l) {
+            if (l.verts) SDL_ReleaseGPUBuffer(gpu.device(), l.verts);       // once the pictures that use it are done
+            l.verts = v.empty() ? nullptr : gpu.vertexBuffer(v.data(), static_cast<uint32_t>(v.size() * sizeof(GroundVertex)));
+            l.count = static_cast<uint32_t>(v.size());
+            vec3 low(1e9f), high(-1e9f);
+            for (const GroundVertex& p : v) low = glm::min(low, p.pos), high = glm::max(high, p.pos);
+            l.middle = (low + high) * 0.5f, l.radius = v.empty() ? 0 : glm::distance(low, high) * 0.5f;
+        };
+        if (all) soil.rock(v), lay(land.back());
+        std::vector<int> fields = soil.changed(w);
+        if (all) fields.resize(land.size() - 1), std::iota(fields.begin(), fields.end(), 0);
+        for (const int f : fields) v.clear(), soil.build(w, f, v), lay(land[static_cast<size_t>(f)]);
+        if (!all && !soil.sunk) return;
+        const int n = Map::N;               // the water asks how deep it is
         std::vector<float> h(static_cast<size_t>(n + 1) * static_cast<size_t>(n + 1) * 4);
         for (int y = 0; y <= n; ++y)
-            for (int x = 0; x <= n; ++x) h[static_cast<size_t>((y * (n + 1) + x) * 4)] = at(x, y);
-        heights = gpu.texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT, n + 1, n + 1, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+            for (int x = 0; x <= n; ++x) h[static_cast<size_t>((y * (n + 1) + x) * 4)] = w.map().vertex(x, y).toFloat();
+        if (all) heights = gpu.texture(SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT, n + 1, n + 1, SDL_GPU_TEXTUREUSAGE_SAMPLER);
         gpu.upload(heights, h.data(), 16);
+    }
+    void drawGround(SDL_GPURenderPass* pass, const Sight& from) const {
+        for (const Land& l : land) {
+            if (!l.count || !from.meets(l.middle, l.radius)) continue;
+            const SDL_GPUBufferBinding b{l.verts, 0};
+            SDL_BindGPUVertexBuffers(pass, 0, &b, 1);
+            SDL_DrawGPUPrimitives(pass, l.count, 1, 0, 0);
+        }
     }
 
     void resize(glm::uvec2 s) {
@@ -242,6 +247,7 @@ Renderer::~Renderer() { SDL_WaitForGPUIdle(impl_->gpu.device()); }
 
 void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
     Impl& r = *impl_;
+    r.layGround(w, false);
     const int n = Map::N;
     const size_t count = static_cast<size_t>(n) * n;
     std::vector<uint8_t> sight(count * 4), paint(count * 4), mini(count * 4);
@@ -260,9 +266,10 @@ void Renderer::updateMaps(const sim::World& w, int player, bool reveal) {
             sight[i * 4 + 2] = byte(static_cast<float>(land.ash[i]) / sim::kAshes * 1.3f);
             sight[i * 4 + 3] = 255;
             const sim::Entity* o = w.occupantOf(t);
+            if (o && !reveal && w.secret(*o, player)) o = nullptr;
             paint[i * 4] = static_cast<uint8_t>(w.ground().worn[i] >> 8);
             paint[i * 4 + 1] = map.forest[i];
-            paint[i * 4 + 2] = o ? 255 : 0;
+            paint[i * 4 + 2] = !o || sim::liesLow(o->type) ? 0 : sim::isBarrier(o->type) ? 120 : 255;
             paint[i * 4 + 3] = static_cast<uint8_t>(w.ground().snow[i] * 255 / sim::kDeepSnow);
 
             const float h = map.height(t).toFloat();
@@ -389,10 +396,8 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         d.store_op = SDL_GPU_STOREOP_STORE;
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, nullptr, 0, &d);
         if (!staged) {
-            const SDL_GPUBufferBinding land{r.groundVerts, 0};
             SDL_BindGPUGraphicsPipeline(pass, r.groundShadow);
-            SDL_BindGPUVertexBuffers(pass, 0, &land, 1);
-            SDL_DrawGPUPrimitives(pass, r.groundCount, 1, 0, 0);
+            r.drawGround(pass, sun);
         }
         SDL_BindGPUGraphicsPipeline(pass, r.shadow);
         drawMeshes(pass, Shadows);
@@ -449,11 +454,9 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
             SDL_DrawGPUIndexedPrimitives(pass, r.stageCount, 1, 0, 0, 0);
         } else {
-            b = {r.groundVerts, 0};
             SDL_BindGPUGraphicsPipeline(pass, r.ground);
-            SDL_BindGPUVertexBuffers(pass, 0, &b, 1);
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 4);
-            SDL_DrawGPUPrimitives(pass, r.groundCount, 1, 0, 0);
+            r.drawGround(pass, eye);
         }
 
         b = {r.particles.handle(), 0};

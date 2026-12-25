@@ -39,8 +39,7 @@ public:
 
     const std::vector<UiVertex>& vertices() const { return verts_; }
     const Texture& atlas() const { return atlas_; }     // R8, fonts
-    const Texture& glyphs() const { return glyphs_; }   // R8, 8x8 cells, also painted on the cave wall
-    static constexpr int kGlyphColumns = 8;
+    const Texture& glyphs() const { return glyphs_; }   // R8, also painted on the cave wall
 
 private:
     void quad(glm::vec2 a, glm::vec2 b, glm::vec2 uva, glm::vec2 uvb, glm::vec4 color, glm::vec4 shape);

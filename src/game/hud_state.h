@@ -63,6 +63,14 @@ inline int glyphOf(const World& w, const Entity& e) {
         case Type::Smokehouse: return engine::GlSmokehouse;
         case Type::BoneHouse: return engine::GlBoneHouse;
         case Type::SpiritPole: return engine::GlSpiritPole;
+        case Type::StoragePit: return engine::GlStoragePit;
+        case Type::TrapPit: return engine::GlTrapPit;
+        case Type::EarthHouse: return engine::GlEarthHouse;
+        case Type::Fence: return engine::GlFence;
+        case Type::Palisade: return engine::GlPalisade;
+        case Type::Gate: return engine::GlGate;
+        case Type::Ditch: return engine::GlDitch;
+        case Type::Level: return engine::GlLevel;
         default: return engine::GlSpiral;
     }
 }
@@ -94,7 +102,8 @@ inline const char* wordFor(Type from) {
 }
 inline int glyphOf(Tech t) {
     static constexpr int g[] = {engine::GlAxe, engine::GlBasket, engine::GlHook, engine::GlHides, engine::GlAtlatl, engine::GlToolAge,
-                                engine::GlCoat, engine::GlBoot, engine::GlShield, engine::GlPick, engine::GlHarpoon, engine::GlFlute, engine::GlFigure, engine::GlRoot, engine::GlFat};
+                                engine::GlCoat, engine::GlBoot, engine::GlShield, engine::GlPick, engine::GlHarpoon, engine::GlFlute, engine::GlFigure, engine::GlRoot, engine::GlFat, engine::GlPalisade};
+    static_assert(std::size(g) == static_cast<size_t>(Tech::Count));
     return g[static_cast<size_t>(t)];
 }
 
@@ -129,6 +138,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Bare: return "Nothing to gather there at this time of year.";
         case Deny::Untold: return "Everything worth telling is on the wall already.";
         case Deny::Late: return "Too late for this evening.";
+        case Deny::Frozen: return "The ground is frozen hard: digging takes four times as long. A fire close by would thaw it.";
         case Deny::Unknown: return "We do not know where others live. Send a hunter to look, or wait for a clear morning.";
         case Deny::None: break;
     }
@@ -147,6 +157,7 @@ inline int glyphOf(const Deed& d) {
         case Deed::Kill: case Deed::Spitted:
             return d.type == Type::Mammoth ? engine::GlMammoth : d.type == Type::Bear ? engine::GlBear : d.type == Type::Deer ? engine::GlDeer : engine::GlWolf;
         case Deed::Death: return engine::GlHandPrint2;
+        case Deed::Pit: return engine::GlTrapPit;
         case Deed::Robbed: case Deed::Caught: return engine::GlAttack;
         case Deed::Loot: return engine::GlHunt;
         case Deed::Winter: return engine::GlSnow;

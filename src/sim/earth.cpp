@@ -109,15 +109,21 @@ bool World::yields(int p, Type b, Tile t) const {
     return (b == Type::Gate && (o->type == Type::Fence || o->type == Type::Palisade)) || (b == Type::Palisade && o->type == Type::Fence);
 }
 
+// Towards the nearest fire of one's own.
+Vec2 World::bankSide(int p, Vec2 at, Vec2 along) const {
+    const Entity* camp = nullptr;
+    for (uint16_t s : actors_)
+        if (const Entity& h = ents_[s]; h.type == Type::Hearth && h.owner == p && (!camp || distance(h.pos, at) < distance(camp->pos, at))) camp = &h;
+    const Vec2 in = camp ? camp->pos - at : Vec2{0, 1};
+    along = {abs(along.x), abs(along.y)};
+    const bool across = along.x > along.y ? true : along.y > along.x ? false : abs(in.y) > abs(in.x);     // the bank lies beside the ditch, not at its end
+    return across ? Vec2{0, in.y < 0 ? -1 : 1} : Vec2{in.x < 0 ? -1 : 1, 0};
+}
+
 // What is to become of the ground here, and how long it takes: that much work comes before the rest.
 void World::survey(Entity& site, Fixed level) {
     if (site.type == Type::Ditch) {
-        const Entity* camp = nullptr;
-        for (uint16_t s : actors_)
-            if (const Entity& h = ents_[s]; h.type == Type::Hearth && h.owner == site.owner && (!camp || distance(h.pos, site.pos) < distance(camp->pos, site.pos))) camp = &h;
-        const Vec2 in = camp ? camp->pos - site.pos : Vec2{0, 1}, along{abs(site.fallDir.x), abs(site.fallDir.y)};
-        const bool across = along.x > along.y ? true : along.y > along.x ? false : abs(in.y) > abs(in.x);     // the bank lies beside the ditch, not at its end
-        site.fallDir = across ? Vec2{0, in.y < 0 ? -1 : 1} : Vec2{in.x < 0 ? -1 : 1, 0};
+        site.fallDir = bankSide(site.owner, site.pos, site.fallDir);
         return;
     }
     const int n = def(site.type).footprint;

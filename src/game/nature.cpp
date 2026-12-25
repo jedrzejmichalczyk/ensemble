@@ -1,6 +1,7 @@
 // Everything that grows or lies about: trees and how they come down, berries, flint,
 // fish under the water and the small cover that keeps the ground from looking bare. Their shapes are made in growth.cpp.
 #include "game/parts.h"
+#include "game/soil.h"
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -614,7 +615,9 @@ class Nature : public Part {
                 const vec2 mid(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f);
                 if (!c.onScreen(flat3(mid, c.ground(mid)), 1.6f) || !(c.view.revealAll || c.w.explored(c.view.player, t))) continue;
                 if (glow) firefly(c, mid, static_cast<uint32_t>(tile));
-                if (c.w.ground().worn[tile] > 40 * 256 || c.w.ground().ash[tile] > kAshes / 3 || c.w.occupantOf(t)) continue;
+                if (c.w.ground().worn[tile] > 40 * 256 || c.w.ground().ash[tile] > kAshes / 3) continue;
+                if (const Entity* o = c.w.occupantOf(t); o && (c.view.revealAll || !c.w.secret(*o, c.view.player))) continue;
+                const bool dug = game::turned(c.w, t) > 0;
                 for (uint32_t i = first_[tile]; i < first_[tile + 1]; ++i) {
                     const Tuft& f = cover_[i];
                     if (f.rank > keep) continue;
@@ -627,7 +630,7 @@ class Nature : public Part {
                         }
                     }
                     const M mesh = far && (f.mesh == M::GrassA || f.mesh == M::GrassB) ? M::GrassFar : f.mesh;
-                    c.out.add(mesh, instance(place(f.pos, f.yaw, size), {1, 1, 1, 1}, {f.rank * kTau, 0, 1e6f, bright}));
+                    c.out.add(mesh, instance(place(dug ? flat3({f.pos.x, f.pos.z}, c.ground({f.pos.x, f.pos.z}) - 0.01f) : f.pos, f.yaw, size), {1, 1, 1, 1}, {f.rank * kTau, 0, 1e6f, bright}));
                 }
             }
     }

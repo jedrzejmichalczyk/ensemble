@@ -14,11 +14,12 @@ enum Glyph : int {
     GlAttack, GlStop, GlRest, GlCancel, GlGrief, GlSick, GlCold, GlHeart, GlSkull,
     GlHand, GlDeer, GlMammoth, GlBison, GlWolf, GlBear, GlFish, GlSpiral, GlHunt, GlDance, GlHandPrint2,   // cave wall
     GlRoot, GlNut, GlDried, GlFat, GlSnare, GlBeads,                                      // the larder
+    GlDig, GlStoragePit, GlTrapPit, GlEarthHouse, GlFence, GlPalisade, GlGate, GlDitch, GlLevel,           // works in the earth
     GlCount
 };
 static_assert(GlHand == 47 && GlHandPrint2 == 57);  // surface.glsl paints these on the cave wall
-constexpr int kGlyphCell = 128;
-// R8 pixels of a (columns * kGlyphCell)^2 sheet.
-std::vector<uint8_t> rasteriseGlyphs(int columns);
+constexpr int kGlyphCell = 128, kGlyphColumns = 8, kGlyphRows = 10;    // of the sheet; pictures.glsl counts on them
+static_assert(GlCount <= kGlyphColumns * kGlyphRows);
+std::vector<uint8_t> rasteriseGlyphs();     // its pixels, R8
 
 }  // namespace engine

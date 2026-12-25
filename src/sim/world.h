@@ -368,6 +368,8 @@ public:
     static std::vector<Tile> layout(Type b, Vec2 from, Vec2 to);     // the tiles of a fence, palisade or ditch, or of ground to be levelled
     std::vector<Tile> plan(int p, Type b, Vec2 from, Vec2 to) const; // ... of those the ones where it can be done
     Fixed levelOf(const std::vector<Tile>& tiles) const;             // the height they would be levelled to
+    Vec2 bankSide(int p, Vec2 at, Vec2 along) const;                 // of a ditch that runs that way: on which side the earth goes
+    bool secret(const Entity& e, int p) const { return e.type == Type::TrapPit && e.built() && !e.amount && e.owner != p && !player(e.owner).friends; }   // a covered pit nobody has told them of
     int cold(int p) const;                                          // how much raw meat lies in storage pits
     bool walkable(Tile t) const { return map_.passableGround(t) && !occupant_[static_cast<size_t>(Map::idx(t))]; }
     const Entity* occupantOf(Tile t) const;
