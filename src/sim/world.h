@@ -461,6 +461,7 @@ private:
     // hunt.cpp
     bool hunts(const Entity& beast, uint8_t owner) const;
     int company(Vec2 at, uint8_t owner, Fixed radius = 3);
+    bool answers(const Entity& e, Vec2 cry) const;
     int match(const Entity& beast);
     void stalk(Entity& beast, Entity& prey);
     void menace(Entity& beast);

@@ -653,13 +653,14 @@ static void winterNightsAreSleptThrough() {
     until(2, 90);
     CHECK(!w.asleep(1));                                            // in summer the night is for whoever wants it
     until(4, 73);
-    int eating = 0;
-    for (const Entity& e : w.entities()) eating += e.owner == 1 && isHuman(e.type) && e.task == Task::Supper;
+    int eating = 0, graveside = 0;                                  // a funeral comes before the meal
+    for (const Entity& e : w.entities())
+        if (e.owner == 1 && isHuman(e.type)) { eating += e.task == Task::Supper; graveside += e.task == Task::Bury || e.task == Task::Mourn; }
     const int before = w.player(1).eats() + w.player(1).raw, meal = w.mealFor(1);
     until(4, 75);
     const int cost = before - w.player(1).eats() - w.player(1).raw;
-    std::printf("  %d at the fire, the meal took %d of %d\n", eating, cost, meal);
-    CHECK(eating > 6 && cost > meal / 2 && cost <= meal);
+    std::printf("  %d at the fire, %d at a grave, the meal took %d of %d\n", eating, graveside, cost, meal);
+    CHECK(eating > 0 && eating + graveside > 6 && cost > meal / 2 && cost <= meal);
     until(4, 90);
     CHECK(w.winter() && w.night() && w.asleep(1));
     const Entity* guard = nullptr;
@@ -910,6 +911,57 @@ static void beastsRespectARing() {
     CHECK(wolves.downed <= 2 && wolves.driven > 0);
 }
 
+// Wolves come upon somebody just outside the firelight. Those near by close ranks, with a child of theirs in the middle.
+// Nobody comes from further off, and a child who stands in the light of the fire stays there.
+static void childrenStayByTheFire() {
+    int staged[2] = {};
+    for (uint64_t seed = 1; seed <= 12; ++seed)
+        for (const bool struck : {false, true}) {                   // the pack is seen in time, or it is already upon them
+            World w(seed);
+            const Setup s{w};
+            const Vec2 fire = first(w, Type::Hearth, 1)->pos;
+            std::vector<Entity*> us;
+            for (const Entity& e : w.entities()) if (isHuman(e.type) && e.owner == 1) us.push_back(const_cast<Entity*>(&e));
+            std::stable_sort(us.begin(), us.end(), [](const Entity* a, const Entity* b) { return a->type == Type::Gatherer && b->type != Type::Gatherer; });
+            CHECK(us.size() >= 5 && us[4]->type == Type::Gatherer);
+            for (const Vec2 out : {Vec2{1, 0}, Vec2{0, 1}, Vec2{-1, 0}, Vec2{0, -1}}) {
+                const Vec2 side{out.y, -out.x};
+                // Steps from the fire, and to the side: the one they are after, a neighbour, somebody too far off, a child by the fire, one at the edge of the light, one out there too.
+                const Vec2 at[] = {fire + out * 11, fire + out * 7, fire + out * 4 + side, fire + out * 4 - side, fire + out * 7 + side, fire + out * 11 + side * 1.5_fx};
+                const Vec2 den = fire + out * (struck ? 11.8_fx : 13.5_fx);
+                auto open = [&](Vec2 p) { return w.map().passableGround(tileOf(p)) && !w.map().water(tileOf(p)); };
+                if (us.size() < 6 || !open(den) || !std::all_of(std::begin(at), std::end(at), open)) continue;
+                for (size_t i = 0; i < 6; ++i) {
+                    us[i]->pos = us[i]->prev = at[i];
+                    us[i]->type = Type::Gatherer;
+                    us[i]->grownAt = i < 3 ? 0 : w.now() + kChildTicks;
+                }
+                const Id prey = us[0]->id;
+                std::vector<Id> ids;
+                for (const Entity* e : us) ids.push_back(e->id);
+                s.herd(Type::Wolf, den, 2);
+                if (struck)
+                    for (const Entity& e : w.entities())
+                        if (e.type == Type::Wolf && distance(e.pos, den) < 3) { Entity& b = const_cast<Entity&>(e); b.task = Task::Attack; b.target = prey; }
+                bool seen = false;
+                for (int i = 0; i < 60 && !seen; ++i) {
+                    w.clearEvents();
+                    w.tick();
+                    for (const Event& e : w.events()) seen |= e.kind == (struck ? Event::Hit : Event::Stalked) && e.target == prey;
+                }
+                if (!seen) break;
+                ++staged[struck];
+                auto called = [&](size_t i) { return w.find(ids[i])->task == Task::Hold; };
+                CHECK(called(0) || w.find(prey)->task == Task::Attack);  // with enough of them about it strikes back
+                CHECK(called(1) && called(5));
+                CHECK(!called(2) && !called(3) && !called(4));
+                break;
+            }
+        }
+    std::printf("  %d packs seen in time, %d already upon them\n", staged[0], staged[1]);
+    CHECK(staged[0] >= 4 && staged[1] >= 4);
+}
+
 static void raidsDecideMatches() {
     World w(3);
     Bot b(2, true);  // player 1 never lifts a finger
@@ -1139,7 +1191,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

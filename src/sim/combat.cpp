@@ -282,7 +282,7 @@ void World::stand(Entity& v, const Entity& a, int damage) {
         std::vector<Entity*> band;
         nearby(v.pos, 6, [&](Entity& f) {
             const bool free = f.task == Task::Idle || f.task == Task::Gather || f.task == Task::Warm || f.task == Task::Supper || f.id == v.id;
-            if (f.owner == v.owner && isHuman(f.type) && !f.downed() && !f.within && free && f.task != Task::Hold && f.task != Task::Tend && !(f.id == v.id && f.pushed && f.task != Task::Idle && f.task != Task::Gather)) band.push_back(&f);
+            if (f.owner == v.owner && isHuman(f.type) && answers(f, v.pos) && !f.downed() && !f.within && free && f.task != Task::Hold && f.task != Task::Tend && !(f.id == v.id && f.pushed && f.task != Task::Idle && f.task != Task::Gather)) band.push_back(&f);
         });
         ring(band, v.pos, now_ + 5 * kTicksPerSecond);
         for (uint16_t slot : actors_)

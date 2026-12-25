@@ -185,7 +185,7 @@ live must reach it. Most groups do not.
   Wolves circle and look for whoever is alone, hurt or running. A cave lion creeps up, and the first blow out of hiding is the worst.
   A bear rears up and warns: back away and it lets go. Many of its charges are only meant to frighten.
 - **Stand together (`G`).** Back to back, spears planted: beasts think twice, and a charging one runs onto the points.
-  People near by do this without being told when they are too few to attack. Four foragers who go for a bear are mostly lost,
+  People near by do this without being told when they are too few to attack; children who stand by a fire stay there. Four foragers who go for a bear are mostly lost,
   four who stand together mostly walk away.
 - **To kill a big beast, go in threes or more.** While it is busy with one, the others go round to its flank, where a spear bites
   half as deep again. A wounded lion or bear runs for its den, limping, and fights to the end there. One dead wolf sends off the pack.
