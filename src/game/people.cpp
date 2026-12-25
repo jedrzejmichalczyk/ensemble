@@ -33,7 +33,7 @@ template <size_t N> vec4 pick(const uint32_t (&tones)[N], uint32_t seed) { retur
 
 // --- the specialist --------------------------------------------------------------------------
 
-enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
+enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket, Staff };
 
 struct Footing {                // where a foot really is, in the world: once down it stays until it is lifted
     vec2 at{0}, off{0}, from{0};
@@ -412,6 +412,7 @@ private:
         m.still = moving ? 0.0f : m.still + c.dt;
         if (posing_ < 0) m.phase = glm::fract(m.phase + moved / scale / glm::mix(kStride, kLope, m.run));
         else m.run = running_ ? 1.0f : 0.0f, m.phase = glm::fract(walked_ / scale / glm::mix(kStride, kLope, m.run));
+        const bool sage = old && !hunter && posing_ < 0;         // goes with a staff
         const Manner manner = mannerOf(e.seed, build, old, hunter);
 
         // Position within the stroke; never step backwards when the sim slows a tired arm.
@@ -524,14 +525,16 @@ private:
                     const float r = engine::hash01(k), side = engine::hash01(k + 1) < 0.5f ? -1.0f : 1.0f, kLong = back ? 0.0f : since / 0.085f;
                     if (hunter) return leaning(who, r < 0.42f ? 0 : r < 0.62f ? 1 : r < 0.84f ? 2 : 3, c.time, breathe);
                     if (child) return idle(who, r < 0.45f ? 0 : r < 0.65f ? 1 : r < 0.85f ? 4 : 7, side, kLong, breathe);
+                    if (sage) return leaning(who, r < 0.55f ? 0 : 1, c.time, breathe);
                     if (old) return idle(who, r < 0.30f ? 0 : r < 0.65f ? 3 : r < 0.85f ? 8 : 5, side, kLong, breathe);
                     return idle(who, r < 0.24f ? 0 : r < 0.44f ? 1 : r < 0.58f ? 2 : r < 0.70f ? 3 : r < 0.78f ? 4 : r < 0.85f ? 5 : r < 0.91f ? 6 : r < 0.96f ? 7 : 8, side, kLong, breathe);
                 };
                 p = blendPose(spell(0), spell(1), smooth01((since - 0.92f) / 0.08f));
                 if (hunter) held = Held::Spear;
+                if (sage) held = Held::Staff, p.lean += 0.05f;
                 p.look += noise1(t, e.seed) * 0.42f, p.tilt += noise1(t * 0.7f, e.seed + 2) * 0.10f, p.nod += noise1(t * 0.6f, e.seed + 3) * 0.10f;
                 if (grieving || e.task == Task::Mourn) p.nod = 0.52f, p.look *= 0.15f, p.lean = 0.12f, p.smile = -0.8f, p.shut[R] = p.shut[L] = 0.5f, p.shrug[R] = p.shrug[L] = -0.05f;
-                if (cold && !hunter) {
+                if (cold && !hunter && !sage) {
                     p.hand[R] = {0.085f, 0.575f, 0.135f}, p.hand[L] = {-0.085f, 0.545f, 0.150f}, p.thumb[R] = p.thumb[L] = {0, 1, 0};
                     p.lean = 0.16f, p.nod += 0.12f, p.knee[R] = p.knee[L] = -0.08f;
                 }
@@ -568,28 +571,32 @@ private:
             if (load && e.cargoFrom == Type::Snare) p.hand[R] = {-0.245f, 0.640f, 0.130f}, p.elbow[R] = 0.1f, burden = 7;
             if (load && goods == Type::Flint) p.hand[R] = {-0.075f, 0.470f, 0.215f}, p.hand[L] = {0.075f, 0.470f, 0.215f}, p.lean -= 0.03f, p.thumb[R] = {-0.6f, 1, 0}, p.thumb[L] = {0.6f, 1, 0}, burden = 8;
             if (burden || e.gift != Gift::None) p.curl[R] = std::max(p.curl[R], 0.5f), p.curl[L] = std::max(p.curl[L], 0.5f);
-            if (hunter && !bears && (moving || load || e.gift != Gift::None)) {  // the spear never leaves a hunter's hand
+            if ((hunter || sage) && !bears && e.gift != Gift::Furs && (moving || load || e.gift != Gift::None)) {  // the spear never leaves a hunter's hand, nor the staff that of an elder
                 const int h = load && burden != 3 ? L : R;
                 const float x = h == R ? -1.0f : 1.0f, k = h == R ? -swing : swing;
                 if (burden) {
                     p.hand[h] = {x * 0.250f, 0.585f, 0.130f + 0.02f * k};
-                    p.shaft = glm::normalize(vec3(x * 0.06f, 1, 0.22f));
+                    p.shaft = glm::normalize(vec3(x * 0.06f, 1, sage ? -0.16f * k : 0.22f));
+                } else if (sage) {                          // set down ahead of them, left behind, and taken along again, with the foot of the other side
+                    p.hand[h] = dangle(p, who, h, 0.20f + 0.15f * k, 0.18f, 1.00f - 0.08f * k, 0.1f);
+                    p.hand[h].y += 0.030f * std::max(0.0f, std::sin(m.phase * kTau - 0.3f) * (h == R ? -1.0f : 1.0f));
+                    p.shaft = glm::normalize(vec3(-x * 0.05f, 1, -0.20f * k)), p.curl[h] = 1, p.lean += 0.05f;
                 } else {                                    // walking it leans on the crook of the arm, running it is carried level, low at the side
                     const vec3 walk = dangle(p, who, h, 0.05f + 0.16f * k, 0.16f, 1.05f + 0.06f * k, 0.1f), run = dangle(p, who, h, -0.04f + 0.34f * k, 0.20f, 0.42f, 0.1f);
                     p.hand[h] = glm::mix(walk, run, m.run);
                     p.shaft = glm::normalize(glm::mix(vec3(x * 0.16f, 0.90f, 0.42f - 0.05f * k), vec3(-x * 0.04f, 0.16f - 0.10f * k, 1), m.run));
                 }
                 p.grip = p.hand[h], p.thumb[h] = vec3(0), p.wrist[h] = 0;
-                held = Held::Spear;
+                held = sage ? Held::Staff : Held::Spear;
             }
             if (torch) {
                 p.hand[L] = {0.255f, 0.730f + 0.008f * swing, 0.200f}, p.elbow[L] = 0.12f, p.curl[L] = 1, p.thumb[L] = {0, 1, 0}, p.shrug[L] = 0.06f, burden += 16;
-                if (!hunter) p.grip = p.hand[L];
+                if (!hunter && !sage) p.grip = p.hand[L];
             }
         }
         // --- what the fingers do
         if (held == Held::Axe) p.curl[R] = p.curl[L] = 1;
-        else if (held == Held::Spear) p.curl[R] = std::max(p.curl[R], act == Act::Stand ? p.curl[R] : 1.0f);
+        else if (held == Held::Spear || held == Held::Staff) p.curl[R] = std::max(p.curl[R], act == Act::Stand ? p.curl[R] : 1.0f);
         else if (held == Held::Hammerstone) p.curl[R] = 0.55f;
         else if (held == Held::Basket) p.curl[L] = 0.9f;
         const float shiver = cold && act != Act::Down ? 1.0f : 0.0f;
@@ -671,11 +678,14 @@ private:
         switch (held) {
             case Held::Axe: add(M::Axe, frameAt(grip, shaft, up(q.edge)) * big(tools), plain); break;
             case Held::Spear: add(M::Spear, frameAt(grip, shaft, {0, 0, 1}) * big(tools * 1.04f), plain); break;
+            case Held::Staff: add(M::Staff, frameAt(grip, shaft, {0, 0, 1}) * big(tools), plain); break;
             case Held::Hammerstone: add(M::Hammerstone, fist(R, 0.028f, 0.040f) * big(tools), plain); break;
             case Held::Basket: add(M::Basket, shift(afoot ? inHand(L) + vec3(0, -0.012f, 0) : up(q.grip)) * euler(0, moving && afoot ? 0.10f * std::sin(m.phase * 2 * kTau) : 0.0f, 0) * big(1.12f), plain); break;
             default: break;
         }
         if (hunter && held != Held::Spear && !(act == Act::Throw) && !lies) add(M::Spear, on(Chest) * frameAt({-0.010f, 0.740f, -0.150f}, {-0.46f, 1, -0.04f}, {0, 0, -1}) * big(tools), plain);       // slung on the back
+        if (sage && held != Held::Staff && !lies) add(M::Staff, on(Chest) * frameAt({-0.010f, 0.720f, -0.150f}, {-0.40f, 1, -0.04f}, {0, 0, -1}) * big(tools), plain);
+        if (!hunter && !child && !sage && held != Held::Axe && !lies && posing_ < 0) add(M::Axe, on(Chest) * frameAt({-0.040f, 0.610f, -0.150f}, {0.42f, 1, -0.05f}, {1, -0.42f, 0}) * big(1.02f), plain);
         const vec3 palms = (inHand(R) + inHand(L)) * 0.5f;
         if (act == Act::Thread) add(M::Strand, shift(inHand(L) + vec3(0, 0.01f, 0)), plain);
         if (e.gift == Gift::Beads && (afoot || act == Act::Offer))
