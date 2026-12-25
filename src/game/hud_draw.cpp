@@ -183,6 +183,55 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
     drawOverlay(ui, w);
 }
 
+namespace {
+void healthBar(Ui& ui, vec2 at, vec2 size, float part) { bar(ui, at, size, part, glm::mix(kRed, kMoss, std::clamp(part * 1.6f - 0.6f, 0.0f, 1.0f))); }
+}  // namespace
+
+Hud::Sitter Hud::sitter(const World& w, float scale) const {
+    if (state_->title || onStage) return {};
+    for (Id id : view_.selected) if (w.find(id)) return {id, glm::ivec2(kPicture * scale + 0.5f)};
+    return {};
+}
+
+std::vector<Id> Hud::faces(const World& w) const {
+    std::vector<Id> all;
+    if (state_->title || onStage) return all;
+    if (view_.selected.size() > 1) for (Id id : view_.selected) if (const Entity* e = w.find(id); e && isHuman(e->type)) all.push_back(id);
+    for (const Entity& e : w.entities()) if (e.owner == me_ && isHuman(e.type)) all.push_back(e.id);
+    return all;
+}
+
+// A small face in a rim that says how they are faring. False if nobody has painted it yet.
+bool Hud::drawFace(Ui& ui, const World&, const Entity& e, vec2 at, float size) {
+    const int cell = faceOf ? faceOf(e.id) : -1;
+    if (cell < 0) return false;
+    const float rim = std::max(1.5f, size * 0.055f);
+    const vec4 tint = stateTint(e, state_->time);
+    ui.rect(at, vec2(size), kShade, size * 0.18f);
+    ui.rect(at + rim * 0.4f, vec2(size - rim * 0.8f), tint, size * 0.17f);
+    ui.likeness(at + rim, vec2(size - 2 * rim), cell, {}, e.downed() ? 0.65f : 1.0f);
+    return true;
+}
+
+void Hud::drawPortrait(Ui& ui, const World& w, const Entity& e) {
+    State& st = *state_;
+    const float s = st.s;
+    const vec2 size = vec2(kSitterWide, kSitterHigh) * s, at(0, st.screen.y - size.y), in = at + kPictureAt * s, pic(sitter(w, s).size);
+    ui.slab(at, size);
+    st.regions.push_back({at, size});
+    ui.likeness(in, pic, -1, glm::ivec2(pic));
+    st.regions.push_back({in, pic, Act::Person, e.id.v});
+    ui.tusk(at + vec2(2, 6) * s, {52 * s, 232 * s}, false);
+    ui.tusk(at + vec2(kSitterWide - 54, 6) * s, {52 * s, 232 * s}, true);
+    const Def& d = def(e.type);
+    if (!d.hp) return;
+    const vec2 line = at + vec2(22, kPictureAt.y + kPicture.y + 9) * s;
+    const float wide = (kSitterWide - 44) * s, part = static_cast<float>(e.hp) / static_cast<float>(d.hp);
+    healthBar(ui, line, {wide, 20 * s}, part);
+    centred(ui, std::to_string(e.hp) + " / " + std::to_string(d.hp), line + vec2(wide / 2, 16 * s), 19 * s, kBone);
+    if (isHuman(e.type) && e.owner == me_) bar(ui, line + vec2(0, 22 * s), {wide, 9 * s}, static_cast<float>(e.warmth) / kWarm, e.warmth < 350 ? kBlue : kOchre);
+}
+
 void Hud::drawTopBar(Ui& ui, const World& w) {
     State& st = *state_;
     const float s = st.s, width = st.screen.x;
@@ -309,8 +358,10 @@ void Hud::drawTribe(Ui& ui, const World& w) {
         const bool picked = std::find(view_.selected.begin(), view_.selected.end(), e.id) != view_.selected.end();
         if (picked) ui.rect(p, vec2(cell), {kBone.r, kBone.g, kBone.b, 0.25f});
         const float size = w.child(e) ? cell * 0.75f : cell;
-        ui.glyph(glyphOf(w, e), p + 1.5f + (cell - size) / 2, size, kShade);
-        ui.glyph(glyphOf(w, e), p + (cell - size) / 2, size, stateTint(e, st.time));
+        if (!drawFace(ui, w, e, p + (cell - size) / 2 + 1.5f * s, size - 3 * s)) {
+            ui.glyph(glyphOf(w, e), p + 1.5f + (cell - size) / 2, size, kShade);
+            ui.glyph(glyphOf(w, e), p + (cell - size) / 2, size, stateTint(e, st.time));
+        }
         st.regions.push_back({p, vec2(cell), Act::Person, e.id.v});
         if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, std::string(kNames[e.name]) + (w.child(e) ? ", child" : e.type == Type::Hunter ? ", hunter" : ", gatherer"), p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kBone);
     }
@@ -346,25 +397,26 @@ void Hud::drawSelection(Ui& ui, const World& w) {
     State& st = *state_;
     const float s = st.s;
     if (view_.selected.empty()) return;
-    const vec2 size(560 * s, 250 * s), at(0, st.screen.y - size.y);
+    const vec2 size(kWords * s, kBar * s), at((kSitterWide - 12) * s, st.screen.y - size.y);
     ui.slab(at, size);
     st.regions.push_back({at, size});
+    for (Id id : view_.selected) if (const Entity* who = w.find(id)) { drawPortrait(ui, w, *who); break; }
 
     if (view_.selected.size() > 1) {
-        const int n = static_cast<int>(view_.selected.size()), cols = n > 18 ? 6 : n > 8 ? 5 : 4;
+        const int n = static_cast<int>(view_.selected.size()), cols = n > 18 ? 6 : n > 9 ? 4 : 3;
         const int rows = (n + cols - 1) / cols;
-        const vec2 cell((size.x - 16 * s) / static_cast<float>(cols), std::min(76 * s, (size.y - 16 * s) / static_cast<float>(rows)));
+        const vec2 cell((size.x - 32 * s) / static_cast<float>(cols), std::min(76 * s, (size.y - 16 * s) / static_cast<float>(rows)));
         for (int i = 0; i < n; ++i) {
             const Entity* e = w.find(view_.selected[static_cast<size_t>(i)]);
             if (!e) continue;
-            const vec2 p = at + 8 * s + vec2(static_cast<float>(i % cols), static_cast<float>(i / cols)) * cell;
-            const float icon = std::min(cell.y - 10 * s, 44 * s), px = std::min(20 * s, cell.y * 0.45f);
+            const vec2 p = at + vec2(22, 8) * s + vec2(static_cast<float>(i % cols), static_cast<float>(i / cols)) * cell;
+            const float icon = std::min({cell.y - 8 * s, cell.x * 0.52f, 62 * s}), px = std::min(20 * s, cell.y * 0.45f);
             ui.rect(p, cell - 4 * s, {0.02f, 0.01f, 0, 0.35f});
-            ui.glyph(glyphOf(w, *e), p + 2 * s, icon, isHuman(e->type) ? stateTint(*e, st.time) : kBone);
-            write(ui, isHuman(e->type) ? kNames[e->name] : def(e->type).name, p + vec2(icon + 6 * s, icon * 0.6f), px, kBone);
+            if (!isHuman(e->type) || !drawFace(ui, w, *e, p + 2 * s, icon)) ui.glyph(glyphOf(w, *e), p + 2 * s, icon, isHuman(e->type) ? stateTint(*e, st.time) : kBone);
+            const std::string name = isHuman(e->type) ? kNames[e->name] : def(e->type).name;
+            write(ui, name, p + vec2(icon + 6 * s, icon * 0.6f), px * std::min(1.0f, (cell.x - icon - 12 * s) / ui.textWidth(name, px)), kBone);
             if (def(e->type).hp)
-                bar(ui, p + vec2(icon + 6 * s, icon * 0.6f + 4 * s), {cell.x - icon - 16 * s, 13 * s},
-                    static_cast<float>(e->hp) / static_cast<float>(def(e->type).hp), kRed);
+                healthBar(ui, p + vec2(icon + 6 * s, icon * 0.6f + 4 * s), {cell.x - icon - 16 * s, 11 * s}, static_cast<float>(e->hp) / static_cast<float>(def(e->type).hp));
             st.regions.push_back({p, cell - 4 * s, Act::Person, e->id.v});
         }
         return;
@@ -374,9 +426,8 @@ void Hud::drawSelection(Ui& ui, const World& w) {
     if (!e) return;
     const Def& d = def(e->type);
     const bool mine = e->owner == me_;
-    ui.rect(at + 14 * s, vec2(120 * s), {0.02f, 0.01f, 0, 0.4f});
-    ui.glyph(glyphOf(w, *e), at + 20 * s, 108 * s, mine && isHuman(e->type) ? stateTint(*e, st.time) : kBone);
-    const float x = at.x + 150 * s, wide = size.x - 166 * s;
+    const float x = at.x + 26 * s, wide = size.x - 44 * s;
+    ui.glyph(glyphOf(w, *e), at + vec2(size.x - 62 * s, 14 * s), 46 * s, mine && isHuman(e->type) ? stateTint(*e, st.time) : kDim);
     float y = at.y + 46 * s;
     auto title = [&](const std::string& t) {
         write(ui, t, {x, y}, 38 * s, kBone, Font::Title);
@@ -389,13 +440,17 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         write(ui, value, {x + wide - 76 * s, y}, 20 * s, kBone);
         y += 26 * s;
     };
-    const std::string health = std::to_string(e->hp) + "/" + std::to_string(d.hp);
-    const float hpPart = d.hp ? static_cast<float>(e->hp) / static_cast<float>(d.hp) : 0;
 
     if (isHuman(e->type)) {
         title(kNames[e->name]);
         std::string role = w.child(*e) ? "Child, grown in " + clock(static_cast<int>(e->grownAt - w.now())) : d.name;
         if (!mine) role = std::string(d.name) + " of the other tribe";
+        else if (const std::string fame = fameOf(w, *e); !fame.empty() && !w.child(*e)) role += ", " + fame;
+        if (mine) {                             // their deeds, as they are painted on the wall
+            float from = at.x + size.x - 100 * s;
+            for (const Deed& deed : w.player(me_).deeds)
+                if (deed.who == e->name && deed.kind != Deed::Death && deed.kind != Deed::Buried && from > x + 190 * s) ui.glyph(glyphOf(deed), {from, at.y + 20 * s}, 32 * s, kOchre), from -= 36 * s;
+        }
         line(role, kOchre);
         if (mine) {
             std::string now = doing(w, *e);
@@ -403,7 +458,6 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             line(now, e->downed() ? kRed : kBone);
         }
         y += 4 * s;
-        meter("Health", hpPart, kRed, health);
         if (!mine) return;
         meter("Warmth", static_cast<float>(e->warmth) / kWarm, e->warmth < 350 ? kBlue : kOchre, e->warmth < 220 ? "freezing" : e->warmth < 500 ? "cold" : "warm");
         if (w.player(me_).marching) meter("Legs", 1 - static_cast<float>(e->tired) / kSpent, e->tired > 700 ? kRed : kMoss, e->tired < 250 ? "fresh" : e->tired < 550 ? "tired" : e->tired < 850 ? "weary" : "spent");
@@ -416,14 +470,16 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                               (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : std::string(" ") + wordFor(e->cargoFrom));
         if (e->parts.any()) {
             std::string what;
-            auto item = [&](int n, const char* name) { if (n) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + name; };
-            item(e->parts.hide, "hides");
-            item(e->parts.fur, "furs");
-            item(e->parts.bone, "bones");
-            item(e->parts.ivory, "ivory");
-            rest += (rest.empty() ? "With " : ", with ") + what;
+            auto item = [&](int n, const char* one, const char* more) { if (n) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + (n == 1 ? one : more); };
+            item(e->parts.hide, "hide", "hides");
+            item(e->parts.fur, "fur", "furs");
+            item(e->parts.bone, "bone", "bones");
+            item(e->parts.ivory, "ivory", "ivory");
+            item(e->parts.fat, "fat", "fat");
+            rest += (e->cargo ? ", with " : rest.empty() ? "Carries " : " Carries ") + what + ".";
         }
         if (!rest.empty()) line(rest, e->sick ? kMoss : kDim);
+        if (const float low = at.y + size.y - 24 * s; y < low - 8 * s && !e->downed()) write(ui, wayOf(*e, w.child(*e)), {x, low}, 20 * s, {kOchre.r * 0.8f, kOchre.g * 0.8f, kOchre.b * 0.8f, 0.85f});
         return;
     }
     if (e->type == Type::Grave) {
@@ -453,7 +509,6 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         return;
     }
     if (isBuilding(e->type)) {
-        meter("Strength", hpPart, kRed, health);
         if (!mine) {
             line("Another tribe's", kDim);
             if (e->type == Type::Hearth) line(mood(w, me_), w.player(3 - me_).regard < 0 ? kRed : kMoss);
@@ -544,7 +599,6 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         return;
     }
     if (isAnimal(e->type)) {
-        meter("Health", hpPart, kRed, health);
         line("Yields " + std::to_string(d.amount) + " meat.", kOchre);
         line(e->type == Type::Deer ? "Shy. Gatherers can hunt it." : e->type == Type::Mammoth ? "Peaceful until struck. Bring many spears."
                                                                                               : "A hunter of people. It fears fire.", kDim);
@@ -565,7 +619,7 @@ void Hud::drawCommands(Ui& ui, const World& w) {
     const float s = st.s;
     const Player& pl = w.player(me_);
     if (!buttons_.empty()) {
-        const vec2 at(st.screen.x - (368 + 340) * s, st.screen.y - 250 * s), size(332 * s, 250 * s);
+        const vec2 at(st.screen.x - (kMap + kCard - 8) * s, st.screen.y - kBar * s), size(kCard * s, kBar * s);
         ui.slab(at, size);
         st.regions.push_back({at, size});
     }
@@ -628,7 +682,7 @@ void Hud::drawCommands(Ui& ui, const World& w) {
 void Hud::drawMinimap(Ui& ui, const World& w, const Camera& cam) {
     State& st = *state_;
     const float s = st.s, half = 165 * s;
-    const vec2 size(368 * s, 250 * s), at = st.screen - size;
+    const vec2 size(kMap * s, kBar * s), at = st.screen - size;
     ui.slab(at, size);
     st.regions.push_back({at, size});
     const vec2 c = at + size * 0.5f;

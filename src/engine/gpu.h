@@ -27,6 +27,7 @@ struct PipelineDesc {
     SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_1;
     SDL_GPUCullMode cull = SDL_GPU_CULLMODE_BACK;
     bool blend = false, depthTest = true, depthWrite = true, keepAlpha = false;
+    bool behind = false;         // paints only where something else is nearer
     float depthBias = 0, slopeBias = 0;
 };
 

@@ -60,6 +60,34 @@ void diggingStick(MeshBuilder& b) {     // hard wood, the point charred in the f
     b.color(0x2f2620).bough({{0, 0.50f, 0}, {0, 0.57f, 0.004f}, {0, 0.62f, 0.008f}}, {0.017f, 0.013f, 0.004f}, 8, 1);
 }
 
+void staff(MeshBuilder& b) {    // driftwood, polished by one hand for thirty years. An antler on top, and under it feathers, teeth and a rag of red hide
+    b.of(Matter::Wood).color(0x8d7354).bough({{0.010f, -0.52f, 0.004f}, {-0.012f, -0.36f, 0}, {0.010f, -0.17f, 0.007f}, {-0.004f, 0, 0}, {-0.013f, 0.16f, -0.006f}, {0.012f, 0.30f, 0.004f}, {0, 0.40f, 0}},
+                                             {0.0125f, 0.0160f, 0.0195f, 0.0170f, 0.0215f, 0.0185f, 0.0225f}, 9, 3);
+    b.blob({0.010f, 0.115f, 0.010f}, {0.021f, 0.024f, 0.017f}, 0, 6, 9);        // where a branch was
+    b.of(Matter::Bone).color(0xcdbb95);
+    b.bough({{0, 0.365f, 0}, {0.030f, 0.440f, 0.004f}, {0.088f, 0.500f, 0.010f}, {0.108f, 0.570f, 0.004f}, {0.082f, 0.640f, -0.004f}}, {0.0175f, 0.0165f, 0.0140f, 0.0105f, 0.0020f}, 8, 3);
+    b.bough({{0, 0.365f, 0}, {-0.036f, 0.430f, -0.004f}, {-0.082f, 0.470f, -0.008f}, {-0.100f, 0.530f, 0}, {-0.086f, 0.585f, 0.006f}}, {0.0170f, 0.0155f, 0.0130f, 0.0090f, 0.0020f}, 8, 3);
+    b.bough({{0.068f, 0.482f, 0.008f}, {0.056f, 0.530f, 0.014f}, {0.030f, 0.565f, 0.016f}}, {0.0110f, 0.0085f, 0.0015f}, 7, 2);
+    b.bough({{0.100f, 0.530f, 0.008f}, {0.140f, 0.556f, 0.006f}, {0.158f, 0.598f, 0}}, {0.0095f, 0.0070f, 0.0015f}, 7, 2);
+    b.bough({{-0.064f, 0.456f, -0.006f}, {-0.110f, 0.452f, -0.004f}, {-0.142f, 0.478f, 0}}, {0.0095f, 0.0075f, 0.0015f}, 7, 2);
+    binding(b, 0.335f, 0.405f, 0.0235f, 0xb59c76);
+    binding(b, -0.065f, 0.065f, 0.0190f, 0x4a3628);
+    b.of(Matter::Plain).color(0xa84222).tube({{0, 0.312f, 0}, {0, 0.334f, 0}}, {0.0245f, 0.0250f}, 9);
+    b.leaf({0.018f, 0.322f, 0.012f}, {0.046f, 0.185f, 0.026f}, 0.021f);
+    b.leaf({0.012f, 0.318f, 0.018f}, {0.012f, 0.150f, 0.040f}, 0.018f);
+    for (int i = 0; i < 4; ++i) {                       // feathers and teeth, each on its own thread
+        const float a = 2.1f + 1.15f * static_cast<float>(i), long_ = 0.055f + 0.030f * hash01(static_cast<uint32_t>(i) + 40);
+        const vec3 root = polar(a, 0.024f, 0.322f), knot = root + polar(a, 0.016f, -long_);
+        b.of(Matter::Cord).color(0x5c4632).tube({root, knot}, {0.0026f, 0.0026f}, 4);
+        if (i & 1) longBone(b, knot, knot + vec3(0, -0.036f, 0), 0.0062f, 0xd9c9a4);
+        else {
+            const vec3 tip = knot + polar(a, 0.022f, -0.125f);
+            b.of(Matter::Plain).color(0xd8d0bd).leaf(knot, glm::mix(knot, tip, 0.66f), 0.0165f);
+            b.color(0x2a2422).leaf(glm::mix(knot, tip, 0.55f), tip, 0.0145f);
+        }
+    }
+}
+
 void basket(MeshBuilder& b) {   // coiled of grass, sewn with bast; a hoop to carry it by
     constexpr vec2 side[] = {{0.040f, -0.250f}, {0.078f, -0.244f}, {0.099f, -0.226f}, {0.111f, -0.204f}, {0.119f, -0.181f}, {0.124f, -0.158f}, {0.128f, -0.135f}, {0.131f, -0.113f}, {0.133f, -0.092f}};
     for (size_t k = 0; k < std::size(side); ++k) {
@@ -234,6 +262,7 @@ void sculptGear(Models& m) {
     sculpt(M::Spear, spear);
     sculpt(M::Pick, pick);
     sculpt(M::DiggingStick, diggingStick);
+    sculpt(M::Staff, staff);
     sculpt(M::Hammerstone, [](MeshBuilder& b) { stone(b, {{0, 0.015f, 0}, {0.060f, 0.052f, 0.068f}, 0.3f, 0.1f, 0.022f, 6, 0, 0.003f, 0x8d8478, 3}, 0.013f); });
     sculpt(M::Basket, basket);
     sculpt(M::FishInHand, fish);

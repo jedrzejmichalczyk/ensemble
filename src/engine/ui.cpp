@@ -70,6 +70,14 @@ void Ui::glyph(int i, vec2 p, float size, vec4 c) {
     quad(p, p + size, cell / all, (cell + 1.0f) / all, c, {UiGlyph, 0, size, size});
 }
 
+void Ui::likeness(vec2 p, vec2 s, int cell, glm::ivec2 used, float light) {
+    const vec2 sheet(kSheet * 2, kSheet), from = cell < 0 ? vec2(0) : vec2(kSheet + cell % kFaces * kFace, cell / kFaces * kFace), size = cell < 0 ? vec2(used) : vec2(kFace);
+    const vec4 shape{UiLikeness, cell < 0 ? 0.0f : 1.0f, s.x, s.y};
+    const auto corner = [&](float x, float y) { return UiVertex{p + s * vec2(x, y), (from + 0.5f + (size - 1.0f) * vec2(x, y)) / sheet, {x, y, light, 1}, shape}; };      // the colour says where in the frame this is
+    for (const UiVertex& v : {corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 0), corner(1, 1), corner(0, 1)}) verts_.push_back(v);
+}
+void Ui::tusk(vec2 p, vec2 s, bool flip) { quad(p, p + s, {flip ? 1 : 0, 0}, {flip ? 0 : 1, 1}, {1, 1, 1, 1}, {UiTusk, 0, s.x, s.y}); }
+
 void Ui::minimap(vec2 c, float half) {  // uv follow the dimetric camera: +x goes down-left, +z down-right
     const vec4 shape{UiMinimap, 0, half * 2, half}, white(1);
     // Camera right is (0.7, 0, -0.7): map (N, 0) lies to the right, (0, N) to the left, (0, 0) at the top.

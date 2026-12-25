@@ -14,6 +14,7 @@ enum class M : int {
     Axe,            // total 0.55, stone blade at the top pointing towards +Z
     Spear,          // from y=-0.55 to y=0.75, flint tip at the top
     Pick /* an antler, its tine towards +Z */, DiggingStick /* its point at y=0.62 */,
+    Staff,          // of an elder, from y=-0.52 to y=0.60: driftwood with an antler bound on top, hung with what a long life has brought
     Hammerstone, Basket /* origin at the handle, hangs down */, FishInHand /* mouth at origin, 0.3 long along +Y */,
     MeatHaunch, FlintLump, LogBundle /* logs along +Z, centred */, Torch, Flute,
     Strand /* of beads, hanging from the origin */, Pelts /* a rolled bundle, across X */,
@@ -77,7 +78,7 @@ struct Models {
     std::array<engine::MeshRange, static_cast<size_t>(M::Count)> range{};
     Figures figures;                // the people
 };
-Models buildModels(bool portraits);   // portraits: also the finest figures, see kPortraitPixels
+Models buildModels(Fine fine);         // which of the finest figures too, see figure.h
 // One sculptor per subject; each fills its own entries of `range`.
 void sculptGear(Models& m);
 void sculptNature(Models& m);

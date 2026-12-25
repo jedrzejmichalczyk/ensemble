@@ -104,6 +104,11 @@ inline engine::Painter on(int a, int b, float share, Stuff m, float ink = 0.6f) 
     return [=](vec3, vec3, Paint& p) { bind(p, a, b, share), p.stuff = static_cast<int>(m), p.ink = ink; };
 }
 
+// Sculptors bind to few bones: ribs, hips, one for the upper arm. This hands what they made over to the whole skeleton and its muscles, see joints.cpp.
+enum class Fit { Snug /* moves with the flesh under it */, Loose /* lies on it */, Face };
+void articulate(Skin& s, Build b, Fit fit);
+constexpr vec3 kChin(0, 0.932f, 0.022f);                // the point all faces are measured from
+
 // The five kinds of beasts and what hangs on them, see creature.cpp.
 void sculptBeast(Work& w, Wear id);
 

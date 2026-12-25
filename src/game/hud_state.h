@@ -25,6 +25,10 @@ struct Region {
 };
 enum class Ending : uint8_t { None, Victory, Defeat, Arrived };
 
+// The bar at the bottom, from left to right: the portrait, what there is to say about them, the commands, the map. At 1080 lines.
+constexpr float kBar = 250, kSitterWide = 236, kSitterHigh = 282, kWords = 412, kCard = 332, kMap = 368;
+constexpr vec2 kPicture{188, 206}, kPictureAt{24, 20};          // within the slab of the portrait
+
 inline vec2 flat(sim::Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
 inline sim::Vec2 exact(vec2 v) { return {Fixed::fromRaw(static_cast<int64_t>(v.x * 65536)), Fixed::fromRaw(static_cast<int64_t>(v.y * 65536))}; }
 
@@ -176,6 +180,31 @@ inline int glyphOf(const Deed& d) {
     return engine::GlSpiral;
 }
 
+// What they are like. Nothing comes of it, but it is good to know with whom one is dealing.
+inline const char* wayOf(const Entity& e, bool child) {
+    static constexpr const char* kYoung[] = {"Asks why.", "Collects feathers.", "Wants to be a wolf.", "Is not tired at all.", "Has lost two teeth and is proud of it.", "Throws stones at the lake until it gives up."};
+    static constexpr const char* kOld[] = {"Has seen more winters than anyone.", "Remembers the great cold.", "Walks slowly and arrives first.", "Knew this valley when the lake was larger.", "Has a story for that as well."};
+    static constexpr const char* kGrown[] = {"Quick to laugh.", "Speaks little, sees much.", "Hums at work.", "Afraid of owls, and says so.", "Never lost a trail, or an argument.", "Knows every bird by its call.", "Gives away the best piece.",
+                                             "Sleeps badly when the moon is full.", "Was born in a snowstorm.", "Counts everything twice.", "Talks to the fire.", "Can whistle on a blade of grass.", "Once outran a boar.", "Carries a stone from the old valley.",
+                                             "Has never seen the sea, but dreams of it.", "Walks in front when it is dark.", "Remembers who owes whom.", "Keeps the children from the river.", "Makes the smallest stitches in the tribe.", "Smells rain a day ahead.",
+                                             "Laughs at thunder.", "Cannot sit still.", "Tells the one about the bear too often.", "Sings when nobody listens."};
+    const auto one = [&](const auto& lines) { return lines[static_cast<size_t>(engine::hash01(e.seed * 3u + 71) * static_cast<float>(std::size(lines))) % std::size(lines)]; };
+    return child ? one(kYoung) : elder(e, false) ? one(kOld) : one(kGrown);
+}
+
+// What they are known for, if anybody still tells of it.
+inline std::string fameOf(const World& w, const Entity& e) {
+    const Deed* best = nullptr;
+    const auto weighs = [](const Deed& d) { return d.type == Type::Mammoth ? 5 : d.type == Type::Bear ? 4 : d.type == Type::Lion ? 3 : d.kind == Deed::Kill || d.kind == Deed::Spitted ? 1 : 2; };
+    for (const Deed& d : w.player(e.owner).deeds)
+        if (d.who == e.name && (d.kind == Deed::Kill || d.kind == Deed::Spitted || d.kind == Deed::Caught || d.kind == Deed::Joined || d.kind == Deed::Born) && (!best || weighs(d) > weighs(*best))) best = &d;
+    if (!best) return "";
+    if (best->kind == Deed::Caught) return "who caught the thief";
+    if (best->kind == Deed::Joined) return "who came from another fire";
+    if (best->kind == Deed::Born) return "the first one born here";
+    return best->type == Type::Mammoth ? "slayer of mammoths" : best->type == Type::Bear ? "slayer of bears" : best->type == Type::Lion ? "slayer of lions" : best->type == Type::Wolf ? "slayer of wolves" : "";
+}
+
 inline const char* fate(Cause c) {
     switch (c) {
         case Cause::Spear: return "a spear";
@@ -247,6 +276,11 @@ struct Hud::State {
     bool hasAlert = false, night = false, winter = false, clockKnown = false;
     vec2 alert{0};
     // hints, each gone once followed
+    std::vector<Id> were;                               // chosen a moment ago
+    bool again = false, told = false, inAnger = false;  // clicked once more, given an order, sent to fight
+    Id pestered;                                        // who has been clicked on over and over, how often and when last
+    int pesters = 0, wordsSaid = 0;
+    double pesteredAt = 0;
     bool knowsSelect = false, knowsOrder = false, knowsBuild = false;
 
     const Region* at(vec2 p) const {

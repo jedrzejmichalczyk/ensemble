@@ -104,6 +104,7 @@ class Nature : public Part {
     };
 
     std::unordered_map<uint32_t, Memory> memory_;
+    std::unordered_map<uint32_t, float> sheer_;             // trees that let somebody behind them be seen: how solid they still are
     std::deque<Stump> stumps_;
     std::vector<vec2> mine_;            // everyone and everything worth seeing
     std::vector<Tuft> cover_;           // sorted by tile
@@ -266,12 +267,19 @@ class Nature : public Part {
         const mat4 trunk = lean * turned(l.yaw) * scaled({girth, length, girth});
         // A tree that hides somebody thins out. The eye looks along (-1,-1).
         const vec2 here = toVec(e.pos);
+        const float boughs = (l.species == Species::Pine ? 1.25f : 0.8f) * s, near = l.species == Species::Pine ? -0.7f * s : 0.5f;      // a pine also reaches over who stands beside it
         const bool hides = !e.felled() && std::any_of(mine_.begin(), mine_.end(), [&](vec2 p) {
             const vec2 d = here - p;
             const float ahead = (d.x + d.y) * 0.7071f, aside = std::abs(d.x - d.y) * 0.7071f;
-            return aside < 0.8f * s && ahead > 0.5f && ahead < 6.0f * l.tall;
+            return aside < boughs && ahead > near && ahead < 6.0f * l.tall;
         });
-        const Instance bole = instance(trunk, {1, 1, 1, hides ? 0.45f : 1.0f}, {wind, 0, 1e6f, soot});
+        // One sample of each pixel's four is left, however many leaves lie over each other: like gauze, without a pattern.
+        const auto gauze = sheer_.find(e.id.v);
+        float solid = gauze == sheer_.end() ? 1.0f : gauze->second;
+        solid = c.dt <= 0 ? (hides ? 0.25f : 1.0f) : std::clamp(solid + (hides ? -2.2f : 1.6f) * c.dt, 0.25f, 1.0f);
+        if (solid < 1) sheer_[e.id.v] = solid;
+        else if (gauze != sheer_.end()) sheer_.erase(gauze);
+        const Instance bole = instance(trunk, {1, 1, 1, solid}, {wind, 0, 1e6f, soot});
         const bool far = c.cam.height > kFarCrowns;
         const M bare = l.species == Species::Pine ? (far ? M::PineTrunkFar : M::PineTrunk) : l.species == Species::Birch ? M::BirchTrunk : M::DeadTrunk;
         c.out.add(bare, bole);
@@ -281,7 +289,7 @@ class Nature : public Part {
             const mat4 trim = moved({0, kPineTop * lop, 0}) * scaled({1 - lop * 0.6f, 1 - lop, 1 - lop * 0.6f});
             const mat4 leaves = moved(pivot) * tipped(tilt) * press * turned(l.yaw) * scaled({crown, length, crown}) * trim;
             const float tone = 0.98f + 0.42f * hash01(e.seed + 31);     // no two of the same green
-            c.out.add(l.species == Species::Pine ? (far ? M::PineFar : M::PineCrown) : far ? M::BirchFar : M::BirchCrown, instance(leaves, {1, 1, 1, hides ? 0.38f : 1.0f}, {wind, 0, 1e6f, tone}));
+            c.out.add(l.species == Species::Pine ? (far ? M::PineFar : M::PineCrown) : far ? M::BirchFar : M::BirchCrown, instance(leaves, {1, 1, 1, solid}, {wind, 0, 1e6f, tone}));
         }
 
         if (e.fell > 0 && !e.felled()) {

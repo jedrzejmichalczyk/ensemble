@@ -18,6 +18,8 @@ float join(float a, float b, float k) {
     return std::min(a, b) - h * h * k * 0.25f;
 }
 
+}  // namespace
+
 SkinVertex pack(vec3 p, vec3 n, const Paint& a, float open) {
     SkinVertex v{};
     v.pos = p;
@@ -31,7 +33,6 @@ SkinVertex pack(vec3 p, vec3 n, const Paint& a, float open) {
     v.strand[2] = un(a.bald);
     return v;
 }
-}  // namespace
 
 float Clay::Mass::dist(vec3 p) const {
     if (isBall) {

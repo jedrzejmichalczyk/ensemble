@@ -15,8 +15,9 @@ struct SkinVertex {
     uint8_t bone[4];    // two bones, the share of the first (0..255), and what it is made of
     int8_t along[4];    // the way hair runs here (nothing where there is none); w = across the lock, -1 to 1
     uint8_t strand[4];  // of a lock: from root to tip, which one it is; how thin the hair grows here; free
+    uint8_t flesh[4];   // which muscle lies under it, and how far that lifts the skin; a third bone, and its share
 };
-static_assert(sizeof(SkinVertex) == 32);
+static_assert(sizeof(SkinVertex) == 36);
 
 struct Skin {
     std::vector<SkinVertex> v;
@@ -70,6 +71,9 @@ private:
     glm::vec3 color_{1};
     bool mirror_ = false;
 };
+
+// One spot of a skin that is laid by hand. `open` is how much of the sky it sees.
+SkinVertex pack(glm::vec3 p, glm::vec3 n, const Paint& a, float open);
 
 // Covers clay with skin. `shape` turns the distance to the clay into another surface, e.g. a garment lying on it;
 // `paint` has the last word on every vertex.

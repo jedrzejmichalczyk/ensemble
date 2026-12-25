@@ -3,15 +3,13 @@
 #define FRAME_SET 3
 #include "common.glsl"
 #include "pictures.glsl"
+#include "film.glsl"
 PICTURE(0, scene);
 PICTURE(1, bloom);
 PICTURE(2, air);
 PICTURE(3, wide);
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 oColor;
-
-// A film curve: deep blacks, a long shoulder, so fire can be bright without the land being pale.
-vec3 film(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 
 // Shade where surfaces close in on each other. Samples come in opposite pairs, so a plane never darkens itself.
 float crevices(float d) {
@@ -72,13 +70,7 @@ void main() {
     c = c * haze.a + haze.rgb;
     c += texture(AT(bloom), vUv).rgb * 0.22 + texture(AT(wide), vUv).rgb * mix(0.75, 1.3, night);   // a tight glow and a wide one
 
-    c = film(c * mix(1.45, 1.75, night));
-    c = pow(c, vec3(1.0 / 1.12));
-    // little colour in the land, so that blood, ochre and fire have it to themselves
-    float l = dot(c, vec3(0.3, 0.59, 0.11)), warm = smoothstep(0.04, 0.35, c.r - c.b);
-    c = max(mix(vec3(l), c, mix(F.low.w, 1.04, warm)), 0.0);
-    c *= mix(F.low.rgb, F.high.rgb, smoothstep(0.06, 0.50, l));     // cold shade, warm light, as the hour has it: see palette.h
-    c = mix(c, c * c * (3.0 - 2.0 * c), F.high.w);
+    c = develop(c);
     if (F.reel.x < 1.0) {
         vec2 w = vUv * vec2(F.screen.x / F.screen.y, 1.0);
         float bristle = noise(vec2(w.x * 3.0 + w.y * 9.0, (w.y - w.x) * 40.0)) - 0.5, order = fbm(w * 2.6 + 5.0) * 0.75 + 0.45 * length((vUv - vec2(0.5, 0.55)) * vec2(1.1, 0.9)) + bristle * 0.10;

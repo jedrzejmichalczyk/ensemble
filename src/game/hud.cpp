@@ -268,7 +268,37 @@ void Hud::order(Command::Kind kind, std::vector<Id> units, vec2 at, Id target) {
     c.units = std::move(units);
     c.at = exact(at);
     c.target = target;
+    if (kind != Command::Rally && !c.units.empty()) state_->told = true, state_->inAnger = kind == Command::AttackMove || kind == Command::Kindle;
     commands_.push_back(std::move(c));
+}
+
+// As in the best of them: whoever is chosen looks up and asks what it is, whoever is told something says yes, and nobody likes to be prodded.
+void Hud::speak(const World& w, float dt) {
+    State& st = *state_;
+    view_.words.age += dt;
+    const bool fresh = !view_.selected.empty() && (st.again || std::any_of(view_.selected.begin(), view_.selected.end(), [&](Id id) { return std::find(st.were.begin(), st.were.end(), id) == st.were.end(); }));
+    const bool told = std::exchange(st.told, false), again = std::exchange(st.again, false), angry = std::exchange(st.inAnger, false);
+    st.were = view_.selected;
+    if (view_.selected.empty() || (!fresh && !told)) return;
+    const Entity* who = nullptr;
+    const std::vector<Id> people = myPeople(w);
+    for (size_t i = 0; i < people.size() && !who; ++i)         // not always the same one, and nobody who lies senseless while others stand
+        if (const Entity* e = w.find(people[(i + static_cast<size_t>(st.wordsSaid)) % people.size()]); e && (!e->downed() || people.size() == 1)) who = e;
+    if (!who && !told) who = w.find(view_.selected.front());
+    if (!who) return;
+    if (!told) {
+        const bool same = who->id == st.pestered && st.time - st.pesteredAt < 3.5 && view_.selected.size() == 1;
+        st.pesters = same ? st.pesters + 1 : 0, st.pestered = who->id, st.pesteredAt = st.time;
+    } else st.pesters = 0;
+    const bool fedUp = st.pesters >= 4;
+    if (view_.words.on() && view_.words.age < 1.2f && (told || again)) return;      // one thing at a time
+    const bool human = isHuman(who->type), asleep = who->task == Task::Rest && (w.night() || who->within);
+    Say say = told ? (angry || view_.orderHostile ? Say::Fight : Say::Yes) : fedUp ? Say::Enough : Say::Chosen;
+    if (human && who->downed()) say = Say::Sore;
+    else if (human && !told && !fedUp) say = asleep ? Say::Sleepy : who->hp * 5 < def(who->type).hp * 2 || who->sick > 0 ? Say::Sore : who->warmth < 300 ? Say::Cold : say;
+    const int which = fedUp ? st.pesters - 4 : ++st.wordsSaid + static_cast<int>(who->seed % 7);
+    view_.words = {who->id.v, say, which, (0.93f + 0.15f * engine::hash01(who->seed * 5u + 9)) * (human && elder(*who, w.child(*who)) ? 0.92f : 1.0f), 0};
+    spoke_ = true;
 }
 
 void Hud::centreOn(Camera& cam, const World& w, const std::vector<Id>& ids) const {
@@ -291,7 +321,7 @@ struct Outline { vec2 foot, head; float reach; };
 Outline outline(const World& w, const Scene& scene, const Camera& cam, const Entity& e) {
     float tall = 0.9f, wide = 0.5f;
     switch (e.type) {
-        case Type::Gatherer: case Type::Hunter: tall = 1.1f; wide = 0.45f; if (e.downed()) tall = 0.3f; break;
+        case Type::Gatherer: case Type::Hunter: tall = 0.95f * kBigness; wide = 0.40f * kBigness; if (e.downed()) tall = 0.3f; break;
         case Type::Tree: tall = e.felled() ? 0.3f : 3.4f; wide = 0.55f; break;
         case Type::Mammoth: tall = 1.6f; wide = 0.9f; break;
         case Type::Bear: case Type::Lion: tall = 0.8f; wide = 0.6f; break;
@@ -365,6 +395,7 @@ void Hud::leftUp(const World& w, const Scene& scene, const Camera& cam) {
     }
     if (!found.empty()) st.knowsSelect = true;
     if (!st.shift) {
+        st.again = found.size() == 1 && view_.selected == found;
         view_.selected = found;
         return;
     }
@@ -431,6 +462,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                 const Id id{r->arg};
                 if (st.shift) std::erase(view_.selected, id);
                 else {
+                    st.again = view_.selected.size() == 1 && view_.selected.front() == id;
                     view_.selected = {id};
                     centreOn(cam, w, view_.selected);
                 }
@@ -938,6 +970,7 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
         const Entity* e = w.find(id);
         return !e || !shown(w, me_, *e);
     });
+    speak(w, dt);
     st.explainFor -= dt;
     if (st.keys == SDL_CursorVisible()) st.keys ? SDL_HideCursor() : SDL_ShowCursor();
     if (st.keys && !st.modal()) mouse_ = aim(w, scene, cam);
@@ -959,7 +992,7 @@ void Hud::layoutButtons(const World& w) {
     auto add = [&](int slot, int glyph, std::string title, std::string body, SDL_Keycode hotkey) -> Button& {
         const float cell = 74 * st.s, gap = 6 * st.s;
         Button b;
-        b.pos = vec2(st.screen.x - (368 + 340) * st.s, st.screen.y - 250 * st.s) +
+        b.pos = vec2(st.screen.x - (kMap + kCard - 8) * st.s, st.screen.y - kBar * st.s) +
                 vec2(static_cast<float>(slot % 4), static_cast<float>(slot / 4)) * (cell + gap) + 8 * st.s;
         b.size = vec2(cell);
         b.glyph = glyph;
