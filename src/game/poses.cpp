@@ -747,7 +747,7 @@ Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
         else if (pick < 0.44f) p.nod -= 0.15f * on, p.lean -= 0.05f * on, p.smile += 0.75f * on, p.tilt -= 0.07f * on, p.shut[R] = p.shut[L] = 0.22f * on;                        // chin up: that went well
         else if (pick < 0.58f) {                // a hand to the beard, or to the hair
             const float rub = std::sin(t * 5.0f) * 0.010f;
-            if (m.man || m.old) reach(L, {0.030f, 0.812f + rub, 0.150f}, 0.42f, {-0.5f, 1, 0}, -0.10f), p.nod += 0.05f * on, p.gaze[1] += 0.5f * on, p.frown += 0.35f * on;
+            if (m.man || m.old) reach(L, {0.040f, 0.868f + rub, 0.138f}, 0.50f, {-0.5f, 1, 0}, -0.10f), p.nod += 0.05f * on, p.gaze[1] += 0.5f * on, p.frown += 0.35f * on;
             else reach(L, {0.088f, 0.930f + rub, 0.055f}, 0.15f, {0, 0.4f, -1}, 0.35f), p.tilt -= 0.12f * on, p.smile += 0.5f * on, p.gaze[0] -= 0.4f * on;
         } else if (pick < 0.70f) p.gaze[1] += 0.8f * on, p.nod -= 0.17f * on, p.wonder += 0.7f * on, p.jaw += 0.06f * on;                                     // what the clouds are up to
         else if (pick < 0.80f) {                // the neck is stiff
@@ -763,6 +763,7 @@ Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
     if (m.down) p.nod += 0.10f, p.tilt = 0.42f, p.shut[R] = p.shut[L] = 0.55f + 0.2f * std::sin(t * 1.3f), p.jaw = 0.22f, p.smile = -0.7f, p.frown = 0.8f, p.roll = 0.18f;
     if (m.asleep) p.nod = 0.34f + 0.03f * breathe, p.tilt = 0.30f, p.look *= 0.7f, p.shut[R] = p.shut[L] = 1, p.frown = 0, p.smile = 0.1f, p.jaw = 0.07f + 0.05f * breathe, p.shrug[R] = p.shrug[L] = -0.06f;
 
+    p.smile = std::clamp(p.smile, -1.0f, 0.75f);
     // Chosen, they look up; told something, they answer.
     if (!m.asleep && !m.down) {
         if (const float k = swell(m.sat, 0.0f, 1.5f); k > 0) p.wonder += 0.7f * k, p.nod += 0.13f * std::sin(std::clamp(m.sat - 0.15f, 0.0f, 0.55f) / 0.55f * kTau) - 0.03f * k, p.smile += (m.grieving ? 0.0f : 0.45f) * k, p.lean += 0.03f * k;

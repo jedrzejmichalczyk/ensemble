@@ -46,7 +46,7 @@ Studio mode renders pictures without opening a window:
   --both           ... in which the computer plays both tribes
   --look X,Y       centre of the picture, in tiles
   --focus NAME     ... or on the first thing of that kind, e.g. Tree, Hearth, Mammoth, "Fish shoal"
-  --select         ... and it is chosen; --talk: and answers an order
+  --select         ... and it is chosen; --talk: and answers an order; --select-tribe: everybody is
   --work           ... or on somebody hard at work, combined with --focus: at work on such a thing
   --zoom H         world units from top to bottom, default 17
   --frames N       save N pictures FILE-000.png, FILE-001.png ... 2 ticks apart
@@ -227,6 +227,11 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         if (!best) { SDL_Log("nothing to look at: %s", kind.c_str()); return 2; }
         cam.target = {best->pos.x.toFloat(), best->pos.y.toFloat()};
         if (args.has("--select")) hud.select({best->id});
+        if (args.has("--select-tribe")) {
+            std::vector<sim::Id> all;
+            for (const sim::Entity& e : world.entities()) if (e.owner == 1 && sim::isHuman(e.type)) all.push_back(e.id);
+            hud.select(all);
+        }
         star = best->id;
     }
     if (!args.has("--follow")) cam.target = args.pair("--look", ',', cam.target);

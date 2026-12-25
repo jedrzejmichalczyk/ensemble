@@ -178,6 +178,10 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
     drawOverlay(ui, w);
 }
 
+namespace {
+void healthBar(Ui& ui, vec2 at, vec2 size, float part) { bar(ui, at, size, part, glm::mix(kRed, kMoss, std::clamp(part * 1.6f - 0.6f, 0.0f, 1.0f))); }
+}  // namespace
+
 Hud::Sitter Hud::sitter(const World& w, float scale) const {
     if (state_->title || onStage) return {};
     for (Id id : view_.selected) if (w.find(id)) return {id, glm::ivec2(kPicture * scale + 0.5f)};
@@ -218,7 +222,7 @@ void Hud::drawPortrait(Ui& ui, const World& w, const Entity& e) {
     if (!d.hp) return;
     const vec2 line = at + vec2(22, kPictureAt.y + kPicture.y + 9) * s;
     const float wide = (kSitterWide - 44) * s, part = static_cast<float>(e.hp) / static_cast<float>(d.hp);
-    bar(ui, line, {wide, 20 * s}, part, glm::mix(kRed, kMoss, std::clamp(part * 1.6f - 0.6f, 0.0f, 1.0f)));
+    healthBar(ui, line, {wide, 20 * s}, part);
     centred(ui, std::to_string(e.hp) + " / " + std::to_string(d.hp), line + vec2(wide / 2, 16 * s), 19 * s, kBone);
     if (isHuman(e.type) && e.owner == me_) bar(ui, line + vec2(0, 22 * s), {wide, 9 * s}, static_cast<float>(e.warmth) / kWarm, e.warmth < 350 ? kBlue : kOchre);
 }
@@ -376,18 +380,18 @@ void Hud::drawSelection(Ui& ui, const World& w) {
     if (view_.selected.size() > 1) {
         const int n = static_cast<int>(view_.selected.size()), cols = n > 18 ? 6 : n > 9 ? 4 : 3;
         const int rows = (n + cols - 1) / cols;
-        const vec2 cell((size.x - 16 * s) / static_cast<float>(cols), std::min(76 * s, (size.y - 16 * s) / static_cast<float>(rows)));
+        const vec2 cell((size.x - 32 * s) / static_cast<float>(cols), std::min(76 * s, (size.y - 16 * s) / static_cast<float>(rows)));
         for (int i = 0; i < n; ++i) {
             const Entity* e = w.find(view_.selected[static_cast<size_t>(i)]);
             if (!e) continue;
-            const vec2 p = at + 8 * s + vec2(static_cast<float>(i % cols), static_cast<float>(i / cols)) * cell;
-            const float icon = std::min(cell.y - 10 * s, 44 * s), px = std::min(20 * s, cell.y * 0.45f);
+            const vec2 p = at + vec2(22, 8) * s + vec2(static_cast<float>(i % cols), static_cast<float>(i / cols)) * cell;
+            const float icon = std::min({cell.y - 8 * s, cell.x * 0.52f, 62 * s}), px = std::min(20 * s, cell.y * 0.45f);
             ui.rect(p, cell - 4 * s, {0.02f, 0.01f, 0, 0.35f});
             if (!isHuman(e->type) || !drawFace(ui, w, *e, p + 2 * s, icon)) ui.glyph(glyphOf(w, *e), p + 2 * s, icon, isHuman(e->type) ? stateTint(*e, st.time) : kBone);
-            write(ui, isHuman(e->type) ? kNames[e->name] : def(e->type).name, p + vec2(icon + 6 * s, icon * 0.6f), px, kBone);
+            const std::string name = isHuman(e->type) ? kNames[e->name] : def(e->type).name;
+            write(ui, name, p + vec2(icon + 6 * s, icon * 0.6f), px * std::min(1.0f, (cell.x - icon - 12 * s) / ui.textWidth(name, px)), kBone);
             if (def(e->type).hp)
-                bar(ui, p + vec2(icon + 6 * s, icon * 0.6f + 4 * s), {cell.x - icon - 16 * s, 13 * s},
-                    static_cast<float>(e->hp) / static_cast<float>(def(e->type).hp), kRed);
+                healthBar(ui, p + vec2(icon + 6 * s, icon * 0.6f + 4 * s), {cell.x - icon - 16 * s, 11 * s}, static_cast<float>(e->hp) / static_cast<float>(def(e->type).hp));
             st.regions.push_back({p, cell - 4 * s, Act::Person, e->id.v});
         }
         return;
@@ -411,8 +415,6 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         write(ui, value, {x + wide - 76 * s, y}, 20 * s, kBone);
         y += 26 * s;
     };
-    const std::string health = std::to_string(e->hp) + "/" + std::to_string(d.hp);
-    const float hpPart = d.hp ? static_cast<float>(e->hp) / static_cast<float>(d.hp) : 0;
 
     if (isHuman(e->type)) {
         title(kNames[e->name]);
@@ -474,7 +476,6 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         return;
     }
     if (isBuilding(e->type)) {
-        meter("Strength", hpPart, kRed, health);
         if (!mine) {
             line("Another tribe's", kDim);
             if (e->type == Type::Hearth) line(mood(w, me_), w.player(3 - me_).regard < 0 ? kRed : kMoss);
@@ -543,7 +544,6 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         return;
     }
     if (isAnimal(e->type)) {
-        meter("Health", hpPart, kRed, health);
         line("Yields " + std::to_string(d.amount) + " meat.", kOchre);
         line(e->type == Type::Deer ? "Shy. Gatherers can hunt it." : e->type == Type::Mammoth ? "Peaceful until struck. Bring many spears."
                                                                                               : "A hunter of people. It fears fire.", kDim);

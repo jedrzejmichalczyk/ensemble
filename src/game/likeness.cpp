@@ -107,9 +107,9 @@ struct Likeness::Impl {
         // the lens has to be known before anything is drawn: how fine depends on it
         const float facing = human ? 0.0f : 0.785398f;          // buildings look where the camera of the game stands
         Shot shot;
-        if (human) shot = {at + vec3(0, 1.4f, 0), (w.child(e) ? 0.47f : 0.60f) * (large ? 1.0f : 0.94f) * kBigness / 1.26f, kQuarter, 0.035f, 0};
+        if (human) shot = {at + vec3(0, 1.4f, 0), (large ? w.child(e) ? 0.47f : 0.60f : 0.37f), kQuarter, 0.035f, 0};
         else if (beast) shot = {at + vec3(0, 1, 0), 1, 0.72f, 0.05f, 0.1f};
-        else shot = {at + vec3(0, 1, 0), 2, facing - 0.34f, 0.26f, 0.55f};
+        else shot = {at + vec3(0, 1, 0), 2, facing - 0.34f, e.type == Type::Shoal || e.type == Type::Stockpile ? 0.30f : 0.11f, 0.55f};
         f.right.w = static_cast<float>(size.y) / shot.height;
 
         Effects still;                                          // nothing that flies about in a small one
@@ -134,6 +134,7 @@ struct Likeness::Impl {
             const vec3 chin = moved(p, Head, {0, 0.932f, 0.022f});
             float higher = w.child(e) ? 0.055f : 0.052f;
             if (p.wears & (bit(Wear::WolfHood) | bit(Wear::Topknot) | bit(Wear::Hood) | bit(Wear::Feathers))) higher += 0.022f;
+            if (!large) higher += 0.022f;           // nothing but the face, or nobody could tell them apart
             shot.at = chin + vec3(0, higher * kBigness, 0);
         } else if (beast && !l.people.empty()) {
             const Beast kind = e.type == Type::Wolf ? Beast::Wolf : e.type == Type::Lion ? Beast::Lion : e.type == Type::Bear ? Beast::Bear : e.type == Type::Mammoth ? Beast::Mammoth : Beast::Deer;
@@ -149,12 +150,14 @@ struct Likeness::Impl {
             const float tall = b.empty() ? 1.0f : std::max(b.high.y - std::max(b.low.y, ground - 0.1f), 0.3f), wide = b.empty() ? 1.0f : glm::length(vec2(b.high.x - b.low.x, b.high.z - b.low.z)) * 0.80f;
             shot.height = std::max(tall, wide * static_cast<float>(size.y) / static_cast<float>(size.x)) * 1.12f;
             shot.at = b.empty() ? at + vec3(0, 0.6f, 0) : vec3((b.low.x + b.high.x) / 2, std::max(b.low.y, ground) + tall * 0.47f, (b.low.z + b.high.z) / 2);
-            if (e.type != Type::Tree && e.type != Type::Shoal && snow < 0.5f)     // something has to grow round it
+            const vec3 turf = glm::pow(glm::mix(glm::mix(vec3(0.235f, 0.185f, 0.085f), vec3(0.120f, 0.150f, 0.045f), day.lens.z * 0.8f), vec3(0.255f, 0.115f, 0.040f), day.lens.w * 0.5f), vec3(1 / 1.55f));      // as in canvas.frag
+            if (e.type != Type::Shoal && snow < 0.5f)     // something has to grow round it
                 for (int i = 0; i < 26; ++i) {
                     const auto h = e.seed * 7u + static_cast<uint32_t>(i) * 131u;
                     const float a = hash01(h) * kTau, far = std::max(wide * 0.5f, 0.5f) * (0.95f + 0.7f * hash01(h + 1));
                     const vec2 q = spot + vec2(std::cos(a), std::sin(a)) * far;
-                    l.add(i % 5 ? i % 2 ? M::GrassA : M::GrassB : M::Pebbles, instance(place({q.x, stands, q.y}, hash01(h + 2) * kTau, 0.8f + 0.5f * hash01(h + 3)), {1, 1, 1, 1}, {hash01(h + 4) * kTau, 0, 1e6f, 1}));
+                    const bool stones = i % 5 == 0, straw = i % 2 == 0;
+                    l.add(stones ? M::Pebbles : straw ? M::GrassB : M::GrassA, instance(place({q.x, stands, q.y}, hash01(h + 2) * kTau, 0.8f + 0.5f * hash01(h + 3)), vec4(stones ? vec3(0.75f) : turf * (0.85f + 0.4f * hash01(h + 5)) * (straw ? vec3(0.98f, 0.86f, 0.66f) : vec3(0.9f)), 1), {hash01(h + 4) * kTau, 0, 1e6f, 1}));
                 }
         }
         if (large) {        // whoever holds the frame follows them, a little late
@@ -188,7 +191,7 @@ struct Likeness::Impl {
         const vec3 key = glm::normalize(-side * 0.72f + up * 0.62f + back * 0.50f);
         f.sunDir = vec4(key, time);
         const vec3 sun(day.sunColor);
-        f.sunColor = vec4(glm::mix(vec3(glm::dot(sun, vec3(0.3f, 0.59f, 0.11f))) * vec3(1.06f, 1.0f, 0.90f), sun, 0.45f) * glm::mix(0.74f, 1.9f, night) * (within ? 0.45f : 1.0f), night);       // less of a morning's orange, or skin turns to brick
+        f.sunColor = vec4(glm::mix(vec3(glm::dot(sun, vec3(0.3f, 0.59f, 0.11f))) * vec3(1.06f, 1.0f, 0.90f), sun, 0.30f) * glm::mix(0.66f, 1.9f, night) * (within ? 0.45f : 1.0f), night);       // less of a morning's orange, or skin turns to brick
         f.ambient = vec4(vec3(day.ambient) * glm::mix(0.92f, 1.55f, night), snow);
         const float reach = shot.height, flick = 0.86f + 0.14f * std::sin(time * 9) * std::sin(time * 5.3f + 1);
         // from behind the right shoulder: the sky, or the fire
@@ -201,7 +204,7 @@ struct Likeness::Impl {
         f.shadowProj = glm::ortho(-r, r, -r, r, 20 - r * 3.0f, 20 + r * 3.0f) * lv;
 
         s.canvas.year = {day.lens.z, day.lens.w, day.lens.y, fire};
-        s.canvas.tribe = vec4(e.owner ? tribeColor(e.owner) : vec3(0.18f, 0.16f, 0.13f), within ? 1 : 0);
+        s.canvas.tribe = vec4(e.owner ? tribeColor(e.owner) : vec3(0.18f, 0.16f, 0.13f), within ? 1 : e.type == Type::Shoal ? 2 : 0);
         s.canvas.land = {human ? stands - 0.2f : stands, hash01(e.seed + 5) * 9, human ? 0.0f : shot.sharp, large ? 0 : 1};
 
         if (!large) return;

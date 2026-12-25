@@ -6,7 +6,7 @@
 layout(location = 0) in vec2 vUv;
 layout(std140, set = 3, binding = 1) uniform Canvas {   // mirrors Canvas in src/game/scene.h
     vec4 year;      // x how green it is, y how far autumn has got, z how hard it storms, w how near a fire is
-    vec4 tribe;     // rgb their pigment, w 1 where there is a wall behind them
+    vec4 tribe;     // rgb their pigment, w 1 where there is a wall behind them, 2 where they are in the water
     vec4 land;      // x where the ground is, y which piece of country, z how sharp it is, w small: hardly anything can be told apart
 } C;
 layout(location = 0) out vec4 oColor;
@@ -42,7 +42,7 @@ vec3 country(vec2 at) {     // at: aside and up from the horizon, as tangents
         vec3 rock = mix(vec3(0.17, 0.155, 0.15), vec3(0.115, 0.10, 0.095), k) * (sky_ * 1.2 + sun * 0.55 * smoothstep(0.35, 0.65, lee));
         vec3 white = (sky_ * 1.05 + sun * 0.42 * smoothstep(0.35, 0.65, lee)) * 0.62;
         rock = mix(rock, white, smoothstep(0.62, 0.80, noise(vec2(side * 44.0, at.y * 30.0 + k * 5.0)) * 0.45 + clamp(at.y / max(h, 0.01), 0.0, 1.0) * 0.55 + 0.35 * snow));
-        c = mix(c, mix(rock, low * 0.75, mix(0.62, 0.40, k) + 0.3 * C.year.z), in_);
+        c = mix(c, mix(rock, low * 0.75, mix(0.48, 0.24, k) + 0.3 * C.year.z), in_);
     }
     // the edge of the forest
     float x = side * 90.0, id = floor(x), f = fract(x) - 0.5, tall = 0.006 + 0.026 * hash(vec2(id, 3.0)) + 0.016 * noise(vec2(side * 9.0, 8.0));
@@ -60,6 +60,10 @@ vec3 country(vec2 at) {     // at: aside and up from the horizon, as tangents
         turf = mix(turf, vec3(0.165, 0.120, 0.080), smoothstep(0.52, 0.72, noise(p * 0.7 + 4.0)) * 0.5) * (0.72 + 0.45 * mix(0.5, blade, fine) + 0.25 * n);
         turf = mix(turf, vec3(0.44, 0.48, 0.55) * (0.85 + 0.25 * n), smoothstep(0.25, 0.75, snow * 1.5 - n * 0.6));
         vec3 g = turf * (sky_ * 1.25 + sun * 0.62);
+        if (C.tribe.w > 1.5) {      // the lake: dark where one looks down into it, and further off the sky lies on it
+            float t = F.sunDir.w, wave = noise(p * vec2(3.0, 7.0) + vec2(t * 0.35, t * 0.2)) + 0.5 * noise(p * vec2(8.0, 17.0) - vec2(t * 0.5, 0.0));
+            g = mix(vec3(0.030, 0.062, 0.070) * (sky_ * 1.6 + sun * 0.4), mix(zenith, vec3(dot(zenith, vec3(0.33))), 0.45) * 0.62, clamp(0.10 + 0.55 * smoothstep(0.75, 1.15, wave) + 0.5 * smoothstep(3.0, 14.0, far), 0.0, 0.9));
+        }
         c = mix(g, mix(c, low * 0.6, 0.5), smoothstep(7.0, 60.0, far) * 0.75);
     }
     return c;
@@ -68,18 +72,21 @@ vec3 country(vec2 at) {     // at: aside and up from the horizon, as tangents
 void main() {
     vec2 at = (vUv - 0.5) * vec2(2.0, -2.0) * F.lens.x * vec2(F.screen.x / F.screen.y, 1.0);
     vec3 c;
-    if (C.tribe.w > 0.5) {
-        c = caveWall(at * 9.0 + C.land.y * 5.0) * 0.8;
-        c *= F.ambient.rgb * 1.6 + vec3(0.18);
+    if (C.tribe.w > 0.5 && C.tribe.w < 1.5) {
+        c = caveWall(at * 9.0 + C.land.y * 5.0) * (F.ambient.rgb * 1.8 + vec3(0.34, 0.27, 0.20));
     } else {
         vec3 d = normalize(F.right.xyz * at.x + F.up.xyz * at.y - toEye());
         vec2 level = vec2(at.x, d.y / max(length(d.xz), 1e-3));
         // every dab of the brush takes its colour from one spot of the land
-        vec2 q = mat2(0.86, 0.5, -0.5, 0.86) * level * mix(vec2(30.0, 62.0), vec2(70.0, 120.0), C.land.z);
-        vec2 dab = (hash2(floor(q + (noise(level * 60.0) - 0.5) * 1.1)) - 0.5) * mix(0.030, 0.006, C.land.z) * (1.0 - 0.8 * C.land.w);
-        vec2 bristle = (vec2(noise(q * vec2(0.6, 4.0)), noise(q * vec2(0.6, 4.0) + 9.0)) - 0.5) * mix(0.022, 0.004, C.land.z);
-        c = country(level + dab * vec2(1.0, 0.75) + bristle);
-        c *= 0.93 + 0.14 * noise(q * vec2(0.8, 6.0) + 3.0);
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < 2; ++i) {       // two coats, laid across each other
+            float turn = i == 0 ? 0.22 : -0.60;
+            vec2 q = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * level * mix(vec2(42.0, 130.0), vec2(90.0, 240.0), C.land.z);
+            q.x += hash(vec2(floor(q.y), float(i))) * 7.0;
+            vec2 dab = (hash2(floor(q) + float(i) * 17.0) - 0.5) * mix(vec2(0.020, 0.0085), vec2(0.006, 0.003), C.land.z) * (1.0 - 0.8 * C.land.w);
+            sum += country(level + dab) * (0.93 + 0.14 * noise(q * vec2(0.7, 5.0) + 3.0));
+        }
+        c = sum * 0.5;
         if (C.year.z > 0.05) {      // driven snow
             float streak = noise(vec2(at.x * 30.0 + at.y * 46.0 + F.sunDir.w * 9.0, (at.y - at.x * 0.35) * 260.0));
             c = mix(c, F.ambient.rgb * 1.5, smoothstep(0.70, 0.92, streak) * C.year.z * 0.5);

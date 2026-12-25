@@ -32,7 +32,7 @@ struct DrawList {
 
 struct Canvas {                         // std140, mirrors shaders/canvas.frag: what a portrait is painted on
     glm::vec4 year;                     // x how green it is, y how far autumn has got, z how hard it storms, w how near a fire is
-    glm::vec4 tribe;                    // rgb their pigment, w 1 where there is a wall behind them
+    glm::vec4 tribe;                    // rgb their pigment, w 1 where there is a wall behind them, 2 where they are in the water
     glm::vec4 land;                     // x where the ground is, y which piece of country, z how sharp it is, w 1 for a small one
 };
 

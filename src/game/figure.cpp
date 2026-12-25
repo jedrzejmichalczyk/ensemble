@@ -175,7 +175,7 @@ Lids lids(vec2 q, const Features& f) {
 }
 
 Clay face(const Features& f) {
-    const vec3 plain(1), warm(1.08f, 0.88f, 0.82f), dark(0.46f, 0.36f, 0.34f), lip(0.96f, 0.68f, 0.64f), shade(0.92f, 0.88f, 0.88f);
+    const vec3 plain(1), warm(1.08f, 0.88f, 0.82f), dark(0.46f, 0.36f, 0.34f), lip(1.0f, 0.80f, 0.77f), shade(0.95f, 0.91f, 0.90f);
     const float w = f.wide, old = std::max(f.age - 1, 0.0f), J = 1 + (f.jaw - 1) * 0.55f, corner = w * (1 + (f.jaw - 1) * 0.42f);        // how thick the jaw is, and how far apart its corners are
     Clay c;
     auto at = [](float x, float y, float z) { return kChin + vec3(x, y, z); };
