@@ -445,12 +445,13 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                               (e->cargoRes == Res::Wood ? " wood" : e->cargoRes == Res::Stone ? " flint" : e->hasLoot() ? " stolen food" : std::string(" ") + wordFor(e->cargoFrom));
         if (e->parts.any()) {
             std::string what;
-            auto item = [&](int n, const char* name) { if (n) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + name; };
-            item(e->parts.hide, "hides");
-            item(e->parts.fur, "furs");
-            item(e->parts.bone, "bones");
-            item(e->parts.ivory, "ivory");
-            rest += (rest.empty() ? "With " : ", with ") + what;
+            auto item = [&](int n, const char* one, const char* more) { if (n) what += (what.empty() ? "" : ", ") + std::to_string(n) + " " + (n == 1 ? one : more); };
+            item(e->parts.hide, "hide", "hides");
+            item(e->parts.fur, "fur", "furs");
+            item(e->parts.bone, "bone", "bones");
+            item(e->parts.ivory, "ivory", "ivory");
+            item(e->parts.fat, "fat", "fat");
+            rest += (e->cargo ? ", with " : rest.empty() ? "Carries " : " Carries ") + what + ".";
         }
         if (!rest.empty()) line(rest, e->sick ? kMoss : kDim);
         if (const float low = at.y + size.y - 24 * s; y < low - 8 * s && !e->downed()) write(ui, wayOf(*e, w.child(*e)), {x, low}, 20 * s, {kOchre.r * 0.8f, kOchre.g * 0.8f, kOchre.b * 0.8f, 0.85f});

@@ -14,3 +14,6 @@ void thin(float opacity) {
         COVER((((1 << some) - 1) * 17) >> (int(gl_FragCoord.x + gl_FragCoord.y * 2.0) & 3));
     } else COVER(~0);
 }
+
+// Leaves alone the sample that a thing thinned out to a quarter would paint.
+void besidesGauze() { COVER(~(17 >> (int(gl_FragCoord.x + gl_FragCoord.y * 2.0) & 3)) & 15); }

@@ -239,7 +239,7 @@ void main() {
     }
     // Whoever one has to find at a glance brings a little light of their own: a lamp over the shoulder of whoever looks, and one behind that draws the edge.
     float small = 1.0 - close, over = max(dot(n, normalize(view * 0.55 + F.up.xyz * 0.80 - F.right.xyz * 0.55)), 0.0);
-    c += matter * (F.ambient.rgb * 1.15 + sun * 0.20) * over * over * mix(0.35, 1.05, small) * mix(0.35, 1.0, open);
+    c += matter * (F.ambient.rgb * 1.15 + sun * 0.20) * over * over * mix(0.35, 1.05 + 0.85 * (1.0 - lit), small) * mix(0.35, 1.0, open);       // most of all in the shade
     float back = smoothstep(-0.05, 0.75, dot(n, normalize(F.up.xyz * 0.75 + F.right.xyz * 0.70 - view * 0.30))) * pow(1.0 - facing, mix(3.0, 1.7, small));
     c += (F.ambient.rgb * 1.2 + sun * 0.38 + lamps * 0.3) * back * (0.05 + matter * 1.9) * mix(0.45, 1.25, small) * open * (vStuff == EYE ? 0.0 : 1.0);
     float seam = smoothstep(-0.28, 0.06, ndl) * (1.0 - smoothstep(0.06, 0.42, ndl));

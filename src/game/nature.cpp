@@ -266,10 +266,11 @@ class Nature : public Part {
         const mat4 trunk = lean * turned(l.yaw) * scaled({girth, length, girth});
         // A tree that hides somebody thins out. The eye looks along (-1,-1).
         const vec2 here = toVec(e.pos);
+        const float boughs = (l.species == Species::Pine ? 1.25f : 0.8f) * s, near = l.species == Species::Pine ? -0.7f * s : 0.5f;      // a pine also reaches over who stands beside it
         const bool hides = !e.felled() && std::any_of(mine_.begin(), mine_.end(), [&](vec2 p) {
             const vec2 d = here - p;
             const float ahead = (d.x + d.y) * 0.7071f, aside = std::abs(d.x - d.y) * 0.7071f;
-            return aside < 0.8f * s && ahead > 0.5f && ahead < 6.0f * l.tall;
+            return aside < boughs && ahead > near && ahead < 6.0f * l.tall;
         });
         // One sample of each pixel's four is left, however many leaves lie over each other: like gauze, without a pattern.
         const auto gauze = sheer_.find(e.id.v);
