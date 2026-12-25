@@ -774,7 +774,7 @@ void cape(Work& w) {
     auto at = [](float c, float v) {
         v = std::max(v, 0.0f);
         const float a = kPi * glm::mix(glm::mix(0.02f, 0.10f, std::min(v * 2, 1.0f)), glm::mix(0.98f, 0.90f, std::min(v * 2, 1.0f)), c);
-        const float wide = glm::mix(0.150f, 0.215f, std::sqrt(v)), deep = glm::mix(0.075f, 0.176f, std::pow(v, 0.7f));
+        const float wide = glm::mix(0.150f, 0.215f, std::sqrt(v)), deep = glm::mix(0.080f, 0.178f, std::pow(v, 0.42f)) + 0.021f * std::exp(-(v - 0.21f) * (v - 0.21f) / 0.020f);      // room for a shirt over the shoulder blades
         const float fold = 1 + 0.085f * std::sin(c * 19) * v;
         const float torn = v > 0.93f ? 0.055f * std::abs(std::sin(c * 23)) : 0.0f;
         return vec3(std::cos(a) * wide * fold, 0.888f - 0.64f * v + torn + 0.03f * std::abs(std::cos(a)) * (1 - v), -std::sin(a) * deep * fold - 0.020f - 0.016f * v);
