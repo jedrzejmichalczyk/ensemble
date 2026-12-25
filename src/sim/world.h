@@ -103,7 +103,7 @@ struct Entity {
     int nerve = 100;           // courage against other people
     uint32_t broke = 0;        // has lost heart: no attacking until then
     int darts = 1;             // spears to throw at people; one more never leaves the hand
-    uint32_t spell = 0;        // people: stand together until then; beasts: how long they weigh it up
+    uint32_t spell = 0;        // people: stand together, or sit between two rounds of the snares, until then; beasts: how long they weigh it up
     uint32_t heart = 0;        // has heard a good story: braver until then
     Rite rite{};               // the dead, see burial.cpp; `was` tells what they were, `progress` how far the grave is
     uint8_t goods = 0;         // ... kWithBeads, kWithSpear
@@ -364,6 +364,7 @@ public:
         return !o || lets(ents_[o], as);
     }
     bool lets(const Entity& o, Gait as) const;
+    std::optional<std::vector<Tile>> wayRound(const Entity& wall) const;    // for whoever it is meant to keep out
     bool frozen(Tile t) const;                                      // digging takes four times as long. Fires thaw it round about
     static std::vector<Tile> layout(Type b, Vec2 from, Vec2 to);     // the tiles of a fence, palisade or ditch, or of ground to be levelled
     std::vector<Tile> plan(int p, Type b, Vec2 from, Vec2 to) const; // ... of those the ones where it can be done

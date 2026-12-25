@@ -239,6 +239,11 @@ static void trapsCatch() {
     std::printf("  %d meat brought home, the pit is %s\n", home, w.find(pit)->amount ? "open" : "covered again");
     CHECK(home > 20 && !w.find(pit)->amount);
     CHECK(w.find(all[0])->lastWork == Type::Snare);
+    // With one pit there is nothing to go round, but nobody stands beside it either: no deer would come.
+    int away = 0;
+    for (int i = 0; i < 2000; ++i) { w.tick(); away += distance(w.find(all[0])->pos, at) > 3; }
+    std::printf("  between the rounds out of the way %d%% of the time\n", away / 20);
+    CHECK(away > 1200 && w.find(all[0])->task == Task::Gather);
 
     // One's own people walk over it, raiders do not.
     Entity& raider = *first(w, Type::Hunter, 2);
@@ -329,6 +334,15 @@ static bool ring(uint64_t seed) {
     for (const Entity& e : w.entities()) if (e.type == Type::Gate) change(e).progress = def(Type::Gate).makeTicks, change(e).hp = def(Type::Gate).hp;
     work(w, 40);
     CHECK(!w.reachable(in, out, Gait::Second));
+    // The wall knows whether it is closed, and if not, how one gets round it.
+    const Entity& post = *w.occupantOf({h.x + r, h.y});
+    CHECK(w.wayRound(post) && w.wayRound(post)->empty());
+    const Tile hole{h.x - r, h.y - 1};
+    Entity& gone = change(*w.occupantOf(hole));
+    gone.progress = 0;
+    const auto way = w.wayRound(post);
+    CHECK(way && std::count(way->begin(), way->end(), hole) == 1);
+    gone.progress = def(Type::Palisade).makeTicks;
     const_cast<Player&>(w.player(1)).friends = true;
     work(w, 40);
     CHECK(w.reachable(in, out, Gait::Second) && !w.reachable(in, out, Gait::Great));

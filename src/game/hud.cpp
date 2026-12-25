@@ -707,7 +707,7 @@ vec2 Hud::aim(const World& w, const Scene& scene, const Camera& cam) const {
 // N goes from one kind of useful thing to the next, nearest first; with shift, to the next one of the same kind.
 void Hud::leapTo(const World& w, Camera& cam, bool same) {
     State& st = *state_;
-    constexpr Type kinds[] = {Type::BerryBush, Type::Reeds, Type::Hazel, Type::Snare, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Cave, Type::Mammoth, Type::Boulder};
+    constexpr Type kinds[] = {Type::BerryBush, Type::Reeds, Type::Hazel, Type::Snare, Type::TrapPit, Type::Tree, Type::Flint, Type::Shoal, Type::Carcass, Type::Deer, Type::Cave, Type::Mammoth, Type::Boulder};
     constexpr size_t n = std::size(kinds);
     size_t at = n - 1;
     for (size_t i = 0; i < n; ++i) if (kinds[i] == st.leapt) at = i;

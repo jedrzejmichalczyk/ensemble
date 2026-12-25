@@ -61,7 +61,8 @@ about one time in three. A death must be fair: afterwards one should know which 
 ## Today
 
 **The valley:** 128 x 128 tiles with a rival tribe. Forage, hunt, fish, build, move into caves, keep the fire, survive the winter,
-reach the Tool Age. Spears, trunks, boulders, snow, fire and wind follow real physics.
+reach the Tool Age. Spears, trunks, boulders, snow, fire and wind follow real physics. People dig: storage and trap pits, earth houses,
+level ground, ditches; and they put up fences and palisades.
 
 **The small crossing** (step 1) can be played: pack up, march, choose between a high pass and a gorge, and arrive or die. People tire,
 slip and fall; beasts in panic run over cliffs. A straight march takes about four minutes, one with nights seven to thirteen. Scripted
@@ -93,7 +94,9 @@ air pass, the length of the grass and the four samples of anti-aliasing.
 - **Seasons that move animals.** Done in part: plants have their seasons and herds pass in autumn. Still open: rivers that
   freeze over, and herds that one can follow.
 - **People who learn by doing.** Nobody is born a gatherer or a hunter: whoever tracks, digs or knaps gets better at it.
-- Ice that carries people and breaks under a mammoth; traps; climbing with ropes.
+- Ice that carries people and breaks under a mammoth; climbing with ropes.
+- **More from the earth:** a hearth in a pit and hot stones for roasting, good flint from shafts, clay and ochre dug from a bank, a cave mouth closed with a wall. A rival who drives
+  deer along fences, and one that comes with ladders.
 - A map of Ice Age Europe, with regions shaped after real places.
 - Multiplayer in lockstep, on top of the deterministic simulation.
 - The Tool Age itself: farming, pottery, dogs.

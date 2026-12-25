@@ -167,7 +167,15 @@ void World::lure(Entity& s) {
 }
 
 // The round of the snares: from one to the next in the order they were set, home when the arms are full or the round is done.
+// No beast comes near while somebody stands about, so between two rounds they sit at home.
 void World::trap(Entity& e) {
+    if (e.spell > now_) {
+        e.work = Work::None;
+        e.workTick = 0;
+        const Entity* home = nearestDropoff(e, Res::Food);
+        if (home && approach(e, *home, 1.5_fx)) turnTo(e, home->pos);
+        return;
+    }
     Entity* s = get(e.target);
     Entity *next = nullptr, *start = nullptr;
     const uint32_t at = s ? s->id.v & 0xFFFF : 0;
@@ -209,6 +217,7 @@ void World::trap(Entity& e) {
     halt(e);
     e.home = s->pos;
     const bool round = !next;
+    if (round) e.spell = now_ + 20 * kTicksPerSecond;
     e.target = (next ? next : start)->id;
     if (e.cargo && (round || e.cargo >= kHare * 3)) e.task = Task::Return;
 }

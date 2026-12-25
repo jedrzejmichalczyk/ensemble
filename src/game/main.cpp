@@ -124,7 +124,7 @@ void play(const std::string& script, Hud& hud, sim::World& world, const Scene& s
             SDL_Event e{};
             e.type = SDL_EVENT_MOUSE_MOTION, e.motion.x = mouse.x, e.motion.y = mouse.y;
             send(e);
-        } else if (std::isdigit(static_cast<unsigned char>(word[0]))) for (int i = std::atoi(word.c_str()); i > 0; --i) step();
+        } else if (std::isdigit(static_cast<unsigned char>(word[0]))) for (int i = std::atoi(word.c_str()); i > 0; --i) step(), hud.update(world, scene, cam, 0.05f);
         else if (word == "Esc" || word == "Return" || word.size() == 1) {
             const SDL_Keycode k = word == "Esc" ? SDLK_ESCAPE : word == "Return" ? SDLK_RETURN : static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(word[0])));
             key(k, true), key(k, false);

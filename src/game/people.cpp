@@ -800,6 +800,7 @@ private:
         else if (working && e.task == Task::Beads) act = Act::Thread;
         else if (working && e.task == Task::Bury && target) act = target->rite == Rite::Open && target->progress < kGraveDug ? Act::Butcher : Act::Tend;
         else if (!moving && (e.task == Task::Warm || e.task == Task::Supper)) act = Act::Warm;
+        else if (!moving && e.task == Task::Gather && e.lastWork == Type::Snare && e.spell > c.w.now()) act = Act::Sit;     // between two rounds
         else if (e.work == Work::Throw) act = Act::Throw;
         else if (!moving && !child && e.work == Work::Brace) act = Act::Brace;
         else if (target && !moving && target->type == Type::Tree && target->falling()) act = Act::Watch;

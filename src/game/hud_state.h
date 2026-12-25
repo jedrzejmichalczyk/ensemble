@@ -234,6 +234,8 @@ struct Hud::State {
     std::vector<Gain> gains;        // what has just been brought in, floating over the store
     uint32_t robbed = 0;            // when thieves were last at a store of ours, and where
     vec2 robbedAt{0};
+    // Of the wall that is selected: how one gets round it.
+    struct { Id wall; uint32_t at = 0; std::optional<std::vector<Tile>> way; } round;
     // What is said once, when it first matters.
     enum Lesson { Raw = 1, Racks = 2, Autumn = 4, Lean = 8, Marrow = 16 };
     int taught = 0;

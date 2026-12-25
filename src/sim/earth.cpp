@@ -204,7 +204,7 @@ void World::moveOn(Entity& e, Type done, Vec2 at) {
     } else if (habit != Type::None && !isTrap(done)) {
         next = nearestResource(e, habit, e.home, 16);
     }
-    if (isTrap(done)) { e.task = Task::Gather; e.lastWork = Type::Snare; }      // whoever set it looks after it
+    if (isTrap(done)) { e.task = Task::Gather; e.lastWork = Type::Snare; e.spell = 0; }      // whoever set it looks after it
     if (next) assign(e, *next);
 }
 
@@ -330,6 +330,37 @@ Entity* World::breach(const Entity& e, Vec2 to) {
         if (const Fixed d = gap(e.pos, w) + distance(w.pos, to) - (w.type == Type::Gate ? 3 : 0); d < least) { least = d; best = &w; }
     }
     return best;
+}
+
+// From one side of this wall to the other without going through it: the way strangers would take, or herds if it is
+// only a fence. Empty if there is none: it does close something off. Nothing if it has no two sides to stand on.
+std::optional<std::vector<Tile>> World::wayRound(const Entity& wall) const {
+    const Gait as = wall.type == Type::Fence ? Gait::Herd : peopleOf(3 - wall.owner);
+    const Tile at = tileOf(wall.pos);
+    std::optional<std::vector<Tile>> way;
+    for (const Tile side : {Tile{1, 0}, Tile{0, 1}, Tile{1, 1}, Tile{1, -1}}) {
+        const Tile from{at.x + side.x, at.y + side.y}, to{at.x - side.x, at.y - side.y};
+        if (!passable(from, as) || !passable(to, as)) continue;
+        std::vector<int> before(static_cast<size_t>(Map::N * Map::N), -1), open{Map::idx(from)};
+        before[static_cast<size_t>(open[0])] = open[0];
+        for (size_t i = 0; i < open.size() && before[static_cast<size_t>(Map::idx(to))] < 0; ++i) {
+            const Tile t{open[i] % Map::N, open[i] / Map::N};
+            for (const Tile d : {Tile{1, 0}, Tile{-1, 0}, Tile{0, 1}, Tile{0, -1}, Tile{1, 1}, Tile{1, -1}, Tile{-1, 1}, Tile{-1, -1}}) {
+                const Tile n{t.x + d.x, t.y + d.y};
+                if (!passable(n, as) || before[static_cast<size_t>(Map::idx(n))] >= 0) continue;
+                if (d.x && d.y && (!passable({n.x, t.y}, as) || !passable({t.x, n.y}, as))) continue;
+                before[static_cast<size_t>(Map::idx(n))] = open[i];
+                open.push_back(Map::idx(n));
+            }
+        }
+        way.emplace();
+        if (before[static_cast<size_t>(Map::idx(to))] < 0) continue;
+        for (int i = Map::idx(to); ; i = before[static_cast<size_t>(i)]) {
+            way->push_back({i % Map::N, i / Map::N});
+            if (i == before[static_cast<size_t>(i)]) return way;
+        }
+    }
+    return way;
 }
 
 // Away in this direction, or as nearly so as fences and thickets allow.

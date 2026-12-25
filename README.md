@@ -52,6 +52,12 @@ wood. A fisher wades in, stands dead still, strikes, and sometimes misses:
 
 ![Spear fishing, frame by frame](docs/fishing.jpg)
 
+The land itself can be changed. People dig pits to keep meat cold and to catch what runs, sink houses into the earth, cut slopes level,
+and throw up banks, fences and palisades. Which of it people of the Ice Age really did, and which nobody did before it was over, is in
+[the sources](docs/HISTORY.md#digging-fences-and-walls-pits-well-supported-houses-argued-over-defences-not-found).
+
+![A camp behind a palisade and a ditch: an earth house, a hut, storage pits and people digging](docs/digging.jpg)
+
 ## Get it
 
 Every push builds the game for Windows, macOS and Linux: open the latest
@@ -124,6 +130,17 @@ live must reach it. Most groups do not.
   works day and night all year, but burns a little wood. Both are places to bring food to. Dried food weighs half on a march.
 - **Nobody lives on lean meat.** A third of every meal has to be plants, nuts or fat. If there is none, bones are cracked for their
   marrow. Two evenings without, and people fall ill with full stomachs.
+- **Dig and fence** (`D`). Work with sticks is slow, with antler picks from the knapping floor half again as fast, and in frozen ground it takes
+  four times as long: dig before winter, or light a fire beside it.
+  - *Storage pit:* sixty pieces of raw meat or fish spoil four times slower in it, thieves do not find them, and people bring their catch there.
+  - *Trap pit:* a running deer falls in, a grazing one mostly steps round it. Send a hunt or two fences towards it. Somebody has to go round
+    the pits as they do round the snares, kill what is in there and cover them again. Raiders fall in as well. A mammoth is hurt, and the pit is gone.
+  - *Earth house* (after antler picks): sleeps six, as warm as a cave, and grass fires pass over it.
+  - *Brush fence:* drag it out. Deer run along it, wolves stay outside, a lion jumps over, a bear walks through.
+  - *Palisade and gate* (after the Tool Age, at the lodge): no beast gets in, and raiders have to break it down while you throw spears at them. Your own
+    people climb over slowly, so leave them a gate. A wall with a hole in it is no wall: select a piece, and dots show the way round it, if there is one.
+  - *Ditch and bank* (after antler picks): the bank rises on the side of your hearth. Ditches slow everybody, stop stones and grass fires, and fill with water by a shore.
+  - *Level the ground:* drag over a slope. Huts on uneven ground are levelled by themselves, which takes longer.
 - **Set snares** (`V`) six steps or more from any building and four from each other. They catch hares while nobody looks; one person, or a child,
   goes round them all.
 - **Winter comes on day four and lasts two days.** The bushes are bare then. Hunt, fish and live from what you stored.
@@ -200,6 +217,7 @@ live must reach it. Most groups do not.
 | Left click, drag, double click | choose people |
 | Right click (Ctrl + click on a Mac) | go, gather, hunt, help, build |
 | B | build |
+| D | dig and fence; drag along a fence, a palisade or a ditch, or click at both ends. With Shift it goes on from there |
 | A, F, S, R | attack-move, set fire, stop, rest |
 | Arrows, screen edge, middle drag, wheel | camera |
 | Touchpad: two fingers, pinch | slide the land, zoom (if it guesses wrongly, choose in the menu what scrolling does) |
@@ -221,9 +239,9 @@ at whatever lies under it. Press `/` in the game to see this list.
 | Q, W, E | choose all gatherers, all hunters, everyone |
 | Tab, V | next person, next building |
 | Space, twice, with Shift | choose what the ring is on, all of that kind in view, add or remove |
-| N, Shift + N | point to berries, cattails, hazels, snares, wood, stone, fish, carcasses, deer, caves, mammoths, boulders in turn; the next one of that kind |
+| N, Shift + N | point to berries, cattails, hazels, snares, trap pits, wood, stone, fish, carcasses, deer, caves, mammoths, boulders in turn; the next one of that kind |
 | Return | send the chosen people there: go, gather, hunt, help, attack |
-| B, a letter, Return | build: the plan slides to the nearest ground that will take it |
+| B or D, a letter, Return | build, or dig and fence: the plan slides to the nearest ground that will take it. For a fence or a ditch Return where it begins, and again where it ends |
 | Shift + a command's letter | read what it does and costs |
 | Arrows and Return | choose in the menus |
 

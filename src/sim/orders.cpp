@@ -365,6 +365,7 @@ void World::assign(Entity& e, const Entity& t) {
         e.task = Task::Gather;
         e.lastWork = Type::Snare;
         e.home = t.pos;
+        e.spell = 0;
         return;
     }
     if (isBuilding(t.type) && t.owner == e.owner) {

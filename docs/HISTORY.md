@@ -212,11 +212,93 @@ Spears are counted only against people; on the hunt they are not.
 Hands around the mouth show that a cave is yours, and a tribe with a cave mourns its dead half as long. The hands are real;
 what they meant is not known, and the mourning is invention.
 
+## Digging, fences and walls (pits well supported, houses argued over, defences not found)
+
+Did people of the Ice Age move the earth? Yes, a good deal of it, with sticks, antlers and ribs. Did they wall themselves in?
+Not that anybody has found. We read abstracts, summaries and search results here, not the full papers.
+
+**Pits for keeping food (common, partly a guess).**
+
+- Round the mammoth-bone dwellings of Gontsy in Ukraine lie many pits. They are read as places where earth was taken to plug the
+  walls against the cold, where food was kept in summer on the frozen ground at the bottom, where bones for building were stored, and
+  where rubbish went. They were dug while the surface was thawed.
+  [Gontsy, first paper](https://www.researchgate.net/publication/248478716_New_data_on_Mammoth_bone_settlements_of_Eastern_Europe_in_the_light_of_the_new_excavations_of_the_Gontsy_site_Ukraine),
+  [Gontsy, synthesis](https://www.researchgate.net/publication/251635882_The_late_Upper_Palaeolithic_site_of_Gontsy_Ukraine_A_reference_for_the_reconstruction_of_the_hunter-gatherer_system_based_on_a_mammoth_economy)
+- At Kostenki 11 in Russia circles of mammoth bone are surrounded by large pits
+  ([preprint](https://www.biorxiv.org/content/10.1101/2024.06.14.598638v1.full.pdf)). For the oldest circle, about 25,000 years, storing food is one idea still to be tested
+  ([Smithsonian](https://www.smithsonianmag.com/science-nature/60-mammoths-house-russia-180974426/), [Pryor et al. 2020](https://www.cambridge.org/core/journals/antiquity/article/chronology-and-function-of-a-new-circular-mammothbone-structure-at-kostenki-11/F6A3DA5935550AFA04671CA944EB511F)).
+- Storing food ties people to a place, which is why pits matter so much in the argument over who was settled
+  ([Soffer](https://www.cambridge.org/core/journals/antiquity/article/abs/storage-sedentism-and-the-eurasian-palaeolithic-record/BCF5284CEA2DCF37C9FD6F74F0020738)).
+- In our own time the Iñupiat of Alaska kept meat in cellars dug three metres and more into the frozen ground
+  ([paper](https://www.researchgate.net/publication/306040800_Traditional_Inupiat_Ice_Cellars_SIGlUAQ_in_Barrow_Alaska_Characteristics_Temperature_Monitoring_and_Distribution)).
+
+*In the game:* a storage pit keeps sixty pieces of raw meat, which spoil four times slower in it, and thieves do not find them. The numbers, and
+the thieves, are ours.
+
+**Houses sunk into the ground (argued over).**
+
+- At Avdeevo in Russia seven hollows of four to eight square metres, up to a metre deep, are taken for half-sunken lodges, among some
+  three hundred smaller pits. The excavators themselves were not certain what they were for ([Don's Maps](https://www.donsmaps.com/avdeevo.html), [text](https://donsmaps.com/avdeevotext.html)).
+- At Kostenki 1, about 23,000 years old, nine hearths stand in a row with sixteen large pits round them, some read as sleeping places, most as
+  stores ([Don's Maps](https://www.donsmaps.com/lioncamp.html), [dates](https://www.cambridge.org/core/journals/radiocarbon/article/tempo-of-cultural-change-in-the-kostenki-upper-paleolithic-further-insights/915CFAAD689F6303D8CC243943E52B4F)). One long house over
+  all of it was the old picture; it is doubted. Half-sunken houses and ice cellars have been called the mark of an
+  arctic way of life ([Hoffecker](https://www.researchgate.net/publication/269996347_The_Eastern_Gravettian_Kostenki_Culture_as_an_Arctic_adaptation)).
+
+*In the game:* the earth house sleeps six and holds warmth as a cave does. Its roof of poles, bones and turf is a guess, as is the ease with which embers reach it.
+It needs antler picks, and frozen ground takes four times as long: that the thaw was the time for digging is in the finds from Gontsy, the factor is not.
+
+**Level ground (single finds).** At Dolní Věstonice in Czechia a hut stood on a floor cut some eighty centimetres into the slope, with stones on the
+lower side ([Don's Maps](https://www.donsmaps.com/dolnivi.html)). *In the game:* whoever builds on uneven ground levels it first, and a stretch of land can be levelled for
+its own sake. In Theopetra cave in Greece somebody closed two thirds of the mouth with a stone wall about 23,000 years ago, probably against the cold
+([report](https://www.thehistoryblog.com/archives/5398)). That one is not in the game.
+
+**Pits to catch game (well supported in Japan, rare elsewhere).**
+
+- In Japan pits, mostly more than a metre deep, were dug from the beginning of the Upper Palaeolithic, some of them in long rows. At Hatsunegahara
+  there are sixty, about 30,000 years old. [Sato 2012](https://www.sciencedirect.com/science/article/abs/pii/S1040618210004568),
+  [Current Anthropology](https://www.journals.uchicago.edu/doi/full/10.1086/694078)
+- At Tultepec in Mexico at least fourteen mammoths lay in two huge pits some 15,000 years old. Whether people dug them to catch mammoths is debated.
+  [UPI](https://www.upi.com/Science_News/2019/11/07/Anthropologists-unearth-remains-of-mammoths-trapped-in-15000-year-old-pits/5201573136924/?ls=1)
+- In Europe the pits we found are younger. One near Stonehenge, four metres wide and two deep, is about 10,000 years old and was probably dug as a trap
+  ([University of Birmingham](https://www.birmingham.ac.uk/news-archive/2022/geophysical-sensors-excavations-and-computers-reveal-millennia-of-prehistoric-stonehenge-land-use)). Of the deep pits of that age in France nobody knows whether
+  they caught game or kept nuts ([abstract](https://meso2020.sciencesconf.org/326889)). In Norway reindeer were taken in rows of pits with fences leading to them until a few hundred years ago
+  ([Dovre](https://www.researchgate.net/publication/41804675_Ancient_wild_reindeer_pitfall_trapping_systems_as_indicators_for_former_migration_patterns_and_habitat_use_in_the_Dovre_region_southern_Norway)).
+
+*In the game:* the first Europeans dig them too, which no find supports. A grazing beast steps round the pit seven times out of ten, a running one falls in.
+A mammoth breaks it, and there are no stakes in it, because we found none reported.
+
+**Fences for driving game (just after the Ice Age).**
+
+- On the bed of the Baltic lies a low wall of stones almost a kilometre long, probably built to steer reindeer, more than 10,000 years ago.
+  [Geersen et al. 2024](https://elib.dlr.de/200850/1/A%20submerged%20Stone%20Age%20hunting%20architecture%20from%20the%20Western%20%20Baltic%20Sea.pdf)
+- The Gwich'in and Nunamiut of the far north drove caribou along fences of poles and brush, kilometres long, into snares.
+  [Canadian Encyclopedia](https://www.thecanadianencyclopedia.ca/en/article/northern-yukon-caribou-fences),
+  [National Park Service](https://www.nps.gov/articles/000/nunamiut-the-caribou-people.htm). Brush leaves nothing to dig up: that there was none in the Ice Age cannot be shown either.
+- Dolní Věstonice is often described with a fence of mammoth bones round the camp ([Wikipedia](https://en.wikipedia.org/wiki/Doln%C3%AD_V%C4%9Bstonice)). We found no report of the dig that says so, and other
+  scholars take the bone heaps for refuse, or for what a landslide left ([paper](https://www.researchgate.net/publication/333238789_Pleistocene_landslides_and_mammoth_bone_deposits_The_case_of_Dolni_Vestonice_II_Czech_Republic)).
+
+*In the game:* deer run along a brush fence, wolves stay outside, a lion jumps it and a bear walks through. A fence round a camp against beasts
+is our invention: likely enough, but without a find.
+
+**Ditch, bank and palisade (not from the Ice Age).** We looked for them and found none in the Palaeolithic, nor anybody who says in so many words that there were
+none. The oldest fort known is Amnya in Siberia, about 8,000 years old: rows of palisade, bank and ditch across a headland, pit houses inside, burnt layers and arrowheads
+in the ditch. It was built by hunters and fishers, not by farmers. [Piezonka et al. 2023](https://www.cambridge.org/core/journals/antiquity/article/worlds-oldestknown-promontory-fort-amnya-and-the-acceleration-of-huntergatherer-diversity-in-siberia-8000-years-ago/90559E4105F93528A6552B36C7236259),
+[Science](https://www.science.org/content/article/world-s-oldest-forts-upend-idea-farming-alone-led-complex-societies)
+
+*In the game:* they come last, after the Tool Age, as something this tribe could have done and as far as we know nobody did for more than twenty thousand years. That is why the computer never builds them. Everything
+they could do is there from the start: poles, flint, antlers, and somebody to be afraid of.
+
+**With what?** A pointed digging stick from Border Cave in South Africa is about 39,000 years old ([d'Errico et al. 2012](https://www.pnas.org/doi/10.1073/pnas.1204213109)); at Avdeevo ribs of
+mammoth were worn at the tip from digging. In Egypt people dug shafts two metres deep for good flint more than 35,000 years ago ([Nazlet Khater 4](https://www.researchgate.net/publication/236024433_Nazlet_Khater_4_An_Upper_Palaeolithic_Underground_Chert_Mine_2002)).
+Tried out on chalk in England, antler picks did well and shoulder blades were poor shovels; with such tools people moved about five sixths of what they did with steel
+([Archaeology International](https://journals.uclpress.co.uk/ai/article/id/253/print/), [figures](https://www.sarsen.org/2014/02/how-to-build-neolithic-house.html)). *In the game:* sticks first, then antler picks, which dig half again as fast.
+
 ## Later than this
 
 Some things in the tech tree are younger than the first Europeans, and are here because they belong to the Ice Age as a
 whole: houses of mammoth bone, spear-throwers and barbed harpoons. Those dates are from general knowledge, not from the
-search behind these notes.
+search behind these notes. Earth houses and storage pits belong here as well, the finds above are 25,000 years old and younger. Palisades and
+ditches are younger still than the Ice Age itself.
 
 ## Under the great moments
 

@@ -24,6 +24,12 @@ All rules live here. No graphics, no libraries, no floating point.
 - **The ground changes** (`ground.cpp`): each tile knows how deep its snow is and how worn its grass. Feet do both. Climbing, snow and
   loads slow people down, trodden ways speed them up, and the path-finder weighs all of it, so trails form by themselves and
   winter paths are dug by walking.
+- **People change the land** (`earth.cpp`). `Ground::dug` holds for every corner of the tiles how far it was moved, in hundredths; `Map` keeps the height it had
+  before. Every order that moves earth is a building site of some `Type`: `Level` and `Ditch` vanish when they are done and leave only the land behind, everything else
+  first levels what it stands on (`progress` below zero). Rock, water and the ground under other buildings stay as they are.
+- **Who gets through where** is a `Gait`: herds, each of the two tribes, and the great beasts. Fences, palisades and gates let some of them pass, regions are labelled
+  for each, and the path-finder asks for one. Raiders who are cut off look for the weakest piece of the wall (`breach`),
+  and the player can ask whether a wall is closed (`wayRound`).
 - **Fire and wind** (`ground.cpp`): a burning tile tries to light its eight neighbours once a second. The wind, the slope, the season
   and trees change the odds. Snow, water, worn earth, bare rock and old ash do not burn, so every fire dies by itself. All who
   can step or run away from it do. The wind that drives the fire is the one that bends the smoke in the picture.
@@ -119,6 +125,13 @@ Face, hair and paint are always the same for the same person. Clothes are not: `
 line, the storm, and what the tribe has learned to sew. A garment is cut by a `Tailor`, who hangs a hull from the chest and the hips of a body, adds
 folds and binds it to the bones below. A new one is an entry in `Wear` (there is room for 64), a function in `figure.cpp` and a line in `People::figure`.
 
+### The ground people dug
+
+`soil.cpp` works out the ground that is drawn: finer than the tiles near anything dug, with the holes of pits cut in and the way down into an earth house. The mesh lies in
+squares of 16 by 16 tiles, and only those where something changed are made again. `ground.frag` shows bare earth, layers in a cut, and lets the grass come back.
+`earthworks.cpp` puts together what stands there: a wall is half pieces, each turned towards its neighbours and sheared along the slope. The shapes are in `works.cpp`.
+A covered trap pit of the other tribe is not drawn, on the minimap neither (`World::secret`).
+
 ### Beasts and things
 
 `creature.cpp` sculpts the five beasts the way `figure.cpp` does people: masses over a skeleton, a coat of clumps, horns and tusks. `beasts.cpp`
@@ -174,6 +187,12 @@ Things to know when changing shaders:
 `ensemble --shot picture.png` renders without a window or a graphics card, with both tribes played by the
 computer. `--focus Mammoth`, `--work --focus Tree --frames 24` and friends point the camera. It is how
 animation is reviewed and how CI checks the renderer. See `--help`.
+
+`--do` plays keys and mouse first, for pictures of the interface. `@84,20` is a place in tiles, a number lets ticks pass:
+
+```
+ensemble --shot fence.png --load game.sav --look 84,26 --do "E D W @84,20 down @84,26 up 200"
+```
 
 For people there is a row to choose from, at rest or at every kind of work, and a camera that may go low and close:
 

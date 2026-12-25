@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -294,7 +295,7 @@ struct Game {
         if (t == Type::None || isAnimal(t) != hunted) return nullptr;
         const Entity* best = nullptr;
         for (const Entity& e : w.entities())
-            if (e.type == t && knows(w, e) && (e.amount > 0 || isAnimal(t) || t == Type::Cave || t == Type::Boulder) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
+            if ((isTrap(t) ? isTrap(e.type) && e.owner == kMe && e.built() : e.type == t) && knows(w, e) && (e.amount > 0 || isTrap(t) || isAnimal(t) || t == Type::Cave || t == Type::Boulder) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
         return best;
     }
 
@@ -504,9 +505,14 @@ struct Game {
         }
         o << "BUILDINGS\n";
         std::map<std::pair<Type, bool>, int> lines;
+        std::set<Type> open;
         for (const Entity& e : w.entities()) {
             if (e.owner != kMe || !isBuilding(e.type)) continue;
-            if (isBarrier(e.type) || isEarthwork(e.type)) { ++lines[{e.type, e.built()}]; continue; }
+            if (isBarrier(e.type) || isEarthwork(e.type)) {
+                ++lines[{e.type, e.built()}];
+                if (isBarrier(e.type) && e.built()) if (const auto way = w.wayRound(e); way && !way->empty()) open.insert(e.type);
+                continue;
+            }
             o << "  #" << e.id.v << ' ' << def(e.type).name << " at " << at(e.pos);
             if (!e.built()) o << ", " << std::max(e.progress, 0) * 100 / def(e.type).makeTicks << "% built";
             if (e.type == Type::TrapPit && e.built()) o << (e.amount ? ", OPEN" : ", covered");
@@ -516,7 +522,8 @@ struct Game {
             if (!e.queue.empty()) o << " (first: " << e.queue[0].ticks / kTicksPerSecond << " s done)";
             o << '\n';
         }
-        for (const auto& [what, n] : lines) o << "  " << n << " tiles of " << lower(def(what.first).name) << (what.second ? "" : ", not finished") << '\n';
+        for (const auto& [what, n] : lines)
+            o << "  " << n << " tiles of " << lower(def(what.first).name) << (!what.second ? ", not finished" : !isBarrier(what.first) ? "" : open.contains(what.first) ? (what.first == Type::Fence ? ", herds can walk round it" : ", strangers can walk round it") : ", closed") << '\n';
         o << "IN SIGHT OR REMEMBERED (nearest to the hearth first, distance in tiles)\n";
         std::map<std::pair<int, bool>, std::vector<const Entity*>> seen;
         for (const Entity& e : w.entities())

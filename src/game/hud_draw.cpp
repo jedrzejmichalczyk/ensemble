@@ -49,6 +49,7 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Idle: return !e.path.empty() ? "Picking up spears" : e.scared(w.now()) ? "Catching their breath" : e.type == Type::Hunter ? "Keeping watch" : "Waiting to be told";
         case Task::Move: return e.aggressive ? "Advancing, spear ready" : "Walking";
         case Task::Gather:
+            if (e.lastWork == Type::Snare && e.spell > w.now()) return "Leaving the traps in peace for a while";
             switch (t ? t->type : e.lastWork) {
                 case Type::Tree: return walking ? "Off to fell a tree" : t && t->felled() ? "Cutting up the fallen trunk" : "Felling a tree";
                 case Type::BerryBush: return walking ? "Off to pick berries" : "Picking berries";
@@ -159,6 +160,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         write(ui, std::to_string(n), p + vec2(11.5f, 1.5f) * st.s, 34 * st.s, kShade);
         write(ui, std::to_string(n), p + vec2(10, 0) * st.s, 34 * st.s, kBone);
     }
+    drawWayRound(ui, w, cam);
     drawTopBar(ui, w);
     drawTribe(ui, w);
     drawSelection(ui, w);
@@ -317,6 +319,26 @@ void Hud::drawTribe(Ui& ui, const World& w) {
         ui.glyph(engine::GlHandPrint2, p, cell, {0.55f, 0.55f, 0.55f, 0.9f});
         st.regions.push_back({p, vec2(cell)});
         if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, std::string(kNames[name]) + ", gone", p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kDim);
+    }
+}
+
+// A wall with a hole in it is no wall. Dots go from one side of the selected piece to the other, if there is a way.
+void Hud::drawWayRound(Ui& ui, const World& w, const Camera& cam) {
+    State& st = *state_;
+    const Entity* e = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
+    if (!e || !isBarrier(e->type) || e->owner != me_ || !e->built()) { st.round = {}; return; }
+    if (st.round.wall != e->id || st.round.at + 10 < w.now()) st.round = {e->id, w.now(), w.wayRound(*e)};
+    if (!st.round.way) return;
+    const vec4 color = e->type == Type::Fence ? kBone : kRed;
+    float n = 0;
+    for (const Tile t : *st.round.way) {
+        const float beat = 0.5f + 0.5f * std::sin(n++ * 0.7f - st.time * 5);
+        if (!w.explored(me_, t)) continue;
+        const Vec2 at = center(t);
+        const vec2 p = cam.toScreen({at.x.toFloat(), std::max(w.map().height(at).toFloat(), 0.0f) + 0.15f, at.y.toFloat()});
+        const float r = (4 + 3 * beat) * st.s;
+        ui.rect(p - r - 1.5f * st.s, vec2(2 * r + 3 * st.s), {kShade.r, kShade.g, kShade.b, 0.6f}, r + 1.5f * st.s);
+        ui.rect(p - r, vec2(2 * r), color, r);
     }
 }
 
@@ -481,6 +503,9 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                 bool tended = false;
                 for (const Entity& p : w.entities()) tended |= p.owner == me_ && isHuman(p.type) && p.lastWork == Type::Snare;
                 if (!tended) line("Nobody goes round snares and pits. Send somebody.", kOchre);
+            } else if (isBarrier(e->type) && st.round.way) {
+                const bool fence = e->type == Type::Fence, open = !st.round.way->empty();
+                line(open ? std::string(fence ? "Herds" : "Strangers") + " can walk round it, the way the dots go." : fence ? "Closed: no herd gets past it." : "Closed: strangers have to break through.", !open ? kMoss : fence ? kBone : kOchre);
             } else if (e->type == Type::Snare) {
                 line(e->amount ? "A hare hangs in it." : "Empty.", e->amount ? kMoss : kDim);
                 if (!w.haresCome(e->pos)) line("Useless here: the camp has grown too close.", kRed);
