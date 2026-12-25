@@ -240,6 +240,11 @@ void Hud::onTick(const World& w) {
         const int meal = pl.pop * kWinterMeal * 2, keeps = pl.dried + pl.nuts + pl.roots + pl.parts.fat;
         say(w, "Winter comes tomorrow. Two days without plants will take " + std::to_string(meal) + " food. What we have that keeps: " + std::to_string(keeps) + ".", keeps < meal ? kRed : kBlue);
     }
+    const int burns = w.burns(me_) * 2;
+    if (burns && w.day() % 6 == 2 && w.dayTick() == kDayTicks * 3 / 10)
+        say(w, "In two days it is winter. Its two nights will burn " + std::to_string(burns) + " wood. We have " + std::to_string(own.wood) + ". What we build now, we cannot burn then.", own.wood < burns ? kOchre : kBlue, nullptr, true);
+    if (burns && w.day() % 6 == 3 && w.dayTick() == kDayTicks * 52 / 100)
+        say(w, "The fires will burn " + std::to_string(burns) + " wood this winter. We have " + std::to_string(own.wood) + ".", own.wood < burns ? kRed : kBlue, nullptr, true);
     if (st.clockKnown && w.winter() && !st.winter) say(w, "Winter has come. Keep the fires fed.", kBlue);
     if (st.clockKnown && w.season() != st.season) {
         if (w.season() == Season::Spring) say(w, "The thaw. Fish run up the shallows, cattails sprout. The game is thin and the bushes are bare.", kMoss);
@@ -515,9 +520,10 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Newest: wish_ = Wish::Continue; break;
             case Act::Sound: sound = !sound; break;
             case Act::Scenes: scenes = !scenes; break;
+            case Act::Winters: gentle = !gentle; break;
             case Act::Wheel: wheel = wheel == Wheel::Guess ? Wheel::Slide : wheel == Wheel::Slide ? Wheel::Zoom : Wheel::Guess; break;
             case Act::NewValley:
-                if (st.title) st.title = paused = false;     // it is already waiting behind the title
+                if (st.title && gentle == w.gentle()) st.title = paused = false;     // it is already waiting behind the title
                 else wish_ = Wish::NewValley;
                 break;
             case Act::Crossing: wish_ = Wish::Crossing; break;

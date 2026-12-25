@@ -48,7 +48,7 @@ add_executable(sim_tests tests/sim_tests.cpp)
 target_link_libraries(sim_tests PRIVATE sim warnings)
 target_link_options(sim_tests PRIVATE ${ENSEMBLE_NODE})
 # Every case is its own process, so `ctest -j` spreads the long matches over all cores.
-foreach(case fixed determinism trees fishing hunting building fallen fire cooking snow wildfire children crowds orders walls caves hides larder snares fever sleep courage beasts alarm tales gifts burial dying loot raids saving ranges packing falling journey replay)
+foreach(case fixed determinism trees fishing hunting building fallen fire cooking snow wildfire children crowds orders walls caves hides larder snares fever sleep courage beasts alarm winter tales gifts burial dying loot raids saving ranges packing falling journey replay)
   add_test(NAME sim.${case} COMMAND sim_tests ${case})
 endforeach()
 add_executable(physics_tests tests/physics_tests.cpp)

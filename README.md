@@ -134,8 +134,11 @@ live must reach it. Most groups do not.
 
 ## How to survive
 
-- **Fire first.** The hearth burns wood, twice as fast at night and faster still in winter. Without wood it dies, and
-  the cold comes in. People carry wood to it by themselves as long as the tribe has some.
+- **Fire first.** The hearth burns wood, twice as fast at night. Without wood it dies, and the cold comes in. People carry wood
+  to it by themselves as long as the tribe has some.
+- **Winter eats wood.** Its two days burn about 1,260 for a single hearth, more than five times as much as two days in summer. The bar at the top
+  counts how many winter nights your wood will last. Cut it in time, and think twice what you build in autumn. A hearth close to a cave of yours
+  burns a third less. Whoever looks away for a winter comes back to a cold hearth. The menu has gentle winters too: they burn a third.
 - **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter at the top shows how many evenings your food lasts.
   If there is not enough, people are weak; from the second hungry evening on they waste away.
 - **The year has six days, and each has its food.** Thaw: fish run up the shallows, cattail roots can be dug, everything else is

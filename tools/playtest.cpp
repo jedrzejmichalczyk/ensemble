@@ -21,7 +21,8 @@ namespace {
 
 const char* kHelp = R"(Ensemble playtest
 
-  playtest new GAME [seed] [crossing]  start a match, saved in the file GAME; or a journey over the mountains
+  playtest new GAME [seed] [crossing] [gentle]  start a match, saved in the file GAME; or a journey over the mountains.
+                                    gentle: winter fires eat a third of the wood
   playtest GAME "order; order; ..." carry out orders, then report
   playtest replay MATCH [tick GAME] play back a recorded match (the game keeps last.match beside its saves) and check
                                     that it goes the same way; or stop at a tick and save that moment as GAME
@@ -161,7 +162,7 @@ struct Game {
         for (const Event& e : w.events()) {
             std::string s;
             bool bad = false;
-            if (e.kind == Event::PlayerFallen) s = e.player == kMe ? "*** YOUR TRIBE HAS FALLEN ***" : "*** THE RIVAL TRIBE HAS FALLEN. YOU WIN ***", bad = true;
+            if (e.kind == Event::PlayerFallen) s = e.player == kMe ? "*** YOUR TRIBE HAS FALLEN *** " + whatEndedThem(w.player(kMe)) : "*** THE RIVAL TRIBE HAS FALLEN. YOU WIN ***", bad = true;
             else if (e.player != kMe) continue;
             else switch (e.kind) {
                 case Event::Born: s = nameOf(e.target) + " is born"; break;
@@ -262,7 +263,7 @@ struct Game {
         alarm = false;
         for (int i = 0; i < s * kTicksPerSecond; ++i) {
             if (w.day() % 6 == 3 && w.dayTick() == kDayTicks / 2)
-                news += "  [" + hour(w) + "] winter comes tomorrow: no plants for two days, hazelnuts are ripe today only, the tribe will need " + std::to_string(w.player(kMe).pop * kWinterMeal * 2) + " food\n";
+                news += "  [" + hour(w) + "] winter comes tomorrow: no plants for two days, hazelnuts are ripe today only, the tribe will need " + std::to_string(w.player(kMe).pop * kWinterMeal * 2) + " food, and the fires " + std::to_string(w.burns(kMe) * 2) + " wood\n";
             rival.think(w);
             w.tick();
             hear();
@@ -466,7 +467,7 @@ struct Game {
         std::ostringstream o;
         o << hour(w) << (w.night() ? " NIGHT" : "") << (w.winter() ? " WINTER" : "") << ", " << w.temperature(home()) << " degrees where your people are. Played "
           << w.now() / kTicksPerSecond / 60 << " min.\n";
-        o << "food " << p.eats() << " (cooked " << p.food << ", berries " << p.berries << ", roots " << p.roots << ", nuts " << p.nuts << ", dried " << p.dried << ", fat " << p.parts.fat << ")  raw meat " << p.raw << (w.cold(kMe) ? " (" + std::to_string(w.cold(kMe)) + " of it in pits)" : "") << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
+        o << "food " << p.eats() << " (cooked " << p.food << ", berries " << p.berries << ", roots " << p.roots << ", nuts " << p.nuts << ", dried " << p.dried << ", fat " << p.parts.fat << ")  raw meat " << p.raw << (w.cold(kMe) ? " (" + std::to_string(w.cold(kMe)) + " of it in pits)" : "") << "  wood " << p.wood << " (a winter day burns " << w.burns(kMe) << ")  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
           << "  (the evening meal at 17:45 takes " << w.mealFor(kMe) << " food)\n";
         o << "hides " << p.parts.hide << "  furs " << p.parts.fur << "  bones " << p.parts.bone << "  ivory " << p.parts.ivory << "  beads " << p.beads << "  the rivals think of you: " << w.player(2).regard << (w.player(2).friends ? " (friends)" : "") << "\n";
         if (w.map().kind == Land::Crossing) {
@@ -760,7 +761,7 @@ int main(int argc, char** argv) {
     if (argc < 3) { std::fputs(kHelp, stdout); return 1; }
     const std::string file = fresh ? argv[2] : argv[1];
     std::optional<Game> g;
-    if (fresh) g.emplace(Game{World(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1, argc > 4 && std::string(argv[4]) == "crossing" ? Land::Crossing : Land::Valley)});
+    if (fresh) g.emplace(Game{World(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1, argc > 4 && std::string(argv[4]) == "crossing" ? Land::Crossing : Land::Valley, std::string(argv[argc - 1]) == "gentle")});
     else {
         std::optional<Saved> s = readSave(file);
         if (!s) { std::printf("cannot read %s\n", file.c_str()); return 1; }

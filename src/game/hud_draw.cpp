@@ -244,12 +244,14 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
         ui.glyph(glyph, {x, 9 * s}, 40 * s, color);
         write(ui, value, {x + 44 * s, 32 * s}, 28 * s, color);
         write(ui, label, {x + 44 * s, 51 * s}, 17 * s, kDim);
-        x += 114 * s;
+        x += std::max(114 * s, 58 * s + ui.textWidth(label, 17 * s));
     };
     const int meal = w.mealFor(me_), evenings = meal ? pl.eats() / meal : 0;
     stock(engine::GlFire, std::to_string(pl.eats()), evenings == 1 ? "1 evening" : std::to_string(evenings) + " evenings", pl.owed || evenings < 1 ? kRed : evenings < 2 ? kOchre : kBone);
     stock(engine::GlRaw, std::to_string(pl.raw), "raw meat", pl.raw ? kBone : kDim);
-    stock(engine::GlWood, std::to_string(pl.wood), "wood", kBone);
+    const int burns = w.burns(me_), nights = burns ? pl.wood / burns : 0;        // on the march there is no hearth to feed
+    stock(engine::GlWood, std::to_string(pl.wood), !burns ? "wood" : nights == 1 ? "1 winter night" : std::to_string(nights) + " winter nights",
+          !burns || nights >= w.winterDays() || (!w.winter() && w.season() != Season::Autumn) ? kBone : w.winter() && !nights ? kRed : kOchre);
     stock(engine::GlStone, std::to_string(pl.stone), "stone", kBone);
     stock(engine::GlPeople, std::to_string(pl.pop) + (pl.marching ? "" : "/" + std::to_string(pl.popCap)), "people", !pl.marching && pl.pop >= pl.popCap ? kOchre : kBone);
 
@@ -863,6 +865,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         if (st.canContinue) item("Continue", Act::Newest);
         item("The crossing", Act::Crossing);
         item("New valley", Act::NewValley);
+        item(gentle ? "Gentle winter" : "Hard winter", Act::Winters);
         item("Quit", Act::Quit);
         return;
     }
@@ -888,9 +891,11 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         const float mid = st.screen.x / 2, top = st.screen.y * 0.125f, bottom = st.screen.y * 0.875f;       // the picture, see Show
         ui.rect({0, 0}, st.screen, {0.020f, 0.012f, 0.008f, 0.60f * shown(0)});
         centred(ui, came, {mid, top + 66 * s}, 32 * s, faint(kBone, shown(0.3f)));
+        const std::string why = won ? "" : whatEndedThem(pl);
+        if (!why.empty()) centred(ui, why, {mid, top + 98 * s}, 25 * s, faint(kOchre, shown(0.5f)));
         const size_t n = std::min<size_t>(pl.fallen.size(), 20), across = n <= 5 ? n : n <= 8 ? 4 : 5, rows = across ? (n + across - 1) / across : 1;
-        centred(ui, n ? "We remember" : "Nobody was lost", {mid, top + 112 * s}, 26 * s, faint(kBone, 0.7f * shown(0.8f)));
-        const float low = bottom - (dawns ? 142 : 82) * s, step = std::min(112 * s, (low - top - 150 * s) / static_cast<float>(rows)), first = (top + 140 * s + low - step * static_cast<float>(rows)) / 2;
+        const float more = why.empty() ? 0 : 22 * s, low = bottom - (dawns ? 142 : 82) * s, step = std::min(112 * s, (low - top - 150 * s - more) / static_cast<float>(rows)), first = (top + 140 * s + more + low - step * static_cast<float>(rows)) / 2;
+        centred(ui, n ? "We remember" : "Nobody was lost", {mid, top + 112 * s + more}, 26 * s, faint(kBone, 0.7f * shown(0.8f)));
         for (size_t i = 0; i < n; ++i) {
             const size_t row = i / across, here = std::min(across, n - row * across);
             const float x = mid + (static_cast<float>(i % across) - static_cast<float>(here - 1) / 2) * 290 * s, y = first + step * static_cast<float>(row) + 48 * s, a = shown(1.3f + 0.45f * static_cast<float>(i));
@@ -919,7 +924,8 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         ui.glyph(won ? engine::GlDance : engine::GlSkull, {mid - 70 * s, at.y + 20 * s}, 140 * s, won ? kOchre : kDim);
         centred(ui, st.ending == Ending::Arrived ? "The good land" : won ? "The valley is yours" : "The fire has gone cold", {mid, at.y + 215 * s}, 58 * s, won ? kOchre : kRed, Font::Title);
         centred(ui, came, {mid, at.y + 262 * s}, 28 * s, kBone);
-        float y = at.y + 318 * s;
+        if (!won) centred(ui, whatEndedThem(pl), {mid, at.y + 290 * s}, 22 * s, kOchre);
+        float y = at.y + 322 * s;
         if (pl.fallen.empty()) centred(ui, "Nobody was lost.", {mid, y}, 28 * s, kMoss);
         else {
             centred(ui, "We remember", {mid, y}, 30 * s, kDim, Font::Title);

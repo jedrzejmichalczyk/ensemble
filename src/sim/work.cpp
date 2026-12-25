@@ -210,21 +210,36 @@ void World::construct(Entity& e) {
     }
 }
 
-// A fire is a hungry animal: it eats the tribe's wood, faster in the dark, and cooks in return.
+// Faster in the dark and in the cold; out of the wind, wood lasts longer.
+int World::appetite(const Entity& f, bool dark, bool cold) const {
+    bool sheltered = false;
+    for (uint16_t s : actors_) sheltered |= ents_[s].type == Type::Cave && ents_[s].owner == f.owner && distance(ents_[s].pos, f.pos) < 6;
+    return (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (dark ? 2 : 1) * 10 / (cold ? 18 : 10);
+}
+int World::burns(int p) const {
+    constexpr int dark = kDayTicks - kDusk + kDayTicks * 20 / 100;
+    int wood = 0;
+    for (uint16_t s : actors_)
+        if (const Entity& f = ents_[s]; f.owner == p && (f.type == Type::Hearth || f.type == Type::Campfire) && f.built() && (f.type == Type::Hearth || f.lit()))
+            wood += (dark / appetite(f, true, true) + (kDayTicks - dark) / appetite(f, false, true)) * (gentle_ ? 1 : kWinterFire);
+    return wood;
+}
+int World::winterDays() const { return day() % 6 == 5 ? 1 : 2; }
+
+// A fire is a hungry animal: it eats the tribe's wood, and cooks in return.
 void World::burn(Entity& f) {
     if (!f.built()) return;
     Player& pl = players_[f.owner];
     const bool wasLit = f.fuel > 0;
     const int before = f.fuel;
-    bool sheltered = false;                                         // out of the wind, wood lasts longer
-    for (uint16_t s : actors_) sheltered |= ents_[s].type == Type::Cave && ents_[s].owner == f.owner && distance(ents_[s].pos, f.pos) < 6;
-    const int appetite = (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (night() ? 2 : 1) * 10 / (winter() ? 18 : 10);
-    if ((now_ + f.id.v) % static_cast<uint32_t>(appetite) == 0 && f.fuel > 0) --f.fuel;
+    const int bite = winter() && !gentle_ ? kWinterFire : 1, half = fuelRoom(f.type) / 2;
+    if ((now_ + f.id.v) % static_cast<uint32_t>(appetite(f, night(), winter())) == 0) f.fuel = std::max(0, f.fuel - bite);
     // On the march nobody feeds a fire that was left behind.
     const bool tended = !pl.marching || std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].owner == f.owner && isHuman(ents_[s].type) && distance(ents_[s].pos, f.pos) < 8; });
-    if (f.fuel < fuelRoom(f.type) && tended && pl.wood > 0 && now_ % 10 == 0) { --pl.wood; ++f.fuel; }
+    if (const int more = std::min({bite, pl.wood, fuelRoom(f.type) - f.fuel}); more > 0 && tended && now_ % 10 == 0) { pl.wood -= more; f.fuel += more; }
     else if (f.fuel < 5 && tended && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
-    if (tended && !pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
+    if (tended && !pl.wood && f.fuel <= half && before > half) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
+    if (wasLit && !f.fuel && f.type == Type::Hearth && tended) pl.dark = day();
     if (wasLit != (f.fuel > 0)) emit({.kind = f.fuel ? Event::FireLit : Event::FireOut, .player = f.owner, .at = f.pos, .who = f.id});
     // The fire cooks what the evening will take. The rest is for the racks. Cooked overnight it would be stale by morning, so what
     // lies cold in a pit stays there till then, or till noon if there is a roasting pit for it.

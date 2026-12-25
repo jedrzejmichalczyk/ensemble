@@ -192,6 +192,7 @@ struct Player {
     uint32_t warned = 0;       // when strangers were last seen near the hearth ...
     Vec2 warnedAt;             // ... and where: their smoke keeps the spot in sight for a while
     int hungry = 0;            // evenings in a row without enough to eat; from the second on, people waste away
+    int dark = 0;              // the day a hearth last went out for want of wood; 0: never
     // on the march
     bool marching = false;     // no hearth: what they own is on their backs
     int embers = 0;            // ticks until they are cold
@@ -296,11 +297,13 @@ enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, St
 const char* bearing(Vec2 from, Vec2 to);
 std::string listed(const Parts& p);   // ", 5 hides, 4 bones"
 
+std::string whatEndedThem(const Player& p);   // in one sentence, so that one knows better next time
+
 struct Journal;                               // journal.h: the record of a match
 
 class World {
 public:
-    explicit World(uint64_t seed, Land land = Land::Valley);
+    explicit World(uint64_t seed, Land land = Land::Valley, bool gentle = false);     // gentle: winters burn no more wood than need be
     World(World&&) = default;
     World& operator=(World&&) = default;
 
@@ -339,6 +342,9 @@ public:
     Fixed laden(int p) const;                                       // on the march: 1 is all they can carry
     Cost costOf(int p, Type building) const;
     bool winter() const;
+    bool gentle() const { return gentle_; }
+    int burns(int p) const;                                         // wood that the fires of a tribe eat on a whole winter day
+    int winterDays() const;                                         // still to come, of this winter or the next
     Season season() const;
     bool ripe(Type plant) const;
     Deny canLay(int p, const Entity& grave, Type what) const;
@@ -489,6 +495,7 @@ private:
     void lieDown(Entity& e);
     void die(Entity& e);
     void sicken(Entity& e);
+    int appetite(const Entity& fire, bool dark, bool cold) const;   // ticks between two bites
     void burn(Entity& fire);
     Entity* nearestShelter(const Entity& e, bool fireOnly);
     Entity* apprenticeFor(const Entity& lodge);
@@ -584,6 +591,7 @@ private:
     void recountPop();
 
     uint64_t seed_ = 0;
+    bool gentle_ = false;
     Map map_;
     Rng rng_;
     uint32_t now_ = 0;

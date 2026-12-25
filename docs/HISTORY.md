@@ -54,6 +54,9 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
   coats halve it again. Both need a hunt first.
 - Bone was burned as fuel at many early sites, though not at all of them.
   [paper](https://halshs.archives-ouvertes.fr/halshs-00008489) *In the game:* fires burn bones when the wood runs out.
+- How much people needed fire in the cold is debated: few hearths are known from the coldest years, and nobody knows whether they are lost or were rare
+  ([University of Vienna](https://www.univie.ac.at/en/news/detail/sophisticated-pyrotechnology-in-the-ice-age-this-is-how-humans-made-fire-tens-of-thousands-of-years-ago)).
+  *In the game:* a winter fire eats a great deal of wood. The amount is chosen so that winter has to be planned for, not measured.
 - Living on lean meat alone makes people ill, a danger in late winter; the evidence is mostly from recent peoples.
   [paper](https://pubmed.ncbi.nlm.nih.gov/33830500/) *In the game:* animals killed in winter give a third less, except a
   sleeping bear, and two evenings on lean meat make people ill (see below).

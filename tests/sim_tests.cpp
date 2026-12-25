@@ -342,7 +342,7 @@ static void tribesThriveOnEveryMap() {
         World w(seed);
         Bot a(1, false), b(2, false);
         int age = 0, hungry = 0;
-        for (int i = 0; i < 32 * 60 * 20 && !(age & 1 && age & 2); ++i) {
+        for (int i = 0; i < 40 * 60 * 20 && !(age & 1 && age & 2); ++i) {
             a.think(w);
             b.think(w);
             w.tick();
@@ -647,7 +647,7 @@ static void feverNeedsCare() {
 }
 
 static void winterNightsAreSleptThrough() {
-    World w(2);
+    World w(2, Land::Valley, true);                                 // nobody gives orders in this winter, and a hard one would leave them without fire
     Bot bot(1);
     auto until = [&](int day, int percent) { while (w.day() < day || w.dayTick() < kDayTicks * percent / 100) { if (!w.winter()) bot.think(w); w.tick(); w.clearEvents(); } };
     until(2, 90);
@@ -676,11 +676,48 @@ static void winterNightsAreSleptThrough() {
     for (const Entity& e : w.entities()) if (isHuman(e.type) && e.owner == 1 && !e.sick) CHECK(!e.within);   // up with the sun
 }
 
+// Winter eats wood. Whoever has enough of it sits by a fire that never goes out, whoever gives a few orders and looks away does not live to see
+// the spring, and in a gentle winter the same people do.
+static void winterEatsWood() {
+    int eaten[2] = {}, fallen[2] = {}, dark = 0;
+    for (const bool gentle : {false, true}) {
+        World w(3, Land::Valley, gentle);
+        Player& pl = const_cast<Player&>(w.player(1));
+        pl.wood = 9000;
+        const Entity* hearth = first(w, Type::Hearth, 1);
+        while (w.day() < 4) w.tick();
+        const int before = pl.wood, wants = w.burns(1);
+        bool lit = true;
+        while (w.day() < 5) { w.tick(); lit &= hearth->lit(); }
+        eaten[gentle] = before - pl.wood;
+        CHECK(lit && !pl.dark && std::abs(eaten[gentle] - wants) < wants / 10);
+        CHECK(World::load(w.save())->gentle() == gentle && World::load(w.save())->checksum() == w.checksum());
+        for (uint64_t seed = 1; seed <= 4; ++seed) {
+            World v(seed, Land::Valley, gentle);
+            std::vector<Id> people;
+            for (const Entity& e : v.entities()) if (e.owner == 1 && isHuman(e.type)) people.push_back(e.id);
+            for (size_t i = 0; i < people.size(); ++i) {
+                Command c = order(1, Command::Target, people[i]);
+                const Entity& who = *v.find(people[i]);
+                c.target = closest(v, who.type == Type::Hunter ? Type::Deer : i < 3 ? Type::BerryBush : Type::Tree, who.pos)->id;
+                v.apply(c);
+            }
+            while (v.player(1).alive && v.day() < 7) { v.tick(); v.clearEvents(); }
+            fallen[gentle] += !v.player(1).alive;
+            dark += !gentle && v.player(1).dark;
+            if (!v.player(1).alive && !gentle) CHECK(!whatEndedThem(v.player(1)).empty());
+        }
+    }
+    std::printf("  a winter day eats %d wood, a gentle one %d; left alone %d and %d of 4 tribes died, %d had no wood left\n", eaten[0], eaten[1], fallen[0], fallen[1], dark);
+    CHECK(std::abs(eaten[0] - eaten[1] * kWinterFire) < eaten[0] / 10);
+    CHECK(fallen[0] >= 3 && fallen[1] <= 1 && dark >= fallen[0]);
+}
+
 // Two tribes that raid each other: far more people run than fall, and whoever has lost heart will not be sent back in.
 static void bandsBreakAndRun() {
     int broke = 0, fell = 0, asked = 0, denied = 0;
-    for (const uint64_t seed : {2, 4}) {                            // two matches in which both sides go raiding
-        World w(seed);
+    for (const uint64_t seed : {2, 4}) {                            // two matches in which both sides go raiding, and gentle winters leave them time for it
+        World w(seed, Land::Valley, true);
         Bot one(1), two(2);
         while (w.day() < 11) {
             one.think(w);
@@ -753,7 +790,7 @@ static void deedsAreTold() {
 static void giftsMakeFriends() {
     int befriended = 0, returned = 0, robbed = 0, strung = 0, over = 0, met = 0;
     for (const uint64_t seed : {5, 7, 8}) {
-        World w(seed);
+        World w(seed, Land::Valley, true);
         Bot one(1, false, true), two(2);
         while (w.day() < 12) {
             one.think(w);
@@ -1191,7 +1228,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

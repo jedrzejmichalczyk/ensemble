@@ -16,7 +16,7 @@ using glm::vec2, glm::vec3, glm::vec4;
 inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, NewValley, Newest, Crossing, Again, Morning, Wall };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;

@@ -43,8 +43,10 @@ void Bot::think(World& w) {
     if (!saving && static_cast<int>(gatherers.size()) + kids + training < wantGatherers && hearth->queue.empty() && pl.eats() >= def(Type::Gatherer).cost.food + pl.pop * (w.winter() ? 25 : 14))
         if (w.canQueue(me_, *hearth, Type::Gatherer, Tech::Count) == Deny::None)
             send({.kind = Command::Train, .units = {hearth->id}, .type = Type::Gatherer});
+    // From autumn on people cut wood for the winter first, and half of what it will take is not for building or learning.
+    const int winterWood = w.day() % 6 >= 3 ? w.burns(me_) * w.winterDays() : 0, putBy = winterWood / 2;
     auto research = [&](const Entity& at, Tech t) {
-        if (at.queue.empty() && w.canQueue(me_, at, Type::None, t) == Deny::None) {
+        if (at.queue.empty() && w.canQueue(me_, at, Type::None, t) == Deny::None && (!def(t).cost.wood || pl.wood >= def(t).cost.wood + putBy)) {
             send({.kind = Command::Research, .units = {at.id}, .tech = t});
             return true;
         }
@@ -80,7 +82,7 @@ void Bot::think(World& w) {
         return best;
     };
     auto build = [&](Type t, Vec2 around, int minGap, size_t hands = 2) {
-        if (gatherers.empty() || !pl.canPay(def(t).cost) || pl.wood < def(t).cost.wood + 15) return false;  // the fire comes first
+        if (gatherers.empty() || !pl.canPay(def(t).cost) || pl.wood < def(t).cost.wood + 15 + (t == Type::Campfire ? 0 : putBy)) return false;  // the fire comes first
         for (int r = 0; r < 14; ++r)
             for (int y = -r; y <= r; ++y)
                 for (int x = -r; x <= r; ++x) {
@@ -195,7 +197,7 @@ void Bot::think(World& w) {
     }
 
     // --- who does what: keep food : wood : flint near 6 : 3 : 1
-    const int weight[3] = {pl.eats() > w.mealFor(me_) * 6 ? 3 : 6, pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
+    const int weight[3] = {pl.eats() > w.mealFor(me_) * 6 ? 3 : 6, pl.wood < winterWood ? 9 : pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
     const bool cold = pl.wood < 40;  // a fire without wood kills faster than hunger
     if (!abed && idle.empty() && (gatherers.size() > 6 || cold) && w.now() % 200 < 20) {
         // Nobody is free: call one person off the most crowded job if another is short of hands.

@@ -6,7 +6,7 @@
 
 namespace sim {
 
-World::World(uint64_t seed, Land land) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL) {
+World::World(uint64_t seed, Land land, bool gentle) : seed_(seed), gentle_(gentle), rng_(seed ^ 0xA5A5A5A5ULL) {
     ents_.reserve(kMaxEntities);  // never moves in memory, so a reference outlives a birth; unused room costs nothing
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);
@@ -157,6 +157,17 @@ const char* bearing(Vec2 from, Vec2 to) {
     if (b * 2 < a) return names[x > 0 ? 0 : 4];
     if (a * 2 < b) return names[y > 0 ? 2 : 6];
     return names[y > 0 ? (x > 0 ? 1 : 3) : (x > 0 ? 7 : 5)];
+}
+
+std::string whatEndedThem(const Player& p) {
+    int of[static_cast<size_t>(Cause::Fall) + 1] = {};
+    for (Cause c : p.ends) ++of[static_cast<size_t>(c)];
+    const int cold = of[static_cast<size_t>(Cause::Cold)] + of[static_cast<size_t>(Cause::Illness)], hunger = of[static_cast<size_t>(Cause::Hunger)];
+    const int beasts = of[static_cast<size_t>(Cause::Claws)], spears = of[static_cast<size_t>(Cause::Spear)], most = std::max({cold, hunger, beasts, spears});
+    if (!most) return "";
+    if (cold == most) return p.dark ? "The wood ran out on day " + std::to_string(p.dark) + ", and then the fire. Most died of the cold and of fevers." : "Most died of the cold and of fevers, too far from a fire.";
+    if (hunger == most) return "There was too little to eat. Most died of hunger.";
+    return beasts == most ? "Most were killed by beasts." : "Most were killed by the other tribe.";
 }
 
 void World::rollCall() {

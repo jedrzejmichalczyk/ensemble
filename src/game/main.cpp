@@ -501,7 +501,7 @@ struct Shelf {
     static constexpr const char* kWheel[] = {"guess", "slide", "zoom"};
     struct Choices {
         Hud::Wheel wheel = Hud::Wheel::Guess;
-        bool scenes = true;
+        bool scenes = true, gentle = false;
         bool operator==(const Choices&) const = default;
     };
     Choices choices() const {
@@ -510,10 +510,11 @@ struct Shelf {
         for (std::string key, word; file >> key >> word;) {
             for (int i = 0; i < 3; ++i) if (key == "wheel" && word == kWheel[i]) c.wheel = static_cast<Hud::Wheel>(i);
             if (key == "scenes") c.scenes = word != "off";
+            if (key == "winters") c.gentle = word == "gentle";
         }
         return c;
     }
-    void keep(const Choices& c) const { std::ofstream(settings) << "wheel " << kWheel[static_cast<int>(c.wheel)] << "\nscenes " << (c.scenes ? "on" : "off") << '\n'; }
+    void keep(const Choices& c) const { std::ofstream(settings) << "wheel " << kWheel[static_cast<int>(c.wheel)] << "\nscenes " << (c.scenes ? "on" : "off") << "\nwinters " << (c.gentle ? "gentle" : "hard") << '\n'; }
     std::filesystem::path morning(int i) const { return base / ("morning-" + std::to_string(i + 1) + ".save"); }
     static std::string label(const sim::World& w) {
         const bool crossing = w.map().kind == sim::Land::Crossing;
@@ -635,7 +636,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
 
         while (!leave) {  // one turn of this loop is one valley
             const bool resumed = next.has_value();
-            sim::World world = next ? std::move(next->world) : sim::World(seed, land);
+            sim::World world = next ? std::move(next->world) : sim::World(seed, land, choices.gentle);
             land = world.map().kind;
             sim::Journal journal(world);  // everything that happens, to be played back when something looks wrong
             world.record(&journal);
@@ -645,7 +646,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             Hud hud(1);
             hud.faceOf = [&](sim::Id who) { return likeness.faceOf(who); };
             hud.sound = sound;
-            hud.wheel = choices.wheel, hud.scenes = choices.scenes;
+            hud.wheel = choices.wheel, hud.scenes = choices.scenes, hud.gentle = choices.gentle;
             sim::Bot rival(2);
             Camera cam;
             cam.target = campOf(world, 1);
@@ -696,7 +697,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 cam.lift += (scene.level(world, cam.target) - cam.lift) * std::min(1.0f, static_cast<float>(dt) * 5);
                 begun |= !hud.onTitle();
                 mixer.setVolume(hud.sound && !hidden ? 0.8f : 0.0f);
-                if (const Shelf::Choices c{hud.wheel, hud.scenes}; c != choices) shelf.keep(choices = c);
+                if (const Shelf::Choices c{hud.wheel, hud.scenes, hud.gentle}; c != choices) shelf.keep(choices = c);
                 show.wanted = hud.scenes && scenes;
 
                 owed += hud.paused || show.on() ? 0 : dt * hud.pace();

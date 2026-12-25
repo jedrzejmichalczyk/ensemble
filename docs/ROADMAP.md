@@ -14,12 +14,13 @@ until somebody has played them.
 
 ## What is decided
 
-- **The journey is the game.** It leads through hardship to a safer region.
+- **The journey is what you do when the valley can no longer keep you alive.** It leads through hardship to a safer region.
 - **There is more than one way:** the mountains, a much longer way around them, or the sea, with boats.
 - **Crossing the Alps overwhelms.** It takes about 20 minutes of play.
 - **You never see the whole land.** The camera stays close. It has to feel as if something more interesting may lie further on;
   the map itself need not be huge, and paths are only searched nearby.
 - **Groups often die, all of them.** Only a well-chosen way through the land saves them.
+- **Winter is hard** unless one asks for gentle winters: who does not lay in wood loses people, and often all of them.
 - **When the last one dies, the game is over.** Start again or load a saved game.
 - **You win when you are safe:** no other tribe can destroy you.
 
@@ -92,6 +93,8 @@ air pass, the length of the grass and the four samples of anti-aliasing.
 
 ## Ideas kept for later
 
+- **A north.** The further north, the colder: longer winters, fewer trees, in the end none. But there are the great herds, ivory, and by the sea
+  seals. How far do you dare to go, and what do you burn there?
 - **Fat and oil: eat it or burn it.** A hollow stone with a wick of moss first, a small light under a roof; then lamps that melt snow
   and dry clothes; by the sea seals, and oil enough to warm a house. It only makes sense once firewood is scarce in winter. Stone lamps
   that burned fat are known from the Ice Age ([sources](HISTORY.md#stories-music-and-pictures-mixed)). The Inuit, a people of our own time and no window into

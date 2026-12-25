@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 24;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 25;  // "ENSL"
 
 }  // namespace
 
@@ -34,12 +34,12 @@ template <class A> void io(A& a, Entity& e) {
 template <class A> void io(A& a, Deed& v) { all(a, v.kind, v.type, v.day, v.who, v.cause, v.told, v.painted); }
 template <class A> void io(A& a, Player& p) {
     all(a, p.deeds, p.teller, p.tale, p.taleEnds, p.called, p.beads, p.regard, p.friends, p.met, p.owes, p.giftOn);
-    all(a, p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.unburied, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry);
+    all(a, p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.unburied, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry, p.dark);
     all(a, p.marching, p.embers, p.bearers, p.farthest, p.there, p.arrived, p.ends);
 }
 
 template <class Archive> void World::archive(Archive& a) {
-    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, ground_.dug, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
+    all(a, gentle_, rng_.state, now_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, ground_.dug, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
 }
 
 uint64_t World::checksum() const {

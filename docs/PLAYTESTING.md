@@ -43,6 +43,22 @@ With 12 worlds each (December 2026):
 
 The aim was that careful groups arrive one time in three. How far a person falls short of the script has to be seen.
 
+## What the winter should be like
+
+In hard winters a fire eats three times the wood of a gentle one. Bots played the first seven days, some of them slower than any person (December 2026):
+
+| Player | Tribes lost, gentle | Tribes lost, hard |
+|---|---|---|
+| gives everybody work on the first morning, then nothing | 1 of 12 | 23 of 24 |
+| gives orders every two and a half minutes | 4 of 12 | 12 of 24 |
+| gives orders once a minute | 0 of 12 | 8 of 24 |
+| ... and saves wood from the second day of summer on | not tried | 1 of 24 |
+| gives orders all the time | 0 of 12 | 0 of 12 |
+
+So it is not quick hands that save a tribe, but thinking of winter in time. Four times the wood was tried and thrown out: even those who saved wood sat by a
+cold hearth for a third of the winter. The price is time: the bots reach the Tool Age after 31 minutes instead of 22. Bots know neither fear nor
+boredom, so people have to say whether it is fair.
+
 ## What walls and pits are worth
 
 Measured with two bots in the same valleys (December 2026). On day 6 the first tribe was given a square palisade with four gates round its hearth, or a

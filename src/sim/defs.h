@@ -20,6 +20,7 @@ constexpr int kTendTicks = 5 * kTicksPerSecond;
 constexpr int kGriefTicks = 120 * kTicksPerSecond;
 constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
+constexpr int kWinterFire = 3;                       // armfuls a fire eats in a hard winter where a gentle one takes one
 constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
 constexpr int kLoot = 120;                           // what one raider drags home from a plundered store
 constexpr int kDryTicks = 30, kSmokeTicks = 20;      // to dry one piece of meat on a rack by day; to smoke one, day and night

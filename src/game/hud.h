@@ -36,6 +36,7 @@ public:
     bool quit = false;
     bool sound = true;
     bool scenes = true;                                                     // whether the great moments are shown, see show.h
+    bool gentle = false;                                                    // the winters of the next valley, see World
     bool hush = false, onStage = false;                                     // a tableau is on: the last word has to wait for it, or is said in front of it
     enum class Wheel { Guess, Slide, Zoom } wheel = Wheel::Guess;            // what two fingers or a wheel do
     enum class Wish { None, Save, Load, Continue, NewValley, Crossing, Again, Morning };
