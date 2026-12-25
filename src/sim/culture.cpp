@@ -45,6 +45,7 @@ std::string told(const Deed& d) {
         case Deed::Friends: return "the neighbours became our friends";
         case Deed::Buried: return "we laid " + who + " in the earth with gifts";
         case Deed::Born: return who + " was the first child born here";
+        case Deed::Pit: return beast(d.type) + " fell into our pit";
     }
     return "";
 }
@@ -84,6 +85,9 @@ void World::emit(Event e) {
             if (!same) keep(e.player, {.kind = Deed::Robbed}, 3);
             break;
         }
+        case Event::Pitfall:
+            if (isAnimal(e.type) && !e.value) keep(e.player, {.kind = Deed::Pit, .type = e.type}, 1);
+            break;
         case Event::Recovered: keep(e.player, {.kind = Deed::Caught, .who = nameOf(e.who)}, 3); break;
         case Event::Looted: keep(e.player, {.kind = Deed::Loot}, 2); break;
         case Event::Hungry: if (e.value == 2) keep(e.player, {.kind = Deed::Famine}, 4); break;

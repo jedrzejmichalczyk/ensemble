@@ -77,7 +77,7 @@ and is the first half of multiplayer.
   is about two thirds of all triangles, roughly 2 million a frame. Two full tribes are 60. Add a fourth, coarser level.
 - Sculpting takes about 3 s at every start and grows with every new garment. Cache the result on disk.
 - The ground mesh is built once per valley. Snow and burnt grass can be painted from the new `Ground` layer; moving the
-  land itself would need the mesh in chunks.
+  land itself would need the mesh in chunks. **Done:** `soil.cpp`.
 - **Not known: the frame rate on a real graphics card.** Add a small frame-time display and measure on a Mac.
 
 ## Tests

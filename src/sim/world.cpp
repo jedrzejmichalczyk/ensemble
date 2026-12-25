@@ -14,6 +14,7 @@ World::World(uint64_t seed, Land land) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL)
     const size_t tiles = static_cast<size_t>(Map::N) * Map::N;
     occupant_.assign(tiles, 0);
     high_.resize(tiles);
+    rough_.assign(tiles, 0);
     for (int i = 0; i < static_cast<int>(tiles); ++i) high_[static_cast<size_t>(i)] = static_cast<int16_t>((map_.height(Tile{i % Map::N, i / Map::N}) * 10).floor());
     mark_.assign(tiles, 0);
     cost_.assign(tiles, 0);
@@ -74,7 +75,8 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
     e.facing = normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx});
     ents_[slot] = std::move(e);
     occupy(ents_[slot], true);
-    if (!isResource(t) && t != Type::Grave) actors_.push_back(static_cast<uint16_t>(slot));
+    // Whoever held this place may have gone only a moment ago, and be listed still. Nobody may be listed twice: `separate` would never end.
+    if (const auto s = static_cast<uint16_t>(slot); !isResource(t) && t != Type::Grave && std::find(actors_.begin(), actors_.end(), s) == actors_.end()) actors_.push_back(s);
     return ents_[slot].id;
 }
 
@@ -99,17 +101,25 @@ Tile World::cornerFor(Type b, Vec2 at) {
     return {(at.x - half).floor(), (at.y - half).floor()};
 }
 
+// Stakes stand in shallow water too: a wall that stopped at the shore could be waded round.
 bool World::canPlace(int p, Type b, Tile corner) const {
     const int n = def(b).footprint;
     Fixed lo = 1000, hi = -1000;
     for (int y = 0; y < n; ++y)
         for (int x = 0; x < n; ++x) {
             const Tile t{corner.x + x, corner.y + y};
-            if (!walkable(t) || !explored(p, t) || map_.height(t) < 0.08_fx) return false;
+            if (!map_.passableGround(t)) return false;              // outside the valley as well
+            const Fixed high = b == Type::Level ? (map_.wild(t.x, t.y) + map_.wild(t.x + 1, t.y + 1)) / 2 : map_.height(t);
+            if (!(walkable(t) || yields(p, b, t)) || !explored(p, t) || (high < 0.08_fx && !isBarrier(b))) return false;
             lo = min(lo, map_.height(t));
             hi = max(hi, map_.height(t));
         }
-    return hi - lo < 0.9_fx && (b != Type::Snare || haresCome(center(corner)));
+    if (hi - lo >= 1.4_fx || (b == Type::Snare && !haresCome(center(corner)))) return false;
+    if (b != Type::Ditch && hi - lo < 0.9_fx) return true;
+    for (int y = 0; y <= n; ++y)                                    // here the ground has to give way
+        for (int x = 0; x <= n; ++x)
+            if (fast(corner.x + x, corner.y + y, nullptr)) return false;
+    return true;
 }
 
 bool World::accepts(Type building, Res r) const {
@@ -149,11 +159,15 @@ const char* bearing(Vec2 from, Vec2 to) {
     return names[y > 0 ? (x > 0 ? 1 : 3) : (x > 0 ? 7 : 5)];
 }
 
-void World::tick() {
-    ++now_;
+void World::rollCall() {
     actors_.clear();
     for (size_t i = 1; i < ents_.size(); ++i)
         if (const Kind k = def(ents_[i].type).kind; k == Kind::Human || k == Kind::Animal || k == Kind::Building) actors_.push_back(static_cast<uint16_t>(i));
+}
+
+void World::tick() {
+    ++now_;
+    rollCall();
     fillGrid();
     // Indexing (not iterators): spawning during the loop may grow the vector.
     for (size_t i = 1; i < ents_.size(); ++i) {
@@ -164,6 +178,7 @@ void World::tick() {
             case Kind::Building:
                 if (ents_[i].type == Type::Hearth || ents_[i].type == Type::Campfire) burn(ents_[i]);
                 if (ents_[i].type == Type::DryingRack || ents_[i].type == Type::Smokehouse) cure(ents_[i]);
+                if (ents_[i].type == Type::RoastPit) roast(ents_[i]);
                 if (ents_[i].type == Type::Snare) lure(ents_[i]);
                 tickBuilding(ents_[i]);
                 break;
@@ -178,7 +193,7 @@ void World::tick() {
     mourn();
     if (now_ % 100 == 0) rot();
     separate();
-    for (uint16_t i : actors_) if (isMobile(ents_[i].type)) tread(ents_[i]);
+    for (uint16_t i : actors_) if (isMobile(ents_[i].type)) { tread(ents_[i]); stepOnto(ents_[i]); }
     for (uint16_t i : actors_) if (isHuman(ents_[i].type) && !ents_[i].downed() && !ents_[i].airborne) watchStep(ents_[i]);
     if (now_ % 20 == 0) { changeGround(); burnOn(); }
     fleeFire();
@@ -187,7 +202,7 @@ void World::tick() {
     tales();
     neighbours();
     burials();
-    if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
+    if (dayTick() == kMorning && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();
     wildlife();
     recountPop();

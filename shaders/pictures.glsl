@@ -8,4 +8,6 @@
 #define PICTURE(N, name) layout(set = 2, binding = N) uniform sampler2D name
 #define AT(name) name
 #endif
+// Where on the sheet of cave paintings picture `glyph` has the spot `at`, 0..1 across and down: see glyphs.h.
+vec2 onSheet(int glyph, vec2 at) { return (vec2(glyph % 8, glyph / 8) + at) / vec2(8.0, 10.0); }
 #endif

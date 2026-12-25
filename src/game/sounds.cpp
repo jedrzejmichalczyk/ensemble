@@ -128,6 +128,62 @@ auto line(std::initializer_list<std::pair<float, float>> points) {
     };
 }
 
+// The same throat with a tongue and lips to it. The formants glide from one syllable to the next, which is most of what makes it speech.
+struct Speaker { float hz, size, breath; };     // size: of the head, 1 is a man's
+Wave speak(uint32_t seed, Phrase words, const Speaker& who) {
+    struct Shape { float f[3], loud[3]; };
+    const auto shape = [](char v) -> Shape {
+        switch (v) {
+            case 'a': return {{740, 1130, 2500}, {1, 0.75f, 0.35f}};
+            case 'e': return {{500, 1780, 2480}, {1, 0.55f, 0.40f}};
+            case 'i': return {{300, 2180, 2900}, {1, 0.45f, 0.40f}};
+            case 'o': return {{500, 860, 2450}, {1, 0.70f, 0.20f}};
+            case 'u': return {{330, 780, 2300}, {1, 0.50f, 0.15f}};
+            case 'r': return {{420, 1180, 1750}, {1, 0.50f, 0.25f}};
+            default: return {{260, 1050, 2200}, {0.75f, 0.10f, 0.05f}};       // through the nose
+        }
+    };
+    Noise n(seed);
+    Band form[3], burst;
+    Low wander;
+    Shape now = shape(words[0].onset == 'y' ? 'i' : words[0].onset == 'w' ? 'u' : words[0].vowel);
+    float phase = 0, tune = words[0].tune, loud = 0, air = 0, from = 0;
+    size_t i = 0;
+    const auto near = [](float ms) { return 1 - std::exp(-1000 / (ms * kRate)); };
+    const float quick = near(7), glide = near(24), note = near(38);
+    return make(lasts(words) + 0.05f, [&](float t) {
+        while (i + 1 < words.size() && t >= from + words[i].length) from += words[i++].length;
+        const Syllable& s = words[i];
+        const float in = t - from, u = std::min(in / s.length, 1.0f);
+        const bool last = i + 1 == words.size();
+        // what the mouth is after at this moment
+        float wantLoud = s.vowel == '.' ? 0.0f : s.weight * (s.vowel == 'm' ? 0.75f : 1.0f) * (1 - 0.40f * u) * (last ? std::clamp((1.02f - u) / 0.40f, 0.0f, 1.0f) : 1.0f);
+        float wantAir = who.breath, pop = 0, popHz = 1800, shake = s.vowel == 'r' ? 0.85f : 0.0f;
+        Shape want = shape(s.vowel);
+        switch (s.onset) {
+            case 'h': if (in < 0.065f) wantLoud *= 0.12f, wantAir = 0.75f; break;
+            case 'm': case 'n': if (in < 0.070f) want = shape('m'), wantLoud *= 0.65f; break;
+            case 'y': if (in < 0.045f) want = shape('i'); break;
+            case 'w': if (in < 0.050f) want = shape('u'); break;
+            case 'r': if (in < 0.080f) want = shape('r'), shake = 0.8f; break;
+            case 'k': case 't': popHz = s.onset == 't' ? 3600.0f : 1.25f * want.f[1]; if (in < 0.040f) wantLoud = 0; else if (in < 0.062f) wantLoud *= 0.2f, pop = 1.0f; else if (in < 0.080f) wantAir = 0.5f; break;
+            case 'b': case 'd': case 'g': popHz = s.onset == 'd' ? 3000.0f : s.onset == 'b' ? 700.0f : 1.2f * want.f[1]; if (in < 0.036f) want = shape('u'), wantLoud *= 0.22f; else if (in < 0.048f) pop = 0.5f; break;
+            default: break;
+        }
+        loud += (wantLoud - loud) * quick, air += (wantAir - air) * quick, tune += (s.tune + s.slide * u - tune) * note;
+        for (int k = 0; k < 3; ++k) now.f[k] += (want.f[k] - now.f[k]) * glide, now.loud[k] += (want.loud[k] - now.loud[k]) * glide;
+        const float drift = wander(n(), 7) * 14;
+        phase += who.hz * std::exp2(tune / 12) * (1 + 0.030f * drift) / kRate;
+        phase -= std::floor(phase);
+        const float folds = std::exp(-6 * phase) * 2 - 0.60f + 0.25f * std::sin(kTau * phase);
+        const float flap = 1 - shake * (0.5f + 0.5f * std::sin(kTau * (24 + 2 * drift) * t));
+        const float breath = n(), source = (folds * (1 - air) + breath * air * 0.7f) * flap * std::max(loud, air > 0.3f ? 0.5f * s.weight : 0.0f);
+        float out = source * 0.06f;
+        for (int k = 0; k < 3; ++k) out += form[k](source, now.f[k] * who.size, 5.0f + static_cast<float>(k)) * now.loud[k];
+        return out + burst(breath * pop, popHz * who.size, 1.8f) * 0.5f;
+    });
+}
+
 Wave drum(float hz, float decay, uint32_t seed) {
     Noise n(seed);
     Low skin;
@@ -240,6 +296,14 @@ std::array<int, static_cast<size_t>(S::Count)> buildSounds(engine::Mixer& mixer)
         put(S::Hiss, make(2.2f, [&](float t) { return b(n(), 5200 - 1200 * t, 0.6f) * std::exp(-t * 1.6f) * std::min(1.0f, t * 25); }), 0.45f);
         Low l;
         put(S::Ignite, make(1.1f, [&](float t) { return l(n(), 260 + 900 * std::exp(-t * 4)) * bump(t, 0.12f, 0.8f, 1.1f); }), 0.7f);
+    }
+    for (uint32_t i = 0; i < 2; ++i) {          // a point goes into the soil, roots tear, crumbs fall
+        Noise n(80 + i);
+        Low deep;
+        Band grit;
+        Wave w = make(0.42f, [&](float t) { return deep(n(), 210) * std::exp(-t * 26) * 7 + grit(n(), 1500 - 1500 * t, 0.8f) * bump(t, 0.02f, 0.30f, 0.42f) * std::exp(-t * 7) * 0.9f; });
+        for (int k = 0; k < 9; ++k) add(w, strike(800 + i * 20 + static_cast<uint32_t>(k), 0.05f, {{n.range(300, 700), 120, 0.3f}}, 1.2f, n.range(900, 2200)), n.range(0.10f, 0.36f), n.range(0.05f, 0.22f));
+        put(i ? S::Dig1 : S::Dig0, std::move(w), 0.55f);
     }
     put(S::Splash, splash(0.7f, 0.8f, 61), 0.55f);
     put(S::SplashBig, splash(1.1f, 2.2f, 62), 0.75f);
@@ -437,6 +501,17 @@ std::array<int, static_cast<size_t>(S::Count)> buildSounds(engine::Mixer& mixer)
         return s;
     }), 0.22f, true);
     return id;
+}
+
+Voices buildVoices(engine::Mixer& mixer) {
+    static constexpr Speaker kThroats[3] = {{112, 1.0f, 0.10f}, {196, 1.16f, 0.14f}, {290, 1.36f, 0.12f}};
+    static constexpr float kLoud[kSays] = {0.50f, 0.55f, 0.80f, 0.62f, 0.45f, 0.45f, 0.35f, 0.50f};
+    Voices all;
+    for (size_t who = 0; who < 3; ++who)
+        for (int s = 0; s < kSays; ++s)
+            for (int i = 0; i < phrasesOf(static_cast<Say>(s)); ++i)
+                all[who][static_cast<size_t>(s)].push_back(mixer.add(finish(speak(400 + static_cast<uint32_t>(who) * 97 + static_cast<uint32_t>(s) * 13 + static_cast<uint32_t>(i), phraseOf(static_cast<Say>(s), i), kThroats[who]), kLoud[s])));
+    return all;
 }
 
 }  // namespace game

@@ -43,18 +43,18 @@ void World::freeBeasts() {
     const Setup s{*this};
     updateRegions();
     const Vec2 camp = center(map_.start[1]) + Vec2{0, 3};
-    for (Entity& e : ents_) if (e.type == Type::Cave && !reachable(camp, e)) remove(e);  // a cave nobody can walk to is only a taunt
+    for (Entity& e : ents_) if (e.type == Type::Cave && !reachable(camp, e, Gait::First)) remove(e);  // a cave nobody can walk to is only a taunt
     updateRegions();
     for (Entity& e : ents_) {
-        if (!isAnimal(e.type) || reachable(camp, e)) continue;
-        for (int r = 1; r < 30 && !reachable(camp, e); ++r)
-            for (int y = -r; y <= r && !reachable(camp, e); ++y)
+        if (!isAnimal(e.type) || reachable(camp, e, Gait::First)) continue;
+        for (int r = 1; r < 30 && !reachable(camp, e, Gait::First); ++r)
+            for (int y = -r; y <= r && !reachable(camp, e, Gait::First); ++y)
                 for (int x = -r; x <= r; ++x) {
                     const Tile t{e.home.x.floor() + x, e.home.y.floor() + y};
                     if (std::max(std::abs(x), std::abs(y)) != r || !Map::inside(t) || !s.free(t)) continue;
                     const Vec2 was = e.pos;
                     e.pos = center(t);
-                    if (reachable(camp, e)) break;
+                    if (reachable(camp, e, Gait::First)) break;
                     e.pos = was;
                 }
         e.prev = e.home = e.pos;
@@ -69,7 +69,7 @@ void World::layBoulders(int count) {
     for (int y = 5; y < Map::N - 5; ++y)
         for (int x = 5; x < Map::N - 5; ++x) {
             const Vec2 p = center({x, y});
-            if (!walkable({x, y}) || map_.height(p) < 2.2_fx || !connected(camp, p, 0, 0)) continue;
+            if (!walkable({x, y}) || map_.height(p) < 2.2_fx || !connected(camp, p, 0, 0, Gait::First)) continue;
             Fixed front = 0, back = 0;
             for (const Vec2 d : kCompass) (d.x + d.y > 0.5_fx ? front : back) = max(d.x + d.y > 0.5_fx ? front : back, dropFrom(p, d));
             if (front > 1.8_fx && front > back) cliffs.push_back(p);

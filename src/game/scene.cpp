@@ -1,6 +1,7 @@
 #include "engine/hands.h"
 #include "game/palette.h"
 #include "game/parts.h"
+#include "game/soil.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
@@ -9,10 +10,11 @@ namespace game {
 using namespace sim;
 using glm::mat4, glm::vec2, glm::vec3, glm::vec4;
 
-Models buildModels(bool portraits) {
+Models buildModels(Fine fine) {
     Models m;
-    m.figures = sculptFigures(portraits);
+    m.figures = sculptFigures(fine);
     sculptCamp(m);
+    sculptWorks(m);
     constexpr void (*sculptors[])(Models&) = {sculptGear, sculptNature, sculptProps};
     std::array<Models, std::size(sculptors)> made;
     engine::manyHands(made.size(), [&](size_t i) { sculptors[i](made[i]); });
@@ -129,14 +131,7 @@ void Scene::onEvents(const World& w) {
         for (auto& p : impl_->parts) p->onEvent(w, e);
 }
 
-float Scene::height(const World& w, vec2 p) const {
-    const Map& m = w.map();
-    const float x = glm::clamp(p.x, 0.0f, Map::N - 0.01f), y = glm::clamp(p.y, 0.0f, Map::N - 0.01f);
-    const int xi = static_cast<int>(x), yi = static_cast<int>(y);
-    const float fx = x - static_cast<float>(xi), fy = y - static_cast<float>(yi);
-    auto v = [&](int a, int b) { return m.vertex(xi + a, yi + b).toFloat(); };
-    return glm::mix(glm::mix(v(0, 0), v(1, 0), fx), glm::mix(v(0, 1), v(1, 1), fx), fy);
-}
+float Scene::height(const World& w, vec2 p) const { return landAt(w, p); }
 
 float Scene::level(const World& w, vec2 p) const {
     float sum = 0;
@@ -249,10 +244,15 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     // --- markers
     auto ring = [&](const Entity& e, vec4 color, float grow) {
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
-        const float size = isBuilding(e.type) ? static_cast<float>(def(e.type).footprint) * 0.68f : def(e.type).radius.toFloat() + 0.18f;
+        const float size = isBuilding(e.type) ? static_cast<float>(def(e.type).footprint) * 0.68f : def(e.type).radius.toFloat() + (isHuman(e.type) ? 0.18f * kBigness + 0.06f : 0.18f);
         out.decals.push_back({{p.x, std::max(height(w, p), 0.0f) + 0.05f, p.y}, size * grow, color, Ring, 0,
                               static_cast<float>(e.seed & 255) / 255.0f, 1});
     };
+    for (Id id : view.selected)
+        if (const Entity* e = w.find(id); e && isHuman(e->type) && !e->within) {        // they stand in a pool of light
+            const vec2 p = glm::mix(vec2(e->prev.x.toFloat(), e->prev.y.toFloat()), vec2(e->pos.x.toFloat(), e->pos.y.toFloat()), alpha);
+            out.decals.push_back({{p.x, std::max(height(w, p), 0.0f) + 0.045f, p.y}, 0.72f, {1.0f, 0.86f, 0.52f, 0.17f}, Shadow, 0, 0.5f, 1});
+        }
     for (Id id : view.selected)
         if (const Entity* e = w.find(id)) ring(e->within && w.find(e->within) ? *w.find(e->within) : *e, {0.97f, 0.90f, 0.74f, 0.95f}, 1);
     if (const Entity* e = w.find(view.hovered)) ring(*e, {0.97f, 0.90f, 0.74f, 0.4f}, 1.06f);

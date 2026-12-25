@@ -30,7 +30,8 @@ Fixed World::tallness(const Entity& e) const {
         case Type::Bear: return 1.1_fx;
         case Type::Mammoth: return 2.0_fx;
         case Type::Tree: return e.felled() ? 0.3_fx : trunkLength(e.seed);
-        case Type::Hearth: case Type::Campfire: case Type::Stockpile: return 0.5_fx;
+        case Type::Hearth: case Type::Campfire: case Type::Stockpile: case Type::EarthHouse: return 0.5_fx;
+        case Type::Fence: return 0.7_fx;
         case Type::Cave: return 2.4_fx;
         case Type::Boulder: return boulderRadius(e.seed) * 2;
         default: return isBuilding(e.type) ? 1.4_fx : 0.4_fx;
@@ -57,7 +58,7 @@ struct Surroundings final : Scenery {
         for (int y = c.y - r; y <= c.y + r; ++y)
             for (int x = c.x - r; x <= c.x + r; ++x) {
                 const Entity* o = w.occupantOf({x, y});
-                if (!o || o->felled() || o->type == Type::BerryBush) continue;
+                if (!o || o->felled() || o->type == Type::BerryBush || liesLow(o->type) || (isBarrier(o->type) && !o->built())) continue;
                 const bool house = isBuilding(o->type);
                 if (dart && house && from && o->owner == from->owner) continue;
                 if (std::any_of(out.begin(), out.end(), [&](const Obstacle& k) { return k.tag == o->id.v; })) continue;
@@ -193,7 +194,7 @@ std::optional<Vec2> World::pushWay(const Entity& boulder, const Entity& pusher) 
     Fixed most = -100;
     for (const Vec2 d : kCompass) {
         const Vec2 stand = p - d * (boulderRadius(boulder.seed) + 0.45_fx);
-        if (!walkable(tileOf(stand)) || !connected(pusher.pos, center(tileOf(stand)), 0, 0)) continue;
+        if (!walkable(tileOf(stand)) || !connected(pusher.pos, center(tileOf(stand)), 0, 0, peopleOf(pusher.owner))) continue;
         const Fixed good = dropFrom(p, d) + dot(d, ahead) * 0.3_fx;
         if (good > most) { most = good; best = d; }
     }

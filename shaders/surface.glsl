@@ -15,7 +15,7 @@ layout(set = 2, binding = 0) uniform sampler2DShadow shadowMap;
 float lightAt(vec3 c) { return texture(shadowMap, c); }
 #endif
 PICTURE(1, sightMap);    // r visible, g explored, b ashes; one texel per tile
-PICTURE(2, glyphMap);    // 8x8 cave paintings
+PICTURE(2, glyphMap);    // cave paintings, eight in a row
 
 float shadow(vec3 p) {
     if (staged() && p.y < F.reel.w) return 0.0;
@@ -59,8 +59,7 @@ vec3 paintings(vec2 p, vec3 rock, float grain) {
     q += (vec2(noise(p * 3.1), noise(p * 3.1 + 9.0)) - 0.5) * 0.035;  // an unsteady finger
     if (any(greaterThan(abs(q), vec2(0.49)))) return rock;
     int glyph = 47 + int(hash(id + 31.7) * 10.99);
-    vec2 uv = (vec2(glyph % 8, glyph / 8) + vec2(0.5 + q.x, 0.5 - q.y)) / 8.0;
-    float a = textureLod(AT(glyphMap), uv, 0.0).r;
+    float a = textureLod(AT(glyphMap), onSheet(glyph, vec2(0.5 + q.x, 0.5 - q.y)), 0.0).r;
     a *= smoothstep(0.18, 0.62, noise(p * 2.3) * 0.65 + noise(p * 9.0) * 0.35) * 0.65 + 0.3;  // flaked away
     vec3 pigment = hash(id + 47.0) < 0.62 ? vec3(0.30, 0.070, 0.030) : vec3(0.030, 0.024, 0.024);
     return mix(rock, pigment * (0.85 + grain), a * 0.88);
@@ -167,6 +166,7 @@ vec3 settleSnow(vec3 albedo, float up, vec2 where, float cover) {
 
 // The shade of clouds sailing over the valley, 0..1.
 float clouds(vec3 p) {
+    if (F.focus.w < 0.0) return 0.0;        // none pass over somebody who sits for their portrait
     vec2 q = p.xz * 0.055 + F.sunDir.w * vec2(0.012, 0.007);
     return smoothstep(0.42, 0.66, fbm(q));
 }

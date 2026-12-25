@@ -7,6 +7,7 @@ namespace sim {
 void World::tickAnimal(Entity& e) {
     if (falls(e)) return;
     if (e.type == Type::None || !isAnimal(e.type)) return;          // that was the end of it
+    if (struggle(e)) return;
     if (e.cooldown > 0) --e.cooldown;
     const uint32_t beat = now_ + (e.id.v & 0xFFFF);
     if (e.type == Type::Deer && e.task != Task::Flee && beat % 8 == 0) {
@@ -14,7 +15,7 @@ void World::tickAnimal(Entity& e) {
             if (const Entity& h = ents_[slot]; isHuman(h.type) && !h.within && distance(h.pos, e.pos) < 2.2_fx) {
                 e.task = Task::Flee;
                 e.work = Work::None;
-                walkTo(e, e.pos + normalize(e.pos - h.pos) * rng_.between(3, 5));
+                walkTo(e, bolt(e, normalize(e.pos - h.pos), rng_.between(3, 5)));
                 break;
             }
     }
@@ -24,7 +25,7 @@ void World::tickAnimal(Entity& e) {
     if (beast && e.task == Task::Idle && e.cooldown == 0 && beat % 12 == 0) {
         Fixed best = e.type == Type::Bear || !night() ? 4 : 8;
         for (uint16_t slot : actors_)
-            if (const Entity& h = ents_[slot]; isHuman(h.type) && !h.downed() && !h.within && distance(h.pos, e.pos) < best && !firelit(h.pos)) {
+            if (const Entity& h = ents_[slot]; isHuman(h.type) && !h.downed() && !h.within && distance(h.pos, e.pos) < best && !firelit(h.pos) && reachable(e.pos, h.pos, gaitOf(e.type, 0))) {
                 best = distance(h.pos, e.pos);
                 e.target = h.id;
             }
@@ -76,7 +77,7 @@ void World::tickAnimal(Entity& e) {
             e.work = Work::Eat;
             if (rng_.range(0, 150) == 0) {
                 const Vec2 to = e.home + Vec2{rng_.between(-4, 4), rng_.between(-4, 4)};
-                if (walkable(tileOf(to)) && !map_.water(tileOf(to)) && connected(e.pos, center(tileOf(to)), 0, 0)) {
+                if (walkable(tileOf(to)) && !map_.water(tileOf(to)) && connected(e.pos, center(tileOf(to)), 0, 0, gaitOf(e.type, 0))) {
                     e.work = Work::None;
                     e.task = Task::Move;
                     walkTo(e, to);

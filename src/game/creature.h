@@ -13,11 +13,11 @@ enum : int {            // paired: right, then left
     Loins, Breast, Throat, Crown, TailA, TailB,
     UpperHindR, UpperHindL, LowerHindR, LowerHindL, HindFootR, HindFootL,
     UpperForeR, UpperForeL, LowerForeR, LowerForeL, ForeFootR, ForeFootL,
-    ToeA, ToeB, ToeC, ToeD /* nobody uses these: people have fingers there */, Jaw, Count,
+    Jaw, Count,
     // A mammoth stands on pillars and never bares its teeth: those bones are in its trunk.
     TrunkA = HindFootR, TrunkB = HindFootL, TrunkC = ForeFootR, TrunkD = ForeFootL, TrunkE = Jaw
 };
-static_assert(static_cast<int>(Count) == static_cast<int>(BoneCount));
+static_assert(static_cast<int>(Count) <= static_cast<int>(BoneCount));
 }  // namespace joint
 
 // Where the joints are when the beast stands square, facing +z, its soles at y = 0; the left ones of each pair.

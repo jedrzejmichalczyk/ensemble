@@ -24,7 +24,8 @@ void World::gather(Entity& e) {
     if (e.stuck > 80 && r) { r = nullptr; e.stuck = 0; }  // cannot get at this one, try a neighbour
     if (!r || !isResource(r->type) || r->amount <= 0 || !ripe(r->type)) {
         e.work = Work::None;
-        r = e.cargo >= carryLimit(e) ? nullptr : nearestResource(e, e.lastWork, e.home, 13);
+        r = e.cargo >= carryLimit(e) ? nullptr : nearestResource(e, e.lastWork, e.home, e.rounds ? 3 : 13);
+        if (!r && !e.cargo && e.rounds) { e.rounds = false; e.lastWork = Type::Snare; e.target = {}; return; }
         if (!r && !e.cargo && isPlant(e.lastWork))              // whoever gathers plants knows what else is in season
             for (const Type t : {Type::BerryBush, Type::Hazel, Type::Reeds})
                 if (!r && (r = nearestResource(e, t, e.home, 20))) e.lastWork = t;
@@ -117,8 +118,8 @@ void World::fell(Entity& tree, Vec2 away, Vec2 from, uint8_t owner) {
     int least = 1000;
     for (const Vec2 t : tries) {
         const Vec2 dir = normalize(t), at = tree.pos + dir * 1.15_fx;
-        if (!walkable(tileOf(at)) || !clearLine(at, at + dir * 0.4_fx)) continue;
-        if (!connected(from, center(tileOf(at)), 0, 0)) continue;  // not into a thicket where nobody can get at it
+        if (!walkable(tileOf(at)) || !clearLine(at, at + dir * 0.4_fx, peopleOf(owner))) continue;
+        if (!connected(from, center(tileOf(at)), 0, 0, peopleOf(owner))) continue;  // not into a thicket where nobody can get at it
         int harm = 0;
         for (Fixed s = 1.5_fx; s < length; s += 0.6_fx)
             if (const Entity* o = occupantOf(tileOf(tree.pos + dir * s))) harm += isBuilding(o->type) ? (o->owner == owner ? 12 : 0) : 1;
@@ -166,7 +167,7 @@ void World::put(uint8_t owner, Res r, int n) {
 
 void World::construct(Entity& e) {
     Entity* b = get(e.target);
-    if (!b || !isBuilding(b->type)) { idle(e); return; }
+    if (!b || !isBuilding(b->type)) { moveOn(e, Type::None, e.pos); return; }
     if (b->type == Type::Cave && b->owner != e.owner) {
         if (b->owner) { idle(e); return; }
         if (!approach(e, *b, kBuildReach)) return;
@@ -184,28 +185,7 @@ void World::construct(Entity& e) {
         idle(e);
         return;
     }
-    if (b->built() && b->hp >= def(b->type).hp) {
-        // Move on by oneself: the next site, or the work this building was put up for.
-        const Type done = b->type;
-        const Vec2 at = b->pos;
-        const Type habit = e.lastWork;
-        idle(e);
-        for (uint16_t slot : actors_)
-            if (Entity& s = ents_[slot]; s.owner == e.owner && isBuilding(s.type) && !s.built() && distance(s.pos, at) < 12) { assign(e, s); return; }
-        Entity* next = nullptr;
-        if (done == Type::DryingRack) {
-            next = ripe(Type::BerryBush) ? nearestResource(e, Type::BerryBush, at, 9) : nullptr;
-            if (Entity* fish = nearestResource(e, Type::Shoal, at, 9); fish && (!next || distance(fish->pos, at) < distance(next->pos, at))) next = fish;
-        } else if (done == Type::Stockpile) {
-            next = nearestResource(e, Type::Tree, at, 9);
-            if (Entity* flint = nearestResource(e, Type::Flint, at, 6)) next = flint;
-        } else if (habit != Type::None) {
-            next = nearestResource(e, habit, e.home, 16);
-        }
-        if (done == Type::Snare && e.task == Task::Idle) { e.task = Task::Gather; e.lastWork = done; }      // whoever set it looks after it
-        if (next) assign(e, *next);
-        return;
-    }
+    if (b->built() && b->hp >= def(b->type).hp) { moveOn(e, b->type, b->pos); return; }
     if (!approach(e, *b, kBuildReach)) { e.work = Work::None; return; }
     e.work = Work::Swing;
     if (++e.workTick >= 24) e.workTick = 0;
@@ -214,12 +194,17 @@ void World::construct(Entity& e) {
     const int full = def(b->type).hp, make = def(b->type).makeTicks;
     if (!b->built()) {
         const int base = full / 10;
-        const int before = (full - base) * b->progress / make;
+        const int before = (full - base) * std::max(b->progress, 0) / make;
         const bool sparks = b->type != Type::Campfire || !player(e.owner).marching || player(e.owner).embers;
-        if (sparks || now_ % 5 == 0) b->progress = std::min(make, b->progress + 1);     // without embers one drills for fire
-        b->hp = std::min(full, b->hp + (full - base) * b->progress / make - before);
+        if (sparks || now_ % 5 == 0) dig(*b, digging(e, *b));       // without embers one drills for fire
+        b->hp = std::min(full, b->hp + (full - base) * std::max(b->progress, 0) / make - before);
         if (b->built() && b->type == Type::Hearth) players_[e.owner].marching = false;
-        if (b->built()) emit({.kind = Event::Built, .player = e.owner, .at = b->pos, .who = b->id, .type = b->type});
+        if (!b->built()) return;
+        const Type done = b->type;
+        const Vec2 at = b->pos;
+        const bool more = (isLine(done) || done == Type::Level) && std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == done && ents_[s].owner == e.owner && !ents_[s].built() && distance(ents_[s].pos, at) < 12; });
+        if (!more) emit({.kind = Event::Built, .player = e.owner, .at = at, .who = b->id, .type = done});     // of a fence, once
+        if (isEarthwork(done)) { remove(*b); moveOn(e, done, at); }
     } else if (now_ % 3 == 0) {
         b->hp = std::min(full, b->hp + 1);
     }
@@ -241,8 +226,12 @@ void World::burn(Entity& f) {
     else if (f.fuel < 5 && tended && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
     if (tended && !pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
     if (wasLit != (f.fuel > 0)) emit({.kind = f.fuel ? Event::FireLit : Event::FireOut, .player = f.owner, .at = f.pos, .who = f.id});
-    // The fire cooks what the evening will take. The rest is for the racks.
-    if (f.fuel && pl.raw > 0 && (pl.owed || pl.food < mealFor(f.owner)) && (now_ + f.id.v) % 20 == 0) {
+    // The fire cooks what the evening will take. The rest is for the racks. Cooked overnight it would be stale by morning, so what
+    // lies cold in a pit stays there till then, or till noon if there is a roasting pit for it.
+    if (f.fuel && pl.raw > 0 && (now_ + f.id.v) % 20 == 0 && (pl.owed || pl.food + roasted(roasting(f.owner)) < mealFor(f.owner))) {
+        const bool waits = dayTick() >= kMealtime || dayTick() < kMorning ||
+                           (dayTick() < kBury && std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::RoastPit && ents_[s].owner == f.owner && ents_[s].built(); }));
+        if (waits && !pl.owed && pl.raw <= cold(f.owner)) return;
         --pl.raw;
         const int meal = now_ % 80 < 20 ? 2 : 1;  // cooking draws more out of the same meat
         pl.food += pl.feed(meal);

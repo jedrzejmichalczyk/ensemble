@@ -5,6 +5,18 @@
 #include "sim/journal.h"
 
 namespace sim {
+namespace {
+
+// A hunter's or fisher's catch goes straight into the cold.
+bool chills(const Entity& pit, const Entity& e) { return pit.type == Type::StoragePit && (e.cargoFrom == Type::Carcass || e.cargoFrom == Type::Shoal || e.cargoFrom == Type::Snare); }
+
+std::vector<Tile> under(Type b, Tile corner) {
+    std::vector<Tile> out;
+    for (int i = 0, n = def(b).footprint; i < n * n; ++i) out.push_back({corner.x + i % n, corner.y + i / n});
+    return out;
+}
+
+}  // namespace
 
 int World::carryLimit(const Entity& e) const {
     if (e.cargoFrom == Type::Snare) return kHare * 5;
@@ -43,7 +55,9 @@ void World::apply(const Command& given) {
     if (given.type > Type::Count || given.tech > Tech::Count || given.units.size() > kMaxEntities) return;
     Command c = given;                                              // orders may come from anywhere: keep them inside the valley
     c.at = {clamp(c.at.x, 0, Map::N), clamp(c.at.y, 0, Map::N)};
+    c.to = {clamp(c.to.x, 0, Map::N), clamp(c.to.y, 0, Map::N)};
     if (journal_) journal_->orders.push_back({now_, c});
+    rollCall();                                                     // the same people in the same order, whether the game was just loaded or not
     Player& pl = players_[c.player];
     auto pay = [&](Cost k, int sign) {
         if (sign > 0) pl.eat(k.food);
@@ -62,6 +76,7 @@ void World::apply(const Command& given) {
         if (Entity* e = get(id); e && e->owner == c.player && isHuman(e->type) && !e->downed()) {
             if (e->scared(now_) && c.kind != Command::Move && c.kind != Command::Rest) { shy = true; continue; }   // to run is all they will hear of
             e->pushed = c.kind != Command::Rest;
+            e->rounds = false;
             if (c.kind != Command::Rest) e->upTill = now_ + 45 * kTicksPerSecond;
             people.push_back(e);
         }
@@ -131,7 +146,7 @@ void World::apply(const Command& given) {
             Entity* who = nullptr;
             for (Entity* e : people) if (!child(*e) && (!who || distance(e->pos, c.at) < distance(who->pos, c.at))) who = e;
             if (!who) { deny(Deny::People); break; }
-            if (!connected(who->pos, center(t), 0, 1.3_fx)) { deny(Deny::Stuck); break; }
+            if (!connected(who->pos, center(t), 0, 1.3_fx, peopleOf(c.player))) { deny(Deny::Stuck); break; }
             idle(*who);
             who->lastWork = Type::None;
             who->task = Task::Kindle;
@@ -144,19 +159,47 @@ void World::apply(const Command& given) {
             const bool fire = c.type == Type::Campfire || c.type == Type::Hearth;         // on the march everybody can make one
             const bool builder = std::any_of(people.begin(), people.end(), [&](auto* e) { return (e->type == Type::Gatherer || (fire && pl.marching)) && !child(*e); });
             if (!builder) { deny(Deny::People); break; }
-            const Tile corner = cornerFor(c.type, c.at);
             if (def(c.type).needs != Tech::Count && !pl.has(def(c.type).needs)) { deny(Deny::Know); break; }
             if (!pl.canPay(costOf(c.player, c.type))) { deny(Deny::Cost); break; }
-            if (!canPlace(c.player, c.type, corner)) { deny(c.type == Type::Snare && !haresCome(center(corner)) ? Deny::Scared : Deny::Place); break; }
+            const bool drawn = isLine(c.type) || c.type == Type::Level;
+            const Tile corner = cornerFor(c.type, c.at);
+            std::vector<Tile> sites = drawn ? plan(c.player, c.type, c.at, c.to) : std::vector<Tile>{corner};
+            if (drawn && sites.empty()) { deny(Deny::Place); break; }
+            if (!drawn && !canPlace(c.player, c.type, corner)) { deny(c.type == Type::Snare && !haresCome(center(corner)) ? Deny::Scared : Deny::Place); break; }
             if (c.type == Type::Snare && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Snare && ents_[s].owner == c.player && haresCome(ents_[s].pos); }) >= kSnares) { deny(Deny::Enough); break; }
-            pay(costOf(c.player, c.type), 1);
+            if (c.type == Type::TrapPit && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::TrapPit && ents_[s].owner == c.player; }) >= kTrapPits) { deny(Deny::Enough); break; }
+            const Fixed level = levelOf(drawn ? layout(c.type, c.at, c.to) : under(c.type, corner));
             const Fixed half = Fixed::ratio(def(c.type).footprint, 2);
             std::vector<Id> ids;
             for (Entity* e : people) ids.push_back(e->id);
-            const Id site = spawn(c.type, c.player, {Fixed(corner.x) + half, Fixed(corner.y) + half});  // may reallocate
-            get(site)->hp = std::max(1, def(c.type).hp / 10);
-            emit({.kind = Event::Placed, .player = c.player, .at = get(site)->pos, .who = site, .type = c.type});
-            for (Id id : ids) assign(*get(id), *get(site));
+            const Cost one = costOf(c.player, c.type);
+            std::vector<Id> laid;
+            for (const Tile t : sites) {
+                if (!pl.canPay(one)) { deny(Deny::Cost); break; }   // as far as it goes
+                if (Entity* old = get(occupantOf(t) ? occupantOf(t)->id : Id{})) {     // it yields
+                    if (old->progress <= 0) pay(costOf(c.player, old->type), -1);
+                    remove(*old);
+                }
+                pay(one, 1);
+                const Id site = spawn(c.type, c.player, {Fixed(t.x) + half, Fixed(t.y) + half});
+                get(site)->hp = std::max(1, def(c.type).hp / 10);
+                get(site)->fallDir = c.to - c.at;
+                survey(*get(site), level);
+                laid.push_back(site);
+            }
+            emit({.kind = Event::Placed, .player = c.player, .at = get(laid[0])->pos, .who = laid[0], .type = c.type, .value = static_cast<int>(laid.size())});
+            if (isDug(c.type) && frozen(sites[0])) deny(Deny::Frozen);      // a word of advice, no more
+            for (size_t i = 0; i < ids.size(); ++i) {               // the nearest first, and not all on one spot
+                Entity& e = *get(ids[i]);
+                const Entity* where = nullptr;
+                Fixed best = 1000;
+                for (const Id s : laid) {
+                    Fixed d = distance(get(s)->pos, e.pos);
+                    if (laid.size() > 1) for (size_t k = 0; k < i; ++k) if (get(ids[k])->target == s) d += 3;
+                    if (d < best) { best = d; where = get(s); }
+                }
+                assign(e, *where);
+            }
             break;
         }
         case Command::Call: {
@@ -179,7 +222,7 @@ void World::apply(const Command& given) {
                 if (e.owner != c.player || !isHuman(e.type) || child(e) || e.sick || e.downed() || e.within || e.scared(now_)) continue;
                 if (e.task == Task::Paint) { who = nullptr; break; }                // one at a time
                 if (e.task != Task::Idle && !(e.task == Task::Gather && !e.cargo)) continue;
-                if (reachable(e.pos, *b) && (!who || distance(e.pos, b->pos) < distance(who->pos, b->pos))) who = &e;
+                if (reachable(e.pos, *b, peopleOf(c.player)) && (!who || distance(e.pos, b->pos) < distance(who->pos, b->pos))) who = &e;
             }
             if (!who) { deny(Deny::People); break; }
             pay(grease, 1);
@@ -218,7 +261,7 @@ void World::apply(const Command& given) {
             const Entity* home = campOf(c.player);
             Entity* who = home ? volunteer(c.player, *home) : nullptr;
             if (!who) { deny(Deny::People); break; }
-            if (!reachable(who->pos, *campOf(3 - c.player))) { deny(Deny::Stuck); break; }
+            if (!reachable(who->pos, *campOf(3 - c.player), peopleOf(c.player))) { deny(Deny::Stuck); break; }
             if (g == Gift::Beads) --pl.beads;
             else pay(giftCost(g), 1);
             who->gift = g;
@@ -319,15 +362,16 @@ void World::assign(Entity& e, const Entity& t) {
         e.task = Task::Push;
         return;
     }
-    if (t.type == Type::Snare && t.owner == e.owner && t.built()) {
+    if (isTrap(t.type) && t.owner == e.owner && t.built()) {
         e.task = Task::Gather;
         e.lastWork = Type::Snare;
         e.home = t.pos;
+        e.spell = 0;
         return;
     }
     if (isBuilding(t.type) && t.owner == e.owner) {
         if ((gatherer || (player(e.owner).marching && !child(e) && !t.built() && (t.type == Type::Campfire || t.type == Type::Hearth))) && (!t.built() || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
-        if (gatherer && e.cargo && accepts(t.type, e.cargoRes)) { e.task = Task::Return; return; }
+        if (gatherer && e.cargo && (accepts(t.type, e.cargoRes) || chills(t, e))) { e.task = Task::Return; return; }
         if (isRoof(t.type) && t.built()) { e.task = Task::Rest; return; }   // in, and stay there till morning
         e.task = Task::Move;
         e.target = {};
@@ -368,7 +412,7 @@ Entity* World::nearestResource(const Entity& e, Type like, Vec2 around, int radi
         if ((r.type != like && !prey) || (!prey && r.amount <= 0)) continue;
         Fixed d = distance(around, r.pos) + distance(e.pos, r.pos) * 0.25_fx;
         if (prey) d += 4;
-        if (d >= bestD || !explored(e.owner, tileOf(r.pos)) || !reachable(e.pos, r)) continue;
+        if (d >= bestD || !explored(e.owner, tileOf(r.pos)) || !reachable(e.pos, r, peopleOf(e.owner))) continue;
         if (like == Type::Carcass) {  // nobody walks up to a kill with its owner still there
             bool guarded = false;
             for (uint16_t slot : actors_)
@@ -386,7 +430,7 @@ Entity* World::nearestDropoff(const Entity& e, Res r) {
     Fixed bestD = 1000;
     for (uint16_t slot : actors_) {
         Entity& b = ents_[slot];
-        if (b.owner != e.owner || !accepts(b.type, r) || !b.built() || !reachable(e.pos, b)) continue;
+        if (b.owner != e.owner || !(accepts(b.type, r) || chills(b, e)) || !b.built() || !reachable(e.pos, b, peopleOf(e.owner))) continue;
         if (const Fixed d = gap(e.pos, b); d < bestD) { best = &b; bestD = d; }
     }
     return best;
@@ -397,7 +441,7 @@ Entity* World::nearestFoe(const Entity& e, Fixed radius) {
     Fixed bestD = radius;
     for (uint16_t slot : actors_) {
         Entity& f = ents_[slot];
-        if (f.type == Type::None || f.owner == e.owner || f.within) continue;
+        if (f.type == Type::None || f.owner == e.owner || f.within || isBarrier(f.type) || liesLow(f.type)) continue;
         // The other tribe is left in peace until somebody comes for blood.
         const Entity* prey = f.owner && f.task == Task::Attack ? find(f.target) : nullptr;
         const bool war = e.aggressive || f.aggressive || f.hasLoot() || (prey && prey->owner == e.owner);
@@ -411,6 +455,7 @@ Entity* World::nearestFoe(const Entity& e, Fixed radius) {
         if (isBuilding(f.type)) d += prize(e, f) ? 3 + gap(e.home, f) * 0.5_fx : 12_fx;  // people first, then the stores
         if (d < bestD) { best = &f; bestD = d; }
     }
+    if (best && e.aggressive && !reachable(e.pos, *best, peopleOf(e.owner))) if (Entity* wall = breach(e, best->pos)) return wall;
     return best;
 }
 

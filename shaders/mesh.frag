@@ -27,7 +27,7 @@ void main() {
     if (vKind == SPRAY && vColor.a == 0.0) s.cover *= step(bare(), s.leaf);
     if (vKind == PAINT) {
         int glyph = int(vGrain.w * 255.0 + 0.5);
-        float a = textureLod(AT(glyphMap), (vec2(glyph % 8, glyph / 8) + mix(vec2(0.02), vec2(0.98), vec2(vGrain.x, 1.0 - vGrain.y))) / 8.0, 0.0).r;
+        float a = textureLod(AT(glyphMap), onSheet(glyph, mix(vec2(0.02), vec2(0.98), vec2(vGrain.x, 1.0 - vGrain.y))), 0.0).r;
         float flakes = noise3(vOwn * 13.0 + odd) * 0.6 + noise3(vOwn * 41.0) * 0.4;
         s.cover = smoothstep(0.25, 0.75, a) * mix(smoothstep(0.20, 0.42, flakes), 1.0, 0.25) * 0.94;
         s.albedo *= 0.75 + 0.6 * flakes;

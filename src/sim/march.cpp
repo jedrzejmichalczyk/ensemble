@@ -149,8 +149,8 @@ bool World::falls(Entity& e) {
         hurt(e, scraped, Cause::Fall);
     }
     // Down there may be a place that nobody can walk to: they crawl to the nearest one that can be left again.
-    if (!walkable(tileOf(e.pos)) || !connected(e.brink, e.pos, 0, 0.6_fx))
-        if (const auto t = nearestConnected(e.brink, e.pos)) e.pos = center(*t);
+    if (!walkable(tileOf(e.pos)) || !connected(e.brink, e.pos, 0, 0.6_fx, gaitOf(e.type, e.owner)))
+        if (const auto t = nearestConnected(e.brink, e.pos, gaitOf(e.type, e.owner))) e.pos = center(*t);
     e.prev = e.pos;
     e.home = e.pos;
     return false;
@@ -161,7 +161,7 @@ bool World::overTheEdge(Entity& e, Vec2 away) {
     if (e.airborne || rng_.range(0, 99) >= (e.type == Type::Deer || e.type == Type::Mammoth ? 65 : 20)) return false;
     for (Fixed s = 0; s < 8; s += 0.5_fx) {
         const Vec2 p = e.pos + away * s;
-        if (!Map::inside(tileOf(p)) || !walkable(tileOf(p)) || !clearLine(e.pos, p)) return false;
+        if (!Map::inside(tileOf(p)) || !walkable(tileOf(p)) || !clearLine(e.pos, p, gaitOf(e.type, e.owner))) return false;
         if (dropFrom(p, away) < 1.8_fx) continue;
         e.path.assign(1, p);
         e.step = 0;

@@ -68,6 +68,32 @@ void World::cure(const Entity& b) {
     ++pl.dried;
 }
 
+int World::roasting(int p) const {
+    int n = 0;
+    for (uint16_t s : actors_) if (ents_[s].type == Type::RoastPit && ents_[s].owner == p) n += ents_[s].amount;
+    return n;
+}
+
+// A day of a roasting pit: a fire on its stones, meat between them and earth on top, a feast. No more goes in than the evening will take.
+void World::roast(Entity& pit) {
+    Player& pl = players_[pit.owner];
+    if (!pit.built()) return;
+    if (dayTick() == kStoke && pl.raw && pl.wood >= kRoastWood && !pl.marching) { pl.wood -= kRoastWood; pit.fuel = kRoastWood; }
+    if (dayTick() == kBury && pit.fuel) {
+        const int lacks = mealFor(pit.owner) + pl.owed - pl.food - roasted(roasting(pit.owner));
+        pit.amount = std::clamp((lacks * 5 + 7) / 8, 0, std::min(pl.raw, kRoast));
+        pl.raw -= pit.amount;
+        pit.fuel = 0;
+    }
+    if (dayTick() == kUnearth && pit.amount) {
+        const int meat = roasted(pit.amount);
+        pit.amount = 0;
+        pit.landedAt = now_;
+        pl.food += pl.feed(meat);
+        emit({.kind = Event::Unearthed, .player = pit.owner, .at = pit.pos, .who = pit.id, .value = meat});
+    }
+}
+
 bool World::cellar(size_t p) const {
     return std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Cave && ents_[s].owner == p; });
 }
@@ -77,8 +103,9 @@ void World::rot() {
     if (winter()) return;
     for (size_t p = 1; p < kPlayers; ++p) {
         Player& pl = players_[p];
-        if (!pl.raw || (cellar(p) && now_ % 200)) continue;
-        const int lost = std::min(pl.raw, 1 + pl.raw / 60);
+        const int kept = cold(static_cast<int>(p)), bare = pl.raw - kept;           // what lies in the pits rots four times slower
+        int lost = bare && !(cellar(p) && now_ % 200) ? std::min(bare, 1 + bare / 60) : 0;
+        if (kept && now_ % 400 == 0) lost += 1 + kept / 60;
         pl.raw -= lost;
         pl.spoiled += lost;
     }
@@ -150,7 +177,7 @@ void World::grow(Entity& e) {
 
 bool World::haresCome(Vec2 at) const {
     return std::none_of(ents_.begin(), ents_.end(), [&](const Entity& o) {
-        return isBuilding(o.type) && o.type != Type::Cave && o.pos != at && distance(o.pos, at) < (o.type == Type::Snare ? 4 : 6);
+        return isBuilding(o.type) && o.type != Type::Cave && !isBarrier(o.type) && !liesLow(o.type) && o.pos != at && distance(o.pos, at) < (o.type == Type::Snare ? 4 : 6);
     });
 }
 
@@ -166,12 +193,20 @@ void World::lure(Entity& s) {
 }
 
 // The round of the snares: from one to the next in the order they were set, home when the arms are full or the round is done.
+// No beast comes near while somebody stands about, so between two rounds they sit at home.
 void World::trap(Entity& e) {
+    if (e.spell > now_) {
+        e.work = Work::None;
+        e.workTick = 0;
+        const Entity* home = nearestDropoff(e, Res::Food);
+        if (home && approach(e, *home, 1.5_fx)) turnTo(e, home->pos);
+        return;
+    }
     Entity* s = get(e.target);
     Entity *next = nullptr, *start = nullptr;
     const uint32_t at = s ? s->id.v & 0xFFFF : 0;
     for (uint16_t slot : actors_)
-        if (Entity& o = ents_[slot]; o.type == Type::Snare && o.owner == e.owner && o.built() && reachable(e.pos, o)) {
+        if (Entity& o = ents_[slot]; isTrap(o.type) && o.owner == e.owner && o.built() && reachable(e.pos, o, peopleOf(e.owner))) {
             if (!start) start = &o;
             if (!next && slot > at) next = &o;
         }
@@ -182,19 +217,20 @@ void World::trap(Entity& e) {
         e.lastWork = Type::None;
         return;
     }
-    if (!s || s->type != Type::Snare || s->owner != e.owner || !s->built() || e.stuck > 80) {
+    if (!s || !isTrap(s->type) || s->owner != e.owner || !s->built() || e.stuck > 80) {
         e.stuck = 0;
         halt(e);
         e.target = (next ? next : start)->id;
         return;
     }
     if (!approach(e, *s, kBuildReach)) { e.work = Work::None; e.workTick = 0; return; }
-    e.work = Work::Swing;
+    if (s->type == Type::TrapPit && s->amount && watchPit(e, *s)) return;
+    if (s->type == Type::Snare || e.workTick) e.work = Work::Swing;
     turnTo(e, s->pos);
-    if (++e.workTick < (s->amount ? 40 : 16)) return;
+    if (++e.workTick < (s->type == Type::Snare && s->amount ? 40 : 16)) return;
     e.workTick = 0;
     e.work = Work::None;
-    if (s->amount) {
+    if (s->type == Type::Snare && s->amount) {
         if (e.cargo && e.cargoFrom != Type::Snare) e.cargo = 0;
         e.cargoRes = Res::Food;
         e.cargoFrom = Type::Snare;
@@ -207,6 +243,7 @@ void World::trap(Entity& e) {
     halt(e);
     e.home = s->pos;
     const bool round = !next;
+    if (round) e.spell = now_ + 20 * kTicksPerSecond;
     e.target = (next ? next : start)->id;
     if (e.cargo && (round || e.cargo >= kHare * 3)) e.task = Task::Return;
 }

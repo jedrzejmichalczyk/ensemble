@@ -2,6 +2,7 @@
 #pragma once
 #include <SDL3/SDL.h>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -23,6 +24,7 @@ public:
     void draw(engine::Ui& ui, const sim::World& w, const Camera& cam);
 
     std::vector<sim::Command> takeCommands() { return std::exchange(commands_, {}); }
+    bool takeWords() { return std::exchange(spoke_, false); }               // somebody has just begun to say view().words
     const ViewState& view() const { return view_; }
     void select(std::vector<sim::Id> ids) { view_.selected = std::move(ids); }
 
@@ -46,6 +48,12 @@ public:
     glm::vec3 onRock{0, 0, 1};                                              // what is painted on the wall of the cave moves with it: pixels aside and down, and scale
     void note(const sim::World& w, const char* text);
 
+    // Portraits: who sits for the large one and how many pixels it has, and everybody whose small face is on the screen. See likeness.h.
+    struct Sitter { sim::Id who; glm::ivec2 size{0}; };
+    Sitter sitter(const sim::World& w, float scale) const;
+    std::vector<sim::Id> faces(const sim::World& w) const;
+    std::function<int(sim::Id)> faceOf;                                     // where on the sheet a small face lies, below 0 nowhere yet
+
 private:
     struct Button {
         glm::vec2 pos, size;
@@ -58,6 +66,7 @@ private:
         sim::Type place = sim::Type::None;  // ... or a building to put down
         SDL_Keycode hotkey = 0;
         bool wall = false;                  // ... or the paintings to look at
+        enum class Opens : uint8_t { Nothing, Plans, Digging, Back } opens = Opens::Nothing;     // ... or another set of buttons
     };
     struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false; };
 
@@ -66,6 +75,8 @@ private:
     void drawWall(engine::Ui& ui, const sim::World& w);
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
+    void lay(const sim::World& w, glm::vec2 at);                            // puts down what is being placed
+    Ghost ghost(const sim::World& w, glm::vec2 at) const;
     void key(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);
     void steer(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);   // the keys that stand in for a mouse
     glm::vec2 aim(const sim::World& w, const Scene& scene, const Camera& cam) const;
@@ -82,6 +93,9 @@ private:
 
     void drawTopBar(engine::Ui& ui, const sim::World& w);
     void drawSelection(engine::Ui& ui, const sim::World& w);
+    void drawWayRound(engine::Ui& ui, const sim::World& w, const Camera& cam);
+    void drawPortrait(engine::Ui& ui, const sim::World& w, const sim::Entity& e);
+    bool drawFace(engine::Ui& ui, const sim::World& w, const sim::Entity& e, glm::vec2 at, float size);
     void drawCommands(engine::Ui& ui, const sim::World& w);
     void drawMinimap(engine::Ui& ui, const sim::World& w, const Camera& cam);
     bool robbedLately(const sim::World& w) const;
@@ -98,6 +112,8 @@ private:
     std::vector<sim::Id> groups_[10];
     glm::vec2 mouse_{0}, dragFrom_{0};
     bool dragging_ = false, attackMove_ = false, torch_ = false;   // choosing where to march, or where to lay the fire
+    void speak(const sim::World& w, float dt);                              // the chosen answer
+    bool spoke_ = false;
     struct State;                           // free for hud.cpp to use as it likes
     std::shared_ptr<State> state_;
 };

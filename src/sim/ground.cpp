@@ -4,6 +4,8 @@
 
 namespace sim {
 
+constexpr int kSteepEarth = 5;                                      // tenths within one step
+
 // Once a second.
 void World::changeGround() {
     const bool cold = winter();
@@ -59,18 +61,31 @@ Fixed World::going(const Entity& e, Vec2 dir) const {
         else drag = 0.3_fx;
         f = f * (Fixed(1) - drag * Fixed::ratio(snow, kDeepSnow));
     }
-    if (person) f = f * (Fixed(1) + Fixed::ratio(std::min<int>(ground_.worn[i], kWellWorn), kWellWorn) * 0.1_fx);
+    if (rough_[i] >= kSteepEarth) f = f * (e.type == Type::Mammoth ? 0.8_fx : 0.5_fx);        // loose earth gives way under the feet
+    else if (person) f = f * (Fixed(1) + Fixed::ratio(std::min<int>(ground_.worn[i], kWellWorn), kWellWorn) * 0.1_fx);
+    if (const Entity* o = occupantOf(t); o && isBarrier(o->type) && o->built()) {
+        if (o->type == Type::Fence) f = f * (person ? 0.35_fx : 0.7_fx);
+        else if (o->type == Type::Palisade) f = f * 0.15_fx;                                   // up a notched log and down again
+    }
     return f;
 }
 
 // The same for the path-finder, in tenths of a tile on top of the distance.
-uint32_t World::toll(size_t from, size_t to) const {
+uint32_t World::toll(size_t from, size_t to, Gait as) const {
     const int up = high_[to] - high_[from];
-    return static_cast<uint32_t>((up > 0 ? up * 8 / 10 : 0) + ground_.snow[to] / 140 + (ground_.worn[to] < kWellWorn / 3) + (high_[to] < 0 ? 8 : 0) + (ground_.fire[to] ? 90 : 0));
+    int more = 0;
+    if (rough_[to] >= kSteepEarth) more += as == Gait::Herd ? 30 : as == Gait::Great ? 15 : 8;
+    if (occupant_[to]) {
+        const Entity& o = ents_[occupant_[to]];
+        if (o.type == Type::Fence && o.built()) more += as == Gait::Great ? 12 : 25;
+        if (o.type == Type::Palisade && o.built()) more += 150;
+        if (o.type == Type::TrapPit && as == peopleOf(o.owner)) more += 40;     // they know where it is
+    }
+    return static_cast<uint32_t>((up > 0 ? up * 8 / 10 : 0) + ground_.snow[to] / 140 + (ground_.worn[to] < kWellWorn / 3) + (high_[to] < 0 ? 8 : 0) + (ground_.fire[to] ? 90 : 0) + more);
 }
 
 // ... and for a straight walk from a to b, distance included.
-uint32_t World::tollOf(Vec2 a, Vec2 b) const {
+uint32_t World::tollOf(Vec2 a, Vec2 b, Gait as) const {
     const Vec2 d = b - a;
     const Fixed len = length(d);
     const int n = std::max(1, (len * 1.4_fx).floor());
@@ -81,7 +96,7 @@ uint32_t World::tollOf(Vec2 a, Vec2 b) const {
         const auto at = static_cast<size_t>(Map::idx(tileOf(a + d * Fixed::ratio(i, n))));
         if (at == last) continue;
         ++crossed;
-        extra += static_cast<int>(toll(last, at));
+        extra += static_cast<int>(toll(last, at, as));
         last = at;
     }
     return crossed ? sum + static_cast<uint32_t>(extra) : sum;
@@ -92,7 +107,8 @@ uint32_t World::tollOf(Vec2 a, Vec2 b) const {
 bool World::dry(size_t i) const {
     const Tile t{static_cast<int>(i) % Map::N, static_cast<int>(i) / Map::N};
     if (ground_.fire[i] || ground_.ash[i] || ground_.snow[i] > 60 || high_[i] < 1 || ground_.worn[i] > kWellWorn / 2 || !map_.passableGround(t)) return false;
-    if (const Entity* o = occupantOf(t); o && isBuilding(o->type)) return false;    // see burnOn
+    if (rough_[i] >= kSteepEarth) return false;                     // bare earth, for good
+    if (const Entity* o = occupantOf(t); o && isBuilding(o->type) && !isBarrier(o->type) && !liesLow(o->type)) return false;    // see burnOn
     return chance(static_cast<uint32_t>(i) * 7 + static_cast<uint32_t>(seed_)) > 0.10_fx;   // here and there a damp hollow
 }
 
@@ -131,7 +147,7 @@ void World::burnOn() {
     }
     for (size_t k = 0; k < actors_.size(); ++k) {
         Entity& b = ents_[actors_[k]];
-        if (!isBuilding(b.type) || b.type == Type::Cave) continue;
+        if (!isBuilding(b.type) || b.type == Type::Cave || b.type == Type::EarthHouse || liesLow(b.type)) continue;
         const Fixed half = Fixed::ratio(def(b.type).footprint, 2) + 0.6_fx;
         int near = 0;
         for (const uint16_t i : burning_) {

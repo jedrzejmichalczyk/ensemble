@@ -122,7 +122,7 @@ SDL_GPUGraphicsPipeline* Gpu::pipeline(const PipelineDesc& d) {
     info.multisample_state.sample_count = d.samples;
     info.depth_stencil_state.enable_depth_test = depth && d.depthTest;
     info.depth_stencil_state.enable_depth_write = depth && d.depthWrite;
-    info.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
+    info.depth_stencil_state.compare_op = d.behind ? SDL_GPU_COMPAREOP_GREATER : SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     info.target_info.color_target_descriptions = &color;
     info.target_info.num_color_targets = d.color == SDL_GPU_TEXTUREFORMAT_INVALID ? 0 : 1;
     info.target_info.depth_stencil_format = d.depth;

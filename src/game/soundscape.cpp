@@ -1,6 +1,8 @@
 #include "game/soundscape.h"
 #include <algorithm>
 #include <cmath>
+#include "engine/mesh.h"
+#include "game/scene.h"
 
 using namespace sim;
 
@@ -12,7 +14,7 @@ constexpr int H = 98;       // in a phrase: hold it for one beat more. 99 is a b
 enum Rest { RHorn = 40, RCrowd, RFreeze, RDenied, RHungry, RWildfire };
 }  // namespace
 
-Soundscape::Soundscape(engine::Mixer& mixer, int player) : mixer_(mixer), id_(buildSounds(mixer)), me_(player) { last_.fill(-1000); }
+Soundscape::Soundscape(engine::Mixer& mixer, int player) : mixer_(mixer), id_(buildSounds(mixer)), me_(player), voices_(buildVoices(mixer)) { last_.fill(-1000); }
 
 float Soundscape::random(float lo, float hi) {
     rng_ ^= rng_ << 13; rng_ ^= rng_ >> 17; rng_ ^= rng_ << 5;
@@ -42,6 +44,34 @@ void Soundscape::at(const World& w, const Camera& cam, sim::Vec2 where, S s, flo
     const Heard h = hear(cam, flat(where), reach);
     if (h.gain <= 0) return;
     play(s, gain * h.gain, h.pan, random(1 - spread, 1 + spread), echo + (1 - std::min(h.gain, 1.0f)) * 0.3f);
+}
+
+void Soundscape::say(const Entity& e, bool child, Say what, int which, float pitch, float gain, float pan, float echo, float delay) {
+    const auto& phrases = voices_[child ? 2 : woman(e) ? 1 : 0][static_cast<size_t>(what)];
+    mixer_.play(phrases[static_cast<size_t>(which) % phrases.size()], {.gain = gain, .pan = pan, .pitch = pitch, .echo = echo, .delay = delay});
+}
+
+void Soundscape::speak(const World& w, const Speech& words, std::span<const sim::Id> chosen) {
+    const Entity* e = w.find(sim::Id{words.who});
+    if (!e) return;
+    if (!isHuman(e->type)) {                    // beasts and things have voices as well
+        switch (e->type) {
+            case Type::Wolf: play(S::Growl, 0.32f, 0, 1.15f, 0.2f); break;
+            case Type::Lion: play(S::Growl, 0.45f, 0, 0.72f, 0.3f); break;
+            case Type::Bear: play(S::Growl, 0.45f, 0, 0.62f, 0.3f); break;
+            case Type::Mammoth: play(S::Trumpet, 0.38f, 0, 0.9f, 0.5f); break;
+            case Type::Deer: play(S::Bleat, 0.32f, 0, 0.9f, 0.2f); break;
+            case Type::Hearth: case Type::Campfire: play(S::Ignite, 0.35f, 0, 0.9f, 0.1f); break;
+            default: if (isBuilding(e->type)) play(random(0, 1) < 0.5f ? S::Knock0 : S::Knock1, 0.35f, 0, 0.8f, 0.15f); break;
+        }
+        return;
+    }
+    say(*e, w.child(*e), words.say, words.which, words.pitch, 0.70f, 0, 0.10f);
+    if (words.say != Say::Fight) return;
+    int more = 0;
+    for (const sim::Id id : chosen)             // one cries it, the others after them
+        if (const Entity* o = w.find(id); o && o != e && isHuman(o->type) && !o->downed() && more < 4)
+            ++more, say(*o, w.child(*o), Say::Fight, words.which, 0.93f + 0.15f * engine::hash01(o->seed * 5u + 9), 0.34f, random(-0.5f, 0.5f), 0.30f, 0.10f + 0.07f * static_cast<float>(more) + random(0, 0.05f));
 }
 
 void Soundscape::phrase(std::initializer_list<int> steps, float beat, float gain, float delay) {
@@ -89,7 +119,11 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                     case Type::BerryBush: case Type::Hazel: case Type::Reeds: case Type::Snare: at(w, cam, e.at, pick(S::Rustle0, 2), 0.35f, 4, 0); break;
                     case Type::Flint: at(w, cam, e.at, pick(S::Knock0, 2), 0.4f, 8, 0.1f, 0.12f); break;
                     case Type::Carcass: at(w, cam, e.at, S::Cut, 0.35f, 4, 0); break;
-                    default: if (isBuilding(e.type)) at(w, cam, e.at, pick(S::Mallet0, 2), 0.5f, 8, 0.1f, 0.12f); break;
+                    default:
+                        if (t && isBuilding(e.type) && !t->built() && (isDug(e.type) || t->progress < 0)) {
+                            if (w.frozen(tileOf(t->pos))) at(w, cam, e.at, pick(S::Knock0, 2), 0.25f, 8, 0.1f, 0.12f);      // like stone
+                            at(w, cam, e.at, pick(S::Dig0, 2), 0.5f, 8, 0.05f, 0.12f);
+                        } else if (isBuilding(e.type)) at(w, cam, e.at, pick(S::Mallet0, 2), 0.5f, 8, 0.1f, 0.12f); break;
                 }
                 break;
             }
@@ -107,6 +141,14 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::Lightning: if (mine) play(S::Crash, 0.9f, hear(cam, flat(e.at), 60).pan, 0.55f, 0.8f); break;
             case Event::Wildfire: if (mine && rest(RWildfire, 12)) beats("XX.XX.XX", 0.16f, 0.6f); break;
             case Event::Heaved: at(w, cam, e.at, S::Grunt0, 0.8f, 10, 0.1f, 0.1f); break;
+            case Event::Pitfall:                                    // the twigs give way, then the bottom
+                at(w, cam, e.at, S::Crash, 0.55f, 16, 0.1f, 0.1f);
+                at(w, cam, e.at, S::Thud, 0.8f, 16, 0.2f, 0.1f);
+                if (mine) beats("xX", 0.16f, 0.6f, 0.5f);
+                break;
+            case Event::Escaped: at(w, cam, e.at, S::Dig0, 0.6f, 10, 0.05f); break;
+            case Event::Unearthed: at(w, cam, e.at, S::Hiss, 0.5f, 12, 0.05f); at(w, cam, e.at, S::Dig0, 0.6f, 10, 0.05f); break;
+            case Event::Breached: at(w, cam, e.at, S::Crash, 0.8f, 20, 0.2f, 0.1f); if (mine && rest(RHorn, 14)) play(S::Horn, 0.6f, 0, 1, 0.5f, 0.3f); break;
             case Event::Rockfall: at(w, cam, e.at, S::Crash, 0.7f, 30, 0.5f); break;
             case Event::Bump: {
                 const float hard = std::min(static_cast<float>(e.value) / 60, 1.0f);
@@ -248,6 +290,30 @@ void Soundscape::update(const World& w, const Camera& cam, float dt, bool paused
             const float gain = std::clamp(1 - best / 80, 0.12f, 0.8f), pan = hear(cam, flat(wolf->pos), 40).pan;
             play(S::Howl, gain, pan, random(0.92f, 1.05f), 0.9f);
             if (random(0, 1) < 0.7f) play(S::Howl, gain * 0.6f, pan * 0.7f, random(1.08f, 1.2f), 0.9f, random(1.2f, 2.2f));
+        }
+    }
+    if ((untilChat_ -= dt) < 0) {               // and people talk, most of all round the fire of an evening
+        const Entity* first = nullptr;
+        const Entity* second = nullptr;
+        int seen = 0;
+        const auto near = [&](const Entity& e) { return hear(cam, flat(e.pos), 4).gain > 0.4f; };
+        const auto free = [&](const Entity& e) { return isHuman(e.type) && !e.within && !e.downed() && w.visible(me_, tileOf(e.pos)) && e.task != Task::Rest && !e.scared(w.now()) && near(e); };
+        for (const Entity& e : w.entities())
+            if (free(e) && random(0, static_cast<float>(++seen)) < 1) first = &e;
+        if (first)
+            for (const Entity& e : w.entities())
+                if (&e != first && e.owner == first->owner && free(e) && distance(e.pos, first->pos).toFloat() < 4) second = &e;
+        untilChat_ = second ? random(3.5f, 9) : random(10, 22);
+        if (first && (second || random(0, 1) < 0.4f) && w.player(me_).grief <= 0) {
+            const auto one = [&](const Entity& e, float delay) {
+                const Heard h = hear(cam, flat(e.pos), 6);
+                const int which = static_cast<int>(random(0, 99));
+                const float pitch = 0.93f + 0.15f * engine::hash01(e.seed * 5u + 9);
+                say(e, w.child(e), second ? Say::Chat : Say::Yes, which, pitch, 0.17f * h.gain, h.pan, 0.22f, delay);
+                return delay + lasts(phraseOf(second ? Say::Chat : Say::Yes, which)) / pitch;
+            };
+            const float pause = one(*first, 0) + random(0.15f, 0.5f);
+            if (second && random(0, 1) < 0.75f) one(*second, pause);
         }
     }
     std::vector<uint32_t> now;

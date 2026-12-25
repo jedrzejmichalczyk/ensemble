@@ -5,21 +5,29 @@
 namespace sim {
 
 void World::updateRegions() {
-    region_.assign(occupant_.size(), 0);
+    const bool walls = std::any_of(ents_.begin(), ents_.end(), [](const Entity& e) { return isBarrier(e.type) && e.built(); });
+    for (size_t g = 0; g < region_.size(); ++g) {
+        if (g && !walls) region_[g] = region_[0];                   // nobody is told from anybody
+        else label(region_[g], static_cast<Gait>(g));
+    }
+}
+
+void World::label(std::vector<uint16_t>& region, Gait as) const {
+    region.assign(occupant_.size(), 0);
     std::vector<int> open;
     uint16_t label = 0;
     for (int i = 0; i < Map::N * Map::N; ++i) {
-        if (region_[static_cast<size_t>(i)] || !walkable({i % Map::N, i / Map::N})) continue;
+        if (region[static_cast<size_t>(i)] || !passable({i % Map::N, i / Map::N}, as)) continue;
         ++label;
-        region_[static_cast<size_t>(i)] = label;
+        region[static_cast<size_t>(i)] = label;
         open.push_back(i);
         while (!open.empty()) {
             const int at = open.back();
             open.pop_back();
             for (const Tile d : {Tile{1, 0}, Tile{-1, 0}, Tile{0, 1}, Tile{0, -1}}) {
                 const Tile n{at % Map::N + d.x, at / Map::N + d.y};
-                if (!walkable(n)) continue;
-                uint16_t& r = region_[static_cast<size_t>(Map::idx(n))];
+                if (!passable(n, as)) continue;
+                uint16_t& r = region[static_cast<size_t>(Map::idx(n))];
                 if (r) continue;
                 r = label;
                 open.push_back(Map::idx(n));
@@ -28,8 +36,16 @@ void World::updateRegions() {
     }
 }
 
-bool World::reachable(Vec2 from, const Entity& target) const {
-    auto region = [&](Tile t) { return Map::inside(t) ? region_[static_cast<size_t>(Map::idx(t))] : uint16_t{0}; };
+// The open country is by far the largest piece of ground that hangs together.
+bool World::vast(Tile t, Gait as) const {
+    const std::vector<uint16_t>& of = region_[static_cast<size_t>(as)];
+    const uint16_t here = Map::inside(t) ? of[static_cast<size_t>(Map::idx(t))] : uint16_t{0};
+    return here && std::count(of.begin(), of.end(), here) > Map::N * Map::N / 5;
+}
+
+bool World::reachable(Vec2 from, const Entity& target, Gait as) const {
+    const std::vector<uint16_t>& of = region_[static_cast<size_t>(as)];
+    auto region = [&](Tile t) { return Map::inside(t) ? of[static_cast<size_t>(Map::idx(t))] : uint16_t{0}; };
     const Tile a = tileOf(from);
     const bool wide = isBuilding(target.type);
     const Tile b = wide ? cornerFor(target.type, target.pos) : tileOf(target.workPos());
@@ -47,10 +63,11 @@ bool World::reachable(Vec2 from, const Entity& target) const {
 }
 
 // The labels of the ground somebody stands on, or right beside if they stand in a doorway or among trees.
-std::array<uint16_t, 9> World::footing(Vec2 p) const {
+std::array<uint16_t, 9> World::footing(Vec2 p, Gait as) const {
+    const std::vector<uint16_t>& of = region_[static_cast<size_t>(as)];
     std::array<uint16_t, 9> out{};
     const Tile t = tileOf(p);
-    auto region = [&](Tile n) { return Map::inside(n) ? region_[static_cast<size_t>(Map::idx(n))] : uint16_t{0}; };
+    auto region = [&](Tile n) { return Map::inside(n) ? of[static_cast<size_t>(Map::idx(n))] : uint16_t{0}; };
     if ((out[0] = region(t))) return out;
     size_t i = 0;
     for (int y = -1; y <= 1; ++y)
@@ -59,14 +76,15 @@ std::array<uint16_t, 9> World::footing(Vec2 p) const {
 }
 
 // Is there ground within `reach` of a square around `to` that one can walk to? Same measure as the path-finder's.
-bool World::connected(Vec2 from, Vec2 to, Fixed half, Fixed reach) const {
-    const auto mine = footing(from);
+bool World::connected(Vec2 from, Vec2 to, Fixed half, Fixed reach, Gait as) const {
+    const std::vector<uint16_t>& of = region_[static_cast<size_t>(as)];
+    const auto mine = footing(from, as);
     const Tile c = tileOf(to);
     const int r = (half + reach).floor() + 1;
     for (int y = c.y - r; y <= c.y + r; ++y)
         for (int x = c.x - r; x <= c.x + r; ++x) {
             if (!Map::inside({x, y})) continue;
-            const uint16_t there = region_[static_cast<size_t>(Map::idx({x, y}))];
+            const uint16_t there = of[static_cast<size_t>(Map::idx({x, y}))];
             if (!there || std::find(mine.begin(), mine.end(), there) == mine.end()) continue;
             const Vec2 p = center({x, y});
             if (length({max(abs(p.x - to.x) - half, 0), max(abs(p.y - to.y) - half, 0)}) < reach + 0.1_fx) return true;
@@ -74,8 +92,9 @@ bool World::connected(Vec2 from, Vec2 to, Fixed half, Fixed reach) const {
     return false;
 }
 
-std::optional<Tile> World::nearestConnected(Vec2 from, Vec2 to) const {
-    const auto mine = footing(from);
+std::optional<Tile> World::nearestConnected(Vec2 from, Vec2 to, Gait as) const {
+    const std::vector<uint16_t>& of = region_[static_cast<size_t>(as)];
+    const auto mine = footing(from, as);
     const Tile c = tileOf(to);
     std::optional<Tile> best;
     Fixed bestD = 1000;
@@ -83,14 +102,14 @@ std::optional<Tile> World::nearestConnected(Vec2 from, Vec2 to) const {
         for (int y = c.y - r; y <= c.y + r; ++y)
             for (int x = c.x - r; x <= c.x + r; x += (y == c.y - r || y == c.y + r || !r) ? 1 : 2 * r) {
                 if (!Map::inside({x, y})) continue;
-                const uint16_t there = region_[static_cast<size_t>(Map::idx({x, y}))];
+                const uint16_t there = of[static_cast<size_t>(Map::idx({x, y}))];
                 if (!there || std::find(mine.begin(), mine.end(), there) == mine.end()) continue;
                 if (const Fixed d = distance(center({x, y}), to); d < bestD) { bestD = d; best = Tile{x, y}; }
             }
     return best;
 }
 
-bool World::clearLine(Vec2 a, Vec2 b) const {
+bool World::clearLine(Vec2 a, Vec2 b, Gait as) const {
     const Vec2 d = b - a;
     const Fixed len = length(d);
     if (len < 0.01_fx) return true;
@@ -98,24 +117,24 @@ bool World::clearLine(Vec2 a, Vec2 b) const {
     const bool dry = !map_.water(tileOf(a));
     for (Fixed s = 0; s < len; s += 0.3_fx) {
         const Vec2 p = a + dir * s;
-        if (!walkable(tileOf(p + side)) || !walkable(tileOf(p - side))) return false;
+        if (!passable(tileOf(p + side), as) || !passable(tileOf(p - side), as)) return false;
         if (dry && map_.water(tileOf(p))) return false;
     }
-    return walkable(tileOf(b));
+    return passable(tileOf(b), as);
 }
 
 // A* over tiles. If the goal cannot be reached the path leads as close as possible and the
 // function returns false.
-bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec2>& out) {
+bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec2>& out, Gait as) {
     out.clear();
     const Tile start = tileOf(from);
     if (!Map::inside(start)) return false;
     ++stamp_;
     Fixed half = Fixed::ratio(half2, 2);
     // Can we get there at all? If not, do not search the whole valley to find out: head for the nearest spot we can reach.
-    const bool cutOff = !connected(from, to, half, reach);
+    const bool cutOff = !connected(from, to, half, reach, as);
     if (cutOff) {
-        const std::optional<Tile> near = nearestConnected(from, to);
+        const std::optional<Tile> near = nearestConnected(from, to, as);
         if (!near) return false;
         to = center(*near);
         half = 0;
@@ -149,10 +168,10 @@ bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec
         for (int d = 0; d < 8; ++d) {
             static constexpr int dx[] = {1, -1, 0, 0, 1, 1, -1, -1}, dy[] = {0, 0, 1, -1, 1, -1, 1, -1};
             const Tile n{t.x + dx[d], t.y + dy[d]};
-            if (!walkable(n)) continue;
-            if (d >= 4 && (!walkable({n.x, t.y}) || !walkable({t.x, n.y}))) continue;
+            if (!passable(n, as)) continue;
+            if (d >= 4 && (!passable({n.x, t.y}, as) || !passable({t.x, n.y}, as))) continue;
             const auto ni = static_cast<uint32_t>(Map::idx(n));
-            const uint32_t c = cost_[cur] + (d < 4 ? 10u : 14u) + toll(cur, ni);
+            const uint32_t c = cost_[cur] + (d < 4 ? 10u : 14u) + toll(cur, ni, as);
             if (mark_[ni] == stamp_ && cost_[ni] <= c) continue;
             mark_[ni] = stamp_;
             cost_[ni] = c;
@@ -172,7 +191,7 @@ bool World::findPath(Vec2 from, Vec2 to, Fixed reach, int half2, std::vector<Vec
     Vec2 at = from;
     for (size_t i = 0; i < tiles.size();) {
         size_t j = i;
-        while (j + 1 < tiles.size() && j - i < 24 && clearLine(at, tiles[j + 1]) && tollOf(at, tiles[j + 1]) <= spent[j + 1] - used + 3) ++j;
+        while (j + 1 < tiles.size() && j - i < 24 && clearLine(at, tiles[j + 1], as) && tollOf(at, tiles[j + 1], as) <= spent[j + 1] - used + 3) ++j;
         out.push_back(at = tiles[j]);
         used = spent[j];
         i = j + 1;
@@ -185,8 +204,9 @@ void World::walkTo(Entity& e, Vec2 goal) {
     e.step = 0;
     e.stuck = 0;
     e.best = 1000;
-    if (clearLine(e.pos, goal) && tollOf(e.pos, goal) <= static_cast<uint32_t>((distance(e.pos, goal) * 12).floor()) + 4) { e.path.assign(1, goal); return; }
-    if (findPath(e.pos, goal, 0.75_fx, 0, e.path) && walkable(tileOf(goal))) e.path.push_back(goal);
+    const Gait as = gaitOf(e.type, e.owner);
+    if (clearLine(e.pos, goal, as) && tollOf(e.pos, goal, as) <= static_cast<uint32_t>((distance(e.pos, goal) * 12).floor()) + 4) { e.path.assign(1, goal); return; }
+    if (findPath(e.pos, goal, 0.75_fx, 0, e.path, as) && passable(tileOf(goal), as)) e.path.push_back(goal);
 }
 
 bool World::follow(Entity& e) {
@@ -223,7 +243,10 @@ bool World::follow(Entity& e) {
             break;
         }
         const Vec2 dir = normalize(to - e.pos), next = e.pos + dir * (pace * going(e, dir));
-        if (map_.passableGround(tileOf(next)) || !map_.passableGround(tileOf(e.pos))) e.pos = next;  // never up a cliff or into the deep
+        const Tile there = tileOf(next);
+        const Entity* wall = occupantOf(there);
+        const bool shut = wall && isBarrier(wall->type) && !lets(*wall, gaitOf(e.type, e.owner)) && !(there == tileOf(e.pos));      // put up while they were on their way
+        if ((map_.passableGround(there) || !map_.passableGround(tileOf(e.pos))) && !shut) e.pos = next;  // never up a cliff or into the deep
         turnTo(e, e.pos + dir);
         if (d < e.best - 0.02_fx) { e.best = d; e.stuck = 0; }
         else ++e.stuck;
@@ -250,7 +273,7 @@ bool World::approach(Entity& e, const Entity& target, Fixed reach) {
         const Fixed loose = max(reach, building ? 0.75_fx : 1.2_fx);
         if (g > loose) {
             // Tiles are coarser than our reach: if the path-finder thinks we have arrived, close in directly.
-            if (findPath(e.pos, at, loose + (building ? 0_fx : def(target.type).radius), building ? def(target.type).footprint : 0, e.path) &&
+            if (findPath(e.pos, at, loose + (building ? 0_fx : def(target.type).radius), building ? def(target.type).footprint : 0, e.path, gaitOf(e.type, e.owner)) &&
                 e.path.empty())
                 e.path.assign(1, at);
         } else {
@@ -296,7 +319,7 @@ void World::separate() {
     for (uint16_t i : actors_) {
         Entity& a = ents_[i];
         if (!isMobile(a.type) || a.within) continue;
-        if (const Entity* wall = occupantOf(tileOf(a.pos)); wall && isBuilding(wall->type))
+        if (const Entity* wall = occupantOf(tileOf(a.pos)); wall && isBuilding(wall->type) && !lets(*wall, gaitOf(a.type, a.owner)))
             a.pos += normalize(a.pos - wall->pos) * 0.12_fx;  // step out from under a new building
         const Tile c = cellOf(a.pos);
         for (int y = std::max(0, c.y - 1); y <= std::min(cells - 1, c.y + 1); ++y)

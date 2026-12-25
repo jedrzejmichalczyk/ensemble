@@ -76,7 +76,7 @@ void World::newcomers() {
         const Vec2 home = fire->pos;
         for (int tries = 0; tries < 60; ++tries) {
             const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * 13;
-            if (!Map::inside(tileOf(at)) || !walkable(tileOf(at)) || map_.water(tileOf(at)) || !reachable(at, *fire)) continue;
+            if (!Map::inside(tileOf(at)) || !walkable(tileOf(at)) || map_.water(tileOf(at)) || !reachable(at, *fire, peopleOf(p))) continue;
             const Id who = spawn(Type::Gatherer, p, at);
             Entity& e = *get(who);
             e.task = Task::Move;
@@ -114,7 +114,7 @@ void World::passingHerds() {
             const Fixed far = rng_.between(17, 23);
             const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * far;
             const Tile t = tileOf(at);
-            if (!Map::inside(t) || !walkable(t) || map_.water(t) || region_[static_cast<size_t>(Map::idx(t))] != region_[static_cast<size_t>(Map::idx(tileOf(home + Vec2{0, 3})))]) continue;
+            if (!Map::inside(t) || !walkable(t) || map_.water(t) || !vast(t, Gait::Herd)) continue;
             for (int i = 0; i < 8; ++i) {
                 Entity& e = *get(spawn(Type::Deer, 0, at + Vec2{Fixed::ratio(i % 4, 3), Fixed::ratio(i / 4, 3)}));
                 e.home = at;
@@ -138,7 +138,7 @@ void World::wildlife() {
                 const Fixed far = rng_.between(18, 24);                 // one draw after the other, see Map
                 const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * far;
                 const Tile t = tileOf(at);
-                if (!Map::inside(t) || !walkable(t) || map_.water(t) || region_[static_cast<size_t>(Map::idx(t))] != region_[static_cast<size_t>(Map::idx(tileOf(home + Vec2{0, 3})))]) continue;
+                if (!Map::inside(t) || !walkable(t) || map_.water(t) || !vast(t, Gait::Herd)) continue;
                 for (int i = 0; i < 4; ++i) get(spawn(Type::Deer, 0, at + Vec2{Fixed::ratio(i, 3), 0}))->home = at;
                 break;
             }

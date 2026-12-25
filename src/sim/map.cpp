@@ -24,6 +24,7 @@ void Map::generate(uint64_t seed64, Land land) {
         ways.clear();
         good = land == Land::Crossing ? crossing(seed, rng) : valley(seed, rng);
     }
+    wild_ = height_;
 }
 
 // Once the heights are set: where can one walk? Everything that cannot be reached from the first camp belongs to
@@ -65,7 +66,7 @@ size_t Map::close() {
 
 uint64_t Map::fingerprint() const {
     uint64_t h = 1469598103934665603ULL;
-    for (Fixed v : height_) h = (h ^ static_cast<uint64_t>(v.raw)) * 1099511628211ULL;
+    for (Fixed v : wild_) h = (h ^ static_cast<uint64_t>(v.raw)) * 1099511628211ULL;
     for (uint8_t v : solid_) h = (h ^ v) * 1099511628211ULL;
     return h;
 }

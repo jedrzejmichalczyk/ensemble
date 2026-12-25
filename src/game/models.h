@@ -13,6 +13,8 @@ enum class M : int {
     // --- things people hold: the grip is at the origin, the business end along +Y
     Axe,            // total 0.55, stone blade at the top pointing towards +Z
     Spear,          // from y=-0.55 to y=0.75, flint tip at the top
+    Pick /* an antler, its tine towards +Z */, DiggingStick /* its point at y=0.62 */,
+    Staff,          // of an elder, from y=-0.52 to y=0.60: driftwood with an antler bound on top, hung with what a long life has brought
     Hammerstone, Basket /* origin at the handle, hangs down */, FishInHand /* mouth at origin, 0.3 long along +Y */,
     MeatHaunch, FlintLump, LogBundle /* logs along +Z, centred */, Torch, Flute,
     Strand /* of beads, hanging from the origin */, Pelts /* a rolled bundle, across X */,
@@ -53,6 +55,13 @@ enum class M : int {
     BoneHouse,      // 3x3, dome of mammoth jaws, skulls and tusks, ~2.0 tall
     SpiritPole,     // 1x1, carved pole with a bear skull, furs and feathers, ~2.2 tall
     Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
+    // --- works in the earth, see works.cpp
+    PitLid, PitCover, PitBroken,    // 1x1: poles, hides and stones over a storage pit; twigs and grass over a trap; what is left of them once something has fallen in
+    RoastPit, RoastStones, RoastMound,      // 1x1: a pit lined with stones and small ones for boiling round it; the stones at its bottom, tinted when hot; earth over it all
+    Peg,            // marks where people are going to dig
+    EarthHouse,     // 3x3, a low roof of turf over a sunken floor, ~1.0 tall
+    FenceA, FenceB, PalisadeA, PalisadeB,   // half a tile of it along +Z, from the origin to z=0.5
+    Gate, GateDoor, // 1x1 in a wall along Z; its door hangs at the origin and reaches 0.66 along +Z
     // --- for tableaux only, see props.cpp
     DomeFrame,      // a shelter begun: hoops of bent saplings, withies and the first skins; 2.4 wide, 1.7 tall
     BareTreeA, BareTreeB,       // ~5 tall, leafless, leaning with the wind
@@ -69,11 +78,12 @@ struct Models {
     std::array<engine::MeshRange, static_cast<size_t>(M::Count)> range{};
     Figures figures;                // the people
 };
-Models buildModels(bool portraits);   // portraits: also the finest figures, see kPortraitPixels
+Models buildModels(Fine fine);         // which of the finest figures too, see figure.h
 // One sculptor per subject; each fills its own entries of `range`.
 void sculptGear(Models& m);
 void sculptNature(Models& m);
 void sculptCamp(Models& m);
+void sculptWorks(Models& m);
 void sculptProps(Models& m);
 
 }  // namespace game
