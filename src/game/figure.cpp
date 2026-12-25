@@ -331,7 +331,6 @@ void ribs(vec3 p, Paint& a, const Rest& r, float limb, float soft = 0.012f) {
 void skirtBones(vec3 p, Paint& a, float top, float hem) {     // cloth over the thighs goes with the thighs
     bind(a, p.x > 0 ? ThighL : ThighR, Pelvis, 0.86f * step01(top, hem, p.y) * step01(0.0f, 0.065f, std::abs(p.x)));
 }
-void apronBones(vec3 p, Paint& a) { bind(a, Apron, Pelvis, step01(0.545f, 0.47f, p.y)); }
 
 void garbMan(Work& w) {
     const Clay flesh = body(Build::Man);
@@ -359,16 +358,20 @@ void garbMan(Work& w) {
             inside(p, n, a);
         });
     (void)kilt;
-    // the loin flap in the tribe's colour
-    Clay flap;
-    flap.ball({0, 0.42f, 0.11f}, vec3(0.2f));
-    engine::cover(w.s, flap, {-0.07f, 0.24f, 0.05f}, {0.07f, 0.56f, 0.17f}, cell,
+    // over it a broad cloth in the tribe's colour, tucked under the belt at the hip. It lies on the kilt and goes where that goes.
+    engine::cover(w.s, none, {-0.03f, 0.24f, -0.04f}, {0.20f, 0.56f, 0.20f}, cell,
         [&](vec3 p, float) {
-            const float t = std::clamp((0.55f - p.y) / 0.28f, 0.0f, 1.0f), z = 0.099f + 0.046f * std::sqrt(t) - p.x * p.x * 3.0f + 0.003f * std::sin(p.x * 160) * t;
-            const float half = glm::mix(0.036f, 0.046f, t), hem = 0.262f + 0.020f * std::abs(std::sin(p.x * 95)) + 0.35f * std::abs(p.x);
-            return std::max({std::abs(p.z - z) - thick * 0.5f, std::abs(p.x) - half, p.y - 0.55f, hem - p.y});
+            const float t = std::clamp((0.545f - p.y) / 0.27f, 0.0f, 1.0f), a = std::atan2(p.z, p.x);
+            const float fold = 0.0060f * std::sin(a * 11 + p.y * 9) * t + 0.004f * std::sin(a * 5 + 1) * t, out = std::max(0.0075f, cell * 0.8f);
+            const vec2 rad(glm::mix(0.107f, 0.146f, std::sqrt(t)) + fold + out, glm::mix(0.082f, 0.122f, std::sqrt(t)) + fold + out);
+            const float d = (glm::length(vec2(p.x, p.z) / rad) - 1) * std::min(rad.x, rad.y), across = (0.62f - std::atan2(p.x, p.z)) * glm::mix(0.095f, 0.135f, t);
+            const float half = glm::mix(0.034f, 0.056f, t), hem = 0.285f + 0.018f * std::abs(std::sin(across * 95)) + 0.45f * std::abs(across + 0.012f);
+            return std::max({std::abs(d) - thick * 0.42f, std::abs(across) - half, p.y - 0.55f, hem - p.y});
         },
-        [&](vec3 p, vec3, Paint& a) { apronBones(p, a), a.stuff = static_cast<int>(Stuff::Pigment), a.color = vec3(p.y < 0.31f ? 0.62f : 1.0f); });
+        [&](vec3 p, vec3 n, Paint& a) {
+            skirtBones(p, a, 0.54f, 0.36f), a.stuff = static_cast<int>(Stuff::Pigment), a.color = vec3(p.y < 0.325f + 0.10f * std::abs(p.x - 0.07f) ? 0.60f : p.y < 0.345f && p.y > 0.335f ? 0.60f : 1.0f);
+            inside(p, n, a);
+        });
 
     // belt: a roll of fur bound with thong, bone toggle, pouch, flint knife in its sheath
     const size_t roll = w.mark();

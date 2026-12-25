@@ -20,6 +20,7 @@ public:
                std::span<const sim::Id> faces, float alpha, float dt);
     std::span<const Sitting> sittings() const;      // for the renderer
     std::function<void(sim::Entity&)> disguise;     // studio: makes somebody else of whoever sits for the large one
+    float turned = 0;                               // ... and looks at them from this far round
     int haste = 1;                                  // small faces a frame
     int faceOf(sim::Id who) const;                  // where the small face lies on the sheet, -1 if it has not been painted yet
 

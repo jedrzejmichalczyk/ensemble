@@ -34,6 +34,7 @@ struct Shot { vec3 at{0}; float height = 1, turn = 0, pitch = 0, sharp = 0; };  
 struct Likeness::Impl {
     const Models& models;
     const std::function<void(Entity&)>& disguise;
+    const float& turned;
     std::vector<std::unique_ptr<Part>> parts;
     std::array<Box, static_cast<size_t>(M::Count)> boxes{};     // of the shapes, once they are needed
     std::array<bool, static_cast<size_t>(M::Count)> known{};
@@ -47,7 +48,7 @@ struct Likeness::Impl {
     std::vector<Face> faces = std::vector<Face>(static_cast<size_t>(Ui::kFaces * Ui::kFaces));
     uint32_t frame = 0;
 
-    Impl(const Models& m, const std::function<void(Entity&)>& d) : models(m), disguise(d) {
+    Impl(const Models& m, const std::function<void(Entity&)>& d, const float& t) : models(m), disguise(d), turned(t) {
         parts.push_back(makePeople(m)), parts.push_back(makeBeasts()), parts.push_back(makeNature()), parts.push_back(makeCamp());
         fx.forward = 0;
     }
@@ -171,7 +172,7 @@ struct Likeness::Impl {
 
         // --- the eye
         const float half = human ? 0.135f : 0.17f, far = shot.height / 2 / half, aspect = static_cast<float>(size.x) / static_cast<float>(size.y);
-        const float turn = facing + shot.turn;
+        const float turn = facing + shot.turn + turned;
         const vec3 back(std::sin(turn) * std::cos(shot.pitch), std::sin(shot.pitch), std::cos(turn) * std::cos(shot.pitch));
         const vec3 side = glm::normalize(glm::cross(vec3(0, 1, 0), back)), up = glm::cross(back, side);
         f.viewProj = glm::perspective(2 * std::atan(half), aspect, far * 0.25f, far * 12) * glm::lookAt(shot.at + back * far, shot.at, up);
@@ -227,7 +228,7 @@ struct Likeness::Impl {
     }
 };
 
-Likeness::Likeness(const Models& m) : impl_(std::make_unique<Impl>(m, disguise)) {}
+Likeness::Likeness(const Models& m) : impl_(std::make_unique<Impl>(m, disguise, turned)) {}
 Likeness::~Likeness() = default;
 std::span<const Sitting> Likeness::sittings() const { return impl_->out; }
 

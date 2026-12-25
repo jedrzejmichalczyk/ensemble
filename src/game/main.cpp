@@ -58,6 +58,7 @@ Studio mode renders pictures without opening a window:
   --speed F        time runs F times as fast in the film: 0.3 is slow motion, 20 shows the snow falling and the paths forming
   --reveal         no fog of war
   --likeness I     only the portrait of the first of --focus, dressed up as sample person I
+  --facing D       ... seen from D degrees further round
   --each           ... and in the next picture the next one
   --as STATE       ... who is hurt, cold, sick, asleep, down, grieving or talking
   --lineup N       a row of sample people, chosen by N
@@ -264,6 +265,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     if (args.has("--likeness")) {           // nothing but somebody's portrait
         int who = static_cast<int>(args.number("--likeness", 0));
         const bool each = args.has("--each");
+        likeness.turned = glm::radians(static_cast<float>(args.number("--facing", 0)));
         const std::string as = args.text("--as");
         likeness.disguise = [&](sim::Entity& e) {
             if (!sim::isHuman(e.type)) return;

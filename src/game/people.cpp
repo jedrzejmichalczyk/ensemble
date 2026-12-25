@@ -462,11 +462,11 @@ private:
                 const float turns = c.time * 0.085f + engine::hash01(e.seed + 9) * 40, since = turns - std::floor(turns);
                 const auto spell = [&](int back) {              // now one way of standing, after a while another
                     const uint32_t k = e.seed * 13u + static_cast<uint32_t>(static_cast<int>(turns) + back) * 7u;
-                    const float r = engine::hash01(k), side = engine::hash01(k + 1) < 0.5f ? -1.0f : 1.0f, long_ = back ? 0.0f : since / 0.085f;
+                    const float r = engine::hash01(k), side = engine::hash01(k + 1) < 0.5f ? -1.0f : 1.0f, kLong = back ? 0.0f : since / 0.085f;
                     if (hunter) return leaning(who, r < 0.42f ? 0 : r < 0.62f ? 1 : r < 0.84f ? 2 : 3, c.time, breathe);
-                    if (child) return idle(who, r < 0.45f ? 0 : r < 0.65f ? 1 : r < 0.85f ? 4 : 7, side, long_, breathe);
-                    if (old) return idle(who, r < 0.30f ? 0 : r < 0.65f ? 3 : r < 0.85f ? 8 : 5, side, long_, breathe);
-                    return idle(who, r < 0.24f ? 0 : r < 0.44f ? 1 : r < 0.58f ? 2 : r < 0.70f ? 3 : r < 0.78f ? 4 : r < 0.85f ? 5 : r < 0.91f ? 6 : r < 0.96f ? 7 : 8, side, long_, breathe);
+                    if (child) return idle(who, r < 0.45f ? 0 : r < 0.65f ? 1 : r < 0.85f ? 4 : 7, side, kLong, breathe);
+                    if (old) return idle(who, r < 0.30f ? 0 : r < 0.65f ? 3 : r < 0.85f ? 8 : 5, side, kLong, breathe);
+                    return idle(who, r < 0.24f ? 0 : r < 0.44f ? 1 : r < 0.58f ? 2 : r < 0.70f ? 3 : r < 0.78f ? 4 : r < 0.85f ? 5 : r < 0.91f ? 6 : r < 0.96f ? 7 : 8, side, kLong, breathe);
                 };
                 p = blendPose(spell(0), spell(1), smooth01((since - 0.92f) / 0.08f));
                 if (hunter) held = Held::Spear;
@@ -724,19 +724,32 @@ private:
         std::array<mat4, BoneCount> b = hung.bone;
         const auto at = [](vec3 p) { return glm::translate(mat4(1), p); };
 
-        // The cape hangs from the shoulders and swings after them.
-        const float sway = std::sin(c.time * 1.3f + static_cast<float>(e.seed % 31)) * 0.03f, trail = std::min(speed, 2.6f) * 0.15f, crouch = q.hips.y < 0.2f ? 0.03f : std::max(0.0f, 0.385f - q.hips.y);
-        float kicked = 0;       // a leg stretched back lifts the cape
-        for (const int t : {ThighR, ThighL}) kicked = std::max(kicked, std::atan2(-b[static_cast<size_t>(t)][1].z, -b[static_cast<size_t>(t)][1].y));
+        // The cape lies on the back, and from there it hangs straight down, unless the seat, a leg or the ground is in its way. It swings after whoever wears it.
+        const float sway = std::sin(c.time * 1.3f + static_cast<float>(e.seed % 31)) * 0.03f, trail = std::min(speed, 2.6f) * 0.15f;
         const float gust = std::sin(c.time * 7.0f + static_cast<float>(e.seed % 17)) * trail * 0.25f;
-        const float wants[3] = {q.lean * 1.02f + 0.04f + trail * 0.55f + crouch * 1.2f, std::max(q.lean, 0.0f) * 0.68f + trail * 1.35f + std::min(kicked, 1.2f) * 0.34f + crouch * 2.6f + sway + gust, q.roll * 0.6f - q.list * 0.5f + sway};
+        const float yaw = std::atan2(b[Chest][2].x, b[Chest][2].z);
+        const vec3 top(0, 0.87f, -0.06f), tail(0, 0.58f, -0.13f), ahead(std::sin(yaw), 0, std::cos(yaw)), nape = apply(b[Chest], top - rest.ribs);
+        const auto clears = [&](vec3 from, float reach, std::initializer_list<int> what) {     // how far a cloth that hangs from there has to stand out behind
+            float most = -0.4f;
+            for (const int k : what) {
+                const vec3 d = vec3(b[static_cast<size_t>(k)][3]) - from;
+                const float r = k == Pelvis ? 0.150f : k == ThighR || k == ThighL ? 0.120f : 0.070f, z = glm::dot(d, ahead), far = std::hypot(z, d.y);
+                const float need = std::asin(std::min(r / std::max(far, r), 1.0f)) - std::atan2(z, -d.y);
+                most = std::max(most, glm::mix(-0.4f, need, smooth01((reach + r * 0.6f - far) / 0.12f)));
+            }
+            return most;
+        };
+        const float lies = std::max(q.lean * 0.98f + 0.05f, clears(nape, 0.30f, {Pelvis})) + trail * 0.55f;
+        const vec3 fold = nape + glm::angleAxis(yaw, vec3(0, 1, 0)) * vec3(0, -0.29f * std::cos(lies) + 0.07f * std::sin(lies), -0.29f * std::sin(lies) - 0.07f * std::cos(lies));
+        constexpr float kLong = 0.36f;
+        float hangs = std::max(clears(fold, kLong, {Pelvis, ThighR, ThighL, ShinR, ShinL, FootR, FootL}) - 0.20f, 0.0f);
+        if (const float over = (fold.y - 0.02f) / kLong; over < 1) hangs = std::max(hangs, std::acos(std::clamp(over, 0.0f, 1.0f)));
+        const float wants[3] = {lies, std::min(hangs, 1.45f) + std::max(q.lean, 0.0f) * 0.12f + trail * 1.35f + sway + gust, q.roll * 0.6f - q.list * 0.5f + sway};
         for (int i = 0; i < 3; ++i) {
             if (m.cape[i].x == 0 && m.cape[i].y == 0) m.cape[i].x = wants[i];
             spring(m.cape[i], wants[i], i == 1 ? 55.0f : 90.0f, i == 1 ? 6.0f : 9.0f, c.dt);
         }
-        const float yaw = std::atan2(b[Chest][2].x, b[Chest][2].z);
-        const vec3 top(0, 0.87f, -0.06f), tail(0, 0.58f, -0.13f);
-        b[CapeTop] = at(apply(b[Chest], top - rest.ribs)) * euler(yaw * 0.9f, m.cape[0].x, m.cape[2].x * 0.6f);
+        b[CapeTop] = at(nape) * euler(yaw * 0.9f, m.cape[0].x, m.cape[2].x * 0.6f);
         b[CapeTail] = at(apply(b[CapeTop], tail - top)) * euler(yaw * 0.7f, m.cape[1].x, m.cape[2].x);
 
         // The flap in front rides on whichever thigh is lifted higher.
