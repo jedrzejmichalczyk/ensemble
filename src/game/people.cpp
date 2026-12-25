@@ -908,8 +908,9 @@ private:
             if (!hood && !hooded && (hunter || roll(22) < 0.3f)) p.wear(Wear::Feathers);
         }
         const int warlike[] = {1, 2, 5, 3}, peaceful[] = {0, 3, 4, 1, 0, 4};
+        const float lost = 1 - static_cast<float>(e.hp) / static_cast<float>(def(e.type).hp), hurt = std::clamp((lost - 0.10f) * 1.3f, 0.0f, child ? 0.12f : 0.98f);
         p.look = {child ? 0.0f : static_cast<float>(hunter ? warlike[static_cast<size_t>(roll(29) * 4)] : peaceful[static_cast<size_t>(roll(29) * 6)]),
-                  child ? 0.0f : 1.0f + std::floor(roll(30) * 3), child ? 0.55f : 0.6f + 0.4f * roll(31), down ? 0.85f : 1.0f};
+                  (child ? 0.0f : 1.0f + std::floor(roll(30) * 3)) + hurt, child ? 0.55f : 0.6f + 0.4f * roll(31), down ? 0.85f : 1.0f};
         c.out.people.push_back(p);
         return b[Head] * unrest[Head];
     }

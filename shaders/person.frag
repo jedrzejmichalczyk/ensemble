@@ -13,7 +13,7 @@ layout(location = 5) in vec4 vAlong;
 layout(location = 6) in vec3 vStrand;
 layout(std140, set = 3, binding = 1) uniform Person {
     vec4 dye[8];        // by stuff: skin, hair, fur, hide, bone, eye, pigment, plain
-    vec4 look;          // x face paint, y body paint, z grime, w brightness
+    vec4 look;          // x face paint, y body paint and, as its fraction, how badly they are hurt, z grime, w brightness
     vec4 origin;        // w = seed
     vec4 params;        // y opacity, z old, w in a coat of fur
     vec4 face;          // xy where the eyes look, z how flushed the skin is, w how far the lids are closed
@@ -164,6 +164,28 @@ void main() {
                 albedo = mix(albedo, clay * 0.9, dab(d, r.xy) * 0.9);
             }
         }
+        float hurt = fract(P.look.y);
+        if (hurt > 0.02) {              // claws were here: across a cheek, an upper arm, the ribs, a thigh. Dark where it has dried, raw in the middle.
+            float side = P.origin.w > 0.5 ? 1.0 : -1.0, d = 1.0, deep = 0.0016 + 0.0016 * hurt;
+            vec2 q = onFace ? vec2(f.x * side, f.y) : vec2(r.x * side, r.y);
+            for (int i = 0; i < 3; ++i) {
+                float k = float(i), wide = deep * (i == 1 ? 1.25 : 0.80);
+                if (onFace && front) {
+                    d = min(d, bar(q, vec2(0.018 + 0.0110 * k, 0.090 - 0.006 * k), vec2(0.029 + 0.0095 * k, 0.050 - 0.004 * k), wide * 0.75));
+                    if (hurt > 0.45) d = min(d, bar(q, vec2(-0.014 - 0.0010 * k, 0.166 - 0.004 * k), vec2(-0.0225 + 0.0012 * k, 0.122 + 0.016 * k), wide * 0.70));
+                } else if (!onFace) {
+                    d = min(d, bar(q, vec2(0.170 + 0.012 * k, 0.790 - 0.010 * k), vec2(0.205 + 0.010 * k, 0.735 - 0.012 * k), wide * 1.4));
+                    if (r.z > 0.0 && hurt > 0.35) d = min(d, bar(q, vec2(-0.095 + 0.026 * k, 0.812 - 0.004 * k), vec2(-0.030 + 0.026 * k, 0.722 - 0.006 * k), wide * 1.7));
+                    if (r.z > 0.0 && hurt > 0.55) d = min(d, bar(q, vec2(0.052 + 0.014 * k, 0.400 - 0.006 * k), vec2(0.078 + 0.013 * k, 0.325 - 0.008 * k), wide * 1.7));
+                }
+            }
+            vec2 at = onFace ? f.xy : flat_;
+            float sore = smoothstep(0.011, 0.0, d), cut = dab(d, at) * (0.45 + 0.55 * smoothstep(0.12, 0.45, hurt)), run = smoothstep(0.62, 0.80, noise(vec2(at.x * 420.0, at.y * 36.0))) * smoothstep(0.020 * hurt, 0.0, d) * step(0.0, d) * smoothstep(0.25, 0.75, hurt);
+            albedo = mix(albedo, albedo * vec3(1.10, 0.62, 0.56), sore * mix(0.45, 0.75, hurt));
+            albedo = mix(albedo, vec3(0.150, 0.016, 0.012), max(cut, run * 0.55));
+            albedo = mix(albedo, vec3(0.42, 0.045, 0.030), smoothstep(-deep * 0.35, -deep * 0.8, d) * cut * 0.8);
+            gloss += 0.45 * cut * hurt;
+        }
     } else if (vStuff == EYE) {
         float side = r.x > 0.0 ? 1.0 : -1.0;
         vec2 whole = vec2(abs(r.x) - EYE_AT.x, r.y - CHIN.y - EYE_AT.y), e = whole - vec2(P.face.x * side, P.face.y) * vec2(0.0052, 0.0034);
@@ -210,6 +232,8 @@ void main() {
         albedo = mix(albedo, albedo * vec3(0.84, 0.68, 0.50), smoothstep(0.35, 0.75, fbm(slant * flat_ * 9.0 + 3.0)) * 0.55);
         albedo = mix(albedo, albedo * 0.5 + vec3(0.02, 0.012, 0.006), smoothstep(0.6, 0.85, fbm(flat_ * 14.0 + 31.0)) * 0.6);
         gloss = 0.07, power = 14.0;
+        float hurt = fract(P.look.y);
+        if (hurt > 0.15) albedo = mix(albedo, vec3(0.155, 0.022, 0.015), 0.85 * smoothstep(0.0, 0.10, hurt * 0.34 - 0.16 * noise(flat_ * 40.0) - 1.6 * length((r - vec3(P.origin.w > 0.5 ? -0.045 : 0.045, 0.66, 0.09)) * vec3(1.0, 0.55, 0.6))));     // what has soaked into the hide
         if (vStuff == PIGMENT) albedo *= 0.86 + 0.3 * smoothstep(0.35, 0.65, noise(flat_ * vec2(60.0, 240.0)));
     } else if (vStuff == BONE) {
         albedo *= 0.72 + 0.4 * noise(flat_ * vec2(120.0, 420.0));
