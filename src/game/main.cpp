@@ -48,7 +48,7 @@ Studio mode renders pictures without opening a window:
   --focus NAME     ... or on the first thing of that kind, e.g. Tree, Hearth, Mammoth, "Fish shoal"
   --select         ... and it is chosen; --talk: and answers an order; --select-tribe: everybody is
   --work           ... or on somebody hard at work, combined with --focus: at work on such a thing
-  --zoom H         world units from top to bottom, default 17
+  --zoom H         world units from top to bottom, default 15
   --frames N       save N pictures FILE-000.png, FILE-001.png ... 2 ticks apart
   --film           ... instead 30 pictures a second, smoothly, for making a video
   --wav FILE.wav   the sound that belongs to those pictures
@@ -182,7 +182,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     }
     sim::World world = saved ? std::move(saved->world) : sim::World(seed, landOf(args));
     const glm::vec2 frame = args.pair("--frame", ',', {1.6f, 0.8f});
-    const double nearest = args.has("--portrait") ? frame.x : std::min(args.number("--zoom", 17), args.number("--glide", 1e9));
+    const double nearest = args.has("--portrait") ? frame.x : std::min(args.number("--zoom", Camera{}.height), args.number("--glide", 1e9));
     const Models models = buildModels(size.y / nearest > kPortraitPixels ? Fine::All : args.has("--no-hud") ? Fine::None : Fine::Busts);
     Scene scene(world, models);
     Renderer renderer(gpu, world, models);
@@ -208,7 +208,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     for (int i = 0; i < static_cast<int>(args.number("--ticks", 0)); ++i) step();
 
     if (args.has("--wav")) sounds.emplace(mixer, 1);
-    cam.height = static_cast<float>(args.number("--zoom", 17));
+    cam.height = static_cast<float>(args.number("--zoom", Camera{}.height));
     cam.target = campOf(world, 1);
     const std::string kind = args.text("--focus");
     sim::Id star;

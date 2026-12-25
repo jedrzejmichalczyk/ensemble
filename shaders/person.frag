@@ -174,7 +174,7 @@ void main() {
         } else streak += 0.4;
         streak = clamp(streak, 0.0, 1.8);
         albedo *= mix(1.0, streak, 0.85) * mix(0.40, 1.06, smoothstep(0.1, 0.9, open));
-        if (vStuff == FUR && P.params.w == 0.0 && r.y < 0.84 && r.z < -0.045 && r.y > 0.27) {    // the tribe's sign across the back of the cape
+        if (vStuff == FUR && r.y < 0.84 && r.z < -0.045 && r.y > 0.27) {    // the tribe's sign across the back of the cape, or of the coat
             float wave = r.y + 0.012 * sin(r.x * 55.0), bands = min(abs(wave - 0.43) - 0.026, min(abs(wave - 0.365) - 0.010, abs(wave - 0.495) - 0.010));
             float sign_ = min(bands, print((r.xy - vec2(0.0, 0.625)) / 2.1) * 2.1);
             albedo = mix(albedo, P.dye[PIGMENT].rgb * (0.25 + 0.60 * streak) * mix(0.5, 1.0, open), (1.0 - smoothstep(-0.004, 0.004, sign_ + (streak - 1.0) * 0.012)) * 0.85);
@@ -191,9 +191,12 @@ void main() {
     } else if (vStuff == WET) {
         gloss = 0.9, power = 60.0, rough = 0.2, rim = 0.2;
     } else if (vStuff == HIDE || vStuff == PIGMENT) {
-        vec3 weave = noised(flat_ * 95.0), crease = noised(flat_ * 32.0 + 11.0);
-        n = normalize(n + (F.right.xyz * (weave.y * 0.10 + crease.y * 0.10) + F.up.xyz * (weave.z * 0.10 + crease.z * 0.10)) * max(close, 0.3));
-        albedo *= (0.82 + 0.30 * weave.x + 0.10 * crease.x) * mix(0.50, 1.0, smoothstep(0.1, 0.9, open));
+        // hide falls in long folds, wears thin and dark where hands and straps rub it, and shows how it was scraped
+        mat2 slant = mat2(0.91, 0.41, -0.41, 0.91);
+        vec3 weave = noised(slant * flat_ * 95.0), crease = noised(slant * flat_ * vec2(46.0, 13.0) + 11.0), scrape = noised(transpose(slant) * flat_ * vec2(60.0, 340.0));
+        n = normalize(n + (F.right.xyz * (weave.y * 0.05 + crease.y * 0.13) + F.up.xyz * (weave.z * 0.05 + crease.z * 0.05 + scrape.z * 0.03)) * max(close, 0.3));
+        albedo *= (0.74 + 0.20 * weave.x + 0.16 * crease.x + 0.12 * scrape.x) * mix(0.50, 1.0, smoothstep(0.1, 0.9, open));
+        albedo = mix(albedo, albedo * vec3(0.84, 0.68, 0.50), smoothstep(0.35, 0.75, fbm(slant * flat_ * 9.0 + 3.0)) * 0.55);
         albedo = mix(albedo, albedo * 0.5 + vec3(0.02, 0.012, 0.006), smoothstep(0.6, 0.85, fbm(flat_ * 14.0 + 31.0)) * 0.6);
         gloss = 0.07, power = 14.0;
         if (vStuff == PIGMENT) albedo *= 0.86 + 0.3 * smoothstep(0.35, 0.65, noise(flat_ * vec2(60.0, 240.0)));
@@ -203,7 +206,7 @@ void main() {
     }
     if (vStuff < PELT) albedo *= mix(0.80, 1.10, smoothstep(0.05, 1.00, r.y));        // painted lightest where one looks first: the face
     vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.40)) * P.look.w * mix(1.45, 1.0, close);      // small figures are lifted out of the dark ground
-    if (vStuff != EYE && vStuff != SKIN) matter = settleSnow(matter, n.y, r.xz * 6.0 + r.y, 0.55);
+    if (vStuff != EYE && vStuff != SKIN) matter = mix(matter, settleSnow(matter, n.y, r.xz * 6.0 + r.y, 0.55), smoothstep(0.075, 0.105, length(r - CHIN - vec3(0.0, 0.085, 0.045))));       // none in the hood
 
     // Light. Flesh lets some of it through, so its shadows are warm and their edges red.
     vec3 sunDir = F.sunDir.xyz, sun = F.sunColor.rgb;

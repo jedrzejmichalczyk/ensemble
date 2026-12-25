@@ -686,6 +686,8 @@ void ivory(Work& w, Build build) {
         }
 }
 
+constexpr vec3 kBrown(0.52f, 0.41f, 0.34f);          // winter furs are the brown of the bear, set off by pale wolf hair: they have to stand out against the snow
+
 // The hair outside, a second skin with the hair inside under it: the warmest thing people ever made before houses.
 void coat(Work& w, Build build) {
     const Tailor t{build, build == Build::Child ? 0.016f : 0.0185f, build == Build::Child ? 0.330f : build == Build::Woman ? 0.300f : 0.330f, 0.040f, -0.002f};
@@ -699,17 +701,17 @@ void coat(Work& w, Build build) {
         [&](vec3 p, vec3 n, Paint& a) {
             t.bones(p, a), a.stuff = static_cast<int>(Stuff::Fur), a.ink = 0.7f;
             const float low = t.sleeve(p) ? 0.5f * step01(0.0f, 0.9f, t.reach(p)) : t.fall(p);
-            a.color = glm::mix(vec3(1.0f), vec3(0.74f, 0.68f, 0.63f), low) * (n.y < -0.85f ? 0.35f : 1.0f);
+            a.color = kBrown * glm::mix(vec3(1.0f), vec3(0.74f, 0.68f, 0.63f), low) * (n.y < -0.85f ? 0.35f : 1.0f);
         });
-    fur(w, from, build == Build::Child ? 1100 : 1900, 0.030f, 0.0070f, 71, down, vec3(0.70f), vec3(1.10f));
+    fur(w, from, build == Build::Child ? 1100 : 1900, 0.030f, 0.0070f, 71, down, kBrown * 0.72f, kBrown * 1.18f);
     // inlaid bands of dyed skin, and long wolf hair at the cuffs and the hem
     const vec3 lo = t.lo(), hi = t.hi();
-    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.052f; }, 0.0130f, 0.0095f, Stuff::Pigment, vec3(0.95f), {-0.22f, lo.y, -0.22f}, {0.22f, t.hem + 0.10f, 0.22f});
-    band(w, t, true, [&](vec3 p) { return p.y > 0.60f && std::abs(p.x) > std::max(t.r.shoulder.x - 0.01f, armpit(p.y, t.r, of(build).limb) + std::max(0.004f, w.cell() * 0.6f)) ? glm::dot(vec3(std::abs(p.x), p.y, p.z) - glm::mix(t.r.shoulder, t.r.elbow, 0.46f), glm::normalize(t.r.elbow - t.r.shoulder)) : 1.0f; }, 0.0135f, 0.0095f, Stuff::Pigment, vec3(0.95f), {lo.x, 0.68f, -0.10f}, {hi.x, 0.84f, 0.10f});
+    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.066f; }, 0.0230f, 0.0095f, Stuff::Pigment, vec3(0.95f), {-0.22f, lo.y, -0.22f}, {0.22f, t.hem + 0.10f, 0.22f});
+    band(w, t, true, [&](vec3 p) { return p.y > 0.60f && std::abs(p.x) > std::max(t.r.shoulder.x - 0.01f, armpit(p.y, t.r, of(build).limb) + std::max(0.004f, w.cell() * 0.6f)) ? glm::dot(vec3(std::abs(p.x), p.y, p.z) - glm::mix(t.r.shoulder, t.r.elbow, 0.46f), glm::normalize(t.r.elbow - t.r.shoulder)) : 1.0f; }, 0.0210f, 0.0095f, Stuff::Pigment, vec3(0.95f), {lo.x, 0.68f, -0.10f}, {hi.x, 0.84f, 0.10f});
     const size_t trim = w.mark();
-    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.016f; }, 0.0100f, 0.0060f, Stuff::Fur, vec3(0.55f), {-0.22f, lo.y, -0.22f}, {0.22f, t.hem + 0.06f, 0.22f});
+    band(w, t, false, [&](vec3 p) { return p.y - t.hemAt(p) - 0.016f; }, 0.0100f, 0.0060f, Stuff::Fur, vec3(0.75f), {-0.22f, lo.y, -0.22f}, {0.22f, t.hem + 0.06f, 0.22f});
     band(w, t, true, [&](vec3 p) { return t.sleeve(p) || p.y > 0.60f ? (t.reach(p) - 0.77f) * 0.19f : 1.0f; }, 0.0080f, 0.0060f, Stuff::Fur, vec3(0.55f), {lo.x, 0.48f, -0.10f}, {hi.x, 0.60f, 0.12f});
-    fur(w, trim, 620, 0.040f, 0.0066f, 77, [&](vec3 p, vec3 n) { return down(p, n) + n * 0.40f; }, vec3(0.42f), vec3(0.95f));
+    fur(w, trim, 620, 0.040f, 0.0066f, 77, [&](vec3 p, vec3 n) { return down(p, n) + n * 0.40f; }, vec3(0.62f), vec3(1.20f));
     // a belt over it all, and a toggle at the throat
     band(w, t, false, [&](vec3 p) { return p.y - 0.585f - 0.05f * p.z; }, 0.0105f, 0.0110f, Stuff::Hide, vec3(0.42f, 0.32f, 0.26f), {-0.20f, 0.54f, -0.18f}, {0.20f, 0.63f, 0.18f});
     if (build == Build::Child) return;
@@ -723,7 +725,7 @@ void hood(Work& w, bool up) {
     const auto at = [](float x, float y, float z) { return kChin + vec3(x, y, z); };
     Clay c;
     c.bone(Head).melt(0.030f);
-    const auto paint = [&](vec3 p, vec3, Paint& a) { bind(a, Head, Chest, up ? 0.10f + 0.90f * step01(0.885f, 0.985f, p.y) : 0.10f), a.stuff = static_cast<int>(Stuff::Fur), a.color = vec3(0.95f), a.ink = 0.7f; };
+    const auto paint = [&](vec3 p, vec3, Paint& a) { bind(a, Head, Chest, up ? 0.10f + 0.90f * step01(0.885f, 0.985f, p.y) : 0.10f), a.stuff = static_cast<int>(Stuff::Fur), a.color = kBrown, a.ink = 0.7f; };
     if (up) {
         c.ball(at(0, 0.128f, -0.030f), {0.0960f, 0.0960f, 0.1040f});
         c.ball(at(0, 0.075f, -0.010f), {0.0900f, 0.0950f, 0.0900f});
@@ -737,7 +739,7 @@ void hood(Work& w, bool up) {
                 const float in = glm::length((q - vec3(0, 0.092f, 0.024f)) / vec3(0.0760f, 0.0950f, 0.1000f)) - 1;
                 return std::max({d, -in * 0.076f, (p.z - mouth.z) * 0.9f + 0.10f * (p.y - mouth.y)});
             }, paint);
-        fur(w, from, 900, 0.026f, 0.0068f, 81, [&](vec3 p, vec3 n) { return p.z > 0.045f + kChin.z || glm::dot(n, p - at(0, 0.092f, 0.024f)) < 0 ? vec3(0) : n * 0.15f + vec3(p.x * 1.5f, -0.75f, -0.55f); }, vec3(0.70f), vec3(1.10f));
+        fur(w, from, 900, 0.026f, 0.0068f, 81, [&](vec3 p, vec3 n) { return p.z > 0.045f + kChin.z || glm::dot(n, p - at(0, 0.092f, 0.024f)) < 0 ? vec3(0) : n * 0.15f + vec3(p.x * 1.5f, -0.75f, -0.55f); }, kBrown * 0.75f, kBrown * 1.2f);
         const size_t ruff = w.mark();
         engine::cover(w.s, c, at(-0.13f, -0.05f, 0.0f), at(0.13f, 0.24f, 0.10f), w.close ? 0.0050f : w.tiny ? 0.0130f : 0.0085f,
             [&](vec3 p, float) { return glm::length(vec2(rim(p) * 0.086f, p.z - mouth.z + 0.10f * (p.y - mouth.y))) - 0.0150f; }, [&](vec3 p, vec3 n, Paint& a) { paint(p, n, a), a.color = vec3(0.46f), a.ink = 0; });

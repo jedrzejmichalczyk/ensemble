@@ -50,7 +50,7 @@ struct Ghost {                          // building being placed
     bool allowed = false;
 };
 
-constexpr float kBigness = 1.26f;       // people are drawn larger than life, so that they read first
+constexpr float kBigness = 1.42f;       // people are drawn larger than life, so that they read first
 
 struct ViewState {                      // what the player is doing, for markers
     int player = 1;

@@ -274,7 +274,7 @@ struct Outline { vec2 foot, head; float reach; };
 Outline outline(const World& w, const Scene& scene, const Camera& cam, const Entity& e) {
     float tall = 0.9f, wide = 0.5f;
     switch (e.type) {
-        case Type::Gatherer: case Type::Hunter: tall = 1.1f; wide = 0.45f; if (e.downed()) tall = 0.3f; break;
+        case Type::Gatherer: case Type::Hunter: tall = 0.95f * kBigness; wide = 0.40f * kBigness; if (e.downed()) tall = 0.3f; break;
         case Type::Tree: tall = e.felled() ? 0.3f : 3.4f; wide = 0.55f; break;
         case Type::Mammoth: tall = 1.6f; wide = 0.9f; break;
         case Type::Bear: case Type::Lion: tall = 0.8f; wide = 0.6f; break;
