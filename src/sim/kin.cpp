@@ -30,8 +30,8 @@ std::string number(int n) {
     return n < 13 ? words[n] : std::to_string(n);
 }
 std::string beasts(Type t, int n) {
-    const std::string many = t == Type::Wolf ? "wolves" : t == Type::Lion ? "cave lions" : t == Type::Bear ? "cave bears" : t == Type::Mammoth ? "mammoths" : "deer";
-    const std::string one = t == Type::Wolf ? "a wolf" : t == Type::Lion ? "a cave lion" : t == Type::Bear ? "a cave bear" : t == Type::Mammoth ? "a mammoth" : "a deer";
+    const std::string many = t == Type::Wolf ? "wolves" : t == Type::Lion ? "cave lions" : t == Type::Bear ? "cave bears" : t == Type::Mammoth ? "mammoths" : t == Type::Seal ? "seals" : "deer";
+    const std::string one = t == Type::Wolf ? "a wolf" : t == Type::Lion ? "a cave lion" : t == Type::Bear ? "a cave bear" : t == Type::Mammoth ? "a mammoth" : t == Type::Seal ? "a seal" : "a deer";
     return n == 1 ? one : number(n) + " " + many;
 }
 std::string offspring(const Player& p, int life, bool namedOnes) {   // "Ibi and Reva", or "four"
@@ -95,6 +95,7 @@ std::string told(const Player& p, int life, const Moment& m) {
         case Moment::Painted: return "Painted what happened on the wall";
         case Moment::Gift: return m.times > 1 ? "Carried gifts to the neighbours" : "Carried a gift to the neighbours";
         case Moment::Ran: return m.times > 1 ? "Lost heart and ran, more than once" : "Lost heart and ran";
+        case Moment::North: return "Walked north to " + landName(m.who);
     }
     return "";
 }

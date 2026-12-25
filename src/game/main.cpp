@@ -89,7 +89,7 @@ Studio mode renders pictures without opening a window:
                    tiles, down, up, right, click, shift, noshift, and a number of ticks to wait
   --title          the opening screen
   --fine           with --title or --tableau: people sculpted as finely as for a portrait
-  --tableau NAME   one of the great moments: cave, morning, leaving, winter, strangers, hunt, hands, goodland, coldhearth
+  --tableau NAME   one of the great moments: cave, morning, leaving, winter, strangers, hunt, hands, goodland, coldhearth, north, dark, sun
   --age S          ... S seconds after the curtain rose; it begins as a drawing on the rock
   --wav FILE.wav   ... and its music, --seconds long
   --load GAME      ... as the last picture of this game, which has to be about to end; --said S seconds after the last word began
@@ -151,8 +151,13 @@ void play(const std::string& script, Hud& hud, sim::World& world, const Scene& s
 }
 
 glm::vec2 campOf(const sim::World& w, int p) {
+    if (const sim::Entity* fire = w.campOf(p)) return {fire->pos.x.toFloat(), fire->pos.y.toFloat() + 1};
+    glm::vec2 sum(0);
+    float n = 0;
+    if (w.north())                          // they have only just come, and have no fire yet
+        for (const sim::Entity& e : w.entities()) if (e.owner == p && sim::isHuman(e.type)) sum += glm::vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), ++n;
     const sim::Tile t = w.map().start[p];
-    return {static_cast<float>(t.x) + 0.5f, static_cast<float>(t.y) + 1.5f};
+    return n > 0 ? sum / n : glm::vec2(static_cast<float>(t.x) + 0.5f, static_cast<float>(t.y) + 1.5f);
 }
 
 sim::Land landOf(const Args& args) { return args.has("--crossing") ? sim::Land::Crossing : sim::Land::Valley; }
@@ -180,6 +185,7 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
         hud.update(world, scene, cam, static_cast<float>(args.number("--said", 15)));
     }
     const Uint64 before = SDL_GetPerformanceCounter();
+    show.newGame(0, static_cast<int>(args.number("--north", 1)));
     show.rehearse(which, static_cast<float>(args.number("--age", 9)));
     SDL_Log("%s: %.2f s", nameOf(which), static_cast<double>(SDL_GetPerformanceCounter() - before) / static_cast<double>(SDL_GetPerformanceFrequency()));
     if (args.has("--wav")) {                    // its music, from the curtain on
@@ -560,13 +566,13 @@ bool wantsPortraits() {
 }
 
 // Where the player was looking, and which of the great moments have been.
-std::vector<uint8_t> packView(const Camera& cam, uint8_t seen) {
+std::vector<uint8_t> packView(const Camera& cam, uint16_t seen) {
     std::vector<uint8_t> out;
     for (float f : {cam.target.x, cam.target.y, cam.height}) {
         const auto v = static_cast<uint32_t>(f * 1000);
         for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
     }
-    out.push_back(seen);
+    for (int i = 0; i < 2; ++i) out.push_back(static_cast<uint8_t>(seen >> (8 * i)));
     return out;
 }
 void unpackView(const std::vector<uint8_t>& in, Camera& cam) {
@@ -634,6 +640,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         Pointer pointer;
         const bool scenes = !stopAfter || args.has("--scenes");
         bool introduce = false;             // a new valley deserves a first look
+        bool moved = false;                 // the tribe has gone on to the next land
 
         while (!leave) {  // one turn of this loop is one valley
             const bool resumed = next.has_value();
@@ -651,18 +658,22 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             sim::Bot rival(2);
             Camera cam;
             cam.target = campOf(world, 1);
-            show.newGame(next && next->extra.size() > 12 ? next->extra[12] : 0);
+            show.newGame(next && next->extra.size() > 13 ? static_cast<uint16_t>(next->extra[12] | next->extra[13] << 8) : 0, world.north());
             if (next) {
                 rival.remember(next->rival);
-                unpackView(next->extra, cam);
+                if (!moved) unpackView(next->extra, cam), hud.note(world, "Everything is as you left it");
                 next.reset();
-                hud.note(world, "The valley is as you left it");
             }
             hud.mornings = shelf.labels;
+            if (moved) {                        // the first thing said in the new land, behind a picture of the way there
+                hud.onTick(world), sounds.onEvents(world, cam);
+                world.clearEvents();
+                if (hud.scenes && scenes) show.begin(Tableau::North, false, true);
+            }
             if (title) hud.showTitle(!shelf.order(true).empty());
             else if (introduce && land == sim::Land::Valley && hud.scenes && scenes) show.begin(Tableau::Morning, false, true);
             else if (!resumed && land == sim::Land::Crossing && !stopAfter) hud.showElders();
-            introduce = false;
+            introduce = moved = false;
             bool begun = !title, over = false, home = false;
             Hud::Wish wish = Hud::Wish::None;
             DrawList list;
@@ -709,7 +720,13 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 for (int n = 0; owed >= tick; owed -= tick) {
                     if (++n > 14) { owed = 0; break; }  // slow machine: slow the game down rather than spiral
                     rival.think(world);
+                    const int north = world.north();
                     world.tick();
+                    if (world.north() != north) {       // another land: everything that looks at it begins anew
+                        next = sim::Saved{std::move(world), {}, packView(cam, show.seen)};
+                        over = moved = true;
+                        break;
+                    }
                     scene.onEvents(world);
                     hud.onTick(world);
                     show.onEvents(world, 1);
@@ -724,6 +741,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                         hud.mornings = shelf.labels;
                     }
                 }
+                if (moved) break;
                 if ((mapsAge += dt) > 0.05) {
                     renderer.updateMaps(world, 1, hud.view().revealAll);
                     mapsAge = 0;

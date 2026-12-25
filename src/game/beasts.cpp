@@ -36,7 +36,9 @@ const Species& speciesOf(Type t) {
     static const Species lion{Beast::Lion, Wear::Lion, 0.48f, 1.00f, 0.60f, 0.08f, 0.85f, 1.00f, 1.50f, 1.20f, 0.13f, 1.15f};
     static const Species bear{Beast::Bear, Wear::Bear, 0.57f, 1.05f, 0.65f, 0.09f, 0.60f, 0.85f, 1.40f, 1.20f, 0.22f, 1.6f};
     static const Species mammoth{Beast::Mammoth, Wear::Mammoth, 1.16f, 1.70f, 0.72f, 0.16f, 0.0f, 0.16f, 0.40f, 1.00f, 0.42f, 3.0f};
+    static const Species seal{Beast::Seal, Wear::Seal, 0.15f, 0.34f, 0.60f, 0.015f, 0.0f, 0.0f, 1.0f, 1.0f, 0.15f, 0.8f};
     switch (t) {
+        case Type::Seal: return seal;
         case Type::Wolf: return wolf;
         case Type::Lion: return lion;
         case Type::Bear: return bear;
@@ -186,6 +188,19 @@ class Beasts : public Part {
                 pose.sway = std::sin(p) * 0.05f * walk;
                 pose.headYaw += std::sin(p) * 0.09f * walk;
             }
+        }
+
+        // --- a seal: humps along on its belly; lies there, scratches, lifts its head to look and lets it sink again
+        if (e.type == Type::Seal) {
+            const float cycle = std::fmod(t, 6.5f + 3 * vary(e, 6)), up = ramp(cycle, 0.0f, 0.5f) * (1 - ramp(cycle, 2.4f, 3.2f)) * rest;
+            pose = {};
+            pose.offset.y = (std::abs(std::sin(p)) * 0.05f + std::max(0.0f, breath) * 0.004f) * walk;
+            pose.arch = -std::cos(p * 2) * 0.22f * walk;
+            pose.pitch = std::sin(p * 2) * 0.09f * walk;
+            pose.headPitch = glm::mix(0.34f, -0.10f, std::max(up, walk));
+            pose.headYaw = std::sin(t * 0.8f) * 0.55f * up;
+            pose.girth = 1 + breath * 0.012f;
+            pose.roll = 0.10f * std::sin(t * 0.21f + vary(e, 7) * 6) * rest;
         }
 
         // --- the hunt: low body, head down, ears back; then the blow

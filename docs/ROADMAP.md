@@ -61,6 +61,8 @@ matters here: others can follow a trail over land.
 5. **The sea:** first a raft across a strait, sailing later.
 6. **Friendship:** gifts (done), trade, marriages between tribes.
 
+The north came in between, because the sentence at the top asked for it. **What comes next is marrying out** (below): with families in the game and lands to go to, other people are what is missing.
+
 The computer plays each step many times before people do. A first target: careless groups nearly always die, careful ones arrive
 about one time in three. A death must be fair: afterwards one should know which decision it was.
 
@@ -76,6 +78,10 @@ leaders show that the plan decides ([numbers](PLAYTESTING.md)). Whether it is te
 
 Missing: people cannot climb steep rock; there are no rivers and no sea; nobody lives beyond the mountains yet, so arriving is the
 end; the rival uses neither boulders nor fire.
+
+**The north** can be played: after every winter a tribe may go on to the next of five lands, from 50 to 78 degrees, each with fewer trees, longer winter nights and more to hunt.
+At the end is a coast with seals. Stone lamps burn fat, bones build and burn. Reaching the last land and living through its winter is an ending, and one can go on playing after it.
+The computer shows that preparation decides ([numbers](PLAYTESTING.md#what-the-north-should-be-like)). Nobody else lives beyond the last trees yet.
 
 **The web version** is an experiment. It becomes official, for Chrome and Edge on Windows and Mac, once SDL 3.6 is released and the game
 runs at about 60 pictures a second on an ordinary computer and 30 on a laptop without a graphics card of its own. The desktop
@@ -93,23 +99,17 @@ air pass, the length of the grass and the four samples of anti-aliasing.
 
 ## Ideas kept for later
 
-- **A north.** The further north, the colder: longer winters, fewer trees, in the end none. But there are the great herds, ivory, and by the sea
-  seals. How far do you dare to go, and what do you burn there?
-- **Fat and oil: eat it or burn it.** A hollow stone with a wick of moss first, a small light under a roof; then lamps that melt snow
-  and dry clothes; by the sea seals, and oil enough to warm a house. It only makes sense once firewood is scarce in winter. Stone lamps
-  that burned fat are known from the Ice Age ([sources](HISTORY.md#stories-music-and-pictures-mixed)). The Inuit, a people of our own time and no window into
-  the Ice Age, heated, cooked and melted snow with [seal oil](https://en.wikipedia.org/wiki/Qulliq), while those who lived inland on
-  caribou [hardly knew the lamp](https://en.wikisource.org/wiki/The_Caribou_Eskimos/Part_1/Chapter_2) and cooked over small fires.
 - **Bonds** are begun: families, couples, a life story for everybody, and grief for those whose dead they are. Still open: one real strength and one weakness each, elders who teach.
-- **Marrying out.** The key to other people. Nobody pairs with their own kin, so a small tribe runs out of partners after two generations and needs its
+- **Marrying out: the next key step.** Nobody pairs with their own kin, so a small tribe runs out of partners after two generations and needs its
   neighbours: gifts first, then a meeting, then a son or a daughter who goes over to them, or comes. From then on there are cousins in the other camp: they warn, they take people in, and a
-  raid on them costs both sides. The people of Sunghir seem to have lived like that 34,000 years ago ([sources](HISTORY.md#families-mixed)).
+  raid on them costs both sides. It also decides who can go north: a tribe that leaves everybody behind has nobody to marry, unless some of the others come along or somebody lives up there. The people of Sunghir seem to have lived like that 34,000 years ago ([sources](HISTORY.md#families-mixed)).
 - **Burial and memory** are done: a cave wall, graves with ochre, beads and spears. Still open: scavengers that come for the unburied, giving the fallen back to the neighbours.
 - **A ring of mammoth bones**, as at Kostenki: the great work of a tribe, raised over several winters, where neighbours meet.
 - **Ornaments and gifts** are done. Still open: marriages between the tribes, trade, neighbours who come to help against beasts or strangers.
 - **Seasons that move animals.** Done in part: plants have their seasons and herds pass in autumn. Still open: rivers that
   freeze over, and herds that one can follow.
 - **People who learn by doing.** Nobody is born a gatherer or a hunter: whoever tracks, digs or knaps gets better at it.
+- **More of the north:** dogs and sledges, houses of snow, clothes that get wet and have to be dried over a lamp, northern lights, whales on the beach.
 - Ice that carries people and breaks under a mammoth; climbing with ropes.
 - **More from the earth:** good flint from shafts, clay and ochre dug from a bank, a cave mouth closed with a wall. A rival who drives
   deer along fences, and one that comes with ladders.

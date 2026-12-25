@@ -22,10 +22,13 @@ namespace {
 const char* kHelp = R"(Ensemble playtest
 
   playtest new GAME [seed] [crossing] [gentle]  start a match, saved in the file GAME; or a journey over the mountains.
+  playtest new GAME seed north 1..4 [gentle]    start further north: 58, 66, 72 or 78 degrees
                                     gentle: winter fires eat a third of the wood
   playtest GAME "order; order; ..." carry out orders, then report
   playtest replay MATCH [tick GAME] play back a recorded match (the game keeps last.match beside its saves) and check
                                     that it goes the same way; or stop at a tick and save that moment as GAME
+  playtest north [seeds] [from] [rash]   a computer tribe that goes further north once it is ready for it: how far it
+                                    comes. rash: after every winter, ready or not
   playtest balance [seeds] [days] [peaceful|generous]   computer against computer, many matches, statistics
   playtest cross [seeds] [each]     groups led well and badly over the mountains: who arrives, who dies, of what
 
@@ -64,6 +67,9 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   paint                  somebody paints the greatest deed not painted yet, in your cave or on the spirit pole (5 fat)
   hunter                 teach a gatherer the spear at the lodge
   learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling, palisades
+  north food|wood        leave for the next land, colder and barer: after a winter lived through here, in the thaw or in summer.
+                         All come along with what they can carry. Then: build all hearth x,y
+  lamps                  whether the stone lamps may burn the fat, or it is kept for eating; again: the other way round
   pack food|wood|light   in a crossing: break camp and march. Stores are on people's backs then: loads slow and tire them, and
                          only a campfire or a new hearth can be built. Everybody must reach the good land
   rally x,y              where the hearth and the lodge send new people
@@ -103,8 +109,8 @@ constexpr Named kThings[] = {
     {"hut", Type::Hut}, {"rack", Type::DryingRack}, {"stockpile", Type::Stockpile}, {"campfire", Type::Campfire}, {"lodge", Type::Lodge}, {"hearth", Type::Hearth}, {"cave", Type::Cave},
     {"frame", Type::HideFrame}, {"workshop", Type::Workshop}, {"smokehouse", Type::Smokehouse}, {"bonehouse", Type::BoneHouse}, {"pole", Type::SpiritPole},
     {"pit", Type::StoragePit}, {"trap", Type::TrapPit}, {"roast", Type::RoastPit}, {"earthhouse", Type::EarthHouse}, {"fence", Type::Fence}, {"palisade", Type::Palisade}, {"gate", Type::Gate}, {"ditch", Type::Ditch}, {"level", Type::Level},
-    {"deer", Type::Deer}, {"wolf", Type::Wolf}, {"lion", Type::Lion}, {"bear", Type::Bear}, {"mammoth", Type::Mammoth}, {"boulder", Type::Boulder}};
-constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage", "coats", "boots", "shields", "picks", "harpoons", "flute", "figures", "grindstone", "boiling", "palisades"};
+    {"deer", Type::Deer}, {"wolf", Type::Wolf}, {"lion", Type::Lion}, {"bear", Type::Bear}, {"mammoth", Type::Mammoth}, {"seal", Type::Seal}, {"boulder", Type::Boulder}};
+constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage", "coats", "boots", "shields", "picks", "harpoons", "flute", "figures", "grindstone", "boiling", "palisades", "lamps"};
 
 Type typeNamed(const std::string& s) {
     for (const Named& n : kThings) if (s == n.word) return n.type;
@@ -229,10 +235,13 @@ struct Game {
                 case Event::Tumbled: if (e.value > 0) s = nameOf(e.target) + " falls and is hurt by " + std::to_string(e.value); break;
                 case Event::StormComing: s = "! clouds gather over the heights: a storm until late evening"; bad = true; break;
                 case Event::ColdEmbers: s = "! the embers have died, a new fire takes five times as long"; bad = true; break;
+                case Event::North: s = "*** you have walked to " + landName(e.value) + ", " + std::to_string(kNorth[e.value].latitude) + " degrees north. Build a hearth: the elders point to " + at(e.at); bad = true; break;
+                case Event::Endured: s = "*** THE SUN IS BACK OVER THE END OF THE LAND. " + std::to_string(e.value) + " PEOPLE HAVE LIVED THROUGH THE LONG NIGHT ***"; bad = true; break;
+                case Event::NoFat: if (quietAll(e, 600)) s = "! the last fat is in the lamps"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 4", "the ground is frozen, digging takes four times as long unless a campfire burns close by", "no mother for a child now: each has a small one in her arms, or there is no couple"};
-                    static_assert(std::size(why) == static_cast<size_t>(Deny::Parents) + 1);
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 4", "the ground is frozen, digging takes four times as long unless a campfire burns close by", "no mother for a child now: each has a small one in her arms, or there is no couple", "first live through a winter here", "too late in the year, leave in the thaw or in summer", "somebody cannot walk, or a child is ill"};
+                    static_assert(std::size(why) == static_cast<size_t>(Deny::Helpless) + 1);
                     s = std::string(e.value == static_cast<int>(Deny::Far) || e.value == static_cast<int>(Deny::Frozen) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
@@ -337,6 +346,20 @@ struct Game {
             if (what != "food" && what != "wood" && what != "light") return fail("pack food, wood or light");
             w.apply({.kind = Command::Pack, .player = kMe, .units = {b->id}, .type = what == "food" ? Type::BerryBush : what == "wood" ? Type::Tree : Type::None});
             hear();
+            return;
+        }
+        if (verb == "north") {
+            in >> what;
+            const Entity* b = mine(Type::Hearth);
+            if (!b) return fail("there is no hearth to leave");
+            if (what != "food" && what != "wood") return fail("north food, or north wood: that is what the packs are filled with");
+            w.apply({.kind = Command::North, .player = kMe, .units = {b->id}, .type = what == "food" ? Type::BerryBush : Type::Tree});
+            hear();
+            return;
+        }
+        if (verb == "lamps") {
+            w.apply({.kind = Command::Lamps, .player = kMe});
+            news += w.player(kMe).saveFat ? "  the fat is kept for eating\n" : "  the lamps may burn fat\n";
             return;
         }
         if (verb == "life") {                                       // LIFE NAME: what they have been through
@@ -750,6 +773,50 @@ int balance(int seeds, int days, bool peaceful, bool generous) {
     return 0;
 }
 
+// --- further and further north --------------------------------------------------------------------------
+
+// Tribes that go on whenever they can: how many reach each land, and how many are left when its winter is over.
+int north(int seeds, int from, bool rash) {
+    struct Land_ { int came = 0, people = 0, through = 0, left = 0, years = 0, wood = 0, food = 0, fat = 0; std::map<std::string, int> ends; };
+    std::vector<std::array<Land_, kFarthest + 1>> all(static_cast<size_t>(seeds));
+    crew(seeds, [&](int s) {
+        World w(static_cast<uint64_t>(s) + 1, Land::Valley, false, from);
+        Bot us(1, false, true, rash ? 2 : 1), them(2);
+        auto& lands = all[static_cast<size_t>(s)];
+        int at = -1;
+        size_t dead = 0;
+        while (w.player(1).alive && w.day() < 6 * 8) {
+            us.think(w);
+            if (w.player(2).alive) them.think(w);
+            const int is = w.north();
+            const Player& p = w.player(1);
+            if (is != at) { at = is, them = Bot(2); ++lands[static_cast<size_t>(is)].came, lands[static_cast<size_t>(is)].people += p.pop; }
+            Land_& l = lands[static_cast<size_t>(is)];
+            for (; dead < p.fallen.size(); ++dead) ++l.ends[fate(p.lives[static_cast<size_t>(p.fallen[dead])].end)];
+            if (w.wintersHere() == 0 && w.day() % 6 == 4 && w.dayTick() == kDayTicks * 3 / 10) l.wood += p.wood, l.food += p.eats(), l.fat += p.parts.fat;
+            if (w.wintersHere() == 1 && !l.through) l.through = 1, l.left = p.pop;
+            l.years = w.wintersHere();
+            if (is == kFarthest && w.wintersHere() > 0) break;
+            w.tick();
+            w.clearEvents();
+        }
+    });
+    std::printf("%-20s %5s  %6s  %7s  %6s  years  when winter came: %5s %5s %4s  killed by\n", "land", "lat.", "came", "people", "lived", "wood", "food", "fat");
+    for (int n = from; n <= kFarthest; ++n) {
+        Land_ t;
+        for (const auto& s : all) {
+            const Land_& l = s[static_cast<size_t>(n)];
+            t.came += l.came, t.people += l.people, t.through += l.through, t.left += l.left, t.years += l.years, t.wood += l.wood, t.food += l.food, t.fat += l.fat;
+            for (const auto& [why, k] : l.ends) t.ends[why] += k;
+        }
+        const int c = std::max(1, t.came);
+        std::printf("%-20s %4d   %3d/%-3d %6.1f   %3d with %4.1f %6.1f %14d %5d %4d ", kNorth[n].name, kNorth[n].latitude, t.came, seeds, double(t.people) / c, t.through, double(t.left) / std::max(1, t.through), double(t.years) / c, t.wood / c, t.food / c, t.fat / c);
+        for (const auto& [why, k] : t.ends) std::printf(" %s %d", why.c_str(), k);
+        std::printf("\n");
+    }
+    return 0;
+}
+
 int replay(const char* file, uint32_t until, const char* to) {
     const std::optional<Journal> j = Journal::read(file);
     if (!j) { std::printf("cannot read %s\n", file); return 1; }
@@ -768,12 +835,13 @@ int main(int argc, char** argv) {
     const std::string first = argv[1];
     if (first == "replay" && argc > 2) return replay(argv[2], argc > 4 ? static_cast<uint32_t>(std::strtoul(argv[3], nullptr, 10)) : UINT32_MAX, argc > 4 ? argv[4] : nullptr);
     if (first == "cross") return cross(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3);
+    if (first == "north") return north(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3 ? std::clamp(std::atoi(argv[3]), 0, kFarthest) : 0, argc > 4);
     if (first == "balance") return balance(argc > 2 ? std::atoi(argv[2]) : 8, argc > 3 ? std::atoi(argv[3]) : 6, argc > 4, argc > 4 && std::string(argv[4]) == "generous");
     const bool fresh = first == "new";
     if (argc < 3) { std::fputs(kHelp, stdout); return 1; }
     const std::string file = fresh ? argv[2] : argv[1];
     std::optional<Game> g;
-    if (fresh) g.emplace(Game{World(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1, argc > 4 && std::string(argv[4]) == "crossing" ? Land::Crossing : Land::Valley, std::string(argv[argc - 1]) == "gentle")});
+    if (fresh) g.emplace(Game{World(argc > 3 ? std::strtoull(argv[3], nullptr, 10) : 1, argc > 4 && std::string(argv[4]) == "crossing" ? Land::Crossing : Land::Valley, std::string(argv[argc - 1]) == "gentle", argc > 5 && std::string(argv[4]) == "north" ? std::clamp(std::atoi(argv[5]), 0, kFarthest) : 0)});
     else {
         std::optional<Saved> s = readSave(file);
         if (!s) { std::printf("cannot read %s\n", file.c_str()); return 1; }

@@ -735,6 +735,35 @@ Art paint(int glyph) {
             a.fill({{30, 44}, {40, 38}, {40, 50}}, 0.6f);
             a.fill({{72, 43}, {62, 37}, {62, 49}}, 0.6f);
             break;
+        case GlLamp:  // a hollow stone, a row of small flames along its rim
+            a.fill({{6, 62}, {94, 60}, {82, 82}, {60, 92}, {36, 91}, {16, 82}}, 3);
+            a.slit({{20, 71}, {50, 75}, {80, 70}}, 1.8f);
+            for (int i = 0; i < 3; ++i) {
+                const float x = 26 + 24 * static_cast<float>(i), tall = i == 1 ? 44.0f : 30.0f;
+                a.fill({{x - 8, 48}, {x - 5, 56 - tall * 0.5f}, {x + 2, 54 - tall}, {x + 8, 56 - tall * 0.4f}, {x + 7, 50}, {x, 55}}, 1.5f);
+            }
+            break;
+        case GlSeal:  // lying on its side of the shore, head up
+            a.line({{16, 72}, {34, 66}, {54, 62}, {70, 50}, {78, 34}}, 7, 11);
+            a.s(40, 68, 58, 66, 15, 15);
+            a.dot(82, 29, 10);
+            a.line({{86, 30}, {95, 34}}, 5.5f, 4);
+            a.hole(85, 26, 2);
+            a.fill({{18, 72}, {2, 58}, {8, 72}, {1, 84}}, 1.5f);
+            a.fill({{60, 72}, {74, 90}, {62, 88}}, 2);
+            a.line({{0, 94}, {30, 92}, {62, 95}, {98, 92}}, 2.2f, 2.2f);
+            break;
+        case GlNorth:  // people on their way, one star over them
+            a.fill({{50, 2}, {54, 17}, {69, 21}, {54, 25}, {50, 40}, {46, 25}, {31, 21}, {46, 17}}, 0.6f);
+            for (int i = 0; i < 3; ++i) {
+                const float x = 20 + 29 * static_cast<float>(i), y = 58 - 4 * static_cast<float>(i);
+                a.dot(x + 3, y, 5.5f);
+                a.line({{x + 2, y + 6}, {x, y + 20}}, 5, 4);
+                a.line({{x, y + 20}, {x - 7, y + 36}}, 3, 1.8f);
+                a.line({{x, y + 20}, {x + 8, y + 34}}, 3, 1.8f);
+                a.line({{x + 10, y + 2}, {x + 7, y + 34}}, 1.3f, 1.3f);
+            }
+            break;
     }
     return a;
 }

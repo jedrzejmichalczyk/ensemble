@@ -24,7 +24,7 @@ enum class Wear : int {  // everything a figure can be put together from
     Cape, Mantle, WolfHood, Teeth, Beads, Feathers,
     Mane, Topknot, Ropes, Braids, Loose, Mop,
     BeardLong, BeardShort,
-    Deer, Antlers, Spikes /* what a doe carries */, Wolf, Lion, Bear, Mammoth,     // whole beasts, see creature.h
+    Deer, Antlers, Spikes /* what a doe carries */, Wolf, Lion, Bear, Mammoth, Seal,     // whole beasts, see creature.h
     Count
 };
 

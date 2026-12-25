@@ -145,10 +145,11 @@ Entity* World::nearestShelter(const Entity& e, bool fireOnly) {
     return best;
 }
 
-bool World::warmRoof(const Entity& hut) const {
+bool World::warmRoof(const Entity& hut, bool lamp) const {
+    if (lamp && lampLit(hut)) return true;
     const int far = hut.type == Type::Cave ? 6 : hut.type == Type::EarthHouse ? 20 : 13;  // embers can be carried into a hut; a cave wants its own fire at the mouth
     for (uint16_t slot : actors_)
-        if (const Entity& f = ents_[slot]; (f.type == Type::Hearth || f.type == Type::Campfire) && f.owner == hut.owner && f.lit() && distance(f.pos, hut.pos) < far) return true;
+        if (const Entity& f = ents_[slot]; (f.type == Type::Hearth || f.type == Type::Campfire) && f.owner == hut.owner && f.lit() && !f.burnt && distance(f.pos, hut.pos) < far) return true;    // burning low on fat it has no embers to spare
     return false;
 }
 
@@ -220,11 +221,11 @@ void World::feel(Entity& e) {
 
     const Player& pl = player(e.owner);
     const Def& d = def(e.type);
-    bool fire = false, roof = false, cosy = false, cave = false;
+    bool fire = false, low = true, roof = false, cosy = false, cave = false;
     for (uint16_t slot : actors_) {
         const Entity& b = ents_[slot];
         if (b.owner != e.owner) continue;
-        if (b.type == Type::Hearth || b.type == Type::Campfire) fire |= b.lit() && distance(b.pos, e.pos) < 5;
+        if (b.type == Type::Hearth || b.type == Type::Campfire) { if (b.lit() && distance(b.pos, e.pos) < (b.burnt ? 3 : 5)) fire = true, low &= b.burnt; }
         else if (b.type == Type::Cave) { if (gap(e.pos, b) < 1.4_fx) { roof = cave = true; cosy |= warmRoof(b); } }
         else if (isRoof(b.type)) { if (b.built() && gap(e.pos, b) < 1.2_fx) { roof = true; cave |= b.type != Type::Hut; cosy |= warmRoof(b); } }
     }
@@ -232,8 +233,8 @@ void World::feel(Entity& e) {
     weary(e, fire, roof || cave);
     if (fire) players_[e.owner].embers = kEmberTicks;
     const int cold = temperature(e.pos);
-    const int chill = std::max(0, 12 - cold) + (wet ? 9 : 0) + (roof || cave ? 0 : (storm(e.pos) * 36).floor());
-    if (fire) e.warmth += 40;
+    const int chill = std::max(0, 12 - cold) + std::max(0, -18 - cold) * 3 + (wet ? 9 : 0) + (roof || cave ? 0 : (storm(e.pos) * 36).floor());
+    if (fire) e.warmth += low ? 12 : 40;
     else if (cosy && !wet) e.warmth += cave || e.within ? 20 : 8;
     else e.warmth += chill ? -(chill * (pl.has(Tech::FurCoats) ? 1 : pl.has(Tech::Furs) ? 2 : 4) / 2 / (cave ? 20 : roof ? 12 : child(e) ? 4 : 5) + 1) : 6;
     e.warmth = std::clamp(e.warmth, 0, kWarm);

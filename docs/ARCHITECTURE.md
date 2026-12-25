@@ -45,6 +45,11 @@ All rules live here. No graphics, no libraries, no floating point.
 - **The march** (`march.cpp`). Stores stay one number for the whole tribe, but without a hearth they are limited by what people can
   carry and slow everybody. Weariness, slipping, falling, embers and arriving are here too, and count only while a tribe is
   marching, so life in a valley is unchanged.
+- **The north** (`north.cpp`, `kNorth` in `defs.h`). Every land is a valley with a number, `Map::north`, which decides how many trees and beasts there are and whether there is a coast. The sun is
+  not a rule but follows from the latitude; the test *sun* works it out. `World::dark()` asks whether the sun is down, `World::night()` whether it is time to sleep: in the far north these are two things.
+  When a tribe goes on, `World::further()` makes the next world and carries people, lives, skills and stores over to it, at the end of a tick. The world moves into the same variable, the journal goes with it, and whoever keeps
+  pointers into a world notices by `north()`. A replay therefore runs through the move without knowing of it.
+- **Lamps and seals** are in `north.cpp` too. A roof has `fuel` like a fire, but only while somebody is inside and it is cold. Seals come up at `Map::holes`, sooner where somebody waits.
 - **High places** are colder, keep their snow all year, and have storms that follow the hour (`seasons.cpp`).
 - **Burial** (`burial.cpp`): the dead stay in the world as `Type::Grave`, and `Entity::rite` says how far the living have come. A grave takes over the slot of the person, so code that runs after harm was done must ask `isHuman` again.
 - **Neighbours** (`neighbours.cpp`): beads, gifts, and `Player::regard`, what one tribe thinks of the other. The computer chieftain reads it before it raids, returns gifts and feeds hungry friends.
@@ -186,6 +191,8 @@ seconds since the curtain rose. They go into the same `DrawList` as the game and
 - `sky.glsl` paints sun, moon, stars, clouds and northern lights behind them.
 - Distance is haze that takes the colour of the sky behind it, and mist lies on the plain (`air.frag`).
 
+*North* is four pictures in one, one for each land (`--tableau north --north 4`).
+
 A new one is an entry in `Tableau`, a function and its `Words` in `theatre.cpp`, a cue in `score.cpp` and a line in `Show::onEvents`. Look at it with
 `ensemble --tableau hunt --age 12 --shot hunt.png`, and listen with `--wav hunt.wav`. Without `--age` it is a drawing on the rock.
 
@@ -225,6 +232,8 @@ Things to know when changing shaders:
 computer. `--focus Mammoth`, `--work --focus Tree --frames 24` and friends point the camera. It is how
 animation is reviewed and how CI checks the renderer. See `--help`.
 
+`--north 3` begins at 72 degrees. Unprepared tribes die there, so for a picture of a winter save a game that a prepared one has reached, and `--load` it with `--both`.
+
 `--do` plays keys and mouse first, for pictures of the interface. `@84,20` is a place in tiles, a number lets ticks pass:
 
 ```
@@ -255,6 +264,6 @@ To film something that happens by itself, first ask when and where: `--diary --b
 ## Tests
 
 `ctest --test-dir build -j` plays whole matches: determinism, felling, fishing, hunting, cooking, fire and
-frost, rescue and mourning, forged commands, raids and loot, saves, and eight maps on which two tribes must live
+frost, rescue and mourning, forged commands, raids and loot, saves, the five lands of the north, moving from one to the next, and eight maps on which two tribes must live
 through their first year. `physics_tests` checks the laws of motion: throws land where they are aimed, nothing gains
 energy or sinks into the ground, two thousand stones thrown about a valley all come to rest. `playtest` lets people and agents play in text; see [PLAYTESTING.md](PLAYTESTING.md).

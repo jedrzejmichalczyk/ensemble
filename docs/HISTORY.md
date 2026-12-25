@@ -61,6 +61,26 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
   [paper](https://pubmed.ncbi.nlm.nih.gov/33830500/) *In the game:* animals killed in winter give a third less, except a
   sleeping bear, and two evenings on lean meat make people ill (see below).
 
+## How far north, and what burned there (finds well supported, daily life not)
+
+- **By the Arctic Circle, nearly 40,000 years ago.** At Mamontovaya Kurya on the river Usa somebody left stone tools and a mammoth tusk with rows of cuts. Whether they were our kind or Neanderthals is not known.
+  [Scientific American](https://www.scientificamerican.com/article/humans-lived-north-of-the/), [overview](https://en.wikipedia.org/wiki/Mamontovaya_Kurya)
+- **At 71 degrees, about 32,000 years ago.** The camps on the river Yana lie where the sun stays down for weeks. The people had tools of ivory and foreshafts of rhinoceros horn.
+  [Pitulko et al. 2004](https://pubmed.ncbi.nlm.nih.gov/14704419/), [overview](https://en.wikipedia.org/wiki/Yana_Rhinoceros_Horn_Site)
+- **At 76 degrees, about 9,000 years ago.** The island of Zhokhov was still dry land then, and its people had dogs that pulled sledges. That is after the Ice Age.
+  [Antiquity](https://cambridge.org/core/services/aop-cambridge-core/content/view/S0003598X19000024)
+- **At 78 degrees** we know of nobody from that time. The last land in the game is our invention.
+- **The sun** goes by the calendar of the sky: beyond the Arctic Circle there is at least one day a year when it does not rise, and the further north, the more
+  ([polar night](https://en.wikipedia.org/wiki/Polar_night), [timeanddate](https://www.timeanddate.com/astronomy/polar-night.html)). *In the game:* the length of every day is worked out from the latitude, on a year of six days. At the Pole itself
+  the night would last half the year, but there is only frozen sea there.
+- **Seal fat as fuel.** Stone lamps that burned fat are known from the Ice Age (see *Stories, music and pictures*). That people of the Stone Age hunted seals for their fat has been argued for the far north of Europe
+  ([Cziesla](https://api.equinoxpub.com/chapter/show/30916)); for our people it is a guess. The Inuit heated and cooked with [seal oil](https://en.wikipedia.org/wiki/Qulliq). They are a people of our own time and no window into the Ice Age.
+  *In the game:* a lamp warms one roof, a hearth burns low on fat, and hunters wait at the breathing holes.
+- **The sun's return.** In Igloolik in Nunavut the lamps are put out on that day and lit again from a single flame
+  ([Nunatsiaq News](https://nunatsiaq.com/stories/article/7546_when_the_sun_returns_igloolik_comes_alive/)). *In the game:* it stands under the picture *The sun is back*, and nobody in the game does it.
+- **Clothes.** At Sungir near Vladimir, 34,000 years ago, the dead lay in garments sewn with more than 13,000 beads of ivory
+  ([Smithsonian](https://www.smithsonianmag.com/science-nature/when-did-clothing-originate-180982030/), [Sapiens](https://sapiens.org/archaeology/paleolithic-burial-sunghir)). *In the game:* whoever goes far north without sewn clothes dies.
+
 ## What they looked like (skin well supported, clothes mixed)
 
 - **Dark skin, dark hair, brown eyes.** That is what the genomes of the people of Ranis and Zlatý kůň say, about 45,000 years old and the oldest of our kind in Europe
@@ -339,6 +359,7 @@ Each picture has a line about what is known. This is where they come from.
 | The hill has fallen | A flint point stuck in a mammoth's rib near Kraków, about 25,000 years ago | [Science in Poland](https://scienceinpoland.pap.pl/node/32358), [Live Science](https://www.livescience.com/64540-ice-age-hunters-spear-mammoth.html) |
 | We were here | The oldest hand on a wall | Muna, see *Stories, music and pictures* |
 | Strangers | People hardly ever met somebody they did not know | our conclusion from the small numbers above, not a find |
+| The thin woods, The last trees, The bare land, The end of the land, A day without a sun, The sun is back | Sungir, Mamontovaya Kurya, bones as fuel, Zhokhov, Yana, Igloolik | see *How far north, and what burned there* |
 | They leave, The good land, The fire has gone cold | Some groups died out; others came after them, and we descend from those | see *The odds were bad* |
 
 **What is wrong in them, on purpose.** The dome of mammoth bones in *The long night* is about 18,000 years old at Mezhyrich in Ukraine, much younger than our people

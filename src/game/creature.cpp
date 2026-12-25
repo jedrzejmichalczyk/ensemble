@@ -565,10 +565,77 @@ void mammoth(Work& w) {
         return (vec3(p.x * 0.5f, -1, -0.35f * (1 - skirt)) + n * 0.12f) * glm::mix(0.075f, 0.165f, skirt);                              // the skirt that brushes the snow
     }, 0.58f, 1.34f);
 }
+
+// --- seal ---------------------------------------------------------------------------------------------
+
+const Anatomy kSeal{.scale = 1.0f, .loins = {0, 0.150f, -0.260f}, .withers = {0, 0.175f, 0.180f}, .nape = {0, 0.205f, 0.330f}, .poll = {0, 0.290f, 0.465f}, .hinge = {0, 0.275f, 0.510f},
+    .eye = {0.0440f, 0.3200f, 0.5480f}, .muzzle = {0, 0.283f, 0.630f}, .tail = {{{0, 0.105f, -0.560f}, {0, 0.095f, -0.600f}, {0, 0.085f, -0.630f}}},
+    .fore = {{{0.120f, 0.110f, 0.215f}, {0.155f, 0.065f, 0.200f}, {0.182f, 0.034f, 0.165f}, {0.225f, 0.012f, 0.090f}}},
+    .hind = {{{0.034f, 0.105f, -0.500f}, {0.046f, 0.090f, -0.575f}, {0.056f, 0.072f, -0.650f}, {0.086f, 0.030f, -0.790f}}}};
+
+Clay sealClay() {
+    const Anatomy& r = kSeal;
+    Clay c;
+    c.pairedFrom(UpperHindR).supple(0.030f).color(kHide);
+    c.bone(Loins).melt(0.12f).ball({0, 0.150f, -0.170f}, {0.158f, 0.142f, 0.270f});                          // a barrel of fat, tapering to nothing
+    c.limb({0, 0.130f, -0.300f}, {0, 0.098f, -0.560f}, 0.105f, 0.044f);
+    c.bone(Breast).ball({0, 0.165f, 0.120f}, {0.162f, 0.150f, 0.220f});
+    c.bone(Throat).melt(0.10f).limb({0, 0.180f, 0.250f}, {0, 0.275f, 0.450f}, 0.124f, 0.082f);
+    c.bone(Crown).melt(0.040f).ball({0, 0.305f, 0.500f}, {0.074f, 0.068f, 0.084f});
+    c.melt(0.026f).ball({0, 0.284f, 0.580f}, {0.044f, 0.036f, 0.044f});
+    c.both([&] {
+        c.melt(0.014f).ball({0.0200f, 0.274f, 0.606f}, {0.0230f, 0.0200f, 0.0220f});                          // whisker pads
+        c.color(kBlack).melt(0.005f).cutBall({0.0450f, 0.3200f, 0.5560f}, {0.0170f, 0.0150f, 0.0170f}, {0, 0.6f, 0.1f});
+        c.color(kHide);
+        c.bone(UpperForeL).melt(0.030f).limb(r.fore[0], r.fore[1], 0.040f, 0.030f);
+        c.bone(LowerForeL).melt(0.014f).limb(r.fore[1], r.fore[2], 0.028f, 0.024f);
+        c.bone(ForeFootL).melt(0.014f).ball(glm::mix(r.fore[2], r.fore[3], 0.45f), {0.036f, 0.0130f, 0.066f}, {0, -0.55f, -0.10f});
+        c.bone(UpperHindL).melt(0.030f).limb(r.hind[0], r.hind[1], 0.036f, 0.026f);
+        c.bone(LowerHindL).melt(0.014f).limb(r.hind[1], r.hind[2], 0.025f, 0.020f);
+        c.bone(HindFootL).melt(0.012f);
+        for (const float t : {-1.0f, 0.0f, 1.0f}) c.limb(r.hind[2], r.hind[3] + vec3(t * 0.032f, 0, -0.012f * (1 - std::abs(t))), 0.0170f, 0.0095f);    // a fan
+    });
+    c.color(kBlack).bone(Crown).melt(0.005f).ball({0, 0.2920f, 0.6240f}, {0.0150f, 0.0100f, 0.0090f});
+    c.color(kHide).bone(Jaw).melt(0.014f).limb({0, 0.262f, 0.520f}, {0, 0.252f, 0.592f}, 0.0310f, 0.0200f);
+    return c;
+}
+
+// Rings of pale hair on slate, as on the seals of the ice. Below, silver.
+vec3 sealHide(vec3 p, vec3 n) {
+    const float rough = ragged(p, 30) * 0.030f;
+    const vec3 slate(0.175f, 0.170f, 0.165f), silver(0.560f, 0.540f, 0.500f), ring(0.430f, 0.410f, 0.375f);
+    vec3 c = glm::mix(slate, silver, step01(0.05f, -0.55f, n.y + rough * 4));
+    if (p.z < 0.42f && p.z > -0.55f) {
+        const float cell = 0.082f;
+        const glm::vec2 q(std::atan2(p.x, p.y - 0.12f) * 0.15f / cell, p.z / cell), base = glm::floor(q);
+        float near = 9;
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) {
+                const auto h = static_cast<uint32_t>(static_cast<int>(base.x) + x + 64) * 92821u + static_cast<uint32_t>(static_cast<int>(base.y) + y + 64) * 689287u;
+                near = std::min(near, std::abs(glm::distance(q, base + glm::vec2(static_cast<float>(x) + 0.2f + 0.6f * hash01(h), static_cast<float>(y) + 0.2f + 0.6f * hash01(h + 1))) - 0.30f));
+            }
+        c = glm::mix(c, ring, step01(0.13f, 0.05f, near + rough * 0.6f) * step01(-0.45f, 0.15f, n.y) * 0.75f);
+    }
+    if (std::abs(p.x) > 0.17f || p.z < -0.60f) c = glm::mix(c, slate * 0.75f, 0.7f);                         // flippers
+    return c;
+}
+
+void seal(Work& w) {
+    const size_t from = w.mark();
+    engine::cover(w.s, sealClay(), {-0.32f, -0.02f, -0.86f}, {0.32f, 0.42f, 0.68f}, w.close ? 0.0046f : w.tiny ? 0.0140f : 0.0090f, {}, skinOf(kSeal, sealHide));
+    eyes(w, kSeal, 0.0165f, vec3(0.05f, 0.035f, 0.030f));
+    if (!w.tiny)
+        for (const float s : {1.0f, -1.0f})
+            for (int i = 0; i < 5; ++i) {
+                const float k = static_cast<float>(i);
+                horn(w, {{0.026f * s, 0.272f + 0.005f * k, 0.616f}, {(0.060f + 0.004f * k) * s, 0.262f + 0.006f * k, 0.628f - 0.006f * k}, {(0.094f + 0.004f * k) * s, 0.240f + 0.009f * k, 0.620f - 0.010f * k}}, {0.0016f, 0.0011f, 0.0004f}, Crown, vec3(0.75f), vec3(0.9f), Stuff::Plain);
+            }
+    coat(w, from, 1400, 0.0050f, 29, [](vec3, vec3) { return vec3(0); });           // wet and sleek
+}
 }  // namespace
 
 const Anatomy& anatomyOf(Beast b) {
-    static const Anatomy* all[] = {&kDeer, &kWolf, &kLion, &kBear, &kMammoth};
+    static const Anatomy* all[] = {&kDeer, &kWolf, &kLion, &kBear, &kMammoth, &kSeal};
     return *all[static_cast<size_t>(b)];
 }
 
@@ -581,6 +648,7 @@ void sculptBeast(Work& w, Wear id) {
         case Wear::Lion: lion(w); break;
         case Wear::Bear: bear(w); break;
         case Wear::Mammoth: mammoth(w); break;
+        case Wear::Seal: seal(w); break;
         default: break;
     }
 }

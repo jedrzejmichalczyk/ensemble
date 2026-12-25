@@ -150,6 +150,14 @@ class Nature : public Part {
             }
             return true;
         });
+        if (c.snow > 0.4f)                      // where the seals keep the ice open
+            for (const Map::Hole& h : c.w.map().holes) {
+                const vec2 shore = toVec(h.shore), p = glm::mix(shore, toVec(h.sea), 0.5f) + glm::normalize(toVec(h.sea) - shore) * 1.15f;       // a step from where they lie
+                const vec3 at = flat3(p, std::max(c.ground(p), 0.0f) + 0.05f);
+                if (!c.onScreen(at, 1) || !(c.view.revealAll || c.w.explored(c.view.player, tileOf(h.shore)))) continue;
+                c.out.particles.push_back({at, 0.85f, vec4(vec3(0.62f, 0.72f, 0.84f) * (1 - 0.68f * c.night), 0.55f * c.snow), Shadow, 0, 0, 1});        // over the ice, not under it
+                c.out.particles.push_back({at + vec3(0, 0.01f, 0), 0.55f, {0.010f, 0.022f, 0.045f, 0.97f * c.snow}, Shadow, 0, 0, 1});
+            }
         while (!stumps_.empty() && c.w.now() > stumps_.front().at + kStumpTicks + kStumpFade) stumps_.pop_front();
         for (const Stump& s : stumps_) drawOldStump(c, s);
         if (!c.view.alone) drawCover(c);
@@ -217,8 +225,8 @@ class Nature : public Part {
         Look l = lookOf(c.w, toVec(e.pos), e.seed);
         const auto tile = static_cast<size_t>(Map::idx(tileOf(e.pos)));
         const int alight = c.w.ground().fire[tile];
-        if (e.burnt || (alight && alight < 6)) l.species = Species::Dead;     // the needles go first
-        const float soot = e.burnt || alight ? 0.30f : 1.0f;
+        if (e.burnt || e.drifted() || (alight && alight < 6)) l.species = Species::Dead;     // the needles go first
+        const float soot = e.burnt || alight ? 0.30f : e.drifted() ? 1.7f : 1.0f;
         const auto found = memory_.find(e.id.v);
         Memory* m = found == memory_.end() ? nullptr : &found->second;
         const vec2 from = m ? m->from : vec2(0.707f);
@@ -232,7 +240,7 @@ class Nature : public Part {
         vec3 pivot = top;
         float length = l.tall, girth = s, crown = s, squash = 0;
         mat4 press(1);
-        stump(c, at, l);
+        if (!e.drifted()) stump(c, at, l);
 
         if (!e.felled()) {
             tilt -= from * shudder(since, 0.085f);
@@ -518,6 +526,7 @@ class Nature : public Part {
     void scatter(const Ctx& c) {
         constexpr int N = Map::N;
         const Map& map = c.w.map();
+        const float barren = static_cast<float>(c.w.north()) / kFarthest;
         first_.assign(static_cast<size_t>(N) * N + 1, 0);
         shore_.assign(static_cast<size_t>(N) * N, 0);
         std::vector<std::pair<int, Tuft>> all;
@@ -566,7 +575,8 @@ class Nature : public Part {
                     continue;
                 }
                 const float meadow = noise(mid * 0.17f, 1) + 0.35f * noise(mid * 0.6f, 2) - 0.17f;
-                const int tufts = meadow > 0.62f ? 7 : meadow > 0.42f ? 5 : 3;
+                if (r() < 0.10f * barren) add(tile, anywhere(), M::Pebbles, 0.7f + 0.9f * r());
+                const int tufts = static_cast<int>(static_cast<float>(meadow > 0.62f ? 7 : meadow > 0.42f ? 5 : 3) * (1 - 0.6f * barren) + 0.5f);
                 const M grass = noise(mid * 0.09f, 4) > 0.50f ? M::GrassB : M::GrassA;
                 for (int i = 0; i < tufts; ++i) {
                     const vec2 p = anywhere();

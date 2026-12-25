@@ -9,7 +9,7 @@ namespace game {
 
 struct Exhibit {
     static constexpr Tableau kOrder[] = {Tableau::Morning, Tableau::Hands, Tableau::Hunt, Tableau::Strangers, Tableau::Winter,
-                                         Tableau::ColdHearth, Tableau::Leaving, Tableau::GoodLand, Tableau::Cave};
+                                         Tableau::ColdHearth, Tableau::Leaving, Tableau::North, Tableau::Dark, Tableau::Sun, Tableau::GoodLand, Tableau::Cave};
     static constexpr float kGone = 5;                   // so many times as patient while somebody plays: they may be thinking
     bool on = false;
     float patience = 40, idle = 0;                      // seconds

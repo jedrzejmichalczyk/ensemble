@@ -816,6 +816,180 @@ static void sunFollowsLatitude() {
     CHECK(dark[kFarthest][4] == kDayTicks && dark[kFarthest][5] == kDayTicks && !dark[kFarthest][2] && burns[0] > 600 && burns[0] < 660);
 }
 
+// Every land further north has fewer trees and more to hunt, nobody else lives beyond the last trees, and the last one has a coast.
+static void theNorthIsBare() {
+    for (const uint64_t seed : {1, 2, 3, 4, 5}) {
+        int trees[kFarthest + 1] = {}, herds[kFarthest + 1] = {};
+        for (int n = 0; n <= kFarthest; ++n) {
+            World w(seed, Land::Valley, false, n);
+            int people = 0, others = 0, seals = 0, mammoths = 0;
+            for (const Entity& e : w.entities()) {
+                trees[n] += e.type == Type::Tree && !e.drifted();
+                herds[n] += e.type == Type::Deer;
+                mammoths += e.type == Type::Mammoth;
+                seals += e.type == Type::Seal;
+                people += e.owner == 1 && isHuman(e.type);
+                others += e.owner == 2;
+            }
+            CHECK(people == 6 && w.player(1).alive && mammoths > 0);
+            CHECK((others > 0) == (n < kOpen) && w.player(2).alive == (n < kOpen));
+            CHECK((w.map().holes.size() >= 5) == (n == kFarthest) && (seals > 0) == (n == kFarthest));
+            CHECK(w.canGo(1) == (n == kFarthest ? Deny::Busy : Deny::TooSoon));
+            Command go = order(1, Command::North, w.campOf(1)->id);
+            w.apply(go);
+            w.tick();
+            CHECK(w.north() == n);                          // nobody leaves a land whose winter they do not know
+            const std::optional<World> copy = World::load(w.save());
+            CHECK(copy && copy->checksum() == w.checksum() && copy->north() == n);
+            for (const Event& e : w.events()) CHECK(e.kind != Event::PlayerFallen);
+        }
+        for (int n = 1; n <= kFarthest; ++n) CHECK(trees[n] < trees[n - 1]);
+        CHECK(trees[kFarthest] == 0 && herds[kFarthest - 1] > herds[0]);
+        std::printf("  seed %d: trees %d %d %d %d %d, deer %d %d %d %d %d\n", static_cast<int>(seed), trees[0], trees[1], trees[2], trees[3], trees[4], herds[0], herds[1], herds[2], herds[3], herds[4]);
+    }
+}
+
+// A tribe goes on to the next land: the same people with all they are and know, no more than they can carry, and one evening's meal the poorer.
+static void theTribeGoesNorth() {
+    int came = 0;
+    for (const uint64_t seed : {1, 2, 3}) {
+        World w(seed);
+        Bot us(1, false, true, 1), them(2);
+        std::optional<Journal> record;
+        struct Known { int name, life, falls, born; uint32_t seed; };
+        std::vector<Known> before;
+        size_t lives = 0, buried = 0;
+        std::array<bool, static_cast<size_t>(Tech::Count)> tech{};
+        uint32_t left = 0;
+        while (w.day() < 26 && !w.north()) {
+            before.clear();
+            for (const Entity& e : w.entities()) if (e.owner == 1 && isHuman(e.type) && !e.downed()) before.push_back({static_cast<int>(e.name), e.life, e.falls, static_cast<int>(e.born), e.seed});
+            lives = w.player(1).lives.size(), buried = w.player(1).fallen.size(), left = w.now();
+            std::copy(std::begin(w.player(1).tech), std::end(w.player(1).tech), tech.begin());
+            if (w.dayTick() == 10 && w.canGo(1) != Deny::TooSoon) record.emplace(w), w.record(&*record);
+            us.think(w);
+            them.think(w);
+            w.tick();
+            if (!w.north()) w.clearEvents();
+        }
+        if (!w.north()) continue;
+        ++came;
+        const Player& pl = w.player(1);
+        CHECK(std::any_of(w.events().begin(), w.events().end(), [](const Event& e) { return e.kind == Event::North && e.value == 1; }));
+        w.clearEvents();
+        CHECK(w.now() > left && w.now() % kDayTicks == 0 && pl.pop == static_cast<int>(before.size()) && pl.marching && !w.campOf(1));
+        CHECK(pl.lives.size() == lives && pl.fallen.size() == buried && std::equal(tech.begin(), tech.end(), std::begin(pl.tech)));
+        CHECK(pl.wood <= pl.pop * 60 && pl.stone <= 10 && w.canPlace(1, Type::Hearth, {}) == false);
+        for (const Known& k : before) {
+            const Entity* e = w.bodyOf(1, k.life);
+            CHECK(std::none_of(w.entities().begin(), w.entities().end(), [&](const Entity& o) { return (o.type == Type::Mammoth || o.type == Type::Wolf || o.type == Type::Lion || o.type == Type::Bear) && distance(o.pos, e->pos) < 7; }));       // not into the middle of a herd
+            CHECK(e && static_cast<int>(e->name) == k.name && e->seed == k.seed && e->falls == k.falls && static_cast<int>(e->born) == k.born);
+            const Life& l = pl.lives[static_cast<size_t>(k.life)];
+            CHECK(!l.gone && !l.story.empty() && l.story.back().kind == Moment::North && !told(pl, k.life, l.story.back()).empty());
+        }
+        // Saved in the new land it carries on alike, and the record of the match runs right through the move.
+        const std::vector<uint8_t> bytes = w.save();
+        std::optional<World> copy = World::load(bytes);
+        CHECK(copy && copy->save() == bytes);
+        if (!copy) return;
+        Bot again(1, false, true, 1), other(2), fresh(2);
+        again.remember(us.memory());
+        for (int i = 0; i < 4000; ++i) {
+            us.think(w), other.think(w), w.tick(), w.clearEvents();
+            again.think(*copy), fresh.think(*copy), copy->tick(), copy->clearEvents();
+            if (i % 200 == 0) CHECK(w.checksum() == copy->checksum());
+        }
+        CHECK(w.campOf(1) && pl.alive && !w.player(1).marching);
+        CHECK(record && record->orders.size() > 3);
+        if (record) {
+            const Journal::Replay same = record->replay();
+            CHECK(same.world && !same.strayed && same.world->north() == 1);
+        }
+    }
+    CHECK(came >= 2);
+}
+
+// Where the ice is open somebody sits without stirring. A seal that sees people walk is gone before they come near.
+static void sealsAreWaitedFor() {
+    int caught = 0, dived = 0;
+    for (const uint64_t seed : {1, 2, 3}) {
+        World w(seed, Land::Valley, false, kFarthest);
+        const Vec2 home = w.campOf(1)->pos;
+        const Map::Hole* hole = &w.map().holes.front();
+        for (const Map::Hole& h : w.map().holes) if (distance(h.shore, home) < distance(hole->shore, home)) hole = &h;
+        std::vector<Id> hunters;
+        for (const Entity& e : w.entities()) if (e.owner == 1 && e.type == Type::Hunter) hunters.push_back(e.id);
+        Command c = order(1, Command::Seals, hunters.front());
+        c.units = hunters;
+        c.at = hole->shore;
+        w.apply(c);
+        const int fat = w.player(1).parts.fat;
+        for (int i = 0; i < 2 * kDayTicks; ++i) {
+            w.tick();
+            for (const Event& e : w.events()) dived += e.kind == Event::Dived, caught += e.kind == Event::Death && e.type == Type::Seal;
+            w.clearEvents();
+        }
+        CHECK(w.player(1).parts.fat > fat);
+    }
+    std::printf("  %d seals caught, %d dived\n", caught, dived);
+    CHECK(caught >= 3 && dived > 0);
+
+    World w(1, Land::Valley, false, kFarthest);            // and now somebody walks up to one
+    while (!first(w, Type::Seal, 0)) w.tick(), w.clearEvents();
+    const Entity* seal = first(w, Type::Seal, 0);
+    const Id prey = seal->id;
+    Entity* who = const_cast<Entity*>(first(w, Type::Gatherer, 1));
+    who->pos = who->prev = seal->pos + normalize(seal->pos - seal->home) * 9;
+    Command walk = order(1, Command::Move, who->id);
+    walk.at = seal->pos;
+    w.apply(walk);
+    for (int i = 0; i < 200; ++i) w.tick(), w.clearEvents();
+    CHECK(!w.find(prey));
+}
+
+// Fat in a hollow stone keeps one roof warm without a stick of wood, as long as somebody is in there and the fat lasts.
+static void lampsBurnFat() {
+    for (const bool lit : {true, false}) {
+        World w(2);
+        Bot bot(1);
+        Player& pl = const_cast<Player&>(w.player(1));
+        while (w.day() < 5) {                               // well into the first winter
+            bot.think(w);
+            w.tick();
+            w.clearEvents();
+        }
+        for (const Entity& e : w.entities()) if (e.type == Type::Hearth || e.type == Type::Campfire) const_cast<Entity&>(e).fuel = 0;
+        pl.wood = 0, pl.parts.bone = 0;
+        pl.tech[static_cast<size_t>(Tech::Lamps)] = true;
+        pl.saveFat = !lit;
+        pl.parts.fat = 400;
+        const Entity* roof = nullptr;
+        for (const Entity& e : w.entities()) if (e.owner == 1 && isRoof(e.type) && e.built()) roof = &e;
+        CHECK(roof);
+        if (!roof) return;
+        Entity* who = const_cast<Entity*>(first(w, Type::Gatherer, 1, [&](const Entity& e) { return !e.downed() && !w.child(e); }));
+        Command in = order(1, Command::Rest, who->id);
+        in.target = roof->id;
+        who->pos = who->prev = roof->pos + Vec2{0, 2};
+        who->warmth = kWarm;
+        w.apply(in);
+        const Id id = who->id;
+        bool shone = false;
+        int least = kWarm;
+        for (int i = 0; i < 1100; ++i) {                    // the rest of the night, until they get up
+            pl.food = 2000, pl.wood = 0, pl.parts.bone = 0;
+            w.tick();
+            w.clearEvents();
+            shone |= w.lampLit(*roof);
+            const Entity* e = w.find(id);
+            least = std::min(least, e ? e->warmth : 0);
+        }
+        std::printf("  lamps %s: %d of 400 fat left, the coldest moment %d\n", lit ? "lit" : "out", pl.parts.fat, least);
+        CHECK(shone == lit && (pl.parts.fat < 380) == lit);
+        CHECK(lit ? least > 950 : least < 900);
+    }
+}
+
 // Everybody belongs to somebody: two families to begin with, children of a couple, no couple of one blood, and those who are left mourn.
 static void familiesHold() {
     int born = 0, couples = 0, nursed = 0, lines = 0;
@@ -1322,7 +1496,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"sun", sunFollowsLatitude}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"sun", sunFollowsLatitude}, {"north", theNorthIsBare}, {"further", theTribeGoesNorth}, {"seals", sealsAreWaitedFor}, {"lamps", lampsBurnFat}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

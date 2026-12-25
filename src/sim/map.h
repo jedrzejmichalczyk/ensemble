@@ -1,7 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <vector>
-#include "sim/fixed.h"
+#include "sim/defs.h"
 
 namespace sim {
 
@@ -16,6 +16,9 @@ constexpr Tile tileOf(Vec2 p) { return {p.x.floor(), p.y.floor()}; }
 constexpr Fixed kWadeDepth = -0.34_fx;
 constexpr Fixed kTreeLine = 5.2_fx;               // nothing to burn above it
 constexpr Fixed kSnowLine = 7.4_fx;               // above it the snow never melts
+
+constexpr int kOpen = 3;                          // from this land on there are no woods, no caves near the camp and no neighbours
+constexpr int kShore = 62;                        // the last land: x + y along the edge of the sea
 
 enum class Land : uint8_t {
     Valley,                                        // two tribes, one valley, lakes and mountains to live between
@@ -46,6 +49,8 @@ public:
 
     std::vector<uint8_t> forest;                   // 0..255 tree density wish, per tile
     std::vector<Tile> caves;                       // where a cave opens at the foot of a cliff
+    struct Hole { Vec2 shore, sea; };
+    std::vector<Hole> holes;                       // the last land: where seals come up to breathe and to lie in the sun
     Tile start[3];                                 // per player; [0] is the middle of the land; in a crossing [2] is the good land
     std::vector<std::vector<Tile>> ways;           // a crossing: the high pass, then the gorge, each as places to walk to
 

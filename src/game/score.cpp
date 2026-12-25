@@ -189,6 +189,35 @@ void Score::compose(Tableau t) {
             hit(S::Howl, 13.6f, {0.16f, 0.7f, 0.95f, 0.9f});
             hit(S::Ignite, 0.4f, {0.10f, 0, 0.5f, 0.6f});
             break;
+        case Tableau::North:                        // the feet again, but this time they know where they are going
+            drone(0.12f, 0, 0.24f);
+            hit(S::Horn, 0.4f, {0.34f, 0.5f, 0.9f, 0.89f});
+            play(S::DrumLow, "X . . x X . . x X . . x X . . x X . . x X . . x X . . x X . . x X . . x X . . x X", 0.34f, 1.3f, {0.38f, 0, 0.4f});
+            play(S::Rattle, ". x . . . x . . . x . . . x . . . x . . . x . . . x . . . x . . . x . . . x", 0.34f, 1.3f, {0.10f, 0.4f, 0.3f});
+            a = play(S::LongFlute, kTune, 0.42f, 2.8f, {0.36f, -0.25f, 0.7f});
+            play(S::Men, kUnder, 0.42f, 2.8f, {0.24f, 0.2f, 0.6f});
+            play(S::LongFlute, kTune2, 0.38f, a, {0.34f, -0.25f, 0.7f}), play(S::Women, kTune2, 0.38f, a, {0.18f, 0.4f, 0.7f});
+            break;
+        case Tableau::Dark:                         // almost nothing. Somebody breathes, something else breathes
+            drone(0.04f, 0.10f, 0.40f);
+            boom(0.35f);
+            hit(S::Blow, 3.4f, {0.22f, 0.5f, 0.8f, 0.7f}), hit(S::Splash, 9.8f, {0.14f, 0.55f, 0.8f, 0.8f}), hit(S::Blow, 10.6f, {0.26f, 0.5f, 0.8f, 0.65f});
+            play(S::Women, "0+3 - - - - - . . 1+4 - - - - - . . 0+3 - - - - - -", 0.62f, 1.8f, {0.14f, 0.3f, 0.85f, 1, 1.1f});
+            play(S::LongFlute, "0 - 1 0 - - . . 2 - 1 0 - - -", 0.62f, 5.6f, {0.22f, -0.2f, 0.85f, 0.75f});
+            play(S::Ring, "7 . . . . 5 . . . . 4 . . . . . 2 . . . . 0", 0.5f, 2.4f, {0.09f, -0.45f, 0.95f});
+            break;
+        case Tableau::Sun:                          // it begins with one, and in the end it is all of them
+            drone(0.10f, 0.05f, 0.10f);
+            hit(S::Ring, 0.3f, {0.24f, 0, 0.95f});
+            a = play(S::Women, kTune, 0.50f, 1.0f, {0.24f, 0.35f, 0.8f});
+            play(S::DrumLow, ". . . . . . . . X . . . x . . . X . . . x . . . X . . x X . . x", 0.50f, 1.0f, {0.28f, 0, 0.5f});
+            for (int i = 0; i < 2; ++i) {
+                play(S::Men, i ? kUnder2 : kUnder, 0.42f, a, {0.42f, 0.2f, 0.55f}), play(S::Women, i ? kTune2 : kTune, 0.42f, a, {0.32f, 0.45f, 0.55f});
+                play(S::GreatDrum, "X . . . . . . . X . . . . . x .", 0.42f, a, {0.62f, 0, 0.55f}), play(S::DrumLow, "X . . x X . . x X . . x X . x x", 0.42f, a, {0.42f, 0.1f, 0.4f});
+                a = play(S::LongFlute, i ? kTune2 : kTune, 0.42f, a, {0.38f, -0.3f, 0.6f});
+            }
+            hit(S::GreatDrum, a, {0.85f, 0, 0.7f}), hit(S::Cheer, a - 0.4f, {0.55f, 0, 0.4f});
+            break;
         case Tableau::Count: drone(0); break;
     }
     over_ = 1e9f;

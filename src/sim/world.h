@@ -142,7 +142,8 @@ struct Entity {
 
     bool built() const { return progress >= def(type).makeTicks; }
     bool downed() const { return downedAt != 0; }
-    bool burnt = false;        // trees: a black snag
+    bool burnt = false;        // trees: a black snag; hearths: the wood is gone and a little fat burns in it
+    bool drifted() const { return type == Type::Tree && was == Type::Tree; }     // a trunk the sea has brought
     bool hasLoot() const { return cargo > 0 && cargoFrom == Type::Hearth; }  // stolen, not gathered
     uint32_t diesAt() const { return downedAt + static_cast<uint32_t>(kDownedTicks >> (falls > 1 ? (falls < 4 ? falls - 1 : 3) : 0)); }
     bool lit() const { return fuel > 0 && built(); }
@@ -152,18 +153,19 @@ struct Entity {
 };
 
 struct Deed {                                 // something worth telling, see culture.cpp
-    enum Kind : uint8_t { Kill, Spitted, Death, Robbed, Caught, Loot, Winter, Famine, ToolAge, Cave, Joined, Born, Friends, Buried, Pit } kind{};
+    enum Kind : uint8_t { Kill, Spitted, Death, Robbed, Caught, Loot, Winter, Famine, ToolAge, Cave, Joined, Born, Friends, Buried, Pit, North } kind{};
     Type type = Type::None;    // of beast
     uint16_t day = 0, who = 0; // a name
     Cause cause = Cause::None;
     int told = 0;              // how often
     bool painted = false;      // and never forgotten
 };
+std::string landName(int north);              // "the thin woods"
 std::string told(const Deed& d);              // "Reva killed a cave bear"
 
 // kin.cpp: what became of somebody, one line of it
 struct Moment {
-    enum Kind : uint8_t { Grew, Spear, Kill, Spitted, Saved, Helped, Fever, Sat, Paired, Child, Lost, Buried, Thief, Painted, Gift, Ran } kind{};
+    enum Kind : uint8_t { Grew, Spear, Kill, Spitted, Saved, Helped, Fever, Sat, Paired, Child, Lost, Buried, Thief, Painted, Gift, Ran, North } kind{};
     Type type = Type::None;    // of beast
     uint16_t day = 0;          // the first time
     int who = -1;              // the other one, a place in Player::lives
@@ -224,12 +226,19 @@ struct Player {
     int farthest = 0;          // of the way, in percent, the first of them
     int there = 0;             // how many stand in the good land
     uint32_t arrived = 0;      // when all did
+    // north.cpp
+    Type leaving = Type::Count;    // for the next land, at the end of this tick; what to take most of
+    bool saveFat = false;      // for eating: the lamps stay cold
+    bool burnsFat() const { return has(Tech::Lamps) && !saveFat && parts.fat > 0; }
     bool has(Tech t) const { return tech[static_cast<size_t>(t)]; }
     bool canPay(Cost c) const { return eats() >= c.food && wood >= c.wood && stone >= c.stone && parts.covers(c.parts); }
 };
 
 struct Command {
     enum Kind : uint8_t { Move, AttackMove, Target, Build, Train, Research, CancelJob, Rally, Stop, Rest, Kindle,
+        North,                 // to the next land; the hearth in `units`; type as in Pack
+        Seals,                 // wait at the breathing hole nearest to `at`
+        Lamps,                 // may the tribe burn its fat? the other way round from now on
         Pack,                  // the hearth in `units`; type: what to take most of, BerryBush, Tree or None for a light load
         Hold,                  // stand together, spears outwards, until told otherwise
         Call,                  // the hearth in `units`: all come to the fire this evening; again: they need not
@@ -298,6 +307,10 @@ struct Event {
         Tumbled,               // ... and hit the ground
         StormComing,           // clouds gather over the mountains
         ColdEmbers,            // the embers have died
+        North,                 // the tribe has come to the next land; value: which; at: where the elders say one could stay
+        Endured,               // `value` people have lived through a winter in the last land, and the sun is back
+        NoFat,                 // the last fat has gone into a lamp
+        Dived,                 // a seal has slipped back into the sea
         Arrived,               // `value` people stand in the good land, all who live
         Pitfall,               // `target`, of `type`, has fallen into a pit of `player` at `at`; value 1: too big for it, and the pit is gone
         Escaped,               // ... and has got out again
@@ -315,7 +328,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -334,7 +347,7 @@ struct Journal;                               // journal.h: the record of a matc
 
 class World {
 public:
-    explicit World(uint64_t seed, Land land = Land::Valley, bool gentle = false, int north = 0);     // gentle: winters burn no more wood than need be
+    explicit World(uint64_t seed, Land land = Land::Valley, bool gentle = false, int north = 0, uint32_t now = 0);     // gentle: winters burn no more wood than need be
     World(World&&) = default;
     World& operator=(World&&) = default;
 
@@ -372,8 +385,11 @@ public:
     int packRoom(int p) const { return player(p).bearers * kPack; }
     Fixed laden(int p) const;                                       // on the march: 1 is all they can carry
     Cost costOf(int p, Type building) const;
+    Cost firstFire(int p) const;                                    // of a camp that has just been pitched
+    Tech needs(Type building) const;                                // what has to be known first; Count: nothing
     bool winter() const;
     bool gentle() const { return gentle_; }
+    int fatPerDay(int p) const;                                     // fat for a day of winter without wood
     int burns(int p) const;                                         // wood that the fires of a tribe eat on a whole winter day
     int winterDays() const;                                         // still to come, of this winter or the next
     Season season() const;
@@ -381,7 +397,10 @@ public:
     Deny canLay(int p, const Entity& grave, Type what) const;
     bool haresCome(Vec2 at) const;                                  // far enough from the camp and from other snares
     int mealFor(int p) const { return player(p).pop * (winter() ? kWinterMeal : kMeal); }  // what the next evening will cost
-    bool warmRoof(const Entity& hut) const;                         // a fire near enough to carry embers in
+    bool warmRoof(const Entity& hut, bool lamp = true) const;       // a fire near enough to carry embers in, or a lamp
+    bool lampLit(const Entity& roof) const;
+    Deny canGo(int p) const;                                        // further north
+    int wintersHere() const;                                        // that this tribe has lived through in this land
     bool denned(const Entity& cave) const;                          // is a beast at home?
     bool child(const Entity& e) const { return now_ < e.grownAt; }
     int quiver(const Entity& e) const;                              // how many spears they would like to have
@@ -393,6 +412,7 @@ public:
     int motherToBe(int p, int after = 0) const;                     // whose child would be next (a place in Player::lives), and after so many others; -1: nobody's
     const Entity* bodyOf(int p, int life) const;                    // the living one
     const Entity* campOf(int p) const;                              // their hearth
+    Vec2 homeOf(int p) const { const Entity* camp = campOf(p); return camp ? camp->pos : center(map_.start[map_.kind == Land::Crossing && player(p).arrived ? 2 : p]); }     // or where it would be
     bool bedtime(const Entity& e) const;                            // a winter night, and nobody told them to stay up
     bool asleep(int p) const;                                       // the whole tribe, and it is night
     bool night() const { const int t = dayTick(); return t > kDusk || t < kDayTicks * 20 / 100; }     // the hours for sleeping, wherever the sun is
@@ -550,7 +570,7 @@ private:
     void fell(Entity& tree, Vec2 away, Vec2 from, uint8_t owner);
 
     // march.cpp
-    void packUp(Entity& hearth, Type most);
+    void packUp(Entity& hearth, Type most, int aside = 0);
     void stow(Entity& e);
     void weary(Entity& e, bool fire, bool roof);
     void watchStep(Entity& e);
@@ -558,6 +578,17 @@ private:
     bool falls(Entity& e);
     bool overTheEdge(Entity& e, Vec2 away);
     void watchJourney();
+
+    // north.cpp
+    World further();
+    Vec2 landfall() const;
+    void endure();
+    void trimLamp(Entity& roof);
+    void driftwood();
+    void comeAshore(int ashore);
+    void bask(Entity& seal);
+    void waitForSeal(Entity& hunter);
+    void tides();
 
     // ground.cpp
     void changeGround();
@@ -642,7 +673,8 @@ private:
     bool gentle_ = false;
     Map map_;
     Rng rng_;
-    uint32_t now_ = 0;
+    uint32_t now_ = 0, came_ = 0;                                   // came_: when the tribe reached this land
+    int seals_ = kSeals;                                            // that live along this shore, most of them under water
     std::vector<Entity> ents_;
     std::vector<uint32_t> free_;
     std::vector<uint32_t> generation_;
@@ -671,7 +703,7 @@ private:
 // A computer chieftain. It plays through the same commands as a person does.
 class Bot {
 public:
-    explicit Bot(uint8_t player, bool warlike = true, bool generous = false) : me_(player), warlike_(warlike), generous_(generous) {}
+    explicit Bot(uint8_t player, bool warlike = true, bool generous = false, int roaming = 0) : me_(player), warlike_(warlike), generous_(generous), roaming_(roaming) {}
     void think(World& w);
     struct Memory {                                                 // all it remembers between thoughts, for saved games
         uint32_t since = 0;                                         // when the current stage began
@@ -685,7 +717,9 @@ public:
 private:
     uint8_t me_;
     bool warlike_, generous_;                                       // the generous make the first step
+    int roaming_;                                                   // 1: goes north once it is ready for it, 2: after every winter, ready or not
     Memory m_;
+    void settle(World& w);
     void give(World& w, const Entity& hearth);
     void raid(World& w, const Entity& hearth, const std::vector<const Entity*>& hunters);
 };

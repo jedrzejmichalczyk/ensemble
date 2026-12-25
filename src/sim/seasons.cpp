@@ -73,7 +73,7 @@ void World::newcomers() {
     // Bands that small did not last alone. Word of a warm fire travels, and now and then somebody comes to stay.
     for (uint8_t p = 1; p < kPlayers; ++p) {
         const Player& pl = players_[p];
-        if (!pl.alive || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || pl.pop > 6 || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
+        if (!pl.alive || north() >= kOpen || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || pl.pop > 6 || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
         const Entity* fire = nullptr;
         for (uint16_t s : before) if (ents_[s].type == Type::Hearth && ents_[s].owner == p && ents_[s].lit()) fire = &ents_[s];
         if (!fire) continue;
@@ -116,7 +116,7 @@ void World::passingHerds() {
     if (season() != Season::Autumn) return;
     for (uint8_t p = 1; p < kPlayers; ++p) {
         if (!players_[p].alive || (map_.kind == Land::Crossing && !players_[p].arrived)) continue;
-        const Vec2 home = center(map_.start[map_.kind == Land::Crossing ? 2 : p]);
+        const Vec2 home = homeOf(p);
         for (int tries = 0; tries < 80; ++tries) {
             const Fixed far = rng_.between(17, 23);
             const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * far;
@@ -139,7 +139,7 @@ void World::wildlife() {
     if (dayTick() == kDayTicks * 40 / 100 && !winter()) {  // where the deer are gone, new ones wander in after a while
         for (uint8_t p = 1; p < kPlayers; ++p) {
             if (map_.kind == Land::Crossing && p == 1) continue;    // the old land is hunted out for good
-            const Vec2 home = center(map_.start[p]);
+            const Vec2 home = homeOf(p);
             if (std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Deer && distance(ents_[s].pos, home) < 26; })) continue;
             for (int tries = 0; tries < 80; ++tries) {
                 const Fixed far = rng_.between(18, 24);                 // one draw after the other, see Map
@@ -167,9 +167,9 @@ void World::wildlife() {
 // The elders remember where the great beasts live, and the others.
 void World::rumours() {
     for (const auto& [day, beast] : {std::pair{1, Type::Mammoth}, std::pair{2, Type::Bear}, std::pair{3, Type::Hearth}}) {
-        if (now_ != static_cast<uint32_t>(kDayTicks * day)) continue;
+        if (now_ - came_ != static_cast<uint32_t>(kDayTicks * day)) continue;
         for (uint8_t p = 1; p < kPlayers; ++p) {
-            const Vec2 home = center(map_.start[p]);
+            const Vec2 home = homeOf(p);
             const Entity* best = nullptr;
             for (const Entity& e : ents_)
                 if (e.type == beast && e.owner != p && (!best || distance(e.pos, home) < distance(best->pos, home))) best = &e;

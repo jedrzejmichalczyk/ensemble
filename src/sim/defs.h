@@ -35,17 +35,21 @@ constexpr int kPitMeat = 60;                         // pieces of raw meat one s
 constexpr int kRoast = 60, kRoastWood = 6;           // pieces of raw meat a roasting pit holds, and what heats its stones
 constexpr int roasted(int raw) { return raw * 8 / 5; }   // what it makes of them. An open fire makes five of four
 constexpr int kLongest = 24, kWidest = 8;            // steps in one order: along a fence or ditch, and across ground to be levelled
+constexpr int kFirstFire = 60;                       // wood for the ring of stones that is a hearth on the march
 constexpr int kPack = 40;                            // what a grown person carries on the march
 constexpr int kEmberTicks = kDayTicks * 3 / 4;       // embers wrapped in moss and fungus live this long
 constexpr int kSpent = 1000;                         // nothing left in the legs
 constexpr int kGoodLand = 17;                        // this near to the middle of it, one has arrived
 constexpr int kWavers = 40, kBreaks = 20;             // courage, of 100: below the first they give ground, below the second they run
+constexpr int kLampTicks = 12 * kTicksPerSecond;      // one piece of fat in a lamp
+constexpr int kLampWood = 2;                         // ... and in a hearth it does for so many armfuls, burning low: as much as three lamps
+constexpr int kSeals = 10;                           // along the last shore
 constexpr int kPlayers = 3;  // 0 is nature
 
 enum class Type : uint8_t {
     None,
     Gatherer, Hunter,
-    Deer, Wolf, Lion, Bear, Mammoth, Carcass, Grave,
+    Deer, Wolf, Lion, Bear, Mammoth, Seal, Carcass, Grave,
     Tree, BerryBush, Flint, Shoal, Reeds, Hazel,
     Hearth, Hut, DryingRack, Stockpile, Lodge, Campfire, Cave,
     HideFrame, Workshop, Smokehouse, BoneHouse, SpiritPole, Snare,
@@ -55,7 +59,7 @@ enum class Type : uint8_t {
     Count
 };
 enum class Res : uint8_t { Food, Wood, Stone, Count };
-enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Grindstone, Boiling, Palisades, Count };
+enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Grindstone, Boiling, Palisades, Lamps, Count };
 enum class Season : uint8_t { Spring, Summer, Autumn, Winter };
 enum class Kind : uint8_t { None, Human, Animal, Resource, Building, Marker, Loose };
 
@@ -113,6 +117,8 @@ inline constexpr auto kDefs = [] {
         .sight = 5, .damage = 15, .range = 0.6_fx, .reload = 40, .amount = 260, .parts = {.fur = 16, .bone = 10, .fat = 50}};
     at(Type::Mammoth) = {.name = "Mammoth", .kind = Kind::Animal, .hp = 260, .speed = 1.35_fx, .radius = 0.9_fx,
         .sight = 6, .damage = 26, .range = 0.8_fx, .reload = 44, .amount = 450, .parts = {.hide = 24, .bone = 24, .ivory = 8, .fat = 60}};
+    at(Type::Seal) = {.name = "Seal", .kind = Kind::Animal, .hp = 26, .speed = 1.0_fx, .radius = 0.4_fx,
+        .sight = 5, .amount = 110, .parts = {.hide = 6, .bone = 3, .fat = 45}};
     at(Type::Carcass) = {.name = "Carcass", .kind = Kind::Resource, .radius = 0.4_fx, .amount = 1};
     at(Type::Grave) = {.name = "Cairn", .kind = Kind::Marker, .radius = 0.3_fx};
     at(Type::Tree) = {.name = "Tree", .kind = Kind::Resource, .radius = 0.25_fx, .footprint = 1, .amount = 80, .res = Res::Wood};
@@ -194,12 +200,13 @@ inline constexpr std::array<TechDef, static_cast<size_t>(Tech::Count)> kTechs{{
     {"Hide boots", "Everybody walks a tenth faster.", Type::HideFrame, {40, 0, 0, {.hide = 14, .bone = 2}}, 450, Tech::Furs},
     {"Hide shields", "Hunters take a quarter less harm from claws and spears.", Type::Lodge, {40, 50, 0, {.hide = 18}}, 600},
     {"Antler picks", "Flint breaks loose a third faster, and digging goes half again as fast. Earth houses and ditches can be dug.", Type::Workshop, {40, 30, 0, {.bone = 8}}, 450},
-    {"Barbed harpoons", "Every catch brings three more fish.", Type::Workshop, {60, 30, 0, {.bone = 12}}, 550, Tech::BoneHooks},
+    {"Barbed harpoons", "Every catch brings three more fish, and a seal that is hit cannot slip back into the sea so fast.", Type::Workshop, {60, 30, 0, {.bone = 12}}, 550, Tech::BoneHooks},
     {"Bone flute", "Music against sorrow. Mourning passes twice as fast.", Type::Workshop, {40, 0, 0, {.bone = 6}}, 400},
     {"Ivory figures", "A small carved mother in every hand. Children come in two thirds of the time.", Type::Workshop, {80, 0, 20, {.ivory = 6}}, 800, Tech::ToolAge},
     {"Grindstone", "Cattail roots are pounded into flour. They feed half as many again.", Type::Workshop, {30, 0, 40}, 450},
     {"Boiling stones", "Hot stones in a hide full of water draw the grease out of every bone. Bones give twice the fat.", Type::HideFrame, {30, 30, 0, {.hide = 6}}, 450},
     {"Palisades", "Trunks are pointed, set in the earth and lashed together: palisades and gates.", Type::Lodge, {80, 100, 40}, 700, Tech::ToolAge},
+    {"Stone lamps", "A hollow stone, a wick of moss, and fat. Where no fire is near, whoever is inside burns a little fat and stays warm. When the wood is gone, the hearth burns low on fat as well.", Type::Workshop, {40, 0, 30, {.fat = 6}}, 450},
 }};
 constexpr const TechDef& def(Tech t) { return kTechs[static_cast<size_t>(t)]; }
 
@@ -283,10 +290,10 @@ struct Country {
 };
 inline constexpr Country kNorth[] = {
     {"The valley", 50, 0, 100, {323, 677}, {250, 750}, {177, 823}, "Woods, lakes and neighbours."},
-    {"The thin woods", 58, 3, 50, {351, 649}, {250, 750}, {149, 851}, "Half the trees, no hazel, and a winter day of seven hours."},
-    {"The last trees", 66, 6, 20, {406, 594}, {250, 750}, {94, 906}, "A few trees by the water. In winter the sun hardly clears the hills."},
-    {"The bare land", 72, 9, 4, {0, 0}, {250, 750}, {0, 1000}, "Great herds, mammoths, ivory, and almost nothing that burns. All winter long the sun does not rise."},
-    {"The end of the land", 78, 12, 0, {0, 0}, {250, 750}, {0, 1000}, "Beyond it is only the sea. Seals come ashore, and one night lasts from autumn to the thaw."},
+    {"The thin woods", 58, 4, 45, {351, 649}, {250, 750}, {149, 851}, "Half the trees, no hazel, and a winter day of seven hours."},
+    {"The last trees", 66, 8, 14, {406, 594}, {250, 750}, {94, 906}, "A few trees by the water. In winter the sun hardly clears the hills."},
+    {"The bare land", 72, 14, 2, {0, 0}, {250, 750}, {0, 1000}, "Great herds, mammoths, ivory, and almost nothing that burns. All winter long the sun does not rise."},
+    {"The end of the land", 78, 20, 0, {0, 0}, {250, 750}, {0, 1000}, "Beyond it is only the sea. Seals come ashore, and one night lasts from autumn to the thaw."},
 };
 constexpr int kFarthest = static_cast<int>(std::size(kNorth)) - 1;
 

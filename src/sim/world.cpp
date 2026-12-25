@@ -6,7 +6,7 @@
 
 namespace sim {
 
-World::World(uint64_t seed, Land land, bool gentle, int north) : seed_(seed), gentle_(gentle), rng_(seed ^ 0xA5A5A5A5ULL) {
+World::World(uint64_t seed, Land land, bool gentle, int north, uint32_t now) : seed_(seed), gentle_(gentle), rng_(seed ^ 0xA5A5A5A5ULL), now_(now), came_(now) {
     ents_.reserve(kMaxEntities);  // never moves in memory, so a reference outlives a birth; unused room costs nothing
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);
@@ -222,11 +222,14 @@ void World::tick() {
     if (dayTick() == kMorning && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();
     wildlife();
+    tides();
+    endure();
     recountPop();
     if (now_ % 4 == 0) updateSight();
     if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); watchJourney(); }
     if (now_ % 20 == 0 && storm() > 0 && storm() < 0.18_fx && dayTick() < kDayTicks * 60 / 100) emit({.kind = Event::StormComing, .player = 1, .at = center(map_.start[0])});
     rumours();
+    if (players_[1].leaving != Type::Count) *this = further();
     if (journal_ && now_ % Journal::kEvery == 0) journal_->marks.push_back({now_, checksum()});
 }
 

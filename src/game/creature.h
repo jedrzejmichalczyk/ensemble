@@ -6,7 +6,7 @@
 
 namespace game {
 
-enum class Beast : int { Deer, Wolf, Lion, Bear, Mammoth, Count };
+enum class Beast : int { Deer, Wolf, Lion, Bear, Mammoth, Seal, Count };
 
 namespace joint {
 enum : int {            // paired: right, then left

@@ -12,10 +12,10 @@ using engine::hash01;
 using glm::mat4, glm::vec2, glm::vec3, glm::vec4;
 
 const char* nameOf(Tableau t) {
-    constexpr const char* names[] = {"cave", "morning", "leaving", "winter", "strangers", "hunt", "hands", "goodland", "coldhearth"};
+    constexpr const char* names[] = {"cave", "morning", "leaving", "winter", "strangers", "hunt", "hands", "goodland", "coldhearth", "north", "dark", "sun"};
     return names[static_cast<size_t>(t)];
 }
-const Words& wordsOf(Tableau t) {
+const Words& wordsOf(Tableau t, int north) {
     static constexpr Words words[] = {
         {"", "", ""},
         {"A land without a name", "Six people come over the last hill, and nobody has ever lit a fire here.", "Europe, some 45,000 years ago. The first of us to reach the north were perhaps a few hundred, all told."},
@@ -25,8 +25,17 @@ const Words& wordsOf(Tableau t) {
         {"The hill has fallen", "It took all of us. This winter nobody will be hungry.", "Near Krak\u00f3w the tip of a spear broke off in a mammoth's rib 25,000 years ago. It is still there."},
         {"We were here", "What your people know will outlive them.", "The oldest hand on a wall that we know of, on an island of Indonesia, is at least 67,800 years old."},
         {"The good land", "Grass to the edge of the sky. Somebody laughs, and then all of them do.", "Every one of us descends from people who went on walking."},
-        {"The fire has gone cold", "Nobody is left to say who they were.", "The people of Ranis have no descendants today. We know them from splinters of bone in a cave."}};
-    return words[static_cast<size_t>(t)];
+        {"The fire has gone cold", "Nobody is left to say who they were.", "The people of Ranis have no descendants today. We know them from splinters of bone in a cave."},
+        {"", "", ""},
+        {"A day without a sun", "It gets a little less dark in the south. Then that goes too.", "On the river Yana, at 71 degrees north, people lived through winters like this one 32,000 years ago."},
+        {"The sun is back", "Everybody has come out. Nobody says anything until it is all the way up.", "In Igloolik they still put out the lamps on the day it returns, and light them again from one flame."}};
+    static constexpr Words lands[] = {      // on the way to each of them
+        {"", "", ""},
+        {"The thin woods", "Half of the trees are behind us. The other half stand far apart.", "At Sungir, near Vladimir, people were buried in clothes sewn with thousands of ivory beads 34,000 years ago."},
+        {"The last trees", "The children count them. By the evening they have stopped.", "By the river Usa, on the Arctic Circle, somebody cut a mammoth's tusk with a stone nearly 40,000 years ago."},
+        {"The bare land", "Nothing stands here that is higher than we are, except what we came to hunt.", "They kept their fires with bones where there was no wood."},
+        {"The end of the land", "The herds stop here, and so do we. Beyond it is only water, and it tastes of tears.", "On Zhokhov, today an island at 76 degrees, people lived some 9,000 years ago. They had sledge dogs."}};
+    return t == Tableau::North ? lands[std::clamp(north, 1, 4)] : words[static_cast<size_t>(t)];
 }
 
 namespace {
@@ -71,6 +80,7 @@ struct Theatre::Impl {
     Set set;
     Stage stage;
     float time = 100, age = 0;
+    int north = 1;
     vec3 rock{0, 0, 1};
 
     explicit Impl(const Models& m) : people(makePeople(m)), beasts(makeBeasts()), camp(makeCamp()) {
@@ -179,7 +189,7 @@ struct Theatre::Impl {
 
 void Theatre::Impl::design(Tableau t) {
     // what they have on: hides before anybody could sew, then whatever the weather asks for
-    constexpr int worn[] = {1, 1, 3, 3, 1, 1, 1, 0, 3};
+    constexpr int worn[] = {1, 1, 3, 3, 1, 1, 1, 0, 3, 3, 3, 3};
     static_assert(std::size(worn) == static_cast<size_t>(Tableau::Count));
     view.wardrobe = worn[static_cast<size_t>(t)];
     set = {};
@@ -329,6 +339,62 @@ void Theatre::Impl::design(Tableau t) {
             s.glow = a({0.03f, 0.035f, 0.04f}, 10), s.cloud = a({0.30f, 0.35f, 0.44f}, 0.85f);
             s.night = {0, 0, 0.8f, 0.95f}, s.land = {10, 0.5f, 0.95f, 0}, s.grass = a({0.12f, 0.11f, 0.09f}, 0);
             set.wind = {-1.2f, -0.15f}, set.flakes = 1.5f, set.snowOnThings = 1;
+            break;
+        case Tableau::North: {
+            // Away from whoever looks, into a land that has less in it every time.
+            const auto k = static_cast<float>(std::clamp(north, 1, 4) - 1) / 3;
+            const bool sea = north >= 4;
+            l.seed = 90 + static_cast<uint32_t>(north) * 7, l.floor = sea ? 4.2f : 2.6f, l.roll = 1.25f - 0.75f * k;
+            l.drop = sea ? 4.6f : 1.9f, l.dropFrom = sea ? 21.0f : 15.0f, l.dropTo = sea ? 66.0f : 48.0f;
+            l.range = 330 + 260 * k, l.deep = 420, l.high = 150 - 125 * k, l.broad = 290;
+            if (north == 1) l.horns = {{-260, 860, 150, 260}, {330, 980, 170, 300}}, l.river = 5, l.riverAt = 7, l.riverRun = 0.10f;
+            if (north == 2) l.horns = {{300, 900, 105, 280}}, l.river = 9, l.riverAt = -8, l.riverRun = -0.05f;
+            if (north == 3) l.lake = {-34, 150, 44, 26};
+            if (sea) l.high = 0, l.roll = 0.10f, l.lake = {0, 230, 4000, 160};
+            l.trodden = {{{0.6f, 4}, {-0.5f, 18}, 1.1f}, {{-0.5f, 18}, {0.8f, 40}, 1.4f}};
+            set.high = 1.75f, set.open = 36, set.tilt = sea ? -0.6f : 0.4f;
+            set.from = {-0.8f, -0.5f}, set.to = {0.7f, 0.5f}, set.over = 18;
+            set.light = {0.42f - 0.62f * k, 0.30f - 0.19f * k, 1}, set.sun = glm::mix(vec3(1.35f, 1.06f, 0.72f), vec3(1.65f, 0.80f, 0.36f), k), set.ambient = glm::mix(vec3(0.175f, 0.215f, 0.275f), vec3(0.150f, 0.150f, 0.235f), k);
+            set.air = glm::mix(vec3(0.270f, 0.315f, 0.350f), vec3(0.290f, 0.215f, 0.235f), k), set.haze = 0.0024f - 0.0011f * k, set.halo = 0.35f, set.mist = 0.05f, set.mistAt = 1.4f;
+            s.zenith = glm::mix(a({0.060f, 0.120f, 0.235f}, 0), a({0.070f, 0.090f, 0.205f}, 0), k), s.middle = glm::mix(a({0.180f, 0.265f, 0.370f}, 0), a({0.330f, 0.225f, 0.265f}, 0), k);
+            s.horizon = glm::mix(a({0.450f, 0.465f, 0.430f}, 0.20f), a({0.660f, 0.365f, 0.195f}, 0.18f), k), s.glow = a(glm::mix(vec3(0.34f, 0.29f, 0.19f), vec3(0.52f, 0.28f, 0.11f), k), 22);
+            s.cloud = a(glm::mix(vec3(0.76f, 0.74f, 0.70f), vec3(0.80f, 0.42f, 0.30f), k), 0.72f - 0.28f * k);
+            s.night = {0, 0, 0.8f, 0.30f}, s.land = {60 - 45 * k, 0.75f * (1 - k), sea ? 0.30f : 0.16f + 0.26f * k, 0.35f}, s.grass = a(glm::mix(vec3(0.185f, 0.175f, 0.085f), vec3(0.190f, 0.150f, 0.090f), k), 0.35f);
+            set.disc = set.light, set.discWide = north >= 3 ? 2.4f : 0;       // it goes round lower and lower, and in the end it does not set
+            set.wind = {0.8f, 0.3f}, set.snowOnThings = 0.15f * k;
+            break;
+        }
+        case Tableau::Dark:
+            // Noon. A line of rose where the sun ought to be, and the lamps.
+            l.seed = 131, l.floor = 1.1f, l.roll = 0.35f;
+            l.range = 520, l.deep = 420, l.high = 34, l.broad = 260;
+            l.trodden = {{{-3.2f, 9.5f}, {2.6f, 9.0f}, 1.1f}, {{0.2f, 3}, {-0.4f, 9}, 0.8f}};
+            set.high = 1.30f, set.open = 36, set.tilt = 4.4f;
+            set.from = {0.5f, -0.6f}, set.to = {-0.4f, 0.4f}, set.over = 17;
+            set.light = {-0.55f, 0.30f, 1}, set.sun = vec3(0.24f, 0.24f, 0.36f), set.ambient = {0.070f, 0.090f, 0.155f}, set.night = 1;
+            set.air = {0.085f, 0.080f, 0.135f}, set.haze = 0.0016f, set.halo = 0.10f, set.mist = 0.03f, set.mistAt = 0.6f;
+            s.zenith = a({0.007f, 0.014f, 0.046f}, 0), s.middle = a({0.045f, 0.050f, 0.125f}, 0), s.horizon = a({0.290f, 0.125f, 0.150f}, 0.13f);
+            s.glow = a({0.36f, 0.13f, 0.09f}, 9), s.cloud = a({0.20f, 0.09f, 0.13f}, 0.30f);
+            s.night = {0.75f, 0.30f, 0.9f, 0.35f}, s.land = {-20, 0, 0.99f, 0}, s.grass = a({0.12f, 0.11f, 0.08f}, 0);
+            set.disc = {-0.35f, -0.06f, 1}, set.discWide = 0;
+            set.wind = {0.7f, 0.1f}, set.flakes = 0.35f, set.snowOnThings = 1;
+            break;
+        case Tableau::Sun:
+            // The first gold in half a year, on ice, on fur, on faces.
+            l.seed = 151, l.floor = 2.1f, l.roll = 0.45f, l.drop = 1.7f, l.dropFrom = 11, l.dropTo = 30;
+            l.range = 2000, l.deep = 200, l.high = 0;
+            l.horns = {{-420, 1500, 60, 240}, {520, 1700, 74, 300}};
+            l.trodden = {{{-3.5f, 8.5f}, {3.6f, 9.0f}, 1.6f}, {{0.2f, 2}, {0.2f, 8}, 1.0f}};
+            set.high = 1.40f, set.open = 34, set.tilt = 2.6f;
+            set.from = {-0.6f, -0.7f}, set.to = {0.5f, 0.4f}, set.over = 20;
+            set.light = {0.03f, 0.065f, 1}, set.sun = vec3(2.10f, 1.02f, 0.42f), set.ambient = {0.175f, 0.170f, 0.290f}, set.night = 0;
+            set.air = {0.360f, 0.225f, 0.235f}, set.haze = 0.0015f, set.halo = 0.55f, set.mist = 0.07f, set.mistAt = 0.9f;
+            set.low = {0.94f, 0.97f, 1.10f, 0.5f}, set.high_ = {1.08f, 1.0f, 0.88f, 0.45f};
+            s.zenith = a({0.060f, 0.095f, 0.235f}, 0), s.middle = a({0.350f, 0.215f, 0.290f}, 0), s.horizon = a({0.820f, 0.430f, 0.200f}, 0.17f);
+            s.glow = a({0.62f, 0.33f, 0.12f}, 20), s.cloud = a({0.92f, 0.44f, 0.30f}, 0.46f);
+            s.night = {0, 0, 1.0f, 0.55f}, s.land = {-20, 0, 0.99f, 0}, s.grass = a({0.14f, 0.12f, 0.09f}, 0);
+            set.disc = {0.03f, 0.050f, 1}, set.discWide = 3.2f;
+            set.wind = {0.6f, 0}, set.flakes = 0.15f, set.snowOnThings = 0.8f;
             break;
         case Tableau::Count: break;
     }
@@ -524,6 +590,67 @@ void Theatre::Impl::play(Tableau t) {
             }
             break;
         }
+        case Tableau::North: {
+            const vec2 way = glm::normalize(vec2(-0.10f, 1));
+            struct Goer { float behind, off; Who who; };
+            const Goer goers[] = {{0, 0.1f, {.id = 81, .hunter = true}}, {1.5f, -0.75f, {.id = 82, .hunter = true, .looks = 3}}, {2.5f, 0.65f, {.id = 83, .torch = true, .looks = 2}}, {3.3f, -0.25f, {.id = 84, .looks = 4}},
+                                  {3.9f, 0.45f, {.id = 85, .child = true}}, {5.0f, -0.9f, {.id = 86, .looks = 1}}, {5.7f, 0.9f, {.id = 87, .hunter = true, .looks = 6}}};
+            const vec2 first(0.55f, 12.2f);
+            for (const Goer& g : goers) walker(g.who, first - way * g.behind + vec2(g.off, 0), way, 0.34f, Act::March);
+            glow(first + way * (age * 0.34f - 2.5f) + vec2(0.65f, 0), 1.0f, 3.6f, {0.42f, 0.19f, 0.06f}, 4);
+            const int trees = north == 1 ? 46 : north == 2 ? 9 : 0;
+            for (int i = 0; i < trees; ++i) {
+                const auto h = static_cast<uint32_t>(i) * 31 + 1700 + static_cast<uint32_t>(north);
+                const float far = 17 + 62 * hash01(h), x = (hash01(h + 1) - 0.5f) * far * 1.6f;
+                if (std::abs(x) > 3.2f) pine({x, far}, (north == 1 ? 1.0f : 0.72f) * (1.0f + 0.7f * hash01(h + 2)), h);
+            }
+            if (north == 1) c->out.add(M::BareTreeA, instance(place(at({-5.2f, 12.5f}), 0.7f, 1.05f), {1, 1, 1, 1}, {1, 0, 1e6f, 1}));
+            if (north == 2) c->out.add(M::BareTreeB, instance(place(at({4.9f, 13.5f}), 2.0f, 0.80f), {1, 1, 1, 1}, {1, 0, 1e6f, 1}));
+            for (int i = 0; i < 36; ++i) {
+                const auto h = static_cast<uint32_t>(i) * 71 + 2045;
+                const vec2 p((hash01(h) - 0.5f) * 11, 3.4f + 8 * hash01(h + 1));
+                if (std::abs(p.x) > 1.2f) prop(i % 3 ? M::Tussock : M::Shrublet, p, hash01(h + 2) * kTau, 0.7f + 0.6f * hash01(h + 3), 1, {0.95f, 0.80f, 0.50f, 1});
+            }
+            if (north == 2 || north == 3) for (int i = 0; i < 26; ++i) beast(600 + static_cast<uint32_t>(i), Type::Deer, vec2(-20 + static_cast<float>(i) * 1.55f + age * 0.45f, 36 + 9 * hash01(static_cast<uint32_t>(i) + 270)), {1, 0.05f}, true, 1.4f);
+            if (north == 3) herd(640, {15, 62}, glm::normalize(vec2(-1, 0.04f)), 0.35f, 9, 5.0f, 1.45f);
+            if (north == 4) {
+                for (int i = 0; i < 5; ++i) beast(660 + static_cast<uint32_t>(i), Type::Seal, {7.0f + 2.1f * static_cast<float>(i) + hash01(static_cast<uint32_t>(i)), 33 + 3 * hash01(static_cast<uint32_t>(i) + 5)}, {hash01(static_cast<uint32_t>(i) + 9) - 0.5f, -1}, false, 1.6f);
+                prop(M::Ribcage, {-3.4f, 9.6f}, 0.9f, 1.5f);                // a whale has lain here longer than anybody can say
+            }
+            break;
+        }
+        case Tableau::Dark: {
+            const std::tuple<vec2, float, float> homes[] = {{{-3.5f, 11.0f}, 1.15f, 0.50f}, {{-0.4f, 15.0f}, 1.0f, 0.15f}};
+            uint32_t n = 1;
+            for (const auto& [p, size, turn] : homes) {
+                prop(M::BoneHouse, p, yaw({turn, -1}) - kPi / 4, size);
+                glow(p, 0.6f, 2.5f * size, {1.3f, 0.62f, 0.20f}, n), glow(p + glm::normalize(vec2(turn, -1)) * 1.75f * size, 0.35f, 2.8f, {0.40f, 0.18f, 0.055f}, n + 4);
+                ++n;
+            }
+            person({.id = 91, .looks = 4}, {-2.35f, 8.5f}, {0.5f, 0.8f}, Act::Gaze);
+            person({.id = 92, .child = true}, {-1.75f, 8.7f}, {0.35f, 1}, Act::Stand);
+            glow({-2.2f, 7.7f}, 0.35f, 3.4f, {0.42f, 0.19f, 0.06f}, 8);         // the lamp they have set down in the snow
+            // out on the ice, where something breathes
+            const vec2 hole(3.3f, 10.4f);
+            c->out.decals.push_back({at(hole) + vec3(0, 0.04f, 0), 0.62f, {0.86f, 0.92f, 1.0f, 0.55f}, Shadow, 0, 0, 1});
+            c->out.decals.push_back({at(hole) + vec3(0, 0.05f, 0), 0.40f, {0.006f, 0.012f, 0.030f, 0.98f}, Shadow, 0, 0, 1});
+            person({.id = 93, .hunter = true}, hole + vec2(-1.15f, -0.35f), {1, 0.3f}, Act::Brace);
+            for (int i = 0; i < 9; ++i) {        // blocks the ice has pushed up
+                const auto h = static_cast<uint32_t>(i) * 53 + 77;
+                prop(i % 2 ? M::BlockA : M::BlockB, {4.6f + 9 * hash01(h), 14 + 12 * hash01(h + 1)}, hash01(h + 2) * kTau, 0.5f + 0.7f * hash01(h + 3), 1.6f, {1.1f, 1.25f, 1.5f, 1}, -0.1f);
+            }
+            for (int i = 0; i < 7; ++i) beast(680 + static_cast<uint32_t>(i), Type::Deer, vec2(4 + static_cast<float>(i) * 1.7f, 40 + 5 * hash01(static_cast<uint32_t>(i) + 370)), {-1, 0.1f}, false, 1.5f, Task::Idle, Work::Eat);
+            break;
+        }
+        case Tableau::Sun: {
+            struct One { vec2 p; Act act; Who who; };
+            const One all[] = {{{-3.1f, 8.6f}, Act::Gaze, {.id = 101, .looks = 4}}, {{-2.2f, 9.2f}, Act::Raise, {.id = 102, .hunter = true}}, {{-1.35f, 8.5f}, Act::Stand, {.id = 103, .child = true}}, {{-0.75f, 8.8f}, Act::Gaze, {.id = 104, .looks = 1}},
+                               {{0.95f, 9.4f}, Act::Raise, {.id = 105, .hunter = true, .looks = 3}}, {{1.75f, 8.7f}, Act::Stand, {.id = 106, .looks = 6}}, {{2.35f, 8.9f}, Act::Dance, {.id = 107, .child = true, .looks = 2}}, {{3.3f, 9.3f}, Act::Gaze, {.id = 108, .hunter = true, .looks = 6}}};
+            for (const One& o : all) person(o.who, o.p, {0.05f - o.p.x * 0.02f, 1}, o.act);
+            prop(M::BoneHouse, {-6.4f, 12.0f}, yaw({0.7f, -1}) - kPi / 4, 1.1f);
+            for (int i = 0; i < 4; ++i) beast(700 + static_cast<uint32_t>(i), Type::Seal, {4.5f + 2.4f * static_cast<float>(i), 26 + 4 * hash01(static_cast<uint32_t>(i) + 15)}, {-0.6f, -1}, false, 1.5f);
+            break;
+        }
         case Tableau::Count: break;
     }
 }
@@ -553,7 +680,7 @@ glm::vec3 Theatre::onRock() const { return impl_->rock; }
 
 void Theatre::open(Tableau t) {
     Impl& s = *impl_;
-    s.now = t, s.age = 0;
+    s.now = t, s.age = 0, s.north = north;
     s.design(t);
     const vec3 l = s.set.light;
     s.set.land.build(s.stage, glm::normalize(Land::aside() * l.x + vec3(0, l.y, 0) + Land::ahead() * l.z));

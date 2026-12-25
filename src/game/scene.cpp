@@ -171,7 +171,9 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     f.sunDir = vec4((away * std::cos(turn) + across * std::sin(turn)) * std::sqrt(1 - rise * rise) + vec3(0, rise, 0), s.time);
     const float storm = w.storm({Fixed(static_cast<int>(cam.target.x)), Fixed(static_cast<int>(cam.target.y))}).toFloat();
     s.gloom += (storm - s.gloom) * (s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.8f));     // no sun behind that
-    const palette::Year year = palette::kYear[static_cast<size_t>(w.season())];
+    palette::Year year = palette::kYear[static_cast<size_t>(w.season())];
+    const float barren = static_cast<float>(w.north()) / kFarthest;
+    year.fresh *= 1 - 0.38f * barren, year.fall = std::max(year.fall, 0.62f * barren);     // moss and lichen, rust and yellow all summer
     const float turned = s.time < 1 ? 1.0f : std::min(1.0f, dt * 0.05f);
     s.year.fresh += (year.fresh - s.year.fresh) * turned, s.year.fall += (year.fall - s.year.fall) * turned;
     palette::Mood mood = palette::weathered(palette::under(sky), day, s.snow, s.gloom);
@@ -188,7 +190,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     f.air = vec4(vec3(f.ambient) * glm::mix(vec3(0.85f, 0.95f, 1.1f), vec3(0.95f), day), std::max(cam.lift, 0.0f));
     f.focus = vec4(cam.focus(), mood.mist);
     f.lens = {0, s.gloom, s.year.fresh, s.year.fall};
-    f.reel = {1, 0, 1, 0};
+    f.reel = {1, 0, 1, barren};
     f.low = vec4(mood.low, mood.cold);
     f.high = vec4(mood.high, mood.contrast);
 

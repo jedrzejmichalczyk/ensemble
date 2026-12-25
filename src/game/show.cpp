@@ -10,13 +10,14 @@ using namespace sim;
 namespace {
 constexpr float kFall = 0.55f, kDrawn = 1.5f, kWake = 2.6f, kLive = 11.0f, kSink = 1.9f, kShut = 0.35f, kRise = 0.8f, kBars = 0.125f;
 float ease(float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
-uint8_t bit(Tableau t) { return static_cast<uint8_t>(1u << (static_cast<unsigned>(t) - 1)); }     // the title is never a moment, which leaves eight
+uint16_t bit(Tableau t) { return static_cast<uint16_t>(1u << (static_cast<unsigned>(t) - 1)); }     // the title is never a moment
 }  // namespace
 
-void Show::newGame(uint8_t alreadySeen) {
+void Show::newGame(uint16_t alreadySeen, int north) {
     seen = alreadySeen;
+    theatre_.north = north;
     due_ = Tableau::Count;
-    longNight_ = false;
+    longNight_ = noSun_ = false;
 }
 
 void Show::title() {
@@ -56,6 +57,7 @@ void Show::onEvents(const World& w, int player) {
             if (who && who->owner == player) due(Tableau::Hunt, 2.2f, 45);      // it has to come down first
         }
         if (e.player != player) continue;
+        if (e.kind == Event::Endured) due(Tableau::Sun, 0, 1e6f, true);
         if (e.kind == Event::Arrived) due(Tableau::GoodLand, 0, 1e6f, true);
         if (e.kind == Event::Packed) due(Tableau::Leaving, 0, 5);
         if (e.kind == Event::Strangers) due(Tableau::Strangers, 0, 5);
@@ -64,6 +66,9 @@ void Show::onEvents(const World& w, int player) {
     const bool longNight = w.longNight() && w.night() && w.map().kind == Land::Valley;
     if (longNight && !longNight_) due(Tableau::Winter, 1.5f, 25);
     longNight_ = longNight;
+    const bool noSun = w.sun().dusk == 0 && w.dayTick() > kDayTicks * 27 / 100;        // it would have risen by now
+    if (noSun && !noSun_) due(Tableau::Dark, 1.5f, 40);
+    noSun_ = noSun;
 }
 
 void Show::consider(const World& w, int player) {
@@ -133,7 +138,7 @@ void Show::rehearse(Tableau t, float at) {
 // Like the titles of an old film, but painted: what it is, what they would say of it, and what we know.
 void Show::draw(Ui& ui, vec2 screen) const {
     if (!covers() || onTitle() || phase_ == Phase::Drawn) return;
-    const Words& say = wordsOf(theatre_.showing());
+    const Words& say = wordsOf(theatre_.showing(), theatre_.north);
     const float u = std::min(screen.y, screen.x / 1.62f) / 900, bar = screen.y * kBars, left = std::max(screen.x / 2 - 730 * u, 24.0f * u), mid = screen.y - bar / 2;
     auto shown = [&](float after) { return ease((said_ - after) / 1.1f) * light_ * (phase_ == Phase::Sink ? alive_ : 1); };
     const float px = 42 * u, wide = ui.paintedWidth(say.title, px);

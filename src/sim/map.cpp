@@ -22,6 +22,7 @@ void Map::generate(uint64_t seed64, Land land, int far) {
         solid_.assign(static_cast<size_t>(N) * N, 0);
         forest.assign(static_cast<size_t>(N) * N, 0);
         caves.clear();
+        holes.clear();
         ways.clear();
         good = land == Land::Crossing ? crossing(seed, rng) : valley(seed, rng);
     }

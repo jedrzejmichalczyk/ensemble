@@ -132,7 +132,7 @@ struct Likeness::Impl {
             if (!large) higher += 0.022f;           // nothing but the face, or nobody could tell them apart
             shot.at = chin + vec3(0, higher * kBigness, 0);
         } else if (beast && !l.people.empty()) {
-            const Beast kind = e.type == Type::Wolf ? Beast::Wolf : e.type == Type::Lion ? Beast::Lion : e.type == Type::Bear ? Beast::Bear : e.type == Type::Mammoth ? Beast::Mammoth : Beast::Deer;
+            const Beast kind = e.type == Type::Wolf ? Beast::Wolf : e.type == Type::Lion ? Beast::Lion : e.type == Type::Bear ? Beast::Bear : e.type == Type::Mammoth ? Beast::Mammoth : e.type == Type::Seal ? Beast::Seal : Beast::Deer;
             const Anatomy& a = anatomyOf(kind);
             const vec3 poll = moved(l.people.front(), joint::Crown, a.poll), nose = moved(l.people.front(), joint::Crown, a.muzzle), nape = moved(l.people.front(), joint::Throat, a.nape);
             const float head = glm::distance(poll, nose);

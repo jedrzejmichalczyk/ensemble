@@ -81,6 +81,21 @@ and throw up banks, fences and palisades. Which of it people of the Ice Age real
 
 ![A camp behind a palisade and a ditch: an earth house, a hut, storage pits and people digging](docs/digging.jpg)
 
+## Further north
+
+Once you have lived through a winter, you need not stay. In the thaw or in summer the tribe can take what it can carry and go on to the next land,
+eight degrees or so further north. It is the same people, with all they know and all they have been through, and everything else begins again.
+
+![The chart of the way north: five lands from 50 to 78 degrees, with their midwinter sun, their cold and their trees](docs/way.jpg)
+
+There are fewer trees each time, and in the end none. But there are the great herds, mammoths and ivory, and at the end of the land the sea with its seals.
+The winter days grow shorter as they really do at that latitude. From 72 degrees on the sun does not rise all winter, and in summer it does not set. On the last coast
+one night lasts from autumn to the thaw. Four camps at noon on the first day of winter, each further north than the last:
+
+![Four winter camps at noon: long shadows among spruces at 58 degrees, a red low sun and a few trees at 66, blue twilight at 72, night at 78](docs/north.jpg)
+
+What burns there, when there is no wood? Bones, and fat in hollow stones. You decide how hard the game is by how far you dare to go.
+
 ## Get it
 
 Every push builds the game for Windows, macOS and Linux: open the latest
@@ -140,7 +155,7 @@ live must reach it. Most groups do not.
 
 ## How to survive
 
-- **Fire first.** The hearth burns wood, twice as fast at night. Without wood it dies, and the cold comes in. People carry wood
+- **Fire first.** The hearth burns wood, twice as fast in the dark. Without wood it dies, and the cold comes in. People carry wood
   to it by themselves as long as the tribe has some.
 - **Winter eats wood.** Its two days burn about 1,260 for a single hearth, more than five times as much as two days in summer. The bar at the top
   counts how many winter nights your wood will last. Cut it in time, and think twice what you build in autumn. A hearth close to a cave of yours
@@ -185,6 +200,14 @@ live must reach it. Most groups do not.
   of mammoths. Hides go into huts, and at the tanning frame into sewn clothes, boots and fur coats. Bones become hooks,
   picks, harpoons and flutes at the knapping floor. After the Tool Age, mammoth bones make a house for ten. When the wood
   runs out, fires burn the bones.
+- **Going north** (`W` at the hearth shows the way). You can leave once you have lived through a winter where you are, in the thaw or in summer,
+  if nobody has collapsed, no child is ill, and there is something to light the first fire with. You arrive the next morning with as much as people can carry, so plan it like a march. Sewn clothes, fur
+  coats and stone lamps decide whether you live. Of the tribes that the computer led there unprepared, not one lived through a winter at 72 degrees.
+- **Burn fat.** With stone lamps (learned at the knapping floor) whoever is under a roof without a fire burns a little fat and stays warm, and the hearth burns low on fat when
+  wood and bones are gone. It warms little and cooks slowly, and fat is food as well. `L` at the hearth or a hut saves it. The bar counts how many nights it lasts.
+- **Where nothing grows, bones build.** From 72 degrees on, what you build takes half the wood and some bones. By the sea the waves bring driftwood.
+- **Wait for seals.** They lie on the beach in summer, and in winter they breathe where the ice is open. Right click a seal or a hole in the ice, and whoever you send sits
+  down and does not stir. A seal that sees anybody move is gone. Each gives 45 pieces of fat. Barbed harpoons (learned at the knapping floor) hold one that tries to get away.
 - **Caves are found, not built.** Most have a bear or lions in them. Drive them out, or go in winter while the bear sleeps,
   then right click the cave with a gatherer to move in. They open at the foot of the cliffs. It sleeps six, keeps food fresh twice as long and, with a campfire at its mouth,
   is the warmest place in the valley.

@@ -65,6 +65,7 @@ struct ViewState {                      // what the player is doing, for markers
     int player = 1;
     std::vector<sim::Id> selected;
     sim::Id hovered;
+    bool overHole = false;              // over a hole in the sea ice, where somebody can wait for seals
     Ghost ghost;
     glm::vec3 orderAt{0};               // last right click
     float orderAge = 99;                // seconds since then

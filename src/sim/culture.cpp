@@ -13,14 +13,14 @@ int weight(const Deed& d) {
         case Deed::Kill: return d.type == Type::Mammoth ? 9 : d.type == Type::Bear || d.type == Type::Lion ? 8 : 4;
         case Deed::Spitted: return 8;
         case Deed::Death: return 10;
-        case Deed::ToolAge: return 10;
+        case Deed::ToolAge: case Deed::North: return 10;
         case Deed::Famine: return 7;
         case Deed::Cave: case Deed::Caught: case Deed::Friends: case Deed::Buried: return 7;
         default: return 5;
     }
 }
 
-std::string beast(Type t) { return std::string(t == Type::Wolf ? "a wolf" : t == Type::Lion ? "a cave lion" : t == Type::Bear ? "a cave bear" : t == Type::Mammoth ? "a mammoth" : "the first deer"); }
+std::string beast(Type t) { return std::string(t == Type::Wolf ? "a wolf" : t == Type::Lion ? "a cave lion" : t == Type::Bear ? "a cave bear" : t == Type::Mammoth ? "a mammoth" : t == Type::Seal ? "the first seal" : "the first deer"); }
 
 }  // namespace
 
@@ -46,6 +46,7 @@ std::string told(const Deed& d) {
         case Deed::Buried: return "we laid " + who + " in the earth with gifts";
         case Deed::Born: return who + " was the first child born here";
         case Deed::Pit: return beast(d.type) + " fell into our pit";
+        case Deed::North: return "we walked north to " + landName(d.who);
     }
     return "";
 }

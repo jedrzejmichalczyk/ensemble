@@ -7,6 +7,7 @@ namespace sim {
 void World::tickAnimal(Entity& e) {
     if (falls(e)) return;
     if (e.type == Type::None || !isAnimal(e.type)) return;          // that was the end of it
+    if (e.type == Type::Seal) return bask(e);
     if (struggle(e)) return;
     if (e.cooldown > 0) --e.cooldown;
     const uint32_t beat = now_ + (e.id.v & 0xFFFF);
