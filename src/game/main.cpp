@@ -74,6 +74,7 @@ Studio mode renders pictures without opening a window:
   --acts K         ... at eight kinds of work, K = 1, 2 or 3
   --strip ACT      ... one of them (--only) at eight moments of an act: Walk, Run, Chop, Throw ...
   --facing D       ... turned D degrees away
+  --carry NAME     ... with what they bring home from there: Tree, Carcass, "Flint outcrop", "Berry bush"
   --wardrobe N     what everybody wears: 0 summer hides, 1 leggings and capes, 2 sewn shirts, 3 coats of fur
   --alone          what --focus found, and nothing else
   --model N        one shape out of models.h, and nothing else
@@ -282,6 +283,8 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     view.lineUpWork = static_cast<int>(args.number("--acts", 0));
     view.wardrobe = static_cast<int>(args.number("--wardrobe", -1));
     view.facing = glm::radians(static_cast<float>(args.number("--facing", 0)));
+    for (int i = 1; i < static_cast<int>(sim::Type::Count); ++i)
+        if (args.has("--carry") && sim::def(static_cast<sim::Type>(i)).name == args.text("--carry")) view.load = static_cast<sim::Type>(i);
     if (args.has("--strip"))
         for (int i = 0; i < static_cast<int>(std::size(kActNames)); ++i) if (args.text("--strip") == kActNames[i]) view.strip = i;
     if (args.has("--alone")) view.alone = star;

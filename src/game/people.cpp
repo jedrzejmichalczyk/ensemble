@@ -570,13 +570,11 @@ private:
         const bool torch = posing_ < 0 ? dark && ((afoot && free && !bears && e.gift != Gift::Furs) || act == Act::Throw) : afoot && !child && !wading && e.rushing != 0;
         const bool stuck = dark && !torch && !afoot;
         uint32_t burden = 0;                                // changes when their hands get something else to do
-        const auto hangs = [&](int h, float ahead, float aside, float crook, float inward) { p.hand[h] = dangle(p, who, h, ahead, aside, crook, inward); };
         if (afoot) {
             const float swing = moving ? std::cos(m.phase * kTau - 0.3f) : 0.0f;
             if (logs) {
-                p.lean += 0.10f, p.roll += 0.10f, p.list -= 0.05f, p.tilt += 0.10f, p.nod += 0.05f, p.shrug[R] = 0.22f;
-                p.hand[R] = {-0.200f, 0.795f, 0.215f}, p.curl[R] = 0.4f, p.thumb[R] = {1, 0.4f, 0}, p.elbow[R] = 0;
-                hangs(L, 0.05f - 0.30f * swing, 0.42f, 0.35f, 0.2f);           // the other arm balances it
+                p.lean += 0.20f, p.nod -= 0.12f;                                // across the back, a strap over each shoulder and a hand on each strap: so the face stays free
+                for (int h = 0; h < 2; ++h) p.hand[h] = {h == R ? -0.104f : 0.104f, 0.672f, 0.150f + 0.008f * swing}, p.curl[h] = 0.95f, p.thumb[h] = {0, 1, 0.3f}, p.elbow[h] = 0, p.wrist[h] = 0, p.shrug[h] = 0.10f;
                 p.effort = std::max(p.effort, 0.3f), burden = 1;
             }
             if (haunch) p.lean += 0.17f, p.hand[R] = {-0.105f, 0.745f, 0.150f}, p.curl[R] = 0.9f, p.thumb[R] = {0.6f, 1, 0}, p.elbow[R] = 0, p.nod -= 0.05f, burden = 2;
@@ -741,7 +739,7 @@ private:
         };
         if (hunter && held != Held::Spear && !(act == Act::Throw) && !lies) sling(M::Spear, {-0.010f, 0.740f, -0.150f}, {-0.46f, 1, -0.04f}, {0, 0, -1}, tools);
         if (sage && held != Held::Staff && !lies) sling(M::Staff, {-0.010f, 0.720f, -0.150f}, {-0.40f, 1, -0.04f}, {0, 0, -1}, tools);
-        if (!hunter && !child && !sage && held != Held::Axe && !lies && posing_ < 0) sling(M::Axe, {-0.040f, 0.610f, -0.150f}, {0.42f, 1, -0.05f}, {1, -0.42f, 0}, 1.02f);
+        if (!hunter && !child && !sage && held != Held::Axe && !lies && posing_ < 0 && !logs) sling(M::Axe, {-0.040f, 0.610f, -0.150f}, {0.42f, 1, -0.05f}, {1, -0.42f, 0}, 1.02f);
         const vec3 palms = (inHand(R) + inHand(L)) * 0.5f;
         if (act == Act::Thread) add(M::Strand, shift(inHand(L) + vec3(0, 0.01f, 0)), plain);
         if (e.gift == Gift::Beads && (afoot || act == Act::Offer))
@@ -763,11 +761,21 @@ private:
         if (logs || haunch) m.load = logs ? M::LogBundle : M::MeatHaunch;
         if (m.has > 0 && !lies) {
             const bool wood = m.load == M::LogBundle, takes = logs || haunch;
-            const mat4 there = wood ? on(ClavR) * shift({-0.135f, 1.030f, 0.020f}) * euler(0.10f, -0.10f, 0) : on(Chest) * frameAt({-0.115f, 0.930f, -0.110f}, {0.62f, -1, -0.10f}, {0, 0, -1});
+            const mat4 there = wood ? on(Chest) * shift({0.01f, 0.775f, worn.wears >> static_cast<int>(Wear::Cape) & 1 ? -0.285f : -0.235f}) * euler(0.12f, 0, 0.05f + (moving ? 0.03f * std::sin(m.phase * kTau) : 0.0f)) : on(Chest) * frameAt({-0.115f, 0.930f, -0.110f}, {0.62f, -1, -0.10f}, {0, 0, -1});
             const mat4 low = shift({-0.06f, takes ? 0.24f : 0.09f, 0.38f}) * euler(0, 0.5f, 0);
             const float k = takes ? smooth01(m.has) : m.has * (2 - m.has), swing = std::sin(k * kPi);
-            const vec3 way = glm::mix(vec3(low[3]), vec3(there[3]), k) + vec3(-0.10f, takes ? 0.10f : 0.04f, 0.10f) * swing;
-            add(m.load, shift(way) * glm::mat4_cast(glm::slerp(glm::quat_cast(glm::mat3(low)), glm::quat_cast(glm::mat3(there)), k)) * big((wood ? 1.15f : 1.55f) * glm::mix(takes ? 0.7f : 1.0f, 1.0f, k)), plain);
+            const vec3 way = glm::mix(vec3(low[3]), vec3(there[3]), k) + (wood ? vec3(-0.40f, 0.16f, 0) : vec3(-0.10f, takes ? 0.10f : 0.04f, 0.10f)) * swing;      // logs go round the side
+            add(m.load, shift(way) * glm::mat4_cast(glm::slerp(glm::quat_cast(glm::mat3(low)), glm::quat_cast(glm::mat3(there)), k)) * big((wood ? 1.0f : 1.55f) * glm::mix(takes ? 0.7f : 1.0f, 1.0f, k)), plain);
+            if (wood && logs && k > 0.9f) {
+                if (!hunter && !child && !sage) add(M::Axe, there * frameAt({0.17f, -0.03f, -0.150f}, {-1, 0.22f, 0}, {0, -1, 0}) * big(1.02f), plain);         // stuck behind the cords
+                for (int h = 0; h < 2; ++h) {
+                    const float x = h == R ? -1.0f : 1.0f, high = worn.wears >> static_cast<int>(Wear::Mantle) & 1 ? 0.030f : 0.0f;
+                    const bool busy = h == L && (torch || held == Held::Staff || held == Held::Spear);
+                    const vec3 tied(apply(there, {x * 0.105f, 0.150f, -0.01f})), over(apply(on(Chest), {x * 0.092f, 0.893f + high, -0.005f})), held_ = busy ? vec3(apply(on(Chest), {x * 0.110f, 0.72f, 0.105f})) : inHand(h);
+                    for (const auto& [from, to] : {std::pair{tied, over}, std::pair{over, held_}})
+                        add(M::Strap, frameAt(from, to - from, {0, 0, 1}) * glm::scale(mat4(1), vec3(1, glm::distance(from, to), 1)), plain);
+                }
+            }
             if (!takes && m.has <= c.dt / 0.34f && c.dt > 0) burst(c, apply(stand, vec3(low[3])), 5, Puff, {0.62f, 0.52f, 0.38f, 0.45f}, 0.07f, 0.4f, 0.2f, 0.6f, 0, false);
         }
         if (load && e.cargoFrom == Type::Shoal)
@@ -962,7 +970,7 @@ private:
             e.type = k < 4 ? Type::Hunter : Type::Gatherer;
             e.grownAt = k == 5 && c.view.lineUp % 2 == 0 ? c.w.now() + 9999 : 0;
             e.name = static_cast<decltype(e.name)>(k % 4 == 3 || k == 6 ? 1 : 0);
-            e.task = Task::Idle, e.work = Work::None, e.target = {}, e.cargo = 0, e.prev = e.pos, e.hp = def(e.type).hp, e.warmth = kWarm, e.sick = 0;
+            e.task = Task::Idle, e.work = Work::None, e.target = {}, e.cargo = c.view.load == Type::None ? 0 : 10, e.cargoFrom = c.view.load, e.prev = e.pos, e.hp = def(e.type).hp, e.warmth = kWarm, e.sick = 0;
             const vec2 at = c.cam.target + vec2(0.7071f, -0.7071f) * (row ? static_cast<float>(i) - 3.5f : 0.0f) * 0.72f * kBigness;
             if (c.view.lineUpWork && c.view.strip < 0) {            // each at another kind of work, or walking on the spot
                 posing_ = (i + 8 * (c.view.lineUpWork - 1)) % 17;
