@@ -277,7 +277,8 @@ struct Event {
         Arrived,               // `value` people stand in the good land, all who live
         Pitfall,               // `target`, of `type`, has fallen into a pit of `player` at `at`; value 1: too big for it, and the pit is gone
         Escaped,               // ... and has got out again
-        Breached               // the fence or palisade of `player` (type) is broken through at `at`
+        Breached,              // the fence or palisade of `player` (type) is broken through at `at`
+        Unearthed              // the roasting pit `who` has been opened: `value` roast meat
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -372,6 +373,7 @@ public:
     Vec2 bankSide(int p, Vec2 at, Vec2 along) const;                 // of a ditch that runs that way: on which side the earth goes
     bool secret(const Entity& e, int p) const { return e.type == Type::TrapPit && e.built() && !e.amount && e.owner != p && !player(e.owner).friends; }   // a covered pit nobody has told them of
     int cold(int p) const;                                          // how much raw meat lies in storage pits
+    int roasting(int p) const;                                      // ... and in roasting pits, under the earth
     bool walkable(Tile t) const { return map_.passableGround(t) && !occupant_[static_cast<size_t>(Map::idx(t))]; }
     const Entity* occupantOf(Tile t) const;
     bool visible(int p, Tile t) const { return sight_[static_cast<size_t>(p)][static_cast<size_t>(Map::idx(t))] & 1; }
@@ -566,6 +568,7 @@ private:
     void mourn();
     void rot();
     void cure(const Entity& rack);
+    void roast(Entity& pit);
     void grow(Entity& plant);
     void lure(Entity& snare);
     void trap(Entity& e);

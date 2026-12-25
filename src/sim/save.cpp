@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 23;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 24;  // "ENSL"
 
 }  // namespace
 

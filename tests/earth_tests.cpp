@@ -189,6 +189,27 @@ static void pitsKeepMeat() {
     }
     std::printf("  of %d pieces %d are left in the open, %d in the pit\n", kPitMeat, left[0], left[1]);
     CHECK(left[1] > left[0] + 15 && left[1] > kPitMeat * 3 / 4);
+
+    // Fires do not cook overnight what lies in a pit: half of it would be stale by morning.
+    for (int k = 0; k < 2; ++k) {
+        World w(4);
+        calm(w);
+        rich(w, 1);
+        if (k) {
+            w.apply({.kind = Command::Build, .player = 1, .units = crew(w, 1), .at = meadow(w, 1, 5) + Vec2{2.5_fx, 2.5_fx}, .type = Type::StoragePit});
+            work(w, 2000, [&] { return count(w, Type::StoragePit, true) == 1; });
+        }
+        work(w, kDayTicks, [&] { return w.dayTick() == kMealtime; });
+        w.tick();
+        Player& pl = const_cast<Player&>(w.player(1));
+        pl.food = 0;
+        pl.raw = kPitMeat;
+        work(w, kDayTicks, [&] { return w.dayTick() == kMorning; });
+        w.tick();
+        left[k] = pl.raw + pl.food;
+    }
+    std::printf("  overnight beside a fire: %d are left, with a pit %d\n", left[0], left[1]);
+    CHECK(left[1] > left[0] + 10 && left[1] > kPitMeat * 3 / 4);
 }
 
 static Id dug(World& w, Type t, Vec2 at, const std::vector<Id>& by) {
@@ -200,6 +221,38 @@ static Id dug(World& w, Type t, Vec2 at, const std::vector<Id>& by) {
     CHECK(site && w.find(id)->built());
     work(w, 5);
     return id;
+}
+
+// Between hot stones the same meat feeds more people, and by the time they sit down it is ready.
+static void stonesRoast() {
+    for (int meat : {kRoast * 2, 20, 0}) {
+        World w(4);
+        calm(w);
+        rich(w, 1);
+        const Id pit = dug(w, Type::RoastPit, meadow(w, 1, 5) + Vec2{2.5_fx, 2.5_fx}, crew(w, 1));
+        Player& pl = const_cast<Player&>(w.player(1));
+        work(w, kDayTicks, [&] { return w.dayTick() == kStoke - 1; });
+        const int wants = w.mealFor(1), wood = pl.wood;
+        pl.owed = 0;
+        pl.food = wants;                // the hearth has nothing to cook
+        pl.raw = meat;
+        w.tick();
+        CHECK(w.find(pit)->lit() == (meat > 0) && pl.wood <= wood - (meat ? kRoastWood : 0));
+        work(w, kDayTicks, [&] { pl.food = wants; pl.raw = meat; return w.dayTick() == kBury - 1; });
+        pl.food = 0;
+        w.tick();
+        const int under = w.roasting(1);
+        CHECK(!w.find(pit)->lit() && under <= std::min(meat, kRoast) && roasted(under) <= wants + 1 && (under == std::min(meat, kRoast) || roasted(under) >= wants));
+        pl.food = pl.raw = 0;
+        int out = 0;
+        for (int i = 0; i < kDayTicks && w.dayTick() != kMealtime - 5; ++i) {
+            w.clearEvents();
+            w.tick();
+            for (const Event& e : w.events()) if (e.kind == Event::Unearthed) { CHECK(e.who == pit); out += e.value; }
+        }
+        std::printf("  %d raw, a meal of %d: %d went in and %d came out\n", meat, wants, under, out);
+        CHECK(out == roasted(under) && pl.food >= out && !w.roasting(1));
+    }
 }
 
 // A running deer falls in, whoever goes the round finishes it, brings the meat home and covers the pit again.
@@ -377,7 +430,7 @@ static void palisadesHold() {
 
 int main(int argc, char** argv) {
     const std::pair<const char*, void (*)()> tests[] = {
-        {"terraces", roofsStandLevel}, {"ditches", ditchesStay}, {"frost", frostIsHard}, {"pits", pitsKeepMeat}, {"traps", trapsCatch}, {"fences", fencesSort}, {"palisades", palisadesHold}};
+        {"terraces", roofsStandLevel}, {"ditches", ditchesStay}, {"frost", frostIsHard}, {"pits", pitsKeepMeat}, {"roasting", stonesRoast}, {"traps", trapsCatch}, {"fences", fencesSort}, {"palisades", palisadesHold}};
     for (const auto& [name, fn] : tests) {
         if (argc > 1 && std::string(argv[1]) != name) continue;
         std::printf("%s\n", name);

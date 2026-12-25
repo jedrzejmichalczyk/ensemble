@@ -132,12 +132,13 @@ live must reach it. Most groups do not.
   marrow. Two evenings without, and people fall ill with full stomachs.
 - **Dig and fence** (`D`). Work with sticks is slow, with antler picks from the knapping floor half again as fast, and in frozen ground it takes
   four times as long: dig before winter, or light a fire beside it.
-  - *Storage pit:* sixty pieces of raw meat or fish spoil four times slower in it, thieves do not find them, and people bring their catch there.
+  - *Storage pit:* sixty pieces of raw meat or fish spoil four times slower in it, the fires leave them alone overnight, thieves do not find them, and people bring their catch there.
+  - *Roasting pit:* a fire heats its stones in the morning (6 wood), at noon the meat for the evening goes in under the earth, and before the meal it is opened: a quarter more food than from the spit. It wants raw meat at noon, so dig a storage pit as well.
   - *Trap pit:* a running deer falls in, a grazing one mostly steps round it. Send a hunt or two fences towards it. Somebody has to go round
     the pits as they do round the snares, kill what is in there and cover them again. Raiders fall in as well. A mammoth is hurt, and the pit is gone.
   - *Earth house* (after antler picks): sleeps six, as warm as a cave, and grass fires pass over it.
   - *Brush fence:* drag it out. Deer run along it, wolves stay outside, a lion jumps over, a bear walks through.
-  - *Palisade and gate* (after the Tool Age, at the lodge): no beast gets in, and raiders have to break it down while you throw spears at them. Your own
+  - *Palisade and gate* (after the Tool Age, at the lodge): no beast gets in, and raiders have to break it down while you throw spears at them. It can stand in shallow water, so a wall can end in the lake. Your own
     people climb over slowly, so leave them a gate. A wall with a hole in it is no wall: select a piece, and dots show the way round it, if there is one.
   - *Ditch and bank* (after antler picks): the bank rises on the side of your hearth. Ditches slow everybody, stop stones and grass fires, and fill with water by a shore.
   - *Level the ground:* drag over a slope. Huts on uneven ground are levelled by themselves, which takes longer.

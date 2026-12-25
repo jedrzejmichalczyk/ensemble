@@ -671,6 +671,14 @@ Art paint(int glyph) {
             a.line({{60, 26}, {62, 10}}, 2.6f, 1.6f);
             a.line({{52, 52}, {56, 66}}, 2.6f, 1.6f);
             break;
+        case GlRoastPit:  // a joint on hot stones, steam over it
+            a.line({{4, 46}, {20, 46}, {25, 78}, {40, 92}, {60, 92}, {75, 78}, {80, 46}, {96, 46}}, 3.6f, 3.6f);
+            for (const vec2 at : {vec2(36, 79), vec2(50, 84), vec2(64, 79)}) a.dot(at.x, at.y, 7);
+            a.fill({{36, 60}, {50, 50}, {64, 56}, {62, 67}, {44, 70}}, 3);
+            a.line({{62, 56}, {74, 48}}, 3, 3);
+            a.dot(75, 46, 4);
+            for (int i = 0; i < 3; ++i) a.s(32 + 18 * static_cast<float>(i), 38, 36 + 18 * static_cast<float>(i), 8 + 5 * static_cast<float>(i % 2), 9, 2.2f);
+            break;
         case GlEarthHouse:  // a low roof, the floor below the grass
             a.line({{2, 56}, {16, 56}}, 3.4f, 3.4f);
             a.line({{84, 56}, {98, 56}}, 3.4f, 3.4f);

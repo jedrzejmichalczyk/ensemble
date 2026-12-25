@@ -95,7 +95,7 @@ air pass, the length of the grass and the four samples of anti-aliasing.
   freeze over, and herds that one can follow.
 - **People who learn by doing.** Nobody is born a gatherer or a hunter: whoever tracks, digs or knaps gets better at it.
 - Ice that carries people and breaks under a mammoth; climbing with ropes.
-- **More from the earth:** a hearth in a pit and hot stones for roasting, good flint from shafts, clay and ochre dug from a bank, a cave mouth closed with a wall. A rival who drives
+- **More from the earth:** good flint from shafts, clay and ochre dug from a bank, a cave mouth closed with a wall. A rival who drives
   deer along fences, and one that comes with ladders.
 - A map of Ice Age Europe, with regions shaped after real places.
 - Multiplayer in lockstep, on top of the deterministic simulation.

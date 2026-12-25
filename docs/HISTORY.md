@@ -235,6 +235,18 @@ Not that anybody has found. We read abstracts, summaries and search results here
 *In the game:* a storage pit keeps sixty pieces of raw meat, which spoil four times slower in it, and thieves do not find them. The numbers, and
 the thieves, are ours.
 
+**Pits for cooking (one very good find, few others).**
+
+- At Pavlov VI in Moravia, about 29,000 years ago, a pit 1.2 metres wide lay in the middle of a living place five metres across, with the stones that
+  had held the heat still in it. Round it were small pits, a hand or two wide, taken for boiling water with hot stones. Two mammoths, a female and a calf, had
+  been eaten there. That a tent stood over it is only suggested ([Svoboda et al. 2009](https://www.cambridge.org/core/journals/antiquity/article/div-classtitlepavlov-vi-an-upper-palaeolithic-living-unitdiv/6CE66523230399B6819C635C7581D7E6),
+  [report](https://www.nbcnews.com/news/amp/wbna31085915)).
+- A review of fires in pits finds that good evidence from so early is thin on the ground ([Murphree and Aldeias 2022](https://link.springer.com/article/10.1007/s12520-022-01660-w)).
+
+*In the game:* the roasting pit is modelled on Pavlov, small pits and all. A fire on the stones in the morning, meat under the earth at noon and the feast in
+the evening is how pit ovens of our own time are used; that it was done like this at Pavlov is a guess. That it makes a quarter more of the same meat than
+the spit is a number of ours: the juices stay in, but nobody has weighed them.
+
 **Houses sunk into the ground (argued over).**
 
 - At Avdeevo in Russia seven hollows of four to eight square metres, up to a metre deep, are taken for half-sunken lodges, among some

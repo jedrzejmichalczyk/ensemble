@@ -498,6 +498,13 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                 int pits = 0;
                 for (const Entity& p : w.entities()) pits += p.type == Type::StoragePit && p.owner == me_ && p.built();
                 line("Raw meat lying cold: " + std::to_string(w.cold(me_)) + " of " + std::to_string(pits * kPitMeat) + (pits > 1 ? " in " + std::to_string(pits) + " pits." : "."), kBone);
+            } else if (e->type == Type::RoastPit) {
+                const int t = w.dayTick();
+                if (e->amount) line("Meat under the earth: " + std::to_string(roasted(e->amount)) + " food in " + clock(kUnearth - t), kMoss);
+                else if (e->fuel) line("The stones are getting hot. The meat goes in at noon.", kOchre);
+                else line(t > kMorning && t < kStoke ? "The fire is lit later in the morning." : "Until tomorrow the stones are cold.", kDim);
+                if (!pl.raw && !e->amount) line("There is no raw meat to roast.", kOchre);
+                else if (pl.wood < kRoastWood && !e->amount && !e->fuel) line("It needs " + std::to_string(kRoastWood) + " wood every morning.", kOchre);
             } else if (e->type == Type::TrapPit) {
                 line(e->amount ? "It lies open and catches nothing until somebody covers it." : "Covered. Something may run into it.", e->amount ? kOchre : kMoss);
                 bool tended = false;

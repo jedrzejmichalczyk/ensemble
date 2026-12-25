@@ -24,10 +24,10 @@ float clod(vec2 p, uint32_t seed) {             // smooth noise, -1..1
 float pitOf(const World& w, Tile t) {           // how deep a pit lies open here
     const sim::Entity* o = Map::inside(t) ? w.occupantOf(t) : nullptr;
     if (o && o->type == Type::EarthHouse) return o->built() && sim::tileOf(o->pos).x + 1 == t.x && sim::tileOf(o->pos).y + 1 == t.y ? -0.42f : 0.0f;       // below 0: the way down to its door
-    if (!o || (o->type != Type::TrapPit && o->type != Type::StoragePit)) return 0;
-    const float deep = o->type == Type::TrapPit ? 1.05f : 0.80f;
+    if (!o || (o->type != Type::TrapPit && o->type != Type::StoragePit && o->type != Type::RoastPit)) return 0;
+    const float deep = o->type == Type::TrapPit ? 1.05f : o->type == Type::RoastPit ? 0.45f : 0.80f;
     if (!o->built()) return deep * std::clamp(static_cast<float>(o->progress) / static_cast<float>(sim::def(o->type).makeTicks), 0.0f, 1.0f);
-    return o->type == Type::TrapPit && o->amount ? deep : 0;
+    return (o->type == Type::TrapPit && o->amount) || (o->type == Type::RoastPit && !o->amount) ? deep : 0;
 }
 float hollow(float deep, vec2 q) {              // `deep` as above, q from the middle of the tile
     if (deep < 0) return -deep * glm::smoothstep(0.36f, 0.24f, std::abs(q.x - q.y) * 0.7071f) * glm::smoothstep(0.46f, -0.34f, (q.x + q.y) * 0.7071f);
@@ -141,7 +141,7 @@ std::vector<int> Soil::changed(const World& w) {
     }
     std::vector<uint8_t> pits(pits_.size());
     for (const sim::Entity& e : w.entities()) {
-        if (e.type != Type::TrapPit && e.type != Type::StoragePit && e.type != Type::EarthHouse) continue;
+        if (e.type != Type::TrapPit && e.type != Type::StoragePit && e.type != Type::RoastPit && e.type != Type::EarthHouse) continue;
         const int in = e.type == Type::EarthHouse;
         const Tile t{sim::tileOf(e.pos).x + in, sim::tileOf(e.pos).y + in};
         pits[static_cast<size_t>(Map::idx(t))] = static_cast<uint8_t>(std::lround(std::abs(pitOf(w, t)) * 30));

@@ -158,6 +158,7 @@ void Hud::onTick(const World& w) {
                 else say(w, "A " + lower(def(e.type).name) + " is down in our pit! Send a spear before it gets out.", kOchre, &e.at);
                 break;
             case Event::Escaped: say(w, isHuman(e.type) ? "They have climbed out of our pit" : "The " + lower(def(e.type).name) + " has got out of the pit again", kDim, &e.at); break;
+            case Event::Unearthed: st.gains.push_back({e.at, "+" + std::to_string(e.value), engine::GlFood}); if (fresh(e.kind, 0, 3000)) say(w, "The roasting pit is opened: " + std::to_string(e.value) + " food for the evening", kMoss, &e.at); break;
             case Event::Breached: {
                 if (!fresh(e.kind, static_cast<uint32_t>(e.type), 8)) break;
                 const Entity* who = w.find(e.who);
@@ -986,7 +987,7 @@ void Hud::layoutButtons(const World& w) {
                                       {Type::Campfire, SDLK_C},  {Type::Lodge, SDLK_L},      {Type::Hearth, SDLK_E},
                                       {Type::HideFrame, SDLK_T}, {Type::Workshop, SDLK_K},   {Type::Smokehouse, SDLK_O},
                                       {Type::BoneHouse, SDLK_B}, {Type::SpiritPole, SDLK_R}};
-            constexpr Plan works[] = {{Type::StoragePit, SDLK_S}, {Type::TrapPit, SDLK_T}, {Type::EarthHouse, SDLK_E}, {Type::Level, SDLK_L},
+            constexpr Plan works[] = {{Type::StoragePit, SDLK_S}, {Type::TrapPit, SDLK_T}, {Type::RoastPit, SDLK_R}, {Type::EarthHouse, SDLK_E}, {Type::Level, SDLK_L},
                                       {Type::Fence, SDLK_F},      {Type::Palisade, SDLK_W}, {Type::Gate, SDLK_G},      {Type::Ditch, SDLK_D}};
             int slot = 0;
             for (const Plan& plan : st.digMenu ? std::span<const Plan>(works) : std::span<const Plan>(plans)) {

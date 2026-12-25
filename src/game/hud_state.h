@@ -65,6 +65,7 @@ inline int glyphOf(const World& w, const Entity& e) {
         case Type::SpiritPole: return engine::GlSpiritPole;
         case Type::StoragePit: return engine::GlStoragePit;
         case Type::TrapPit: return engine::GlTrapPit;
+        case Type::RoastPit: return engine::GlRoastPit;
         case Type::EarthHouse: return engine::GlEarthHouse;
         case Type::Fence: return engine::GlFence;
         case Type::Palisade: return engine::GlPalisade;

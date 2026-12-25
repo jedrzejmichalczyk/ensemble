@@ -117,6 +117,7 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                 if (mine) beats("xX", 0.16f, 0.6f, 0.5f);
                 break;
             case Event::Escaped: at(w, cam, e.at, S::Dig0, 0.6f, 10, 0.05f); break;
+            case Event::Unearthed: at(w, cam, e.at, S::Hiss, 0.5f, 12, 0.05f); at(w, cam, e.at, S::Dig0, 0.6f, 10, 0.05f); break;
             case Event::Breached: at(w, cam, e.at, S::Crash, 0.8f, 20, 0.2f, 0.1f); if (mine && rest(RHorn, 14)) play(S::Horn, 0.6f, 0, 1, 0.5f, 0.3f); break;
             case Event::Rockfall: at(w, cam, e.at, S::Crash, 0.7f, 30, 0.5f); break;
             case Event::Bump: {

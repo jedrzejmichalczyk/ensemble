@@ -245,7 +245,7 @@ private:
 
     void fires(Ctx& c) {
         for (const Entity& e : c.w.entities()) {
-            if ((e.type != Type::Hearth && e.type != Type::Campfire) || !e.lit()) continue;
+            if ((e.type != Type::Hearth && e.type != Type::Campfire && e.type != Type::RoastPit) || !e.lit()) continue;
             const vec2 p(e.pos.x.toFloat(), e.pos.y.toFloat());
             const float radius = e.type == Type::Hearth ? 9.0f : 6.0f;
             const vec3 at(p.x, c.ground(p), p.y);
@@ -254,6 +254,7 @@ private:
             const float flicker = 1 + 0.09f * std::sin(c.time * 11 + s) + 0.06f * std::sin(c.time * 23.7f + s * 2) + 0.04f * std::sin(c.time * 5.3f);
             const float power = (0.3f + 1.7f * c.night) * (0.45f + 0.55f * fuel) * flicker;
             const vec3 color = glm::mix(vec3(0.9f, 0.27f, 0.08f), vec3(1.0f, 0.46f, 0.16f), fuel);
+            if (e.type == Type::RoastPit) stoke(c, e, {at.x, c.ground({at.x + 0.49f, at.z}), at.z});
             c.light(at + vec3(0, 1.1f, 0), radius * (0.65f + 0.35f * fuel) * (0.96f + 0.04f * flicker), color * power);
         }
     }
@@ -309,6 +310,15 @@ private:
         m[2] *= w;
         m[1] = vec4(lean * h + vec3(0, h, 0), 0);
         c.out.add(M::Flame, instance(m, vec4(rgb, 1), {0, glow, 1e6f, 1}));
+    }
+
+    void stoke(Ctx& c, const Entity& e, vec3 at) {                  // the fire on the stones of a roasting pit
+        const uint32_t seed = e.seed | 1;
+        const vec3 deep = at - vec3(0, 0.22f, 0);
+        tongue(c, deep - kToEye * 0.10f + kAcross * 0.12f, 0.62f, 0.80f, {0.52f, 0.08f, 0.01f}, 0.45f, seed);
+        tongue(c, deep - kAcross * 0.16f, 0.52f, 0.62f, {0.78f, 0.27f, 0.02f}, 0.8f, seed + 1);
+        tongue(c, deep + kToEye * 0.12f + kAcross * 0.03f, 0.40f, 0.42f, {0.95f, 0.62f, 0.12f}, 1, seed + 2);
+        for (int i = burst(2.2f, c.dt); i > 0; --i) smoke(c.fx, at + vec3(0, 0.5f, 0), 0.10f, 0.5f, 0.42f, 0.6f);
     }
 
     void fire(Ctx& c, const Entity& e, vec3 at, const mat4& base) {

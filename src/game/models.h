@@ -56,6 +56,7 @@ enum class M : int {
     Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
     // --- works in the earth, see works.cpp
     PitLid, PitCover, PitBroken,    // 1x1: poles, hides and stones over a storage pit; twigs and grass over a trap; what is left of them once something has fallen in
+    RoastPit, RoastStones, RoastMound,      // 1x1: a pit lined with stones and small ones for boiling round it; the stones at its bottom, tinted when hot; earth over it all
     Peg,            // marks where people are going to dig
     EarthHouse,     // 3x3, a low roof of turf over a sunken floor, ~1.0 tall
     FenceA, FenceB, PalisadeA, PalisadeB,   // half a tile of it along +Z, from the origin to z=0.5

@@ -142,6 +142,7 @@ void Bot::think(World& w) {
         else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);
         else if (pl.raw > 70 * countOf(Type::DryingRack) && countOf(Type::DryingRack) < 4 && !w.winter()) placed = build(Type::DryingRack, home, 5);
         else if (pl.raw > 40 + w.cold(me_) && countOf(Type::StoragePit) * 10 < static_cast<int>(gatherers.size()) && !w.winter()) placed = build(Type::StoragePit, home, 4);
+        else if (pl.raw > 30 && pl.has(Tech::ToolAge) && !countOf(Type::RoastPit)) placed = build(Type::RoastPit, home, 4);
         else if (berries && countOf(Type::DryingRack) < 6 && !covered(berries->pos, Res::Food)) placed = build(Type::DryingRack, berries->pos, 0);
         else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) placed = build(Type::DryingRack, home, 5);
         else if (gatherers.size() >= 5 && countOf(Type::Snare) < 5) {
@@ -350,7 +351,9 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
     }
     for (const Entity* h : hunters) if (distance(h->pos, hearth.pos) > 24 && !h->downed()) party.push_back(h);
     const size_t came = m_.place >> 24;
-    if (age > 55 * kTicksPerSecond || party.size() * 2 <= came) {
+    // Whoever has begun to break down a wall wants to see what is behind it.
+    const bool breaking = std::any_of(party.begin(), party.end(), [&](const Entity* h) { const Entity* t = w.find(h->target); return t && isBarrier(t->type); });
+    if (age > (breaking ? 100 : 55) * kTicksPerSecond || party.size() * 2 <= came) {
         order(Command::Move, hearth.pos + Vec2{0, 4}, party);
         next(0);
     }

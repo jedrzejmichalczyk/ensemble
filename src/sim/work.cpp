@@ -226,8 +226,12 @@ void World::burn(Entity& f) {
     else if (f.fuel < 5 && tended && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
     if (tended && !pl.wood && f.fuel == fuelRoom(f.type) / 2 && before > f.fuel) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
     if (wasLit != (f.fuel > 0)) emit({.kind = f.fuel ? Event::FireLit : Event::FireOut, .player = f.owner, .at = f.pos, .who = f.id});
-    // The fire cooks what the evening will take. The rest is for the racks.
-    if (f.fuel && pl.raw > 0 && (pl.owed || pl.food < mealFor(f.owner)) && (now_ + f.id.v) % 20 == 0) {
+    // The fire cooks what the evening will take. The rest is for the racks. Cooked overnight it would be stale by morning, so what
+    // lies cold in a pit stays there till then, or till noon if there is a roasting pit for it.
+    if (f.fuel && pl.raw > 0 && (now_ + f.id.v) % 20 == 0 && (pl.owed || pl.food + roasted(roasting(f.owner)) < mealFor(f.owner))) {
+        const bool waits = dayTick() >= kMealtime || dayTick() < kMorning ||
+                           (dayTick() < kBury && std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::RoastPit && ents_[s].owner == f.owner && ents_[s].built(); }));
+        if (waits && !pl.owed && pl.raw <= cold(f.owner)) return;
         --pl.raw;
         const int meal = now_ % 80 < 20 ? 2 : 1;  // cooking draws more out of the same meat
         pl.food += pl.feed(meal);

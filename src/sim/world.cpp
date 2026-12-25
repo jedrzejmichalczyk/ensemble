@@ -100,6 +100,7 @@ Tile World::cornerFor(Type b, Vec2 at) {
     return {(at.x - half).floor(), (at.y - half).floor()};
 }
 
+// Stakes stand in shallow water too: a wall that stopped at the shore could be waded round.
 bool World::canPlace(int p, Type b, Tile corner) const {
     const int n = def(b).footprint;
     Fixed lo = 1000, hi = -1000;
@@ -107,7 +108,7 @@ bool World::canPlace(int p, Type b, Tile corner) const {
         for (int x = 0; x < n; ++x) {
             const Tile t{corner.x + x, corner.y + y};
             const Fixed high = b == Type::Level ? (map_.wild(t.x, t.y) + map_.wild(t.x + 1, t.y + 1)) / 2 : map_.height(t);
-            if (!map_.passableGround(t) || !(walkable(t) || yields(p, b, t)) || !explored(p, t) || high < 0.08_fx) return false;
+            if (!map_.passableGround(t) || !(walkable(t) || yields(p, b, t)) || !explored(p, t) || (high < 0.08_fx && !isBarrier(b))) return false;
             lo = min(lo, map_.height(t));
             hi = max(hi, map_.height(t));
         }
@@ -171,6 +172,7 @@ void World::tick() {
             case Kind::Building:
                 if (ents_[i].type == Type::Hearth || ents_[i].type == Type::Campfire) burn(ents_[i]);
                 if (ents_[i].type == Type::DryingRack || ents_[i].type == Type::Smokehouse) cure(ents_[i]);
+                if (ents_[i].type == Type::RoastPit) roast(ents_[i]);
                 if (ents_[i].type == Type::Snare) lure(ents_[i]);
                 tickBuilding(ents_[i]);
                 break;
@@ -194,7 +196,7 @@ void World::tick() {
     tales();
     neighbours();
     burials();
-    if (dayTick() == kDayTicks * 25 / 100 && !winter()) spoil();
+    if (dayTick() == kMorning && !winter()) spoil();
     if (dayTick() == kDayTicks * 30 / 100) newcomers();
     wildlife();
     recountPop();

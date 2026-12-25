@@ -105,6 +105,48 @@ void pitBroken(MeshBuilder& b) {
     strip(b, {-0.55f, 0.35f, 0.50f}, {-0.48f, 0.18f, 0.54f}, 0.026f, 0x9c3a22, 1);
 }
 
+// After the one at Pavlov: a pit for roasting between hot stones, and small ones round it in which water was made to boil.
+void roastPit(MeshBuilder& b) {
+    b.of(Matter::Earth).color(0x553a2d);                                                        // burnt red
+    carve(b, [](vec3 p) {
+        const float r = glm::length(vec2(p.x, p.z)), rim = std::max(std::abs(r - 0.47f) - 0.04f, 0.0f);
+        return glm::length(vec2(rim * 0.7f, p.y + 0.05f)) - 0.078f + 0.022f * lumps(p * 3.8f, 21);
+    }, {-0.70f, -0.10f, -0.70f}, {0.70f, 0.10f, 0.70f}, 0.032f, [](vec3, vec3 n) { return vec3(0.70f + 0.30f * n.y); });
+    auto course = [&](int n, float r, float y, vec3 size, uint32_t rgb, uint32_t seed) {
+        for (int k = 0; k < n; ++k) {
+            const uint32_t h = seed + static_cast<uint32_t>(k) * 13;
+            rubble(b, polar(kTau * (static_cast<float>(k) + 0.5f * static_cast<float>(seed % 2)) / static_cast<float>(n) + jitter(h, 0.08f), r * (1 + jitter(h + 1, 0.05f)), y + jitter(h + 2, 0.015f)), size * (0.8f + 0.45f * hash01(h + 3)), h, rgb);
+        }
+    };
+    course(12, 0.47f, 0.045f, {0.105f, 0.060f, 0.085f}, 0x8a8276, 11);
+    course(10, 0.36f, -0.11f, {0.095f, 0.075f, 0.070f}, 0x4a403a, 402);
+    course(8, 0.27f, -0.25f, {0.085f, 0.070f, 0.070f}, 0x332b27, 801);
+    b.of(Matter::Plain).color(0x120d0a).blob({0, -0.36f, 0}, {0.30f, 0.05f, 0.30f}, 0.2f, 4, 14, 3);
+    int k = 0;
+    for (const vec2 at : {vec2(-0.50f, 0.56f), vec2(0.55f, 0.53f), vec2(0.60f, -0.46f)}) {         // lined with skin, a hot stone in the water
+        const vec3 mid(at.x, 0.012f, at.y);
+        const uint32_t h = 1300 + static_cast<uint32_t>(k++) * 50;
+        b.of(Matter::Hide).color(hideTone(h % 7)).blob(mid + vec3(0, 0.006f, 0), {0.165f, 0.024f, 0.165f}, 0.22f, 4, 15, h);
+        b.of(Matter::Plain).color(0x1b1a16).blob(mid + vec3(0, 0.022f, 0), {0.125f, 0.010f, 0.125f}, 0, 3, 15);
+        for (int i = 0; i < 6; ++i) rubble(b, mid + polar(static_cast<float>(i) * 1.05f + 0.3f, 0.150f, 0.034f), vec3(0.036f, 0.025f, 0.030f), h + static_cast<uint32_t>(i));
+        for (uint32_t i = 0; i < 2; ++i) rubble(b, mid + vec3(0.04f - 0.07f * static_cast<float>(i), 0.036f, 0.03f * static_cast<float>(i)), vec3(0.040f, 0.027f, 0.035f), h + 9 + i, 0x7c726a);
+    }
+    longBone(b, {-0.62f, 0.05f, -0.30f}, {-0.36f, 0.06f, -0.60f}, 0.034f);                      // a rib to rake the embers with
+    longBone(b, {-0.66f, 0.03f, -0.02f}, {-0.60f, 0.03f, 0.22f}, 0.020f, 0xb3a482);
+}
+void roastStones(MeshBuilder& b) {
+    for (uint32_t k = 0; k < 10; ++k) rubble(b, polar(static_cast<float>(k) * 2.4f, 0.075f * std::sqrt(static_cast<float>(k)), -0.27f + 0.03f * hash01(k + 30)), vec3(0.075f, 0.058f, 0.066f) * (0.85f + 0.4f * hash01(k + 40)), k + 2100, 0x8a8078);
+}
+void roastMound(MeshBuilder& b) {
+    b.of(Matter::Earth).color(0x6a5540);
+    carve(b, [](vec3 p) {
+        const float r = glm::length(vec2(p.x, p.z));
+        return (p.y - 0.30f * std::exp(-r * r * 6.0f) + 0.05f + 0.05f * r) * 0.8f + 0.030f * lumps(p * 3.6f, 33);
+    }, {-0.56f, -0.08f, -0.56f}, {0.56f, 0.36f, 0.56f}, 0.032f, [](vec3 p, vec3 n) { return vec3(0.70f + 0.35f * hash01(static_cast<uint32_t>((p.x + 2) * 14) * 31 + static_cast<uint32_t>((p.z + 2) * 14))) * (0.72f + 0.28f * n.y); });
+    for (uint32_t k = 0; k < 6; ++k) rubble(b, polar(kTau * static_cast<float>(k) / 6 + jitter(k + 70, 0.3f), 0.25f + jitter(k + 80, 0.08f), 0.19f), vec3(0.060f, 0.040f, 0.052f) * (0.8f + 0.5f * hash01(k + 90)), k + 2300);
+    for (uint32_t k = 0; k < 5; ++k) pelt(b, lying(polar(kTau * static_cast<float>(k) / 5 + 0.4f, 0.37f, 0.07f), static_cast<float>(k) * 1.26f), {{0, 0}, {0.13f, 0.10f}, 0.15f, 0.014f, hideTone(k + 2), k + 60});    // skins under the earth keep the meat clean
+}
+
 void peg(MeshBuilder& b) {          // where the work will be
     pole(b, {0, -0.15f, 0}, {0.02f, 0.40f, 0.01f}, 0.018f, 0.014f, true, 6);
     cord(b, {{0.02f, 0.33f, 0.01f}, {0.035f, 0.33f, 0.03f}, {0.0f, 0.33f, 0.035f}, {0.0f, 0.325f, 0.0f}}, 0.006f);
@@ -248,7 +290,7 @@ void gateDoor(MeshBuilder& b) {     // hangs at the origin, reaches 0.66 along +
 void sculptWorks(Models& m) {
     struct Shape { M id; void (*sculpt)(MeshBuilder&); };
     constexpr Shape shapes[] = {
-        {M::PitLid, pitLid}, {M::PitCover, pitCover}, {M::PitBroken, pitBroken}, {M::Peg, peg}, {M::EarthHouse, earthHouse},
+        {M::PitLid, pitLid}, {M::PitCover, pitCover}, {M::PitBroken, pitBroken}, {M::RoastPit, roastPit}, {M::RoastStones, roastStones}, {M::RoastMound, roastMound}, {M::Peg, peg}, {M::EarthHouse, earthHouse},
         {M::FenceA, [](MeshBuilder& b) { fenceHalf(b, 11); }}, {M::FenceB, [](MeshBuilder& b) { fenceHalf(b, 5011); }},
         {M::PalisadeA, [](MeshBuilder& b) { palisadeHalf(b, 31); }}, {M::PalisadeB, [](MeshBuilder& b) { palisadeHalf(b, 7031); }},
         {M::Gate, gate}, {M::GateDoor, gateDoor}};

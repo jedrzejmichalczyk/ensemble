@@ -73,7 +73,7 @@ bool knownTo(const World& w, const Entity& e, const ViewState& v) { return v.rev
 
 }  // namespace
 
-bool Earthworks::owns(Type t) { return isBarrier(t) || isEarthwork(t) || t == Type::StoragePit || t == Type::TrapPit || t == Type::EarthHouse; }
+bool Earthworks::owns(Type t) { return isBarrier(t) || isEarthwork(t) || t == Type::StoragePit || t == Type::TrapPit || t == Type::RoastPit || t == Type::EarthHouse; }
 
 float Earthworks::height(Type t) {
     switch (t) {
@@ -182,6 +182,19 @@ void Earthworks::draw(Ctx& c, const Entity& e, vec3 at) {
     if (e.type == Type::StoragePit) {
         shadow(0.66f, 0.35f);
         c.out.add(M::PitLid, instance(base, tint, params));
+    } else if (e.type == Type::RoastPit) {
+        // Below the edge of the pit `at` is its bottom.
+        const vec3 rim(at.x, c.ground({at.x + 0.49f, at.z}), at.z);
+        const mat4 top = place(rim, 0);
+        c.out.add(M::RoastPit, instance(top, tint, params));
+        const float clock = static_cast<float>(c.w.dayTick()), since = e.landedAt ? static_cast<float>(c.w.now() - e.landedAt) / kTicksPerSecond : 1e6f;
+        const float heat = e.fuel ? glm::clamp((clock - static_cast<float>(sim::kStoke)) / 400.0f, 0.0f, 1.0f) : glm::clamp(1 - since / 45, 0.0f, 1.0f);
+        if (!e.amount) c.out.add(M::RoastStones, instance(top, vec4(glm::mix(vec3(0.55f), vec3(1.0f, 0.30f, 0.06f), heat), 1), {0, 0.85f * heat, 1e6f, 1}));
+        else c.out.add(M::RoastMound, instance(top, tint, params));
+        if (e.amount || since < 25)
+            for (int i = static_cast<int>((e.amount ? 2.6f : 6.0f) * c.dt + Effects::random()); i > 0; --i)      // steam
+                c.fx.spawn({.look = {rim + vec3(Effects::random(-0.25f, 0.25f), 0.30f, Effects::random(-0.25f, 0.25f)) - Camera::forward() * c.fx.forward, 0.13f, {0.86f, 0.85f, 0.82f, 0.30f}, Puff, Effects::random(0, 6.28f), Effects::random(), 0},
+                            .velocity = c.fx.wind * Effects::random(0.5f, 1.0f) + vec3(0, Effects::random(0.4f, 0.7f), 0), .drag = 0.05f, .life = Effects::random(2.5f, 4.5f), .grow = 0.14f});
     } else {
         c.out.add(e.amount ? M::PitBroken : M::PitCover, instance(glm::translate(base, vec3(0, e.amount ? c.ground({at.x + 0.49f, at.z}) - at.y : 0.0f, 0)), tint, params));      // the rim, not the bottom
     }
@@ -208,10 +221,10 @@ void Earthworks::ghost(Ctx& c, const Ghost& g) {
         const vec2 b = p + vec2(g.bank[i].x, g.bank[i].y) * 1.5f;                     // the earth goes there
         c.out.decals.push_back({{b.x, std::max(c.ground(b), 0.0f) + 0.06f, b.y}, 0.55f, {0.93f, 0.80f, 0.52f, 0.38f}, Puff, 0, 0, 1});
     }
-    if (g.type != Type::EarthHouse && g.type != Type::StoragePit && g.type != Type::TrapPit) return;
+    if (g.type != Type::EarthHouse && g.type != Type::StoragePit && g.type != Type::TrapPit && g.type != Type::RoastPit) return;
     const float size = static_cast<float>(def(g.type).footprint);
     const vec2 p(static_cast<float>(g.corner.x) + size / 2, static_cast<float>(g.corner.y) + size / 2);
-    c.out.add(g.type == Type::EarthHouse ? M::EarthHouse : g.type == Type::StoragePit ? M::PitLid : M::PitCover, instance(place({p.x, c.ground(p), p.y}, 0), g.allowed ? good : bad, {0, 0, 1e6f, g.allowed ? 1.5f : 0.6f}));
+    c.out.add(g.type == Type::EarthHouse ? M::EarthHouse : g.type == Type::StoragePit ? M::PitLid : g.type == Type::RoastPit ? M::RoastPit : M::PitCover, instance(place({p.x, c.ground(p), p.y}, 0), g.allowed ? good : bad, {0, 0, 1e6f, g.allowed ? 1.5f : 0.6f}));
 }
 
 void Earthworks::fall(Ctx& c, Type type, vec3 at, int owner, float since) {

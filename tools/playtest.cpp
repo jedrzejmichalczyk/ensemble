@@ -82,7 +82,7 @@ Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood 4 hides | rack 60 
     picks 40/30/0 + 8 bones, harpoons 60/30/0 + 12 bones after hooks, flute 40/0/0 + 6 bones, grindstone 30/0/40, figures 80/0/20 + 6 ivory after toolage (workshop)
   tanning frame 40 wood 2 bones | workshop 50 wood 20 flint | smokehouse 70 wood 8 hides: smokes 1 raw a second, day and night
   bonehouse 60 wood 40 bones 16 hides after toolage: sleeps 10, warm as a cave | snare 8 wood | pole 40 wood 6 bones 3 furs: mourning is half as long
-  storage pit 20 wood | trap pit 8 wood | fence 3 wood a tile | earthhouse 70 wood 8 hides 6 bones, ditch 0: both after picks | palisade 8 wood a tile, gate 20 wood: after palisades
+  storage pit 20 wood | trap pit 8 wood | roasting pit 20 wood 10 flint | fence 3 wood a tile | earthhouse 70 wood 8 hides 6 bones, ditch 0: both after picks | palisade 8 wood a tile, gate 20 wood: after palisades
     palisades 80/100/40 after toolage (lodge)
 Hides, furs, bones and ivory come home with the meat: skins first, then bones, then the ivory of mammoths. Deer give hides, beasts give furs.
 An alarm ends the waiting and drops the orders after it, so that you can react.
@@ -99,7 +99,7 @@ constexpr Named kThings[] = {
     {"flint", Type::Flint}, {"stone", Type::Flint}, {"fish", Type::Shoal}, {"shoal", Type::Shoal}, {"roots", Type::Reeds}, {"cattails", Type::Reeds}, {"nuts", Type::Hazel}, {"hazel", Type::Hazel}, {"snare", Type::Snare}, {"snares", Type::Snare}, {"meat", Type::Carcass}, {"carcass", Type::Carcass},
     {"hut", Type::Hut}, {"rack", Type::DryingRack}, {"stockpile", Type::Stockpile}, {"campfire", Type::Campfire}, {"lodge", Type::Lodge}, {"hearth", Type::Hearth}, {"cave", Type::Cave},
     {"frame", Type::HideFrame}, {"workshop", Type::Workshop}, {"smokehouse", Type::Smokehouse}, {"bonehouse", Type::BoneHouse}, {"pole", Type::SpiritPole},
-    {"pit", Type::StoragePit}, {"trap", Type::TrapPit}, {"earthhouse", Type::EarthHouse}, {"fence", Type::Fence}, {"palisade", Type::Palisade}, {"gate", Type::Gate}, {"ditch", Type::Ditch}, {"level", Type::Level},
+    {"pit", Type::StoragePit}, {"trap", Type::TrapPit}, {"roast", Type::RoastPit}, {"earthhouse", Type::EarthHouse}, {"fence", Type::Fence}, {"palisade", Type::Palisade}, {"gate", Type::Gate}, {"ditch", Type::Ditch}, {"level", Type::Level},
     {"deer", Type::Deer}, {"wolf", Type::Wolf}, {"lion", Type::Lion}, {"bear", Type::Bear}, {"mammoth", Type::Mammoth}, {"boulder", Type::Boulder}};
 constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage", "coats", "boots", "shields", "picks", "harpoons", "flute", "figures", "grindstone", "boiling", "palisades"};
 
@@ -171,6 +171,7 @@ struct Game {
                 case Event::Saved: s = nameOf(e.target) + " is saved"; break;
                 case Event::Pitfall: s = isHuman(e.type) ? "a rival has fallen into your trap pit at " + at(e.at) : e.value ? "a mammoth has broken through your trap pit at " + at(e.at) : "a " + lower(def(e.type).name) + " is in your trap pit at " + at(e.at) + ": gather WHO snares, and it is seen to"; break;
                 case Event::Escaped: s = "the " + (isHuman(e.type) ? "rival" : lower(def(e.type).name)) + " has got out of the pit at " + at(e.at); break;
+                case Event::Unearthed: s = "the roasting pit is opened: " + std::to_string(e.value) + " food"; break;
                 case Event::Breached: s = "! your " + lower(def(e.type).name) + " is broken through at " + at(e.at); bad = e.type != Type::Fence; break;
                 case Event::Death: if (isBarrier(e.type)) break; s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
                 case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: send an adult to sit with them by the fire (help WHO NAME)" : " is ill"); bad |= w.find(e.target) && w.child(*w.find(e.target)); break;
@@ -413,7 +414,7 @@ struct Game {
                 c.to = c.at;
                 if (!point(where)) return fail("from where to where? x,y x,y");
                 const std::vector<Tile> sites = w.plan(kMe, c.type, c.at, c.to);
-                if (sites.empty()) return fail("nothing to do there, or too wet, occupied or unexplored");
+                if (sites.empty()) return fail("nothing to do there, or too steep, wet, occupied or unexplored");
                 news += "  " + std::to_string(sites.size()) + " of " + std::to_string(World::layout(c.type, c.at, c.to).size()) + " tiles\n";
                 w.apply(c);
                 hear();
@@ -516,6 +517,7 @@ struct Game {
             o << "  #" << e.id.v << ' ' << def(e.type).name << " at " << at(e.pos);
             if (!e.built()) o << ", " << std::max(e.progress, 0) * 100 / def(e.type).makeTicks << "% built";
             if (e.type == Type::TrapPit && e.built()) o << (e.amount ? ", OPEN" : ", covered");
+            if (e.type == Type::RoastPit && e.built()) o << (e.amount ? ", " + std::to_string(e.amount) + " meat under the earth" : e.fuel ? ", heating its stones" : "");
             if (e.hp < def(e.type).hp) o << ", hp " << e.hp << "/" << def(e.type).hp;
             if (e.type == Type::Hearth || e.type == Type::Campfire) o << (e.lit() ? ", fire has " + std::to_string(e.fuel) + "/" + std::to_string(fuelRoom(e.type)) + " wood" : ", FIRE IS OUT");
             for (const Job& j : e.queue) o << ", making " << (j.unit != Type::None ? (j.unit == Type::Hunter ? "hunter" : "child") : def(j.tech).name);

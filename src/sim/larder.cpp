@@ -68,6 +68,32 @@ void World::cure(const Entity& b) {
     ++pl.dried;
 }
 
+int World::roasting(int p) const {
+    int n = 0;
+    for (uint16_t s : actors_) if (ents_[s].type == Type::RoastPit && ents_[s].owner == p) n += ents_[s].amount;
+    return n;
+}
+
+// A day of a roasting pit: a fire on its stones, meat between them and earth on top, a feast. No more goes in than the evening will take.
+void World::roast(Entity& pit) {
+    Player& pl = players_[pit.owner];
+    if (!pit.built()) return;
+    if (dayTick() == kStoke && pl.raw && pl.wood >= kRoastWood && !pl.marching) { pl.wood -= kRoastWood; pit.fuel = kRoastWood; }
+    if (dayTick() == kBury && pit.fuel) {
+        const int lacks = mealFor(pit.owner) + pl.owed - pl.food - roasted(roasting(pit.owner));
+        pit.amount = std::clamp((lacks * 5 + 7) / 8, 0, std::min(pl.raw, kRoast));
+        pl.raw -= pit.amount;
+        pit.fuel = 0;
+    }
+    if (dayTick() == kUnearth && pit.amount) {
+        const int meat = roasted(pit.amount);
+        pit.amount = 0;
+        pit.landedAt = now_;
+        pl.food += pl.feed(meat);
+        emit({.kind = Event::Unearthed, .player = pit.owner, .at = pit.pos, .who = pit.id, .value = meat});
+    }
+}
+
 bool World::cellar(size_t p) const {
     return std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Cave && ents_[s].owner == p; });
 }
