@@ -38,6 +38,8 @@ struct Figures {
     struct Level { engine::MeshRange range[static_cast<size_t>(Wear::Count)]; };
     static constexpr size_t kLevels = 3;
     Level levels[kLevels];                                  // for the usual distance, for leaning in, and for portraits
+    std::vector<engine::SkinVertex> fuzz;                   // the single hairs over it all: see fuzz.h
+    engine::MeshRange coat[static_cast<size_t>(Wear::Count)];
     std::array<glm::mat4, BoneCount> unrest[static_cast<size_t>(Build::Count)];     // inverse rest frames
 };
 Figures sculptFigures(Fine fine);

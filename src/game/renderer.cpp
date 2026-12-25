@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <span>
 #include "game/crags.h"
+#include "game/fuzz.h"
 
 namespace game {
 using engine::Gpu, engine::Texture, engine::StreamBuffer, engine::Vertex, engine::UiVertex, engine::fail;
@@ -48,9 +49,9 @@ struct Renderer::Impl {
     Gpu& gpu;
     const Models& models;
     SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_4;
-    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline, *personBehind, *groundShadow, *air, *sky, *stage, *canvas, *portrait;
+    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline, *personBehind, *fuzz, *groundShadow, *air, *sky, *stage, *canvas, *portrait;
     SDL_GPUSampler *linear, *compare;
-    SDL_GPUBuffer *meshVerts, *groundVerts, *figureVerts, *figureIndices;
+    SDL_GPUBuffer *meshVerts, *groundVerts, *figureVerts, *figureIndices, *fuzzVerts;
     SDL_GPUBuffer *stageVerts = nullptr, *stageIndices = nullptr;
     uint32_t groundCount = 0, stageCount = 0, stageSerial = 0;
     StreamBuffer instances, particles, uiVerts;
@@ -78,6 +79,7 @@ struct Renderer::Impl {
         }
         const Figures& f = m.figures;
         figureVerts = g.vertexBuffer(f.vertices.data(), static_cast<uint32_t>(f.vertices.size() * sizeof(engine::SkinVertex)));
+        fuzzVerts = g.vertexBuffer(f.fuzz.data(), static_cast<uint32_t>(f.fuzz.size() * sizeof(engine::SkinVertex)));
         figureIndices = g.vertexBuffer(f.indices.data(), static_cast<uint32_t>(f.indices.size() * sizeof(uint32_t)), true);
         makeGround(w);
         shadowMap = g.texture(kDepth, kShadowSize, kShadowSize, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -90,7 +92,7 @@ struct Renderer::Impl {
     ~Impl() {
         for (Texture* t : {&shadowMap, &colorMs, &depth, &scene, &bloomA, &bloomB, &wideA, &wideB, &haze, &final, &sight, &paint, &heights, &minimap, &stagePaint, &sitterMs, &sitterDepth, &sitter, &likeness}) gpu.release(*t);
         SDL_ReleaseGPUBuffer(gpu.device(), meshVerts);
-        for (SDL_GPUBuffer* b : {groundVerts, figureVerts, figureIndices, stageVerts, stageIndices}) if (b) SDL_ReleaseGPUBuffer(gpu.device(), b);
+        for (SDL_GPUBuffer* b : {groundVerts, figureVerts, figureIndices, fuzzVerts, stageVerts, stageIndices}) if (b) SDL_ReleaseGPUBuffer(gpu.device(), b);
     }
 
     void setStage(const Stage& s) {
@@ -181,6 +183,10 @@ struct Renderer::Impl {
                                .cull = SDL_GPU_CULLMODE_FRONT});
         personBehind = world({.vert = "person_behind.vert", .frag = "behind.frag", .fragSamplers = 3, .vertUniforms = 2, .fragUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs,
                               .blend = true, .depthWrite = false, .behind = true});
+        SDL_GPUVertexBufferDescription hairBuffers[] = {skinBuffers[0]};
+        hairBuffers[0].input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE;
+        fuzz = world({.vert = "fuzz.vert", .frag = "fuzz.frag", .fragSamplers = 3, .vertUniforms = 2, .fragUniforms = 2, .buffers = hairBuffers, .attributes = skinAttrs,
+                      .cull = SDL_GPU_CULLMODE_NONE, .blend = true, .depthWrite = false});
         personShadow = gpu.pipeline({.vert = "person_shadow.vert", .vertUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs, .depth = kDepth,
                                      .cull = SDL_GPU_CULLMODE_NONE, .depthBias = 1.5f, .slopeBias = 1.5f});
         water = world({.vert = "water.vert", .frag = "water.frag", .fragSamplers = 4, .cull = SDL_GPU_CULLMODE_NONE, .blend = true, .depthWrite = false});
@@ -392,6 +398,14 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         }
     };
 
+    auto tell = [&](const Person& p, bool colours) {        // the shaders whom they are about to draw
+        SDL_PushGPUVertexUniformData(cmd, 1, p.bone, offsetof(Person, dye));
+        if (!colours) return;
+        struct { vec4 dye[static_cast<size_t>(Stuff::Count)], look, origin, params, face; } paint;
+        std::copy(std::begin(p.dye), std::end(p.dye), paint.dye);
+        paint.look = p.look, paint.origin = p.origin, paint.params = p.params, paint.face = p.face;
+        SDL_PushGPUFragmentUniformData(cmd, 1, &paint, sizeof paint);
+    };
     auto drawPeople = [&](SDL_GPURenderPass* pass, const DrawList& l, bool shadows, bool beasts = true) {
         if (l.people.empty()) return;
         const SDL_GPUBufferBinding v{r.figureVerts, 0}, i{r.figureIndices, 0};
@@ -399,14 +413,26 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         SDL_BindGPUIndexBuffer(pass, &i, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         for (const Person& p : l.people) {
             if (!beasts && p.wears >> static_cast<size_t>(Wear::Deer)) continue;
-            SDL_PushGPUVertexUniformData(cmd, 1, p.bone, offsetof(Person, dye));
-            struct { vec4 dye[static_cast<size_t>(Stuff::Count)], look, origin, params, face; } paint;
-            std::copy(std::begin(p.dye), std::end(p.dye), paint.dye);
-            paint.look = p.look, paint.origin = p.origin, paint.params = p.params, paint.face = p.face;
-            if (!shadows) SDL_PushGPUFragmentUniformData(cmd, 1, &paint, sizeof paint);
+            tell(p, !shadows);
             for (size_t w = 0; w < static_cast<size_t>(Wear::Count); ++w) {
                 const engine::MeshRange range = r.models.figures.levels[shadows ? std::min<size_t>(p.level, 1) : p.level].range[w];
                 if (p.wears >> w & 1 && range.count) SDL_DrawGPUIndexedPrimitives(pass, range.count, 1, range.first, 0, 0);
+            }
+        }
+    };
+
+    auto drawFuzz = [&](SDL_GPURenderPass* pass, const SDL_GPUTextureSamplerBinding* tex, const DrawList& l) {
+        if (l.people.empty()) return;
+        const SDL_GPUBufferBinding v{r.fuzzVerts, 0};
+        SDL_BindGPUGraphicsPipeline(pass, r.fuzz);
+        SDL_BindGPUVertexBuffers(pass, 0, &v, 1);
+        SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
+        const float share = fuzzShare(l.frame.right.w);
+        for (const Person& p : l.people) {
+            tell(p, true);
+            for (size_t w = 0; w < static_cast<size_t>(Wear::Count); ++w) {
+                const engine::MeshRange range = r.models.figures.coat[w];
+                if (p.wears >> w & 1 && range.count) SDL_DrawGPUPrimitives(pass, 6, std::max(1u, static_cast<uint32_t>(static_cast<float>(range.count) * share)), 0, range.first);
             }
         }
     };
@@ -444,6 +470,7 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
             drawPeople(pass, l, false);
         }
+        drawFuzz(pass, tex, l);
     };
     auto use = [&](const FrameUniforms& f) {
         SDL_PushGPUVertexUniformData(cmd, 0, &f, sizeof f);

@@ -1,4 +1,5 @@
 #include "game/figure.h"
+#include "game/fuzz.h"
 #include "engine/hands.h"
 #include "game/workshop.h"
 #include <algorithm>
@@ -1321,10 +1322,12 @@ Figures sculptFigures(Fine fine) {
         const auto w = static_cast<Wear>(i % N);
         return i >= N * 2 && fine == Fine::Busts && ((w >= Wear::ManShoes && w <= Wear::ChildLegs) || w >= Wear::Deer);
     };
+    std::vector<std::vector<engine::SkinVertex>> hairs(N);
     engine::manyHands(parts.size(), [&](size_t i) {
         if (left(i)) return;
         parts[i].tiny = i < N, parts[i].close = i >= N * 2;
         sculpt(parts[i], static_cast<Wear>(i % N));
+        if (i / N == 1) hairs[i % N] = growFuzz(parts[i].s, static_cast<uint32_t>(i));
     });
 
     Figures f;
@@ -1337,6 +1340,10 @@ Figures sculptFigures(Fine fine) {
         for (uint32_t k : s.i) f.indices.push_back(base + k);
     }
     if (fine == Fine::None) f.levels[2] = f.levels[1];
+    for (size_t i = 0; i < N; ++i) {
+        f.coat[i] = {static_cast<uint32_t>(f.fuzz.size()), static_cast<uint32_t>(hairs[i].size())};
+        f.fuzz.insert(f.fuzz.end(), hairs[i].begin(), hairs[i].end());
+    }
     for (int b = 0; b < static_cast<int>(Build::Count); ++b) {
         const auto rest = restFrames(static_cast<Build>(b));
         for (size_t k = 0; k < rest.size(); ++k) f.unrest[b][k] = glm::inverse(rest[k]);

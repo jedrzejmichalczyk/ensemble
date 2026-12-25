@@ -442,6 +442,7 @@ class Beasts : public Part {
     // Eyes catching the light in the dark: shown only when the face is turned our way.
     static void glints(Ctx& c, const mat4& head, const Anatomy& r, float night) {
         const vec3 toEye = -Camera::forward();
+        if (c.out.frame.focus.w < 0) return;            // in a portrait one sees the eyes themselves
         if (glm::dot(glm::normalize(vec3(head[2])), toEye) < 0.05f) return;
         for (float side : {-1.0f, 1.0f}) {
             const vec3 at = apply(head, {r.eye.x * side, r.eye.y, r.eye.z}) + toEye * 0.07f;
