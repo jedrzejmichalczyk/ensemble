@@ -39,7 +39,7 @@ sleepers nod by the fire:
 
 ![Eight portraits: two hunters in wolf hoods, an old woman with claw marks across the cheek, a child, a sleeper by the fire, somebody freezing, somebody grieving, somebody talking](docs/portraits.jpg)
 
-Under the skin is a skeleton with muscles on it. Feet stand where they are put, backs bend under a load, a spear is thrown from the hip, and hair
+Under the skin is a skeleton with muscles on it. Feet stand where they are put, backs bend under a load, a throw begins in the legs, and hair
 and fur lie in thousands of single strands. At night whoever leaves the fire takes a torch.
 
 Nobody in the tribe is a copy. Faces, hair, furs and war paint differ, and some have grown old:
