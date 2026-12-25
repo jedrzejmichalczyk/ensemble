@@ -10,7 +10,7 @@ layout(location = 3) in vec3 vWorld;
 layout(location = 0) out vec4 oColor;  // premultiplied
 
 // The order of game::Shape.
-const int PUFF = 0, LEAF = 1, CHIP = 2, SPARK = 3, RIPPLE = 4, DROP = 5, RING = 6, SHADOW = 7, FLAME = 8, SKULL = 9, HEART = 10, BLAZE = 12;
+const int PUFF = 0, LEAF = 1, CHIP = 2, SPARK = 3, RIPPLE = 4, DROP = 5, RING = 6, SHADOW = 7, FLAME = 8, SKULL = 9, HEART = 10, BLAZE = 12, POINT = 13;
 
 float aa;  // one pixel in shape units
 float inside(float d) { return 1.0 - smoothstep(-aa, aa, d); }
@@ -69,6 +69,14 @@ void main() {
         float under = inside(d - max(0.05, aa * 1.2)) * gaps * 0.55;  // a charcoal edge keeps it legible on sand
         fill = mix(INK, fill, a / max(max(a, under), 1e-4));
         a = max(a, under);
+    } else if (shape == POINT) {
+        // the head of an arrow, barbed: one half in the light, the other in the shade, and dark all round it
+        float across = abs(p.y), d = max(across - 0.31 * (0.92 - p.x), (-0.42 - 0.80 * across - p.x) * 0.78);
+        a = inside(d + 0.09);
+        fill *= (p.y < 0.0 ? 1.18 : 0.74) + 0.30 * smoothstep(0.12, 0.0, across);
+        float under = inside(d) * 0.85;
+        fill = mix(INK, fill, a / max(max(a, under), 1e-4));
+        a = max(a, under);
     } else if (shape == SHADOW) {
         a = smoothstep(1.0, 0.25, r + (noise(p * 4.0 + seed) - 0.5) * 0.35);
     } else if (shape == FLAME) {
@@ -106,7 +114,7 @@ void main() {
     }
 
     bool glows = shape == SPARK || shape == FLAME;
-    vec3 light = shape == RING || shape == SHADOW ? vec3(1.0)
+    vec3 light = shape == RING || shape == SHADOW || shape == POINT ? vec3(1.0)
                : F.ambient.rgb + F.sunColor.rgb * 0.6 + pointLights(vWorld, vec3(0, 1, 0));
     vec3 c = glows ? fill * 2.8 : mix(fill, INK, ink) * light;
     a *= vColor.a * (staged() ? 1.0 : smoothstep(0.35, 0.6, textureLod(AT(sightMap), vWorld.xz / F.screen.z, 0.0).g));

@@ -80,7 +80,7 @@ if(ENSEMBLE_GAME)
   target_compile_definitions(engine PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL)
 
   add_executable(ensemble
-    src/game/main.cpp src/game/scene.cpp src/game/score.cpp src/game/renderer.cpp src/game/crags.cpp src/game/soil.cpp src/game/hud.cpp src/game/hud_draw.cpp
+    src/game/main.cpp src/game/scene.cpp src/game/score.cpp src/game/renderer.cpp src/game/crags.cpp src/game/soil.cpp src/game/hud.cpp src/game/hud_draw.cpp src/game/pointer.cpp
     src/game/people.cpp src/game/poses.cpp src/game/skeleton.cpp src/game/joints.cpp src/game/figure.cpp src/game/fuzz.cpp src/game/creature.cpp src/game/beasts.cpp src/game/nature.cpp src/game/growth.cpp src/game/carving.cpp src/game/dwellings.cpp src/game/works.cpp src/game/earthworks.cpp src/game/gear.cpp src/game/loose.cpp src/game/camp.cpp src/game/props.cpp
     src/game/land.cpp src/game/likeness.cpp src/game/theatre.cpp src/game/show.cpp
     src/game/tongue.cpp src/game/sounds.cpp src/game/soundscape.cpp)

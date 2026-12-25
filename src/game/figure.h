@@ -30,7 +30,7 @@ enum class Wear : int {  // everything a figure can be put together from
 
 // The finest figures take most of the time it takes to start. They are worth it from this many pixels per tile.
 constexpr float kPortraitPixels = 260;
-enum class Fine : uint8_t { None, Busts /* what is seen of people in a portrait */, All };
+enum class Fine : uint8_t { None, Heads, Busts /* what is seen of people in a portrait */, All };
 
 struct Figures {
     std::vector<engine::SkinVertex> vertices;

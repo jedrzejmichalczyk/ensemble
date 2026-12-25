@@ -114,16 +114,50 @@ freely, because nothing they do flows back into the simulation.
 ### People
 
 `figure.cpp` sculpts the anatomy of a man, a woman and a child, seven faces (two of them old), and everything they wear, each at three
-levels of detail, on all cores at start-up. The finest is made only for screens that can show it, or with `--fine`. `people.cpp` decides
-who wears what, strikes the pose and turns its joints into 23 bones, fingers included. `person.vert` bends the skin; `person.frag` paints
-skin, wrinkles, hide, eyes and war paint by the *rest* position, so that paint stays put when a muscle moves.
+levels of detail, on all cores at start-up. The finest is for portraits and for films, and ends at the breast unless a screen can show more of it
+or `--fine` asks for it; a browser has one core and makes only the heads that fine. `person.frag` paints skin, wrinkles, lips, hide, eyes, wounds and war paint by the *rest* position, so that paint stays
+put when a muscle moves.
+
+A movement goes through five hands:
+
+1. `poses.cpp` strikes a `Pose`: where hands and feet are, how the trunk is held, what the face does. It is nothing but numbers, so two of them can be mixed.
+2. `people.cpp` picks the poses, adds what is going on (a load, the cold, a blow, somebody worth looking at) and eases one into the next with springs,
+   each part at its own pace: eyes first, then the head, then the shoulders. `Memory` holds what has to last from one picture to the next.
+3. `skeleton.cpp` finds the joints between, 41 bones: a spine that bends in three places, shoulder blades that go along, arms that turn as well as swing, fingers,
+   toes, a jaw, lids, brows and the corners of the mouth.
+4. 28 muscles run from bone to bone (`Sinew`). When their ends come together they grow thick; `person.vert` lifts the skin over them. Breath and belly are muscles as well.
+5. `joints.cpp` has bound every spot of the skin to the three bones that matter to it, and to its muscle.
+
+A foot that stands does so in one place of the world until it is lifted (`stand()` in `people.cpp`); the leg has to come to terms with that. `--steps` writes
+down where heels and balls are, to see whether they slide.
 
 Hair and fur are flat, tapered locks (`addLock`, and `fur` in `workshop.h`). Every vertex knows which way the hair runs and how far along and across its lock
 it is; the shader draws single hairs from that and lets them gleam along the strand. The scalp and the hide below carry the same grain.
 
+Over the locks lies a coat of single hairs, `fuzz.cpp`: Gaussian splats, each a small soft ellipsoid of colour with bones of its own. They come in no
+order, so the first so many of them are a thinner coat, and distance costs nothing. Fine ones make the hairline.
+
+People have to be found at a glance. They are a little larger than life and bring some light of their own, more in the shade and at night, and an edge of light
+from behind. Who walks behind something solid shows as a shape in chalk (`behind.frag`). A tree in front of somebody thins out to gauze: it paints one of
+the four samples of each pixel, so it needs no sorting and makes no pattern (`cover.glsl`). And whoever is away from the fire at night has a torch.
+
 Face, hair and paint are always the same for the same person. Clothes are not: `People::clothes` looks at the season, the height above the snow
 line, the storm, and what the tribe has learned to sew. A garment is cut by a `Tailor`, who hangs a hull from the chest and the hips of a body, adds
 folds and binds it to the bones below. A new one is an entry in `Wear` (there is room for 64), a function in `figure.cpp` and a line in `People::figure`.
+
+### Portraits and voices
+
+`Likeness` paints whoever is chosen at the bottom of the screen: a second, small picture with a stage, a camera and a light of its own, in the hour and the weather
+of the valley, before a view of the land as it is (`canvas.frag`). It draws the same person the valley does, only finer, so wounds, cold, grief and new clothes show by
+themselves. The small faces of the tribe are painted anew in turn, a few in each frame. Beasts and buildings have portraits too.
+
+In a portrait the mouth and the lids are real: teeth and a tongue behind lips that part, and lids that slide down from under the fold (`mouth()` and `eyelids()` in `figure.cpp`).
+
+`tongue.cpp` has what people say when they are chosen or sent somewhere: phrases of invented syllables. The same syllables make the sound (`sounds.cpp`) and move the
+lips. A new phrase is a line there.
+
+`pointer.cpp` paints the pointer of the mouse, a flint knife. `Hud::pointing()` says what a click would do: plain over the land, honey-coloured over one's own,
+its tip in green over something to gather and in red over somebody to go for, and three arrowheads while one chooses where to march.
 
 ### The ground people dug
 
@@ -158,7 +192,8 @@ A new one is an entry in `Tableau`, a function and its `Words` in `theatre.cpp`,
 One frame, in `renderer.cpp`:
 
 1. shadow map: the land, things and people
-2. cave wall, ground, decals, meshes, ink outlines of people (inverted hulls), water, particles; HDR with 4x MSAA
+2. cave wall, ground, decals, meshes, people behind them in chalk, people with their ink outlines (inverted hulls) and single hairs, water, particles; HDR with 4x MSAA.
+   Before it, portraits go through the same passes at their own size
 3. glow, a tight one and a wide one
 4. air (`air.frag`, half size): mist in the hollows, shafts of light, haze over the far side, the glow round fires
 5. shade in crevices, air laid over the picture, grading, paper grain, interface
@@ -199,8 +234,21 @@ For people there is a row to choose from, at rest or at every kind of work, and 
 ```
 ensemble --shot row.png  --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --acts 1 --zoom 9
 ensemble --shot cold.png --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 --wardrobe 3 --zoom 9
+ensemble --shot load.png --focus Hearth --ticks 1500 --reveal --no-hud --alone --lineup 3 --only 4 --strip Walk --carry Tree --facing 90 --zoom 5
 ensemble --shot face.png --focus Hearth --ticks 4300 --reveal --no-hud --lineup 3 --only 1 --zoom 6 --portrait 62,3 --frame 0.86,0.92 --size 1200x1500
 ```
+
+Portraits can be had by themselves, in any state and saying anything, all voices as one recording, and the pointers of the mouse as one sheet:
+
+```
+ensemble --shot hurt.png --focus Hunter --ticks 300 --size 620x700 --likeness 4 --as hurt
+ensemble --shot says.png --focus Hunter --ticks 300 --size 300x340 --likeness 5 --say chosen --line 1 --film --frames 40
+ensemble --voices voices.wav
+ensemble --pointers pointers.png
+```
+
+To film something that happens by itself, first ask when and where: `--diary --both --ticks 12000` lists who throws, fights, falls and tells. Then
+`--ticks`, `--look` and `--follow` go there.
 
 ## Tests
 

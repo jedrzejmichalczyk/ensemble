@@ -43,7 +43,7 @@ Rest restOf(Build b) {
     r.ball = r.ankle + vec3(0.008f, -0.054f, 0.068f);
     r.eye = {0.0305f, 1.0310f, 0.0680f};
     r.brow = {0.0300f, 1.0530f, 0.0820f};
-    r.lip = {0.0250f, 0.9725f, 0.0830f};
+    r.lip = {b == Build::Child ? 0.0195f : 0.0250f, 0.9725f, 0.0830f};
     return r;
 }
 

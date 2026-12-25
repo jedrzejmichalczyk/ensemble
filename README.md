@@ -8,7 +8,7 @@ It plays like the Age of Empires you remember: the same fixed camera, the same c
 forage. But a tribe is not an army. Everyone has a name, the night is cold, the fire has to be fed, and when
 somebody dies there is a cairn on the hill and the axes swing slower for a while.
 
-![A camp below the cliffs, hands painted round the mouth of a cave](docs/valley.jpg)
+![A camp by a lake in autumn, with people fishing, mending and carrying](docs/valley.jpg)
 
 ## Great moments
 
@@ -27,16 +27,31 @@ dead are painted over the last one:
 There is not one photograph, model or recording in the game. Mountains, skies, beasts, faces, letters and the music of bone
 flutes, drums, voices and ringing stone are all made by the program when it starts.
 
-## The valley
+## The people
+
+Whoever you choose sits down at the bottom of the screen: breathing, blinking, and looking the way they feel. They answer in a tongue
+of their own, and their lips go with it.
+
+![The bar at the bottom of the screen: Ulla's portrait, what she is doing, what she can do, and the map](docs/chosen.jpg)
+
+What they have been through shows. The wounded carry claw marks until these have healed, the cold shiver, mourners close their eyes, and
+sleepers nod by the fire:
+
+![Eight portraits: two hunters in wolf hoods, an old woman with claw marks across the cheek, a child, a sleeper by the fire, somebody freezing, somebody grieving, somebody talking](docs/portraits.jpg)
+
+Under the skin is a skeleton with muscles on it. Feet stand where they are put, backs bend under a load, a throw begins in the legs, and hair
+and fur lie in thousands of single strands. At night whoever leaves the fire takes a torch.
 
 Nobody in the tribe is a copy. Faces, hair, furs and war paint differ, and some have grown old:
 
-![Four people of the tribe: an old woman in beads, a hunter with half the face blackened, somebody in a hooded coat, and a woman in a shirt sewn with ivory](docs/people.jpg)
+![Four people of the tribe: an old woman in a shirt sewn with ivory, a hunter in a wolf hood, somebody in a hooded coat, and a hunter with half the face blackened](docs/people.jpg)
 
 They dress for the season, for the ice, and as well as the tribe has learned to sew: hides in summer, capes and leggings when the wind
 turns, then shirts with sleeves and ivory beads, and at last coats with a hood.
 
 ![The same six people in summer hides, capes and leggings, sewn shirts and coats of fur](docs/clothes.jpg)
+
+## The valley
 
 Land you have not explored is bare cave wall, covered in paintings. Scouting paints the valley onto the rock.
 
@@ -109,7 +124,7 @@ live must reach it. Most groups do not.
 - **Mind the hour.** Storms sit on the heights from about noon until late evening, and in winter nearly always. Sleep below the
   pass and leave at first light.
 
-  ![A storm on the pass, and two who cannot go on](docs/storm.jpg)
+  ![A storm on the pass, and hardly anybody still on their feet](docs/storm.jpg)
 - **Camp in time.** Anyone can light a campfire on the march for 20 wood. Embers live for most of a day; once they are cold, a new
   fire takes five times as long. Rest until the legs are fresh.
 - **Watch your feet.** Tired people slip, above all on snow, in the dark, in a storm and under heavy loads. A long slide breaks bones.
@@ -216,7 +231,7 @@ live must reach it. Most groups do not.
 | | |
 |---|---|
 | Left click, drag, double click | choose people |
-| Right click (Ctrl + click on a Mac) | go, gather, hunt, help, build |
+| Right click (Ctrl + click on a Mac) | go, gather, hunt, help, build: the tip of the pointer turns green where there is something to gather, red where there is somebody to go for |
 | B | build |
 | D | dig and fence; drag along a fence, a palisade or a ditch, or click at both ends. With Shift it goes on from there |
 | A, F, S, R | attack-move, set fire, stop, rest |

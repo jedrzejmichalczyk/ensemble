@@ -347,7 +347,7 @@ void Theatre::Impl::play(Tableau t) {
             person({.id = 4, .child = true}, hearth + vec2(0.62f, 0.85f), {-0.6f, -0.8f}, Act::Sit);
             person({.id = 5, .looks = 6}, hearth + vec2(1.12f, 0.30f), {-1, -0.2f}, Act::Sit);
             person({.id = 1, .hunter = true}, {3.15f, 10.3f}, {-0.25f, 1}, Act::Gaze);
-            person({.id = 6, .looks = 2}, {-1.95f, 8.05f}, {-0.30f, 1}, Act::Paint);
+            person({.id = 6, .looks = 2}, {-1.52f, 8.15f}, {-0.36f, 1}, Act::Paint);
             // what they own
             for (const auto& [m, x, y, turn, size] : {std::tuple{M::Pelts, 0.25f, 9.3f, 0.6f, 1.3f}, {M::Pelts, 2.75f, 8.9f, 2.0f, 1.2f}, {M::Basket, -0.75f, 7.55f, 0.4f, 1.2f}, {M::LogBundle, 2.05f, 6.9f, 1.9f, 1.1f},
                                                      {M::RoundStone, -2.9f, 7.1f, 0.3f, 0.34f}, {M::BoulderA, 4.1f, 9.3f, 2.1f, 0.95f}, {M::BoulderA, -1.05f, 9.9f, 0.7f, 0.55f}, {M::BlockB, 4.75f, 8.2f, 0.4f, 0.9f},

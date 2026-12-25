@@ -73,6 +73,9 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
   [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11212769) *In the game:* whoever has been given beads wears them in rows across shirt and sleeves.
 - **Old people.** One gatherer in six is grey and wrinkled, to be seen and to tell the stories. How many grew old nobody can count; it changes nothing in the rules.
 
+**Our invention, all of it:** the staff of the elders with its antler and feathers, wolf heads worn as hoods, and the tongue people answer in. Nobody knows a word of what was spoken
+then, so they say syllables that mean nothing.
+
 No garment survives. Cut, fringes, borders of ochre, wolf hair round the hood and war paint are ours, after what hide and fur allow and what the peoples of the Arctic wore in our own time.
 
 ## What they ate (mixed)

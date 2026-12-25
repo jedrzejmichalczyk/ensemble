@@ -60,6 +60,8 @@ struct Memory {
     M load{};                                       // ... and what it is, for the moment it takes to put it down
     bool lit = false;                               // a torch stands in the ground beside them
     vec2 litAt{};
+    bool planted = false;                           // and the staff of an elder
+    vec2 plantedAt{};
     vec2 cape[3]{};                                 // each a spring: where it is and how fast it moves
     vec2 last{0};
     bool fresh = true, picked = false;
@@ -85,7 +87,7 @@ class People : public Part {
     std::unordered_map<uint32_t, Memory> mem_;
     std::vector<Event> pending_;
     std::vector<Vec2> fires_;
-    int torchLights_ = 0;
+    int torchLights_[2] = {};               // of the player, and of others
     float swept_ = 0;
     static inline bool dead_ = false;                     // drawing one of the dead
     int posing_ = -1;                       // studio and tableaux: the act to strike, whatever the world says
@@ -107,7 +109,7 @@ private:
 
     void begin(Ctx& c) override {
         if (c.view.lineUp) lineUp(c);
-        torchLights_ = 0;
+        torchLights_[0] = torchLights_[1] = 0;
         for (const Event& e : pending_) {
             if (e.kind != Event::Hit) { effects(c, e); continue; }
             const Entity *whom = c.w.find(e.target), *by = c.w.find(e.who);
@@ -586,13 +588,11 @@ private:
         const bool torch = posing_ < 0 ? dark && ((afoot && free && !bears && e.gift != Gift::Furs) || act == Act::Throw) : afoot && !child && !wading && e.rushing != 0;
         const bool stuck = dark && !torch && !afoot;
         uint32_t burden = 0;                                // changes when their hands get something else to do
-        const auto hangs = [&](int h, float ahead, float aside, float crook, float inward) { p.hand[h] = dangle(p, who, h, ahead, aside, crook, inward); };
         if (afoot) {
             const float swing = moving ? std::cos(m.phase * kTau - 0.3f) : 0.0f;
             if (logs) {
-                p.lean += 0.10f, p.roll += 0.10f, p.list -= 0.05f, p.tilt += 0.10f, p.nod += 0.05f, p.shrug[R] = 0.22f;
-                p.hand[R] = {-0.200f, 0.795f, 0.215f}, p.curl[R] = 0.4f, p.thumb[R] = {1, 0.4f, 0}, p.elbow[R] = 0;
-                hangs(L, 0.05f - 0.30f * swing, 0.42f, 0.35f, 0.2f);           // the other arm balances it
+                p.lean += 0.20f, p.nod -= 0.12f;                                // across the back, a strap over each shoulder and a hand on each strap: so the face stays free
+                for (int h = 0; h < 2; ++h) p.hand[h] = {h == R ? -0.104f : 0.104f, 0.672f, 0.150f + 0.008f * swing}, p.curl[h] = 0.95f, p.thumb[h] = {0, 1, 0.3f}, p.elbow[h] = 0, p.wrist[h] = 0, p.shrug[h] = 0.10f;
                 p.effort = std::max(p.effort, 0.3f), burden = 1;
             }
             if (haunch) p.lean += 0.17f, p.hand[R] = {-0.105f, 0.745f, 0.150f}, p.curl[R] = 0.9f, p.thumb[R] = {0.6f, 1, 0}, p.elbow[R] = 0, p.nod -= 0.05f, burden = 2;
@@ -630,7 +630,7 @@ private:
         // --- what the fingers do
         if (held == Held::Axe || held == Held::Pick || held == Held::Stick) p.curl[R] = p.curl[L] = 1;
         else if (held == Held::Spear || held == Held::Staff) p.curl[R] = std::max(p.curl[R], act == Act::Stand ? p.curl[R] : 1.0f);
-        else if (held == Held::Hammerstone) p.curl[R] = 0.55f;
+        else if (held == Held::Hammerstone) p.curl[R] = 0.80f;
         else if (held == Held::Basket) p.curl[L] = 0.9f;
         const float shiver = cold && act != Act::Down ? 1.0f : 0.0f;
         who.armed = held == Held::Axe || held == Held::Pick || held == Held::Stick || held == Held::Spear;
@@ -667,13 +667,19 @@ private:
         m.has = m.fresh || posing_ >= 0 ? (logs || haunch ? 1.0f : 0.0f) : std::clamp(m.has + (logs || haunch ? c.dt / 0.42f : -c.dt / 0.34f), 0.0f, 1.0f);
         if (m.fresh && lies) m.fell = c.time - 3;            // has been lying there for a while
         m.lie = m.fresh ? (lies ? 1.0f : 0.0f) : std::clamp(m.lie + (lies ? 1.0f : -1.0f) * c.dt / 0.55f, 0.0f, 1.0f);
-        if (picked && c.view.orderAge < 1.0f && !dead_) {           // they answer
+        const bool talks = c.view.words.who == e.id.v && c.view.words.on() && !dead_;
+        if (picked && c.view.orderAge < 1.0f && !dead_) {           // one of them answers, the others nod
             const float t = c.view.orderAge;
-            p.jaw = std::max(p.jaw, std::abs(std::sin(t * 17) * std::sin(t * 7.3f + 0.5f)) * (1 - smooth01((t - 0.7f) / 0.3f))), p.frown += 0.3f * (1 - t);
+            p.frown += 0.3f * (1 - t);
+            if (!talks && !lies) p.nod += 0.16f * std::sin(kPi * std::min(t / 0.55f, 1.0f));
         }
         const bool changed = m.doing != doing;
         settle(m, p, doing, c.dt);
         Pose q = m.shown;
+        if (talks && act != Act::Portray) {                 // the same words as in the portrait, spoken up a little: it is far from there to here
+            const Mouth mouth = c.view.words.mouth();
+            q.jaw = std::max(q.jaw, 0.04f + 0.95f * mouth.open), q.smile = glm::mix(q.smile, mouth.wide, 0.6f), q.nod -= 0.07f * mouth.open;
+        }
         if (shiver > 0) q.hips.x += std::sin(c.time * 41) * 0.005f, q.tilt += std::sin(c.time * 37) * 0.03f, q.jaw += 0.10f + 0.10f * std::sin(c.time * 53);
         if (!dead_ && c.dt > 0) for (float& eye : q.shut) eye = std::max(eye, blink(c.time, e.seed));
         q.gaze[0] += 0.45f * noise1(c.time * 1.4f, e.seed + 21), q.gaze[1] += 0.25f * noise1(c.time * 1.1f, e.seed + 22);
@@ -735,13 +741,31 @@ private:
             case Held::Stick: add(M::DiggingStick, frameAt(grip, shaft, {0, 0, 1}) * big(tools), plain); break;
             case Held::Spear: add(M::Spear, frameAt(grip, shaft, {0, 0, 1}) * big(tools * 1.04f), plain); break;
             case Held::Staff: add(M::Staff, frameAt(grip, shaft, {0, 0, 1}) * big(tools), plain); break;
-            case Held::Hammerstone: add(M::Hammerstone, fist(R, 0.028f, 0.040f) * big(tools), plain); break;
+            case Held::Hammerstone: add(M::Hammerstone, fist(R, -0.004f, 0.034f) * big(tools * 0.86f), plain); break;
             case Held::Basket: add(M::Basket, shift(afoot ? inHand(L) + vec3(0, -0.012f, 0) : up(q.grip)) * euler(0, moving && afoot ? 0.10f * std::sin(m.phase * 2 * kTau) : 0.0f, 0) * big(1.12f), plain); break;
             default: break;
         }
-        if (hunter && held != Held::Spear && !(act == Act::Throw) && !lies) add(M::Spear, on(Chest) * frameAt({-0.010f, 0.740f, -0.150f}, {-0.46f, 1, -0.04f}, {0, 0, -1}) * big(tools), plain);       // slung on the back
-        if (sage && held != Held::Staff && !lies) add(M::Staff, on(Chest) * frameAt({-0.010f, 0.720f, -0.150f}, {-0.40f, 1, -0.04f}, {0, 0, -1}) * big(tools), plain);
-        if (!hunter && !child && !sage && held != Held::Axe && !lies && posing_ < 0) add(M::Axe, on(Chest) * frameAt({-0.040f, 0.610f, -0.150f}, {0.42f, 1, -0.05f}, {1, -0.42f, 0}) * big(1.02f), plain);
+        // What is not needed is slung on the back. Over a cape it lies on the cape: high on one shoulder, and low on whatever way the hide swings.
+        const Person& worn = c.out.people.back();
+        const auto sling = [&](M id, vec3 middle, vec3 way, vec3 edge, float size) {
+            if (!(worn.wears >> static_cast<int>(Wear::Cape) & 1)) return add(id, on(Chest) * frameAt(middle, way, edge) * big(size), plain);
+            const auto touches = [&](float high, float out, int bone, int next, float share) {
+                const vec3 there = vec3(vec2(middle + way * ((high - middle.y) / way.y)), -out);
+                return glm::mix(game::moved(worn, next, there), game::moved(worn, bone, there), share);
+            };
+            const vec3 above = touches(0.80f, 0.178f, Chest, CapeTop, 0.6f), below = touches(0.45f, 0.218f, CapeTop, CapeTail, 0.45f), along = glm::normalize(above - below);
+            const float scaled = glm::length(vec3(stand[0]));
+            c.out.add(id, instance(frameAt(above + along * ((middle.y - 0.80f) / glm::normalize(way).y * scaled), along, glm::mat3(stand * on(Chest)) * edge) * big(size * scaled), plain, params));
+        };
+        if (hunter && held != Held::Spear && !(act == Act::Throw) && !lies) sling(M::Spear, {-0.010f, 0.740f, -0.150f}, {-0.46f, 1, -0.04f}, {0, 0, -1}, tools);
+        if (!sage || held == Held::Staff || lies) m.planted = false;
+        else if (afoot) m.planted = false, sling(M::Staff, {-0.010f, 0.720f, -0.150f}, {-0.40f, 1, -0.04f}, {0, 0, -1}, tools);
+        else {                                              // an elder at work sticks it into the earth beside them
+            if (!m.planted || posing_ >= 0) m.planted = true, m.plantedAt = vec2(at.x, at.z) + (vec2(std::cos(m.yaw), -std::sin(m.yaw)) * 0.40f - vec2(std::sin(m.yaw), std::cos(m.yaw)) * 0.20f) * scale;
+            const vec3 foot(m.plantedAt.x, c.ground(m.plantedAt), m.plantedAt.y);
+            c.out.add(M::Staff, instance(frameAt(foot + vec3(0, 0.49f * tools * scale, 0), {0.07f, 1, 0.03f}, vec3(std::sin(m.yaw), 0, std::cos(m.yaw))) * big(tools * scale), plain, params));
+        }
+        if (!hunter && !child && !sage && held != Held::Axe && !lies && posing_ < 0 && !logs) sling(M::Axe, {-0.040f, 0.610f, -0.150f}, {0.42f, 1, -0.05f}, {1, -0.42f, 0}, 1.02f);
         const vec3 palms = (inHand(R) + inHand(L)) * 0.5f;
         if (act == Act::Thread) add(M::Strand, shift(inHand(L) + vec3(0, 0.01f, 0)), plain);
         if (e.gift == Gift::Beads && (afoot || act == Act::Offer))
@@ -763,11 +787,21 @@ private:
         if (logs || haunch) m.load = logs ? M::LogBundle : M::MeatHaunch;
         if (m.has > 0 && !lies) {
             const bool wood = m.load == M::LogBundle, takes = logs || haunch;
-            const mat4 there = wood ? on(ClavR) * shift({-0.135f, 1.030f, 0.020f}) * euler(0.10f, -0.10f, 0) : on(Chest) * frameAt({-0.115f, 0.930f, -0.110f}, {0.62f, -1, -0.10f}, {0, 0, -1});
+            const mat4 there = wood ? on(Chest) * shift({0.01f, 0.775f, worn.wears >> static_cast<int>(Wear::Cape) & 1 ? -0.285f : -0.235f}) * euler(0.12f, 0, 0.05f + (moving ? 0.03f * std::sin(m.phase * kTau) : 0.0f)) : on(Chest) * frameAt({-0.115f, 0.930f, -0.110f}, {0.62f, -1, -0.10f}, {0, 0, -1});
             const mat4 low = shift({-0.06f, takes ? 0.24f : 0.09f, 0.38f}) * euler(0, 0.5f, 0);
             const float k = takes ? smooth01(m.has) : m.has * (2 - m.has), swing = std::sin(k * kPi);
-            const vec3 way = glm::mix(vec3(low[3]), vec3(there[3]), k) + vec3(-0.10f, takes ? 0.10f : 0.04f, 0.10f) * swing;
-            add(m.load, shift(way) * glm::mat4_cast(glm::slerp(glm::quat_cast(glm::mat3(low)), glm::quat_cast(glm::mat3(there)), k)) * big((wood ? 1.15f : 1.55f) * glm::mix(takes ? 0.7f : 1.0f, 1.0f, k)), plain);
+            const vec3 way = glm::mix(vec3(low[3]), vec3(there[3]), k) + (wood ? vec3(-0.40f, 0.16f, 0) : vec3(-0.10f, takes ? 0.10f : 0.04f, 0.10f)) * swing;      // logs go round the side
+            add(m.load, shift(way) * glm::mat4_cast(glm::slerp(glm::quat_cast(glm::mat3(low)), glm::quat_cast(glm::mat3(there)), k)) * big((wood ? 1.0f : 1.55f) * glm::mix(takes ? 0.7f : 1.0f, 1.0f, k)), plain);
+            if (wood && logs && k > 0.9f) {
+                if (!hunter && !child && !sage) add(M::Axe, there * frameAt({0.17f, -0.03f, -0.150f}, {-1, 0.22f, 0}, {0, -1, 0}) * big(1.02f), plain);         // stuck behind the cords
+                for (int h = 0; h < 2; ++h) {
+                    const float x = h == R ? -1.0f : 1.0f, high = worn.wears >> static_cast<int>(Wear::Mantle) & 1 ? 0.030f : 0.0f;
+                    const bool busy = h == L && (torch || held == Held::Staff || held == Held::Spear);
+                    const vec3 tied(apply(there, {x * 0.105f, 0.150f, -0.01f})), over(apply(on(Chest), {x * 0.092f, 0.893f + high, -0.005f})), held_ = busy ? vec3(apply(on(Chest), {x * 0.110f, 0.72f, 0.105f})) : inHand(h);
+                    for (const auto& [from, to] : {std::pair{tied, over}, std::pair{over, held_}})
+                        add(M::Strap, frameAt(from, to - from, {0, 0, 1}) * glm::scale(mat4(1), vec3(1, glm::distance(from, to), 1)), plain);
+                }
+            }
             if (!takes && m.has <= c.dt / 0.34f && c.dt > 0) burst(c, apply(stand, vec3(low[3])), 5, Puff, {0.62f, 0.52f, 0.38f, 0.45f}, 0.07f, 0.4f, 0.2f, 0.6f, 0, false);
         }
         if (load && e.cargoFrom == Type::Shoal)
@@ -904,7 +938,7 @@ private:
         dye(Stuff::Eye) = pick(kEyeTones, e.seed + 61);
         dye(Stuff::Pigment) = pigment * 1.12f;
         dye(Stuff::Plain) = vec4(1);
-        p.params = {static_cast<float>(e.seed % 64), 1, old ? 1 : 0, 0};
+        p.params = {static_cast<float>(e.seed % 64), 1, child ? -1 : old ? 1 : 0, 0};
         p.origin = {vec3(stand[3]), roll(71)};
         p.level = c.out.frame.right.w > kPortraitPixels ? 2 : c.out.frame.right.w > 105 ? 1 : 0;
 
@@ -962,7 +996,7 @@ private:
             e.type = k < 4 ? Type::Hunter : Type::Gatherer;
             e.grownAt = k == 5 && c.view.lineUp % 2 == 0 ? c.w.now() + 9999 : 0;
             e.name = static_cast<decltype(e.name)>(k % 4 == 3 || k == 6 ? 1 : 0);
-            e.task = Task::Idle, e.work = Work::None, e.target = {}, e.cargo = 0, e.prev = e.pos, e.hp = def(e.type).hp, e.warmth = kWarm, e.sick = 0;
+            e.task = Task::Idle, e.work = Work::None, e.target = {}, e.cargo = c.view.load == Type::None ? 0 : 10, e.cargoFrom = c.view.load, e.prev = e.pos, e.hp = def(e.type).hp, e.warmth = kWarm, e.sick = 0;
             const vec2 at = c.cam.target + vec2(0.7071f, -0.7071f) * (row ? static_cast<float>(i) - 3.5f : 0.0f) * 0.72f * kBigness;
             if (c.view.lineUpWork && c.view.strip < 0) {            // each at another kind of work, or walking on the spot
                 posing_ = (i + 8 * (c.view.lineUpWork - 1)) % 19;
@@ -1004,8 +1038,8 @@ private:
         c.out.particles.push_back({tip + vec3(0, 0.025f, 0), 0.04f, {1.0f, 0.78f, 0.3f, 1}, Flame, 0, seed, 0});
         if (c.dt > 0 && Effects::random() < c.dt * 3)
             burst(c, tip + vec3(0, 0.1f, 0), 1, Spark, {1.0f, 0.6f, 0.15f, 1}, 0.012f, 0.2f, 0.7f, 0.7f, 0, false);
-        if (static_cast<int>(e.owner) == c.view.player && torchLights_ < 6) {
-            ++torchLights_;
+        if (int& lit = torchLights_[static_cast<int>(e.owner) == c.view.player ? 0 : 1]; lit < 5) {      // so many of one's own, and as many of everybody else's
+            ++lit;
             if (posing_ >= 0) c.light(tip + vec3(0, 0.25f, 0), 4.0f, vec3(1.0f, 0.55f, 0.22f) * flick);
             else c.light(tip + vec3(0, 0.45f, 0) - Camera::forward() * 0.9f, 5.5f, vec3(1.0f, 0.55f, 0.22f) * 2.6f * flick);       // it shines from a little nearer to the eye than it burns, or nobody would see who holds it
         }

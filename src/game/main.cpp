@@ -18,6 +18,7 @@
 #include "game/hud.h"
 #include "game/likeness.h"
 #include "game/parts.h"
+#include "game/pointer.h"
 #include "game/renderer.h"
 #include "game/scene.h"
 #include "game/score.h"
@@ -48,7 +49,7 @@ Studio mode renders pictures without opening a window:
   --both           ... in which the computer plays both tribes
   --look X,Y       centre of the picture, in tiles
   --focus NAME     ... or on the first thing of that kind, e.g. Tree, Hearth, Mammoth, "Fish shoal"
-  --select         ... and it is chosen; --talk: and answers an order; --select-tribe: everybody is
+  --select         ... and it is chosen; --talk: and answers an order, with --hostile to attack; --select-tribe: everybody is
   --work           ... or on somebody hard at work, combined with --focus: at work on such a thing
   --zoom H         world units from top to bottom, default 15
   --frames N       save N pictures FILE-000.png, FILE-001.png ... 2 ticks apart
@@ -68,12 +69,14 @@ Studio mode renders pictures without opening a window:
   --each           ... and in the next picture the next one
   --say WHAT       ... who says so, 30 pictures a second with --film: chosen, yes, fight, enough, sore, cold, sleepy, chat; --line N: which of those
   --voices F.wav   nothing but everything they can say, one after another: men, women, children
+  --pointers F.png nothing but the pointers of the mouse, as they are and enlarged, on snow and at night
   --as STATE       ... who is hurt, cold, sick, asleep, down, grieving or talking
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
   --acts K         ... at eight kinds of work, K = 1, 2 or 3
   --strip ACT      ... one of them (--only) at eight moments of an act: Walk, Run, Chop, Throw ...
   --facing D       ... turned D degrees away
+  --carry NAME     ... with what they bring home from there: Tree, Carcass, "Flint outcrop", "Berry bush"
   --wardrobe N     what everybody wears: 0 summer hides, 1 leggings and capes, 2 sewn shirts, 3 coats of fur
   --alone          what --focus found, and nothing else
   --model N        one shape out of models.h, and nothing else
@@ -319,6 +322,8 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     view.lineUpWork = static_cast<int>(args.number("--acts", 0));
     view.wardrobe = static_cast<int>(args.number("--wardrobe", -1));
     view.facing = glm::radians(static_cast<float>(args.number("--facing", 0)));
+    for (int i = 1; i < static_cast<int>(sim::Type::Count); ++i)
+        if (args.has("--carry") && sim::def(static_cast<sim::Type>(i)).name == args.text("--carry")) view.load = static_cast<sim::Type>(i);
     if (args.has("--strip"))
         for (int i = 0; i < static_cast<int>(std::size(kActNames)); ++i) if (args.text("--strip") == kActNames[i]) view.strip = i;
     if (args.has("--alone")) view.alone = star;
@@ -376,6 +381,10 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         return 0;
     }
     const bool film = args.has("--film");
+    if (args.has("--talk")) {               // sent a few steps towards whoever looks
+        const glm::vec2 to = cam.target + glm::vec2(2.6f, 0.4f);
+        view.orderAt = {to.x, std::max(scene.height(world, to), 0.0f), to.y}, view.orderHostile = args.has("--hostile");
+    }
     std::vector<float> track;
     cam.lift = scene.level(world, cam.target);
     double filmTime = 0;
@@ -447,10 +456,10 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         if (args.has("--blind")) continue;
         cam.lift += (scene.level(world, cam.target) - cam.lift) * 0.12f;
         renderer.updateMaps(world, 1, view.revealAll);
+        view.orderAge = args.has("--talk") ? static_cast<float>(i) * 0.05f + 0.2f : 99.0f;
         if (!film) scene.build(world, cam, view, 1, 0, list);
         ui.begin(cam.screen, cam.screen.y / 1080);
         if (!args.has("--no-hud")) {
-            view.orderAge = args.has("--talk") ? static_cast<float>(i) * 0.05f + 0.2f : 99.0f;
             const Hud::Sitter who = hud.sitter(world, ui.scale());
             const std::vector<sim::Id> faces = hud.faces(world);
             likeness.haste = i ? 1 : 64;                                            // in a single picture everybody has a face already
@@ -565,13 +574,39 @@ void unpackView(const std::vector<uint8_t>& in, Camera& cam) {
     cam.height = glm::clamp(number(8), Camera::kNear, Camera::kFar);
 }
 
+int showPointers(const Args& args) {
+    constexpr int kSize = 40, kLarge = 6, kCell = kSize * kLarge, kAll = static_cast<int>(Pointing::Count);
+    const int wide = kCell * kAll, high = (kCell + kSize * 2) * 2;
+    std::vector<uint8_t> sheet(static_cast<size_t>(wide * high * 4), 255);
+    auto put = [&](const std::vector<uint8_t>& from, int size, glm::ivec2 at, int times, glm::vec3 ground) {
+        for (int y = 0; y < size * times; ++y)
+            for (int x = 0; x < size * times; ++x) {
+                const uint8_t* p = &from[static_cast<size_t>((y / times * size + x / times) * 4)];
+                for (int i = 0; i < 3; ++i) sheet[static_cast<size_t>(((at.y + y) * wide + at.x + x) * 4 + i)] = static_cast<uint8_t>(glm::mix(ground[i], static_cast<float>(p[i]), static_cast<float>(p[3]) / 255));
+            }
+    };
+    for (int half = 0; half < 2; ++half)
+        for (int i = 0; i < kAll; ++i) {
+            const glm::vec3 ground = half ? glm::vec3(214, 220, 228) : glm::vec3(28, 34, 30);
+            const std::vector<uint8_t> nothing(static_cast<size_t>(kSize * kSize * 4), 0), small = paintPointer(static_cast<Pointing>(i), kSize), large = paintPointer(static_cast<Pointing>(i), kSize * 2);
+            const int top = half * high / 2;
+            put(large, kSize * 2, {i * kCell, top}, kLarge / 2, ground);
+            for (int k = 0; k < kLarge; ++k) put(k == 1 ? small : nothing, kSize, {i * kCell + k * kSize, top + kCell}, 1, ground), put(nothing, kSize, {i * kCell + k * kSize, top + kCell + kSize}, 1, ground);
+            put(large, kSize * 2, {i * kCell + kSize * 3, top + kCell}, 1, ground);
+        }
+    const std::string where = args.text("--pointers");
+    if (engine::savePng(where, static_cast<uint32_t>(wide), static_cast<uint32_t>(high), sheet.data())) return 0;
+    SDL_Log("cannot write %s", where.c_str());
+    return 1;
+}
+
 int play(const Args& args, uint64_t seed, glm::uvec2 size) {
     SDL_Window* window = SDL_CreateWindow("Ensemble", static_cast<int>(size.x), static_cast<int>(size.y),
                                           SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window) engine::fail("Could not open a window.");
     {
         engine::Gpu gpu(window, !args.has("--no-vsync"));
-        const Models models = buildModels(engine::kBrowser ? Fine::None : wantsPortraits() ? Fine::All : Fine::Busts);      // one thread in a browser: it would take ten seconds more to start
+        const Models models = buildModels(engine::kBrowser ? Fine::Heads : wantsPortraits() ? Fine::All : Fine::Busts);      // one thread in a browser: more than the heads would take too long
         engine::Ui ui(gpu);
         engine::Mixer mixer;
         Soundscape sounds(mixer, 1);
@@ -594,6 +629,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         sim::Land land = landOf(args);
         Shelf::Choices choices = shelf.choices();
         Show show(models);
+        Pointer pointer;
         const bool scenes = !stopAfter || args.has("--scenes");
         bool introduce = false;             // a new valley deserves a first look
 
@@ -656,6 +692,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 }
                 if (hidden) keepLeft();                     // the page may be closing
                 hud.update(world, scene, cam, static_cast<float>(dt));
+                pointer.show(show.on() ? Pointing::Plain : hud.pointing(world));
                 cam.lift += (scene.level(world, cam.target) - cam.lift) * std::min(1.0f, static_cast<float>(dt) * 5);
                 begun |= !hud.onTitle();
                 mixer.setVolume(hud.sound && !hidden ? 0.8f : 0.0f);
@@ -766,6 +803,7 @@ int main(int argc, char** argv) {
     const uint64_t seed = args.has("--seed") ? static_cast<uint64_t>(args.number("--seed", 1)) : args.has("--shot") ? 1 : SDL_GetPerformanceCounter();
     const glm::vec2 s = args.pair("--size", 'x', {1600, 900});
     if (args.has("--voices")) return recite(args);
+    if (args.has("--pointers")) return showPointers(args);
     if (args.has("--shot") && !SDL_getenv("SDL_VIDEODRIVER")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen,x11,wayland,cocoa,windows");
     SDL_SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) engine::fail("SDL could not start.");

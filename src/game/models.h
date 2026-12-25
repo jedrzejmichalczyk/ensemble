@@ -16,7 +16,7 @@ enum class M : int {
     Pick /* an antler, its tine towards +Z */, DiggingStick /* its point at y=0.62 */,
     Staff,          // of an elder, from y=-0.52 to y=0.60: driftwood with an antler bound on top, hung with what a long life has brought
     Hammerstone, Basket /* origin at the handle, hangs down */, FishInHand /* mouth at origin, 0.3 long along +Y */,
-    MeatHaunch, FlintLump, LogBundle /* logs along +Z, centred */, Torch, Flute,
+    MeatHaunch, FlintLump, LogBundle /* logs along X, centred, as it lies on a back */, Strap /* from the origin, 1 long along +Y */, Torch, Flute,
     Strand /* of beads, hanging from the origin */, Pelts /* a rolled bundle, across X */,
     // Animals are in creature.h.
     Ribcage,        // what is left of a carcass, ~0.7 long along Z, resting on y=0

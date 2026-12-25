@@ -172,8 +172,8 @@ Pose idle(const Stature& who, int way, float side, float t, float breathe) {
             break;
         case 2:         // arms folded
             p.lean = -0.045f, p.nod = 0.05f, p.list *= 0.7f;
-            p.hand[R] = {0.088f, 0.592f + lift, 0.120f}, p.hand[L] = {-0.080f, 0.560f + lift, 0.140f};
-            p.thumb[R] = {0, 1, 0.2f}, p.thumb[L] = {0, 1, -0.2f}, p.curl[R] = 0.35f, p.curl[L] = 0.30f, p.elbow[R] = 0.10f, p.elbow[L] = 0.06f, p.shrug[R] = p.shrug[L] = 0.05f;
+            p.hand[R] = {0.108f, 0.584f + lift, 0.092f}, p.hand[L] = {-0.112f, 0.628f + lift, 0.122f};           // the one tucked in behind the other arm, the other laid on it
+            p.thumb[R] = {0, 1, 0.2f}, p.thumb[L] = {0, 1, 0.3f}, p.curl[R] = 0.35f, p.curl[L] = 0.60f, p.wrist[L] = 0.65f, p.wrist[R] = 0.55f, p.elbow[R] = 0.22f, p.elbow[L] = 0.22f, p.shrug[R] = p.shrug[L] = 0.02f;
             break;
         case 3:         // one hand holding the other wrist, low in front
             p.hand[R] = {0.010f, 0.448f, 0.148f}, p.hand[L] = {-0.030f, 0.474f, 0.146f}, p.thumb[R] = {1, 0.4f, 0}, p.thumb[L] = {-1, 0.4f, 0};
@@ -758,6 +758,7 @@ Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
     p.look = kQuarter * 0.84f, p.nod = 0.03f + 0.03f * roll(1), p.tilt = 0.10f * (roll(2) - 0.5f) - 0.03f;
     p.gaze[0] = 0.12f;
     p.smile = 0.25f * (roll(3) - 0.35f), p.frown = m.hunter ? 0.35f * roll(4) : 0.0f;
+    if (m.child) p.smile = 0.30f + 0.35f * roll(3), p.wonder = 0.25f, p.tilt *= 1.8f;           // everything is worth a look
     // nobody keeps still for long
     p.look += 0.050f * wander(t * 0.45f, m.seed + 1), p.nod += 0.035f * wander(t * 0.38f, m.seed + 2), p.tilt += 0.050f * wander(t * 0.31f, m.seed + 3), p.twist += 0.03f * wander(t * 0.23f, m.seed + 4);
 

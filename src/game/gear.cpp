@@ -126,13 +126,15 @@ void haunch(MeshBuilder& b) {   // long and dark, with a seam of fat and the hid
 }
 
 void logBundle(MeshBuilder& b) {
-    const vec3 ends[] = {{-0.058f, 0, 0}, {0.062f, -0.005f, 0.01f}, {0.0f, 0.090f, -0.01f}, {0.010f, -0.086f, 0.015f}};
-    for (size_t i = 0; i < 4; ++i) {
+    const vec3 ends[] = {{0, -0.058f, 0.030f}, {0.010f, 0.050f, 0.040f}, {-0.012f, -0.012f, -0.066f}, {0.015f, 0.092f, -0.048f}, {0.0f, -0.108f, -0.046f}};
+    for (size_t i = 0; i < std::size(ends); ++i) {
         const auto h = static_cast<uint32_t>(i);
-        billet(b, ends[i] + vec3(0.01f, 0, -0.29f - 0.03f * hash01(h)), ends[i] + vec3(-0.01f, 0.01f, 0.27f + 0.04f * hash01(h + 5)), 0.050f + 0.010f * hash01(h + 9), 0.046f + 0.010f * hash01(h + 11), 9, i % 2 ? 0x786552 : 0x5f4e3e);
+        billet(b, ends[i] + vec3(-0.27f - 0.05f * hash01(h), 0.006f, 0.008f), ends[i] + vec3(0.25f + 0.06f * hash01(h + 5), -0.006f, -0.008f), 0.046f + 0.010f * hash01(h + 9), 0.043f + 0.010f * hash01(h + 13), 9, i % 2 ? 0x8a7560 : 0x6b5846);
     }
-    for (float z : {-0.16f, 0.16f}) cord(b, {{-0.120f, 0, z}, {-0.06f, 0.105f, z}, {0, 0.152f, z}, {0.06f, 0.105f, z}, {0.125f, 0, z}, {0.07f, -0.10f, z}, {0, -0.142f, z}, {-0.07f, -0.10f, z}, {-0.120f, 0, z}}, 0.009f, 0x5c4632);
+    for (float x : {-0.105f, 0.105f}) cord(b, {{x, -0.165f, -0.02f}, {x, -0.11f, 0.055f}, {x, 0.0f, 0.095f}, {x, 0.10f, 0.075f}, {x, 0.150f, -0.02f}, {x, 0.11f, -0.105f}, {x, 0.0f, -0.120f}, {x, -0.12f, -0.105f}, {x, -0.165f, -0.02f}}, 0.009f, 0x5c4632);
 }
+
+void strap(MeshBuilder& b) { cord(b, {{0, 0, 0}, {0.004f, 0.35f, 0}, {-0.004f, 0.70f, 0}, {0, 1, 0}}, 0.0095f); }
 
 void torch(MeshBuilder& b) {    // birch bark and fat, wound round a stick
     b.of(Matter::Wood).color(0x7a6048).bough({{0, -0.16f, 0}, {0.008f, 0.08f, 0}, {0, 0.26f, 0}}, {0.012f, 0.016f, 0.021f}, 8, 3);
@@ -269,6 +271,7 @@ void sculptGear(Models& m) {
     sculpt(M::MeatHaunch, haunch);
     sculpt(M::FlintLump, [](MeshBuilder& b) { nodule(b, {0, 0, 0}, 0.082f, {0.5f, 0.5f, 0.7f}, 11); });
     sculpt(M::LogBundle, logBundle);
+    sculpt(M::Strap, strap);
     sculpt(M::Torch, torch);
     sculpt(M::Flute, flute);
     sculpt(M::Strand, strand);
