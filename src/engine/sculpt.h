@@ -72,6 +72,9 @@ private:
     bool mirror_ = false;
 };
 
+// One spot of a skin that is laid by hand. `open` is how much of the sky it sees.
+SkinVertex pack(glm::vec3 p, glm::vec3 n, const Paint& a, float open);
+
 // Covers clay with skin. `shape` turns the distance to the clay into another surface, e.g. a garment lying on it;
 // `paint` has the last word on every vertex.
 using Shape = std::function<float(glm::vec3 p, float clay)>;

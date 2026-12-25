@@ -57,7 +57,7 @@ void articulate(Skin& s, Build build, Fit fit) {
             if (w <= 0) continue;
             switch (bone) {
                 case Chest: case Pelvis: trunk(l, p, w); break;
-                case Head: if (fit == Fit::Face) features(l, p, w); else l.add(Head, w); break;
+                case Head: if (fit == Fit::Face && v.bone[3] != static_cast<uint8_t>(Stuff::Bone)) features(l, p, w); else l.add(Head, w); break;
                 case ArmR: case ArmL: { const float t = step01(0.25f, 0.92f, along(q, r.shoulder, r.elbow)); l.add(ArmR + side, w * (1 - t)), l.add(CrookR + side, w * t); break; }
                 case ForeR: case ForeL: { const float t = step01(0.18f, 0.86f, along(q, r.elbow, r.palm)); l.add(ForeR + side, w * (1 - t)), l.add(WristR + side, w * t); break; }
                 case FootR: case FootL: { const float t = step01(r.ball.z - 0.016f, r.ball.z + 0.014f, p.z); l.add(FootR + side, w * (1 - t)), l.add(ToeR + side, w * t); break; }

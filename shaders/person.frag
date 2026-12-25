@@ -78,6 +78,7 @@ void main() {
     vec3 along = dot(vAlong.xyz, vAlong.xyz) > 0.2 ? normalize(vAlong.xyz) : vec3(0.0);
     bool lock = vStrand.y > 0.0, combed = along != vec3(0.0);
 
+    float drawn = fwidth(dot(vWorld, F.up.xyz)) / max(fwidth(r.y), 1e-6);        // how far the skin is stretched here, from top to bottom
     if (vStuff == SKIN) {
         vec3 f = r - CHIN;
         vec2 face = vec2(abs(f.x), f.y);
@@ -93,6 +94,16 @@ void main() {
         if (onFace) albedo = mix(albedo, albedo * vec3(0.86, 0.90, 0.98), smoothstep(0.052, 0.030, f.y) * step(-0.02, f.z) * 0.35);       // cooler round the jaw
         float dirt = smoothstep(0.42, 0.80, fbm(flat_ * 17.0 + 20.0 + P.origin.w * 5.0)) * P.look.z + smoothstep(0.75, 0.15, open) * 0.35 * P.look.z;
         albedo = mix(albedo, vec3(0.115, 0.080, 0.055), clamp(dirt, 0.0, 0.8) * 0.62);
+        float lips = 0.0;
+        if (onFace && front && f.z > 0.035) {
+            float u = min(face.x / 0.0272, 1.0), arch = sqrt(1.0 - u * u), between = 0.0404 + 0.0013 * u * u;
+            float top = between + 0.0080 * pow(arch, 1.25) - 0.0017 * smoothstep(0.0055, 0.0, face.x), bottom = between - 0.0096 * arch;
+            open = mix(open, max(open, 0.86), smoothstep(0.034, 0.016, length((f.xy - vec2(0.0, 0.041)) * vec2(0.80, 1.35))));       // lips are no cave
+            lips = smoothstep(-0.0005, 0.0010, min(top - f.y, f.y - bottom)) * smoothstep(0.0285, 0.0255, face.x);
+            albedo *= mix(vec3(1.0), mix(vec3(1.02, 0.68, 0.62), vec3(0.96, 0.78, 0.72), P.params.z), lips * (f.y > between ? 1.0 : 0.80));
+            albedo = mix(albedo, vec3(0.085, 0.030, 0.024), smoothstep(0.0014, 0.0004, abs(f.y - between)) * smoothstep(0.0300, 0.0250, face.x) * 0.88);
+            if (close > 0.6 && drawn > 2.7 && abs(f.y - between) < 0.0034 && face.x < 0.028) discard;      // between open lips: see mouth() in figure.cpp
+        }
         albedo *= mix(vec3(0.60, 0.48, 0.44), vec3(1.0), smoothstep(0.05, 0.85, open));
         mat2 turn = mat2(0.80, 0.60, -0.60, 0.80);
         vec3 pores = noised(turn * flat_ * 420.0), lines = noised(turn * flat_ * 110.0 + 5.0);
@@ -107,7 +118,7 @@ void main() {
             n = normalize(n + close * (F.up.xyz * (brow * cos(a) * 0.20 + foot * cos(b) * 0.22 + 0.16 * eye * cos(e)) + F.right.xyz * sign(f.x) * cheek * cos(d) * 0.15));
             albedo *= 1.0 - 0.42 * clamp(line, 0.0, 1.0) * close;
         }
-        gloss = 0.21 * (0.6 + 0.8 * pores.x), power = 18.0, soft = 1.0, rim = 0.5;
+        gloss = 0.21 * (0.6 + 0.8 * pores.x) + 0.30 * lips, power = 18.0 + 16.0 * lips, soft = 1.0, rim = 0.5;
 
         vec3 pigment = P.dye[PIGMENT].rgb * 0.72, soot = vec3(0.022, 0.018, 0.017), clay = vec3(0.60, 0.55, 0.46);
         int style = int(P.look.x);
@@ -161,7 +172,7 @@ void main() {
         albedo = mix(mix(vec3(0.93, 0.89, 0.82), vec3(0.80, 0.60, 0.53), smoothstep(0.009, 0.017, abs(whole.x))), iris, 1.0 - smoothstep(0.0078, 0.0087, d));
         albedo = mix(albedo, vec3(0.004), 1.0 - smoothstep(0.0036, 0.0043, d));
         float lash = whole.y + whole.x * whole.x * 14.0;
-        albedo *= 0.38 + 0.62 * smoothstep(0.0078, 0.0024, lash);           // the lid's shadow
+        albedo *= 0.38 + 0.62 * smoothstep(0.0054, 0.0, lash - 0.0024 + 0.0150 * P.face.w);           // the lid's shadow
         float lid = mix(0.0120, -0.0062, P.face.w);
         if (P.face.w > 0.02) albedo = mix(albedo, mix(vec3(0.03), P.dye[SKIN].rgb * 0.80, smoothstep(lid, lid + 0.0016, lash)), smoothstep(lid - 0.0006, lid, lash));
         open = 0.72, gloss = 1.1, power = 180.0, rough = 0.0, rim = 0.0;
