@@ -172,8 +172,8 @@ Pose idle(const Stature& who, int way, float side, float t, float breathe) {
             break;
         case 2:         // arms folded
             p.lean = -0.045f, p.nod = 0.05f, p.list *= 0.7f;
-            p.hand[R] = {0.088f, 0.592f + lift, 0.120f}, p.hand[L] = {-0.080f, 0.560f + lift, 0.140f};
-            p.thumb[R] = {0, 1, 0.2f}, p.thumb[L] = {0, 1, -0.2f}, p.curl[R] = 0.35f, p.curl[L] = 0.30f, p.elbow[R] = 0.10f, p.elbow[L] = 0.06f, p.shrug[R] = p.shrug[L] = 0.05f;
+            p.hand[R] = {0.108f, 0.584f + lift, 0.092f}, p.hand[L] = {-0.112f, 0.628f + lift, 0.122f};           // the one tucked in behind the other arm, the other laid on it
+            p.thumb[R] = {0, 1, 0.2f}, p.thumb[L] = {0, 1, 0.3f}, p.curl[R] = 0.35f, p.curl[L] = 0.60f, p.wrist[L] = 0.65f, p.wrist[R] = 0.55f, p.elbow[R] = 0.22f, p.elbow[L] = 0.22f, p.shrug[R] = p.shrug[L] = 0.02f;
             break;
         case 3:         // one hand holding the other wrist, low in front
             p.hand[R] = {0.010f, 0.448f, 0.148f}, p.hand[L] = {-0.030f, 0.474f, 0.146f}, p.thumb[R] = {1, 0.4f, 0}, p.thumb[L] = {-1, 0.4f, 0};

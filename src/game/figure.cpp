@@ -255,9 +255,9 @@ Clay face(const Features& f) {
 }
 
 //                    brow   jaw    cheek  long   wide   hook   lips   chin   wide   full   open   slant  age
-const Features kHawk{ 1.42f, 1.34f, 1.36f, 1.05f, 1.16f, 1.15f, 0.96f, 1.30f, 1.05f, 0.94f, 0.82f,  0.7f, 1.25f, true};      // the same jaw as the next one: beards fit both
-const Features kBroad{1.48f, 1.38f, 1.22f, 0.45f, 1.50f, 0.3f,  1.14f, 1.36f, 1.06f, 1.04f, 0.84f,  0.3f, 1.15f, true};
-const Features kSharp{0.70f, 0.90f, 1.26f, 0.28f, 0.92f, 0.3f,  1.12f, 0.92f, 0.96f, 1.02f, 1.12f,  1.3f, 0.95f};
+const Features kHawk{ 1.42f, 1.34f, 1.12f, 1.15f, 1.14f, 1.15f, 0.96f, 1.30f, 1.05f, 0.94f, 0.82f,  0.7f, 1.25f, true};      // the same jaw as the next one: beards fit both
+const Features kBroad{1.48f, 1.38f, 1.08f, 0.45f, 1.50f, 0.3f,  1.14f, 1.36f, 1.06f, 1.04f, 0.84f,  0.3f, 1.15f, true};
+const Features kSharp{0.70f, 0.90f, 1.10f, 0.28f, 0.92f, 0.3f,  1.12f, 0.92f, 0.96f, 1.02f, 1.12f,  1.3f, 0.95f};
 const Features kSoft{ 0.64f, 0.92f, 1.06f, 0.05f, 1.06f, 0.0f,  1.30f, 0.94f, 1.00f, 1.20f, 1.16f,  0.7f, 0.90f};
 const Features kKid{  0.40f, 0.66f, 0.66f, -0.75f, 0.88f, -0.9f, 0.86f, 0.70f, 1.00f, 1.22f, 1.20f, 0.5f, 0.0f};
 const Features kSage{ 1.46f, 1.30f, 1.36f, 1.25f, 1.26f, 1.2f,  0.76f, 1.30f, 1.04f, 0.80f, 0.72f, -0.5f, 2.6f, true};
