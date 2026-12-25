@@ -711,4 +711,70 @@ Pose point(float t) {
     return p;
 }
 
+// --- for portraits ---------------------------------------------------------------------------
+
+namespace {
+float wander(float t, uint32_t seed) {          // slowly to and fro, resting in between
+    const float i = std::floor(t), f = t - i;
+    const auto at = [&](float k) { return engine::hash01(seed * 31u + static_cast<uint32_t>(static_cast<int>(k))) * 2 - 1; };
+    return glm::mix(at(i), at(i + 1), smooth(f * 3.0f - 1.0f));
+}
+}  // namespace
+
+Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
+    const auto roll = [&](uint32_t salt) { return engine::hash01(m.seed * 13u + salt); };
+    Pose p = m.hunter ? leaning(who, 0, t, breathe) : atEase(who, 1.0f, breathe);
+    p.hips.x = 0, p.list *= 0.5f, p.roll = 0.03f, p.twist = 0.06f, p.lean = 0.02f - 0.014f * breathe;
+    p.breath = breathe, p.shrug[R] += 0.012f * breathe, p.shrug[L] += 0.012f * breathe;
+    p.look = kQuarter * 0.84f, p.nod = 0.03f + 0.03f * roll(1), p.tilt = 0.10f * (roll(2) - 0.5f) - 0.03f;
+    p.gaze[0] = 0.12f;
+    p.smile = 0.25f * (roll(3) - 0.35f), p.frown = m.hunter ? 0.35f * roll(4) : 0.0f;
+    // nobody keeps still for long
+    p.look += 0.050f * wander(t * 0.45f, m.seed + 1), p.nod += 0.035f * wander(t * 0.38f, m.seed + 2), p.tilt += 0.050f * wander(t * 0.31f, m.seed + 3), p.twist += 0.03f * wander(t * 0.23f, m.seed + 4);
+
+    const bool well = !m.asleep && !m.down && !m.sick && !m.grieving && !m.afraid && m.hurt < 0.6f && !m.cold;
+    const float since = std::min(m.told, m.sat);
+    if (well && since > 2.6f) {                 // now and then something crosses their mind, or itches
+        constexpr float kBeat = 5.5f;
+        const float beat = (t + roll(9) * kBeat) / kBeat, k = std::floor(beat), u = (beat - k) * kBeat;
+        const float pick = engine::hash01(m.seed * 7u + static_cast<uint32_t>(static_cast<int>(k)) * 29u), on = ramp(u, 0.3f, 0.9f) * (1 - ramp(u, 3.4f, 4.3f)) * ramp(since, 2.6f, 3.6f);
+        const float side = engine::hash01(static_cast<uint32_t>(static_cast<int>(k)) * 17u + m.seed) < 0.5f ? -1.0f : 1.0f;
+        const auto reach = [&](int h, vec3 to, float curl, vec3 thumb, float elbow) {
+            p.hand[h] = glm::mix(p.hand[h], to, on) + vec3(0, 0, 0.10f * std::sin(on * kPi)), p.curl[h] = glm::mix(p.curl[h], curl, on), p.thumb[h] = thumb * on, p.elbow[h] = glm::mix(p.elbow[h], elbow, on);
+        };
+        if (m.child && pick < 0.35f) p.tilt += 0.24f * side * on, p.smile += 0.9f * on, p.wonder += 0.5f * on;                                          // a grin
+        else if (pick < 0.30f) p.look += (side > 0 ? 0.42f : -0.62f) * on, p.gaze[0] += side * 0.7f * on, p.nod -= 0.04f * on, p.shut[R] = p.shut[L] = 0.18f * on, p.frown += 0.25f * on;   // something moved over there
+        else if (pick < 0.44f) p.nod -= 0.15f * on, p.lean -= 0.05f * on, p.smile += 0.75f * on, p.tilt -= 0.07f * on, p.shut[R] = p.shut[L] = 0.22f * on;                        // chin up: that went well
+        else if (pick < 0.58f) {                // a hand to the beard, or to the hair
+            const float rub = std::sin(t * 5.0f) * 0.010f;
+            if (m.man || m.old) reach(L, {0.030f, 0.812f + rub, 0.150f}, 0.42f, {-0.5f, 1, 0}, -0.10f), p.nod += 0.05f * on, p.gaze[1] += 0.5f * on, p.frown += 0.35f * on;
+            else reach(L, {0.088f, 0.930f + rub, 0.055f}, 0.15f, {0, 0.4f, -1}, 0.35f), p.tilt -= 0.12f * on, p.smile += 0.5f * on, p.gaze[0] -= 0.4f * on;
+        } else if (pick < 0.70f) p.gaze[1] += 0.8f * on, p.nod -= 0.17f * on, p.wonder += 0.7f * on, p.jaw += 0.06f * on;                                     // what the clouds are up to
+        else if (pick < 0.80f) {                // the neck is stiff
+            const float round = u * 2.0f;
+            p.tilt += 0.26f * std::sin(round) * on, p.nod += (0.12f - 0.15f * std::cos(round)) * on, p.shut[R] = p.shut[L] = 0.8f * on, p.shrug[R] -= 0.05f * on;
+        } else if (pick < 0.88f) p.breath = glm::mix(p.breath, 1.4f * std::sin(ramp(u, 0.3f, 4.2f) * kPi), on), p.shrug[R] += 0.07f * std::sin(on * kPi), p.shrug[L] += 0.07f * std::sin(on * kPi), p.nod += 0.10f * on, p.shut[R] = p.shut[L] = 0.6f * on;    // a sigh
+    }
+    if (m.hurt > 0) p.frown += 0.7f * m.hurt, p.smile -= 0.7f * m.hurt, p.lean += 0.10f * m.hurt, p.roll += 0.07f * m.hurt, p.nod += 0.09f * m.hurt, p.shut[R] = p.shut[L] = std::max(p.shut[L], 0.30f * m.hurt), p.jaw += (0.14f + 0.08f * breathe) * m.hurt, p.breath *= 1 + m.hurt;
+    if (m.cold) p.shrug[R] += 0.20f, p.shrug[L] += 0.20f, p.nod += 0.10f, p.frown += 0.5f, p.smile = -0.4f, p.lean += 0.06f;
+    if (m.sick) p.nod += 0.13f, p.tilt += 0.12f, p.frown += 0.3f;
+    if (m.afraid) p.wonder = 1, p.shut[R] = p.shut[L] = -0.2f, p.frown = 0.6f, p.jaw = 0.25f + 0.08f * std::sin(t * 9), p.look += 0.35f * wander(t * 1.6f, m.seed + 6), p.shrug[R] += 0.12f, p.shrug[L] += 0.12f;
+    if (m.grieving) p.nod += 0.22f, p.smile = -0.9f, p.wonder = 0.4f, p.shut[R] = p.shut[L] = 0.45f, p.look -= 0.12f, p.gaze[1] = -0.6f;
+    if (m.down) p.nod += 0.10f, p.tilt = 0.42f, p.shut[R] = p.shut[L] = 0.55f + 0.2f * std::sin(t * 1.3f), p.jaw = 0.22f, p.smile = -0.7f, p.frown = 0.8f, p.roll = 0.18f;
+    if (m.asleep) p.nod = 0.34f + 0.03f * breathe, p.tilt = 0.30f, p.look *= 0.7f, p.shut[R] = p.shut[L] = 1, p.frown = 0, p.smile = 0.1f, p.jaw = 0.07f + 0.05f * breathe, p.shrug[R] = p.shrug[L] = -0.06f;
+
+    // Chosen, they look up; told something, they answer.
+    if (!m.asleep && !m.down) {
+        if (const float k = swell(m.sat, 0.0f, 1.5f); k > 0) p.wonder += 0.7f * k, p.nod += 0.13f * std::sin(std::clamp(m.sat - 0.15f, 0.0f, 0.55f) / 0.55f * kTau) - 0.03f * k, p.smile += (m.grieving ? 0.0f : 0.45f) * k, p.lean += 0.03f * k;
+        if (m.told < 1.7f) {
+            const float u = m.told, on = ramp(u, 0, 0.1f) * (1 - ramp(u, 1.25f, 1.6f)), word = std::abs(std::sin(u * 15.0f + roll(5) * 6) * std::sin(u * 6.1f + 0.6f));
+            p.jaw = std::max(p.jaw, 0.62f * word * on), p.nod += (0.10f * std::sin(u * 7.5f) - 0.03f) * on, p.tilt += 0.05f * std::sin(u * 4.3f) * on;
+            p.look += (kQuarter - p.look) * on * 0.6f, p.gaze[0] *= 1 - on, p.gaze[1] *= 1 - on;
+            if (m.hostile) p.frown += 0.9f * on, p.smile -= 0.4f * on, p.jaw += 0.10f * on, p.lean += 0.06f * on, p.effort = 0.6f * on;
+            else p.wonder += 0.45f * on * (0.5f + 0.5f * std::sin(u * 6)), p.smile += 0.3f * on;
+        }
+    }
+    return p;
+}
+
 }  // namespace game

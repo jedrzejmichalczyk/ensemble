@@ -2,6 +2,7 @@
 #pragma once
 #include <SDL3/SDL.h>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -46,6 +47,12 @@ public:
     glm::vec3 onRock{0, 0, 1};                                              // what is painted on the wall of the cave moves with it: pixels aside and down, and scale
     void note(const sim::World& w, const char* text);
 
+    // Portraits: who sits for the large one and how many pixels it has, and everybody whose small face is on the screen. See likeness.h.
+    struct Sitter { sim::Id who; glm::ivec2 size{0}; };
+    Sitter sitter(const sim::World& w, float scale) const;
+    std::vector<sim::Id> faces(const sim::World& w) const;
+    std::function<int(sim::Id)> faceOf;                                     // where on the sheet a small face lies, below 0 nowhere yet
+
 private:
     struct Button {
         glm::vec2 pos, size;
@@ -82,6 +89,8 @@ private:
 
     void drawTopBar(engine::Ui& ui, const sim::World& w);
     void drawSelection(engine::Ui& ui, const sim::World& w);
+    void drawPortrait(engine::Ui& ui, const sim::World& w, const sim::Entity& e);
+    bool drawFace(engine::Ui& ui, const sim::World& w, const sim::Entity& e, glm::vec2 at, float size);
     void drawCommands(engine::Ui& ui, const sim::World& w);
     void drawMinimap(engine::Ui& ui, const sim::World& w, const Camera& cam);
     bool robbedLately(const sim::World& w) const;

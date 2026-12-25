@@ -14,6 +14,7 @@
 #include "engine/ui.h"
 #include "game/exhibit.h"
 #include "game/hud.h"
+#include "game/likeness.h"
 #include "game/parts.h"
 #include "game/renderer.h"
 #include "game/scene.h"
@@ -45,6 +46,7 @@ Studio mode renders pictures without opening a window:
   --both           ... in which the computer plays both tribes
   --look X,Y       centre of the picture, in tiles
   --focus NAME     ... or on the first thing of that kind, e.g. Tree, Hearth, Mammoth, "Fish shoal"
+  --select         ... and it is chosen; --talk: and answers an order
   --work           ... or on somebody hard at work, combined with --focus: at work on such a thing
   --zoom H         world units from top to bottom, default 17
   --frames N       save N pictures FILE-000.png, FILE-001.png ... 2 ticks apart
@@ -55,6 +57,9 @@ Studio mode renders pictures without opening a window:
   --follow         ... or stay with what --focus found (with --look: the one nearest to that place)
   --speed F        time runs F times as fast in the film: 0.3 is slow motion, 20 shows the snow falling and the paths forming
   --reveal         no fog of war
+  --likeness I     only the portrait of the first of --focus, dressed up as sample person I
+  --each           ... and in the next picture the next one
+  --as STATE       ... who is hurt, cold, sick, asleep, down, grieving or talking
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
   --acts K         ... at eight kinds of work, K = 1, 2 or 3
@@ -109,7 +114,7 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
     std::optional<sim::Saved> saved;
     if (args.has("--load")) saved = sim::readSave(args.text("--load"));
     sim::World world = saved ? std::move(saved->world) : sim::World(seed);
-    const Models models = buildModels(args.has("--fine"));
+    const Models models = buildModels(args.has("--fine") ? Fine::All : Fine::None);
     Renderer renderer(gpu, world, models);
     engine::Ui ui(gpu);
     Show show(models);
@@ -177,11 +182,13 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     sim::World world = saved ? std::move(saved->world) : sim::World(seed, landOf(args));
     const glm::vec2 frame = args.pair("--frame", ',', {1.6f, 0.8f});
     const double nearest = args.has("--portrait") ? frame.x : std::min(args.number("--zoom", 17), args.number("--glide", 1e9));
-    const Models models = buildModels(size.y / nearest > kPortraitPixels);
+    const Models models = buildModels(size.y / nearest > kPortraitPixels ? Fine::All : args.has("--no-hud") ? Fine::None : Fine::Busts);
     Scene scene(world, models);
     Renderer renderer(gpu, world, models);
     engine::Ui ui(gpu);
     Hud hud(1);
+    Likeness likeness(models);
+    hud.faceOf = [&](sim::Id who) { return likeness.faceOf(who); };
     sim::Bot one(1), two(2);
     engine::Mixer mixer;
     std::optional<Soundscape> sounds;
@@ -249,6 +256,34 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     if (!saved) for (int i = 0; i < 140; ++i) scene.build(world, cam, view, 1, 0.05f, list);  // smoke takes a while to rise; the world waits
     for (int i = 0; i < (saved ? 2 : 40); ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }
     for (int i = 0; i < 30; ++i) renderer.updateMaps(world, 1, view.revealAll);
+    if (args.has("--likeness")) {           // nothing but somebody's portrait
+        int who = static_cast<int>(args.number("--likeness", 0));
+        const bool each = args.has("--each");
+        const std::string as = args.text("--as");
+        likeness.disguise = [&](sim::Entity& e) {
+            if (!sim::isHuman(e.type)) return;
+            e.seed = static_cast<uint32_t>(who / 8 + 1) * 100 + static_cast<uint32_t>(who % 8) * 7 + 1;
+            e.type = who % 8 < 4 ? sim::Type::Hunter : sim::Type::Gatherer;
+            e.grownAt = who % 8 == 5 ? world.now() + 9999 : 0;
+            e.name = static_cast<decltype(e.name)>(who % 4 == 3 || who % 8 == 6 ? 1 : 0);
+            e.task = as == "asleep" ? sim::Task::Rest : as == "down" ? sim::Task::Down : as == "grieving" ? sim::Task::Mourn : sim::Task::Idle;
+            e.within = as == "asleep" ? star : sim::Id{};
+            e.hp = sim::def(e.type).hp * (as == "hurt" ? 2 : 10) / 10, e.warmth = as == "cold" ? 200 : sim::kWarm, e.sick = as == "sick" ? 100 : 0;
+            e.owner = args.has("--blue") ? 2 : 1;
+        };
+        for (int i = 0; i < frames; ++i) {
+            view.orderAge = as == "talking" ? static_cast<float>(i) / static_cast<float>(frames) * 1.5f + 0.05f : 99.0f, view.orderHostile = args.has("--hostile");
+            const std::vector<sim::Id> none;
+            if (each && i) ++who;
+            for (int k = i && !each ? 6 : 40; k > 0; --k) likeness.paint(world, scene, list, view, star, size, none, 1, static_cast<float>(args.number("--speed", 1)) / 12);
+            ui.begin(size, static_cast<float>(size.y) / 226);
+            ui.likeness({0, 0}, size, -1, glm::ivec2(size));
+            char tail[16];
+            SDL_snprintf(tail, sizeof tail, "-%03d.png", i);
+            renderer.draw(list, ui, size, frames > 1 ? file.substr(0, file.rfind(".png")) + tail : file, likeness.sittings());
+        }
+        return 0;
+    }
     const bool film = args.has("--film");
     std::vector<float> track;
     cam.lift = scene.level(world, cam.target);
@@ -289,14 +324,21 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         renderer.updateMaps(world, 1, view.revealAll);
         if (!film) scene.build(world, cam, view, 1, 0, list);
         ui.begin(cam.screen, cam.screen.y / 1080);
-        if (!args.has("--no-hud")) hud.draw(ui, world, cam);
+        if (!args.has("--no-hud")) {
+            view.orderAge = args.has("--talk") ? static_cast<float>(i) * 0.05f + 0.2f : 99.0f;
+            const Hud::Sitter who = hud.sitter(world, ui.scale());
+            const std::vector<sim::Id> faces = hud.faces(world);
+            likeness.haste = i ? 1 : 64;                                            // in a single picture everybody has a face already
+            for (int k = i ? 1 : 24; k > 0; --k) likeness.paint(world, scene, list, view, who.who, who.size, faces, 1, film && i ? 1 / 30.0f : 0.1f);
+            hud.draw(ui, world, cam);
+        }
         std::string name = file;
         if (frames > 1) {
             char tail[16];
             SDL_snprintf(tail, sizeof tail, "-%03d.png", i);
             name = file.substr(0, file.rfind(".png")) + tail;
         }
-        renderer.draw(list, ui, size, name);
+        renderer.draw(list, ui, size, name, likeness.sittings());
     }
     if (sounds && !engine::saveWav(args.text("--wav"), track)) SDL_Log("cannot write %s", args.text("--wav").c_str());
     SDL_Log("%s: day %d, tick %u, %d degrees", file.c_str(), world.day(), world.now(), world.temperature());
@@ -372,7 +414,6 @@ struct Shelf {
 
 // Whether a window on any of the screens could show people larger than the middle figures are good for.
 bool wantsPortraits() {
-    if (engine::kBrowser) return false;         // one thread there: it would take ten seconds more to start
     int n = 0;
     SDL_DisplayID* ids = SDL_GetDisplays(&n);
     bool out = false;
@@ -405,7 +446,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
     if (!window) engine::fail("Could not open a window.");
     {
         engine::Gpu gpu(window, !args.has("--no-vsync"));
-        const Models models = buildModels(wantsPortraits());
+        const Models models = buildModels(engine::kBrowser ? Fine::None : wantsPortraits() ? Fine::All : Fine::Busts);      // one thread in a browser: it would take ten seconds more to start
         engine::Ui ui(gpu);
         engine::Mixer mixer;
         Soundscape sounds(mixer, 1);
@@ -439,7 +480,9 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             world.record(&journal);
             Scene scene(world, models);
             Renderer renderer(gpu, world, models);
+            Likeness likeness(models);
             Hud hud(1);
+            hud.faceOf = [&](sim::Id who) { return likeness.faceOf(who); };
             hud.sound = sound;
             hud.wheel = choices.wheel, hud.scenes = choices.scenes;
             sim::Bot rival(2);
@@ -540,10 +583,12 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 if (show.covers()) show.build(cam.screen, static_cast<float>(dt), list);
                 else scene.build(world, cam, hud.view(), static_cast<float>(owed / tick), still ? 0 : static_cast<float>(dt) * static_cast<float>(std::min(hud.pace(), 4)), list);
                 ui.begin(cam.screen, std::max(cam.screen.y / 1080, 0.6f));
+                const Hud::Sitter who = hud.sitter(world, ui.scale());
+                likeness.paint(world, scene, list, hud.view(), who.who, who.size, hud.faces(world), 1, static_cast<float>(dt));        // they are alive even while the valley holds its breath
                 if (!show.covers() || show.onTitle() || !show.speaking()) hud.draw(ui, world, cam);
                 show.draw(ui, cam.screen);
                 if (const float dark = 1 - (show.covers() ? show.light() : show.house()); dark > 0 && (!show.covers() || show.onTitle() || show.stays())) ui.rect({0, 0}, cam.screen, {0, 0, 0, dark});
-                renderer.draw(list, ui, {}, {});
+                renderer.draw(list, ui, {}, {}, likeness.sittings());
 
                 if (const Hud::Wish asked = hud.takeWish(); asked != Hud::Wish::None) {
                     wish = asked;

@@ -167,6 +167,7 @@ vec3 settleSnow(vec3 albedo, float up, vec2 where, float cover) {
 
 // The shade of clouds sailing over the valley, 0..1.
 float clouds(vec3 p) {
+    if (F.focus.w < 0.0) return 0.0;        // none pass over somebody who sits for their portrait
     vec2 q = p.xz * 0.055 + F.sunDir.w * vec2(0.012, 0.007);
     return smoothstep(0.42, 0.66, fbm(q));
 }

@@ -51,4 +51,15 @@ Pose raise(float t, float own);
 Pose bow(float t, float own);
 Pose point(float t);
 
+// For portraits: the trunk a quarter turned away, the face towards whoever looks. What they have been through shows in it.
+struct Mien {
+    uint32_t seed;
+    bool hunter, child, old, man;
+    float sat, told;                    // seconds since they were chosen, and since they were last given an order
+    float hurt;                         // 0..1
+    bool hostile, asleep, down, sick, cold, grieving, afraid;
+};
+constexpr float kQuarter = 0.52f;       // how far the trunk is turned
+Pose portray(const Stature& who, const Mien& m, float t, float breathe);
+
 }  // namespace game

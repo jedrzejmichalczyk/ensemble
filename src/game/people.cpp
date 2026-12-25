@@ -424,6 +424,13 @@ private:
             case Act::Gaze: p = gaze(c.time, engine::hash01(e.seed + 5)); held = hunter ? Held::Spear : Held::None; break;
             case Act::Raise: p = raise(c.time, engine::hash01(e.seed + 5)); held = Held::Spear; break;
             case Act::Bow: p = bow(c.time, engine::hash01(e.seed + 5)); break;
+            case Act::Portray: {
+                const Mien mien{e.seed, hunter, child, old, build == Build::Man, c.view.sat, c.view.orderAge, hurt, c.view.orderHostile,
+                                e.task == Task::Rest && !sick && (c.w.night() || e.within), e.task == Task::Down, sick, cold, grieving || e.task == Task::Mourn, e.scared(c.w.now())};
+                p = portray(who, mien, c.time + static_cast<float>(e.seed % 97), breathe);
+                if (hunter) held = Held::Spear;
+                break;
+            }
             case Act::Point: p = point(c.time); held = hunter ? Held::Spear : Held::None; break;
             case Act::March: {                      // bent into the wind, the spear for a staff, the other hand holding the furs shut
                 gait(p, who, m.phase, 0, 0, false, manner);

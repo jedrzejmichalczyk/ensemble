@@ -899,7 +899,7 @@ void Hud::layoutButtons(const World& w) {
     auto add = [&](int slot, int glyph, std::string title, std::string body, SDL_Keycode hotkey) -> Button& {
         const float cell = 74 * st.s, gap = 6 * st.s;
         Button b;
-        b.pos = vec2(st.screen.x - (368 + 340) * st.s, st.screen.y - 250 * st.s) +
+        b.pos = vec2(st.screen.x - (kMap + kCard - 8) * st.s, st.screen.y - kBar * st.s) +
                 vec2(static_cast<float>(slot % 4), static_cast<float>(slot / 4)) * (cell + gap) + 8 * st.s;
         b.size = vec2(cell);
         b.glyph = glyph;

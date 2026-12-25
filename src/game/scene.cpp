@@ -9,9 +9,9 @@ namespace game {
 using namespace sim;
 using glm::mat4, glm::vec2, glm::vec3, glm::vec4;
 
-Models buildModels(bool portraits) {
+Models buildModels(Fine fine) {
     Models m;
-    m.figures = sculptFigures(portraits);
+    m.figures = sculptFigures(fine);
     sculptCamp(m);
     constexpr void (*sculptors[])(Models&) = {sculptGear, sculptNature, sculptProps};
     std::array<Models, std::size(sculptors)> made;

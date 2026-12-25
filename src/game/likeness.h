@@ -1,0 +1,31 @@
+// Portraits. Whoever is chosen sits at the bottom of the screen: alive, close by, in the light of the hour and before the land as it is
+// today, and what they have been through shows in their face. The others of the tribe have a small one each, painted anew in turn.
+// Nothing here touches the game, and nothing here touches the valley: the sitters are drawn a second time, on a stage of their own.
+#pragma once
+#include <functional>
+#include <memory>
+#include <span>
+#include <vector>
+#include "game/scene.h"
+
+namespace game {
+
+class Likeness {
+public:
+    explicit Likeness(const Models& m);
+    ~Likeness();
+    // Lays out this frame's portraits. who: the one in the large picture, `size` pixels of it. faces: everybody whose small face the
+    // interface shows; one or two of them are painted in every frame. valley: the picture whose light they sit in.
+    void paint(const sim::World& w, const Scene& scene, const DrawList& valley, const ViewState& view, sim::Id who, glm::ivec2 size,
+               std::span<const sim::Id> faces, float alpha, float dt);
+    std::span<const Sitting> sittings() const;      // for the renderer
+    std::function<void(sim::Entity&)> disguise;     // studio: makes somebody else of whoever sits for the large one
+    int haste = 1;                                  // small faces a frame
+    int faceOf(sim::Id who) const;                  // where the small face lies on the sheet, -1 if it has not been painted yet
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace game

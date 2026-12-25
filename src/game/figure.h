@@ -28,8 +28,9 @@ enum class Wear : int {  // everything a figure can be put together from
     Count
 };
 
-// The figures for portraits take most of the time it takes to start. They are worth it from this many pixels per tile.
+// The finest figures take most of the time it takes to start. They are worth it from this many pixels per tile.
 constexpr float kPortraitPixels = 260;
+enum class Fine : uint8_t { None, Busts /* what is seen of people in a portrait */, All };
 
 struct Figures {
     std::vector<engine::SkinVertex> vertices;
@@ -39,7 +40,7 @@ struct Figures {
     Level levels[kLevels];                                  // for the usual distance, for leaning in, and for portraits
     std::array<glm::mat4, BoneCount> unrest[static_cast<size_t>(Build::Count)];     // inverse rest frames
 };
-Figures sculptFigures(bool portraits);
+Figures sculptFigures(Fine fine);
 
 struct Person {                 // one figure to draw, on two legs or on four
     glm::vec4 bone[BoneCount * 3];

@@ -164,7 +164,7 @@ struct Features {
 
 // Faces are carved for people who look at them from a hilltop away: large eyes, brows one can read, a nose and a jaw with planes to catch the light.
 const vec3 kEye = restOf(Build::Man).eye - kChin;       // the left one
-constexpr float kEyeball = 0.0152f;
+constexpr float kEyeball = 0.0152f, kMouth = 0.0268f;    // how large the eye is, and half the width of the mouth
 
 // The slit between the lids, seen from the front: less than 0 inside. q is measured from the middle of the eye, outwards and up.
 struct Lids { float slit, above; };
@@ -176,7 +176,7 @@ Lids lids(vec2 q, const Features& f) {
 
 Clay face(const Features& f) {
     const vec3 plain(1), warm(1.08f, 0.88f, 0.82f), dark(0.46f, 0.36f, 0.34f), lip(0.96f, 0.68f, 0.64f), shade(0.92f, 0.88f, 0.88f);
-    const float w = f.wide, old = std::max(f.age - 1, 0.0f), J = f.jaw;
+    const float w = f.wide, old = std::max(f.age - 1, 0.0f), J = 1 + (f.jaw - 1) * 0.55f, corner = w * (1 + (f.jaw - 1) * 0.42f);        // how thick the jaw is, and how far apart its corners are
     Clay c;
     auto at = [](float x, float y, float z) { return kChin + vec3(x, y, z); };
     // the skull, and the middle of the face hanging from it
@@ -187,10 +187,11 @@ Clay face(const Features& f) {
     c.melt(0.026f).ball(at(0, 0.0490f, 0.0375f), {0.0345f, 0.0280f, 0.0290f});
     c.melt(0.024f).limb(at(0, 0.0250f, 0.0260f), at(0, 0.0340f, -0.0260f), 0.0235f, 0.0330f);                                 // the floor of the mouth, running back into the throat
     c.both([&] {
-        c.melt(0.023f).limb(at(0.0455f * w * J, 0.0450f, -0.0080f), at(0.0180f * f.chin, 0.0130f, 0.0440f), 0.0110f * J, 0.0100f * J);        // jaw
-        c.limb(at(0.0465f * w * J, 0.0450f, -0.0080f), at(0.0560f * w, 0.0880f, -0.0140f), 0.0122f * J, 0.0110f);
+        c.melt(0.026f).limb(at(0.0440f * corner, 0.0440f, -0.0060f), at(0.0170f * f.chin, 0.0130f, 0.0440f), 0.0110f * J, 0.0100f * J);        // jaw
+        c.limb(at(0.0445f * corner, 0.0440f, -0.0070f), at(0.0530f * w, 0.0880f, -0.0120f), 0.0118f * J, 0.0110f);
         c.melt(0.017f).limb(at(0.0350f * w, 0.0795f, 0.0480f), at(0.0580f * w, 0.0875f, 0.0100f), 0.0104f * f.cheek, 0.0080f * f.cheek);      // cheekbone
-        c.melt(0.024f).ball(at(0.0355f * w, 0.0560f, 0.0335f), vec3(0.0180f, 0.0240f, 0.0190f) * f.full);                                       // cheek
+        if (f.young()) c.melt(0.026f).ball(at(0.0330f * w, 0.0640f, 0.0360f), {0.0215f, 0.0215f, 0.0210f});                                     // cheek
+        else c.melt(0.026f).ball(at(0.0340f * w, 0.0580f, 0.0320f), vec3(0.0180f, 0.0250f, 0.0190f) * f.full);
         c.melt(0.014f).limb(at(0.0090f, 0.1165f, 0.0590f), at(0.0350f, 0.1240f, 0.0520f), 0.0070f * f.brow, 0.0078f * f.brow);                 // brow
         c.limb(at(0.0350f, 0.1240f, 0.0510f), at(0.0560f, 0.1140f, 0.0300f), 0.0076f * f.brow, 0.0060f * f.brow);
         c.melt(0.020f).cutBall(at(0.0780f, 0.1300f, 0.0300f), {0.0130f, 0.0220f, 0.0230f});                                                     // temple
@@ -201,12 +202,14 @@ Clay face(const Features& f) {
 
     // mouth: an upper lip with its bow, a fuller lower one, and the line between them
     c.color(lip).both([&] {
-        c.melt(0.0042f).limb(at(0.0045f, 0.0462f, 0.0732f), at(0.0238f, 0.0412f, 0.0622f), 0.0040f * f.lips, 0.0012f);
-        c.melt(0.0050f).limb(at(0.0000f, 0.0345f, 0.0715f), at(0.0195f, 0.0386f, 0.0635f), 0.0052f * f.lips, 0.0014f);
+        c.melt(0.0048f).limb(at(0.0040f, 0.0452f, 0.0706f), at(0.0150f, 0.0436f, 0.0672f), 0.0034f * f.lips, 0.0026f * f.lips);
+        c.limb(at(0.0150f, 0.0436f, 0.0672f), at(kMouth, 0.0418f, 0.0585f), 0.0026f * f.lips, 0.0010f);
+        c.melt(0.0056f).limb(at(0.0000f, 0.0354f, 0.0692f), at(0.0130f, 0.0366f, 0.0660f), 0.0046f * f.lips, 0.0038f * f.lips);
+        c.limb(at(0.0130f, 0.0366f, 0.0660f), at(kMouth - 0.002f, 0.0408f, 0.0590f), 0.0036f * f.lips, 0.0012f);
     });
     c.color(vec3(0.30f, 0.17f, 0.16f)).melt(0.0024f).both([&] {
-        c.cutLimb(at(0, 0.0404f, 0.0785f), at(0.0135f, 0.0408f, 0.0735f), 0.0012f, 0.0012f);
-        c.cutLimb(at(0.0135f, 0.0408f, 0.0735f), at(0.0255f, 0.0404f - 0.0016f * old + (f.young() ? 0.0012f : 0.0f), 0.0632f), 0.0012f, 0.0007f);
+        c.cutLimb(at(0, 0.0404f, 0.0755f), at(0.0145f, 0.0401f, 0.0708f), 0.0012f, 0.0012f);
+        c.cutLimb(at(0.0145f, 0.0401f, 0.0708f), at(kMouth + 0.0012f, 0.0418f - 0.0014f * old + (f.young() ? 0.0012f : 0.0f), 0.0592f), 0.0012f, 0.0008f);
     });
     c.color(shade).both([&] {
         const float fold = f.young() ? 0.0f : (f.man ? 0.0007f : 0.0003f) + 0.0011f * old;
@@ -1308,10 +1311,15 @@ void sculpt(Work& w, Wear id) {
 }
 }  // namespace
 
-Figures sculptFigures(bool portraits) {
+Figures sculptFigures(Fine fine) {
     constexpr size_t N = static_cast<size_t>(Wear::Count);
-    std::vector<Work> parts(N * (portraits ? Figures::kLevels : Figures::kLevels - 1));
+    std::vector<Work> parts(N * (fine != Fine::None ? Figures::kLevels : Figures::kLevels - 1));
+    const auto left = [&](size_t i) {           // below the edge of a portrait, or not of this kind
+        const auto w = static_cast<Wear>(i % N);
+        return i >= N * 2 && fine == Fine::Busts && ((w >= Wear::ManShoes && w <= Wear::ChildLegs) || w >= Wear::Deer);
+    };
     engine::manyHands(parts.size(), [&](size_t i) {
+        if (left(i)) return;
         parts[i].tiny = i < N, parts[i].close = i >= N * 2;
         sculpt(parts[i], static_cast<Wear>(i % N));
     });
@@ -1319,12 +1327,13 @@ Figures sculptFigures(bool portraits) {
     Figures f;
     for (size_t i = 0; i < parts.size(); ++i) {
         const Skin& s = parts[i].s;
+        if (left(i)) { f.levels[2].range[i % N] = f.levels[1].range[i % N]; continue; }
         f.levels[i / N].range[i % N] = {static_cast<uint32_t>(f.indices.size()), static_cast<uint32_t>(s.i.size())};
         const auto base = static_cast<uint32_t>(f.vertices.size());
         f.vertices.insert(f.vertices.end(), s.v.begin(), s.v.end());
         for (uint32_t k : s.i) f.indices.push_back(base + k);
     }
-    if (!portraits) f.levels[2] = f.levels[1];
+    if (fine == Fine::None) f.levels[2] = f.levels[1];
     for (int b = 0; b < static_cast<int>(Build::Count); ++b) {
         const auto rest = restFrames(static_cast<Build>(b));
         for (size_t k = 0; k < rest.size(); ++k) f.unrest[b][k] = glm::inverse(rest[k]);

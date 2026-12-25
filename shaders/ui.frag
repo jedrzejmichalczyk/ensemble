@@ -5,6 +5,7 @@
 PICTURE(0, fontMap);
 PICTURE(1, glyphMap);
 PICTURE(2, minimap);   // rgba, already fogged, one texel per tile
+PICTURE(3, likeness);  // portraits, see Ui::likeness
 layout(location = 0) in vec2 vUv;
 layout(location = 1) in vec4 vColor;
 layout(location = 2) flat in vec4 vShape;                 // kind, radius, size
@@ -66,6 +67,46 @@ void main() {
         float soft = max(0.75, k * 0.16);
         c.a *= smoothstep(soft, -soft, d) * mix(0.52, 1.0, smoothstep(0.22, 0.52, grain));
         c.rgb *= 0.80 + 0.40 * noise(vPos * 0.7 * f + 5.0);
+    } else if (kind == 7) {  // a portrait; its colour says where in the frame this is
+        vec2 at = vColor.rg, q = abs(at - 0.5) * vShape.zw;
+        vec3 pic = texture(AT(likeness), vUv).rgb;
+        if (vShape.y > 0.5) {       // a small one is shrunk: four spots of it make one pixel
+            vec2 d = fwidth(vUv) * 0.27;
+            pic = 0.25 * (texture(AT(likeness), vUv + d).rgb + texture(AT(likeness), vUv - d).rgb + texture(AT(likeness), vUv + vec2(d.x, -d.y)).rgb + texture(AT(likeness), vUv + vec2(-d.x, d.y)).rgb);
+        }
+        float k = vShape.z / 200.0, round_ = vShape.y > 0.5 ? vShape.z * 0.16 : 16.0 * k;
+        float d = length(max(q - vShape.zw * 0.5 + round_, 0.0)) - round_;
+        d = max(d, max(q.x - vShape.z * 0.5, q.y - vShape.w * 0.5));
+        if (vShape.y < 0.5) {       // set into the stone: the edge is chipped and throws its shade on the picture
+            d += (noise(vPos / k * 0.11) - 0.35) * 5.0 * k;
+            pic *= mix(0.25, 1.0, smoothstep(0.0, 13.0 * k, -d + (at.y - 0.12) * 10.0 * k));
+            pic = mix(pic, INK, clamp(d + 1.6 * k, 0.0, 1.0));
+        }
+        c = vec4(pic * vColor.b, clamp(0.5 - d, 0.0, 1.0));
+    } else if (kind == 8) {  // a tusk set upright beside a portrait: thick at the root below, bowed outwards, its tip leaning over the picture
+        vec2 p = vUv * vShape.zw;
+        float k = vShape.w / 250.0, best = 1e9, at = 0.0, thick = 1.0, side = 0.0;
+        vec2 a = vec2(0.50, 0.985), b = vec2(-0.10, 0.62), e = vec2(0.02, 0.10), g = vec2(0.92, 0.035), was = a * vShape.zw;
+        for (int i = 1; i <= 14; ++i) {
+            float t = float(i) / 14.0, u = 1.0 - t;
+            vec2 now = (u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * e + t * t * t * g) * vShape.zw, way = now - was;
+            float h = clamp(dot(p - was, way) / dot(way, way), 0.0, 1.0), along = (float(i) - 1.0 + h) / 14.0;
+            float r = mix(11.5, 1.2, pow(along, 1.35)) * k, l = length(p - was - way * h) - r;
+            if (l < best) best = l, at = along, thick = r, side = dot(p - was - way * h, normalize(vec2(-way.y, way.x))) / r;
+            was = now;
+        }
+        float shade_ = clamp(1.0 - best / 7.0 / k, 0.0, 1.0) * 0.55, inside_ = clamp(0.5 - best, 0.0, 1.0);
+        float lit = clamp(0.62 - 0.55 * side, 0.0, 1.0);
+        vec3 ivory = mix(vec3(0.38, 0.27, 0.16), vec3(0.93, 0.85, 0.68), smoothstep(0.05, 0.85, lit)) * (0.86 + 0.24 * noise(vec2(at * 34.0, side * 2.0 + 5.0)));
+        ivory *= 1.0 - 0.45 * smoothstep(0.58, 0.72, noise(vec2(at * 7.0, side * 9.0) + 3.0)) * smoothstep(0.25, 0.0, at);
+        for (int i = 0; i < 3; ++i) {       // rings cut into it and rubbed with ochre
+            float ring = abs(at - 0.34 - 0.028 * float(i)) * 14.0;
+            ivory = mix(ivory, vec3(0.42, 0.13, 0.06), smoothstep(0.13, 0.08, ring) * 0.85);
+        }
+        float bound = smoothstep(0.155, 0.145, at) * smoothstep(0.020, 0.030, at);       // sinew round the root
+        ivory = mix(ivory, vec3(0.30, 0.20, 0.12) * (0.45 + 0.9 * abs(fract(at * 62.0 + side * 0.35) - 0.5) * 2.0) * (0.5 + 0.7 * lit), bound);
+        ivory = mix(ivory, INK, clamp(best + 1.5 * k, 0.0, 1.0));
+        c = vec4(ivory * inside_ / max(inside_ + shade_ * (1.0 - inside_), 1e-3), inside_ + shade_ * (1.0 - inside_));
     }
     oColor = vec4(c.rgb * c.a, c.a);
 }

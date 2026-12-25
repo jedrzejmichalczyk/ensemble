@@ -25,6 +25,10 @@ struct Region {
 };
 enum class Ending : uint8_t { None, Victory, Defeat, Arrived };
 
+// The bar at the bottom, from left to right: the portrait, what there is to say about them, the commands, the map. At 1080 lines.
+constexpr float kBar = 250, kSitterWide = 236, kSitterHigh = 282, kWords = 412, kCard = 332, kMap = 368;
+constexpr vec2 kPicture{188, 206}, kPictureAt{24, 20};          // within the slab of the portrait
+
 inline vec2 flat(sim::Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
 inline sim::Vec2 exact(vec2 v) { return {Fixed::fromRaw(static_cast<int64_t>(v.x * 65536)), Fixed::fromRaw(static_cast<int64_t>(v.y * 65536))}; }
 
