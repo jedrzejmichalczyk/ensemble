@@ -1317,6 +1317,28 @@ void sculpt(Work& w, Wear id) {
 }
 }  // namespace
 
+namespace {
+// A portrait ends at the breast: what hangs from the hips and the legs is thrown away again.
+void bust(Skin& s) {
+    const auto low = [&](uint32_t k) {
+        const engine::SkinVertex& v = s.v[k];
+        const int bone = v.bone[2] > 127 ? v.bone[0] : v.bone[1];
+        return v.pos.y < 0.60f && (bone == Pelvis || bone == Belly || bone == Chest || bone == CapeTop || bone == CapeTail || bone == Apron || (bone >= ThighR && bone <= ToeL));
+    };
+    std::vector<uint32_t> now(s.v.size(), ~0u), indices;
+    std::vector<engine::SkinVertex> kept;
+    for (size_t t = 0; t + 2 < s.i.size(); t += 3) {
+        if (low(s.i[t]) && low(s.i[t + 1]) && low(s.i[t + 2])) continue;
+        for (size_t k = t; k < t + 3; ++k) {
+            uint32_t& to = now[s.i[k]];
+            if (to == ~0u) to = static_cast<uint32_t>(kept.size()), kept.push_back(s.v[s.i[k]]);
+            indices.push_back(to);
+        }
+    }
+    s.v = std::move(kept), s.i = std::move(indices);
+}
+}  // namespace
+
 Figures sculptFigures(Fine fine) {
     constexpr size_t N = static_cast<size_t>(Wear::Count);
     std::vector<Work> parts(N * (fine != Fine::None ? Figures::kLevels : Figures::kLevels - 1));
@@ -1329,6 +1351,7 @@ Figures sculptFigures(Fine fine) {
         if (left(i)) return;
         parts[i].tiny = i < N, parts[i].close = i >= N * 2;
         sculpt(parts[i], static_cast<Wear>(i % N));
+        if (parts[i].close && fine == Fine::Busts) bust(parts[i].s);
         if (i / N == 1) hairs[i % N] = growFuzz(parts[i].s, static_cast<uint32_t>(i));
     });
 
