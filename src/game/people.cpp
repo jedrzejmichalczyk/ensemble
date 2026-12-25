@@ -83,7 +83,7 @@ class People : public Part {
     std::unordered_map<uint32_t, Memory> mem_;
     std::vector<Event> pending_;
     std::vector<Vec2> fires_;
-    int torchLights_ = 0;
+    int torchLights_[2] = {};               // of the player, and of others
     float swept_ = 0;
     static inline bool dead_ = false;                     // drawing one of the dead
     int posing_ = -1;                       // studio and tableaux: the act to strike, whatever the world says
@@ -105,7 +105,7 @@ private:
 
     void begin(Ctx& c) override {
         if (c.view.lineUp) lineUp(c);
-        torchLights_ = 0;
+        torchLights_[0] = torchLights_[1] = 0;
         for (const Event& e : pending_) {
             if (e.kind != Event::Hit) { effects(c, e); continue; }
             const Entity *whom = c.w.find(e.target), *by = c.w.find(e.who);
@@ -1004,8 +1004,8 @@ private:
         c.out.particles.push_back({tip + vec3(0, 0.025f, 0), 0.04f, {1.0f, 0.78f, 0.3f, 1}, Flame, 0, seed, 0});
         if (c.dt > 0 && Effects::random() < c.dt * 3)
             burst(c, tip + vec3(0, 0.1f, 0), 1, Spark, {1.0f, 0.6f, 0.15f, 1}, 0.012f, 0.2f, 0.7f, 0.7f, 0, false);
-        if (static_cast<int>(e.owner) == c.view.player && torchLights_ < 6) {
-            ++torchLights_;
+        if (int& lit = torchLights_[static_cast<int>(e.owner) == c.view.player ? 0 : 1]; lit < 5) {      // so many of one's own, and as many of everybody else's
+            ++lit;
             if (posing_ >= 0) c.light(tip + vec3(0, 0.25f, 0), 4.0f, vec3(1.0f, 0.55f, 0.22f) * flick);
             else c.light(tip + vec3(0, 0.45f, 0) - Camera::forward() * 0.9f, 5.5f, vec3(1.0f, 0.55f, 0.22f) * 2.6f * flick);       // it shines from a little nearer to the eye than it burns, or nobody would see who holds it
         }
