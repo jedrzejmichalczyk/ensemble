@@ -333,6 +333,14 @@ void skirtBones(vec3 p, Paint& a, float top, float hem) {     // cloth over the 
     bind(a, p.x > 0 ? ThighL : ThighR, Pelvis, 0.86f * step01(top, hem, p.y) * step01(0.0f, 0.065f, std::abs(p.x)));
 }
 
+// Hide is too stiff to follow a seat all the way in: it is stretched across, and from the widest part it falls straight down. How far outside of that p is.
+float drape(vec3 p, Build b) {
+    const float k = of(b).hips;
+    const vec3 q(std::max(std::abs(p.x) - 0.046f * k, 0.0f) / (0.049f * k), std::max(p.y - 0.496f, 0.0f) / 0.050f, (p.z + 0.055f) / (0.043f * k));
+    return (glm::length(q) - 1) * 0.043f * k;
+}
+float merge(float a, float b, float k = 0.016f) { const float h = std::max(k - std::abs(a - b), 0.0f) / k; return std::min(a, b) - h * h * k * 0.25f; }
+
 void garbMan(Work& w) {
     const Clay flesh = body(Build::Man);
     const Rest r = restOf(Build::Man);
@@ -348,7 +356,7 @@ void garbMan(Work& w) {
             const vec2 rad(glm::mix(0.107f, 0.146f, std::sqrt(t)) + fold, glm::mix(0.082f, 0.122f, std::sqrt(t)) + fold);
             const vec2 q = vec2(p.x, p.z) / rad;
             const float d = (glm::length(q) - 1) * std::min(rad.x, rad.y), side = std::abs(std::cos(a));
-            const float close = std::min(d, body_ - 0.007f);
+            const float close = merge(std::min(d, body_ - 0.007f), drape(p, Build::Man) - 0.008f);
             const float hem = 0.292f + 0.115f * side * side * side + 0.016f * std::sin(a * 9 + 0.7f) * std::sin(a * 23) + (p.x > 0 ? 0.02f : 0.0f) * side;
             return std::max({std::abs(close) - thick * 0.5f, p.y - 0.545f, hem - p.y});
         },
@@ -434,7 +442,7 @@ void garbWoman(Work& w, bool child) {
             const float fold = 0.0050f * std::sin(a * 12 + p.y * 14) * t + 0.0010f * std::sin(p.y * 90 + p.x * 70 + 2 * std::sin(p.x * 40)) * (1 - t);
             const vec2 rad(glm::mix(hips, hips + 0.038f, std::sqrt(t)), glm::mix(0.079f, 0.110f, std::sqrt(t)));
             const float skirt = (glm::length(vec2(p.x, p.z) / rad) - 1) * rad.y;
-            const float form = glm::mix(std::min(skirt, d - 0.007f), d - 0.006f, step01(0.50f, 0.60f, p.y));
+            const float seat = drape(p, build) - 0.008f, form = merge(glm::mix(std::min(skirt, d - 0.007f), d - 0.006f, step01(0.50f, 0.60f, p.y)), seat);
             const float hem = 0.318f + 0.016f * std::sin(a * 9) * std::sin(a * 21 + 2) + 0.05f * std::pow(std::abs(std::cos(a)), 4.0f);
             const float neckline = child ? p.y - 0.865f + 0.05f * std::abs(p.z) : p.y - 0.842f - 0.42f * p.x;     // bare right shoulder
             const float arm = std::abs(p.x) - (child ? 0.108f : 0.112f) - std::max(0.0f, p.y - 0.80f) * 0.1f - 2.2f * std::clamp(0.795f - p.y, 0.0f, 0.04f);      // the armhole ends at the armpit
@@ -454,7 +462,7 @@ void garbWoman(Work& w, bool child) {
         [&](vec3 p, float d) {
             const float neckline = child ? p.y - 0.865f + 0.05f * std::abs(p.z) : p.y - 0.842f - 0.42f * p.x, a = std::atan2(p.z, p.x);
             const vec2 rad(hips + 0.038f, 0.110f);
-            const float skirt = (glm::length(vec2(p.x, p.z) / rad) - 1) * rad.y, hem = p.y - 0.330f - 0.05f * std::pow(std::abs(std::cos(a)), 4.0f);
+            const float skirt = merge((glm::length(vec2(p.x, p.z) / rad) - 1) * rad.y, drape(p, build) - 0.008f), hem = p.y - 0.330f - 0.05f * std::pow(std::abs(std::cos(a)), 4.0f);
             const float collar = std::max(glm::length(vec2(neckline * 0.9f, d - 0.009f)) - 0.0105f, std::abs(p.x) - 0.118f);
             return p.y > 0.6f ? collar : glm::length(vec2(hem, skirt)) - 0.0110f;
         },
@@ -544,7 +552,7 @@ struct Tailor {
         const float folds = 0.0060f * std::sin(a * 9 + p.y * 12 + 0.5f) * t + 0.0035f * std::sin(a * 17 + 2) * t;
         const vec2 rad(glm::mix(hips, hips + flare, std::sqrt(t)) + ease, glm::mix(0.080f, 0.080f + flare * 0.9f, std::sqrt(t)) + ease);
         const float skirt = (glm::length(vec2(p.x, p.z) / rad) - 1) * rad.y, chest = std::min(d, trunk(p)) - ease - creases * (1 - t) - waist * std::exp(-(p.y - 0.60f) * (p.y - 0.60f) / 0.004f);
-        return glm::mix(std::min(skirt - folds, d - ease), chest, step01(0.52f, 0.62f, p.y));
+        return merge(glm::mix(std::min(skirt - folds, d - ease), chest, step01(0.52f, 0.62f, p.y)), drape(p, build) - ease - 0.002f);
     }
     // Between the sleeve and the side, or they would grow together: more than 0 inside the gap.
     float slit(vec3 p, float cell) const { return std::min(std::max(cell * 0.55f, 0.0035f) - std::abs(std::abs(p.x) - armpit(p.y, r, of(build).limb)), std::min(0.785f - p.y, p.y - 0.58f)); }
