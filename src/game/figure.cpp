@@ -162,13 +162,15 @@ struct Features {
     bool young() const { return age < 0.5f; }
 };
 
-const vec3 kEye(0.0290f, 0.1003f, 0.0488f);     // the left one, from the chin
+// Faces are carved for people who look at them from a hilltop away: large eyes, brows one can read, a nose and a jaw with planes to catch the light.
+const vec3 kEye = restOf(Build::Man).eye - kChin;       // the left one
+constexpr float kEyeball = 0.0152f;
 
 // The slit between the lids, seen from the front: less than 0 inside. q is measured from the middle of the eye, outwards and up.
 struct Lids { float slit, above; };
 Lids lids(vec2 q, const Features& f) {
-    const float wide = q.x > 0 ? 0.0137f : 0.0133f, u = q.x / wide, y = q.y - f.slant * 0.09f * q.x, k = std::max(1 - u * u, 0.0f);
-    const float upper = 0.0051f * f.open * std::pow(k, 0.72f) * (1 - 0.16f * u), lower = -0.0040f * std::pow(k, 0.90f) * (1 + 0.22f * u);
+    const float wide = q.x > 0 ? 0.0176f : 0.0166f, u = q.x / wide, y = q.y - f.slant * 0.11f * q.x, k = std::max(1 - u * u, 0.0f);
+    const float upper = 0.0076f * f.open * std::pow(k, 0.60f) * (1 - 0.18f * u), lower = -0.0056f * std::pow(k, 0.86f) * (1 + 0.24f * u);
     return {std::abs(u) < 1 ? std::max(y - upper, lower - y) : std::max(glm::length(vec2(std::abs(q.x) - wide, y)), 0.0002f), y - upper};
 }
 
@@ -195,7 +197,7 @@ Clay face(const Features& f) {
         if (old > 0) c.melt(0.014f).cutBall(at(0.0540f * w, 0.0540f, 0.0480f), vec3(0.0100f, 0.0200f, 0.0140f) * (0.7f + 0.3f * old), {0, 0.6f, 0.35f});       // cheeks fall in
     });
     c.melt(0.013f).color(plain).ball(at(0, 0.0120f, 0.0530f), vec3(0.0185f, 0.0130f, 0.0135f) * f.chin);
-    c.color(shade).both([&] { c.melt(0.012f).cutBall(at(0.0285f, 0.1035f, 0.0715f), {0.0175f, 0.0110f, 0.0120f}, {0, 0.22f, -0.08f}); });      // sockets
+    c.color(shade).both([&] { c.melt(0.012f).cutBall(at(0.0300f, 0.1025f, 0.0730f), {0.0205f, 0.0128f, 0.0135f}, {0, 0.24f, -0.08f}); });      // sockets
 
     // mouth: an upper lip with its bow, a fuller lower one, and the line between them
     c.color(lip).both([&] {
@@ -227,8 +229,8 @@ Clay face(const Features& f) {
     });
     // lids over the balls of the eyes; the slit is cut in head()
     c.color(vec3(0.96f, 0.88f, 0.85f)).both([&] {
-        c.melt(0.0075f).ball(kChin + kEye, vec3(0.0145f));
-        if (f.age > 0.8f) c.color(shade).melt(0.005f).cutLimb(at(0.0170f, 0.0890f, 0.0665f), at(0.0380f, 0.0880f, 0.0585f), 0.0005f + 0.0009f * old, 0.0005f + 0.0009f * old);
+        c.melt(0.0070f).ball(kChin + kEye, vec3(kEyeball + 0.0024f));
+        if (f.age > 0.8f) c.color(shade).melt(0.005f).cutLimb(at(0.0170f, 0.0845f, 0.0665f), at(0.0400f, 0.0840f, 0.0575f), 0.0005f + 0.0009f * old, 0.0005f + 0.0009f * old);
         c.color(vec3(0.96f, 0.88f, 0.85f));
     });
     if (old > 0.5f) c.color(shade).both([&] {     // what the years wrote: frown, furrows, and the feet of the crow
@@ -248,13 +250,13 @@ Clay face(const Features& f) {
 }
 
 //                    brow   jaw    cheek  long   wide   hook   lips   chin   wide   full   open   slant  age
-const Features kHawk{ 1.10f, 1.05f, 1.08f, 0.95f, 1.02f, 1.0f,  0.92f, 1.06f, 1.00f, 0.94f, 0.92f,  0.2f, 1.25f, true};
-const Features kBroad{1.18f, 1.08f, 1.06f, 0.45f, 1.30f, 0.3f,  1.12f, 1.10f, 1.03f, 1.05f, 0.95f,  0.0f, 1.15f, true};
-const Features kSharp{0.70f, 0.86f, 1.06f, 0.30f, 0.90f, 0.3f,  0.92f, 0.86f, 0.95f, 1.06f, 1.10f,  0.9f, 0.95f};
-const Features kSoft{ 0.66f, 0.90f, 1.00f, 0.08f, 1.04f, 0.0f,  1.04f, 0.88f, 0.99f, 1.18f, 1.12f,  0.4f, 0.90f};
-const Features kKid{  0.55f, 0.88f, 0.72f, -0.35f, 0.96f, -0.6f, 1.05f, 0.74f, 1.02f, 1.14f, 1.32f, 0.3f, 0.0f};
-const Features kSage{ 1.12f, 0.98f, 1.12f, 1.15f, 1.12f, 1.1f,  0.74f, 1.08f, 0.96f, 0.80f, 0.80f, -0.6f, 2.6f, true};
-const Features kCrone{0.80f, 0.90f, 1.10f, 0.70f, 1.04f, 0.8f,  0.78f, 0.96f, 0.95f, 0.84f, 0.86f, -0.4f, 2.6f};
+const Features kHawk{ 1.42f, 1.34f, 1.36f, 1.05f, 1.16f, 1.15f, 0.96f, 1.30f, 1.05f, 0.94f, 0.82f,  0.7f, 1.25f, true};      // the same jaw as the next one: beards fit both
+const Features kBroad{1.48f, 1.38f, 1.22f, 0.45f, 1.50f, 0.3f,  1.14f, 1.36f, 1.06f, 1.04f, 0.84f,  0.3f, 1.15f, true};
+const Features kSharp{0.70f, 0.90f, 1.26f, 0.28f, 0.92f, 0.3f,  1.12f, 0.92f, 0.96f, 1.02f, 1.12f,  1.3f, 0.95f};
+const Features kSoft{ 0.64f, 0.92f, 1.06f, 0.05f, 1.06f, 0.0f,  1.30f, 0.94f, 1.00f, 1.20f, 1.16f,  0.7f, 0.90f};
+const Features kKid{  0.50f, 0.88f, 0.70f, -0.40f, 1.00f, -0.7f, 1.05f, 0.72f, 1.04f, 1.22f, 1.36f, 0.4f, 0.0f};
+const Features kSage{ 1.46f, 1.30f, 1.36f, 1.25f, 1.26f, 1.2f,  0.76f, 1.30f, 1.04f, 0.80f, 0.72f, -0.5f, 2.6f, true};
+const Features kCrone{0.92f, 0.94f, 1.30f, 0.80f, 1.14f, 1.0f,  0.82f, 1.06f, 0.96f, 0.82f, 0.84f, -0.3f, 2.6f};
 
 // --- clothes -----------------------------------------------------------------------------------
 
@@ -1155,15 +1157,16 @@ void beard(Work& w, bool full) {
     const int many = (full ? 420 : 330) * (w.close ? 260 : w.tiny ? 10 : 45) / 100;
     for (int i = 0; i < many; ++i) {
         const auto h = static_cast<uint32_t>(i) * 37 + 3000;
-        const float a = (hash01(h) * 2 - 1), s = std::abs(a);           // from ear to ear
+        const float t = hash01(h) * 2 - 1, a = t * (1.25f - 0.25f * std::abs(t)), s = std::abs(a);          // from ear to ear, thicker at the sides, where there is more to cover
         const vec3 guess = kChin + vec3(a * 0.066f, glm::mix(-0.008f, 0.052f, hash01(h + 1)) + 0.040f * s * s, 0.075f - 0.085f * s * s);
         vec3 n;
         const vec3 root = onto(flesh, guess, 0.0015f, &n), q = root - kChin;
         const float in = edge(q);
         if (in < 0.0035f) continue;
-        const float len = (full ? glm::mix(0.066f, 0.024f, s) : glm::mix(0.024f, 0.017f, s)) * (0.75f + 0.5f * hash01(h + 2)) * step01(0.0f, 0.016f, in), tone = 0.82f + 0.36f * hash01(h + 3);
-        const vec3 flow = glm::normalize(vec3(-q.x * (full ? 4.0f : 1.0f), -1, full ? 0.05f : 0.10f) + n * 0.45f + (vec3(hash01(h + 4), hash01(h + 5), hash01(h + 6)) - 0.5f) * 0.70f);
-        const vec3 low = glm::normalize(vec3(-q.x * (full ? 7.0f : 3.0f), -1, -0.05f));
+        const float len = (full ? glm::mix(0.066f, 0.030f, s) : glm::mix(0.024f, 0.019f, s)) * (0.75f + 0.5f * hash01(h + 2)) * step01(0.0f, 0.016f, in), tone = 0.82f + 0.36f * hash01(h + 3);
+        const float inward = 1 - step01(0.35f, 0.75f, s);        // beside the ears it hangs straight, or it would grow into the cheek
+        const vec3 flow = glm::normalize(vec3(-q.x * (full ? 4.0f : 1.0f) * inward, -1, full ? 0.05f : 0.10f) + n * glm::mix(0.72f, 0.45f, inward) + (vec3(hash01(h + 4), hash01(h + 5), hash01(h + 6)) - 0.5f) * 0.70f);
+        const vec3 low = glm::normalize(vec3(-q.x * (full ? 7.0f : 3.0f) * inward, -1, -0.05f) + n * 0.25f * (1 - inward));
         strand(w, {root - n * 0.002f, root + flow * len * 0.34f + n * 0.0035f, root + flow * len * 0.55f + low * len * 0.22f, root + flow * len * 0.62f + low * len * 0.50f},
                w.close ? 0.0025f : w.tiny ? 0.0115f : 0.0066f, 0.34f, n, vec3(0.74f) * tone, vec3(0.98f) * tone, paint, 0.04f, 3);
     }
@@ -1182,20 +1185,20 @@ void beard(Work& w, bool full) {
 // Brows of single hairs, rising from the nose and laid over towards the temple.
 void eyebrows(Work& w, const Features& f, const Clay& c) {
     const auto paint = [](vec3, vec3, Paint& a) { bind(a, Head, Head, 1), a.stuff = static_cast<int>(Stuff::Hair), a.ink = 0; };
-    const float heavy = f.young() ? 0.62f : 0.35f + 0.62f * f.brow, lift = f.man ? 0.0f : 0.0022f;
-    const int n = w.close ? 64 : w.tiny ? 3 : 8;
+    const float heavy = f.young() ? 1.05f : f.man ? 0.95f + 0.62f * f.brow : 0.75f + 0.62f * f.brow, lift = f.man ? 0.0012f : 0.0046f;
+    const int n = w.close ? 90 : w.tiny ? 3 : 8;
     for (float s : {-1.0f, 1.0f})
         for (int i = 0; i < n; ++i) {
             const auto h = static_cast<uint32_t>(i) * 53 + 4100;
             const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(n), row = w.close ? (hash01(h) - 0.5f) * 0.0050f * (1 - 0.7f * t) * heavy : 0.0f;
             const auto along = [&](float k) {
                 k = std::min(k, 1.12f);
-                return kChin + vec3(s * glm::mix(0.0095f, 0.0510f, k), 0.1168f + lift + 0.0105f * std::sin(k * 2.25f) - 0.0040f * f.slant * -0.2f * k + 0.0012f, glm::mix(0.0705f, 0.0415f, k * k * (0.55f + 0.45f * k)) + 0.0028f * f.brow);
+                return kChin + vec3(s * glm::mix(0.0095f, 0.0510f, k), 0.1168f + lift - (f.man ? 0.0036f : 0.0010f) * std::max(1 - 2.2f * k, 0.0f) + 0.0105f * std::sin(k * 2.25f) - 0.0040f * f.slant * -0.2f * k + 0.0012f, glm::mix(0.0705f, 0.0415f, k * k * (0.55f + 0.45f * k)) + 0.0028f * f.brow);
             };
             const float len = w.close ? 0.23f : 1.15f / static_cast<float>(n);
             const vec3 a = onto(c, along(t) + vec3(0, row - 0.0008f, 0), 0.0002f), b = onto(c, along(t + len * 0.55f) + vec3(0, row * 0.7f + 0.0010f * (1 - t), 0), 0.0012f), e = onto(c, along(t + len) + vec3(0, row * 0.4f, 0), 0.0005f);
             const float tone = 0.80f + 0.3f * hash01(h + 1);
-            strand(w, {a, b, e}, (w.close ? 0.0009f : w.tiny ? 0.0042f : 0.0032f) * heavy, 0.30f, {s * (0.2f + 0.5f * t), 0.25f, 1}, vec3(0.72f) * tone, vec3(0.86f) * tone, paint, 0.1f, 3);
+            strand(w, {a, b, e}, (w.close ? 0.0011f : w.tiny ? 0.0042f : 0.0034f) * heavy, 0.30f, {s * (0.2f + 0.5f * t), 0.25f, 1}, vec3(0.58f) * tone, vec3(0.72f) * tone, paint, 0.1f, 3);
         }
 }
 
@@ -1205,27 +1208,28 @@ void head(Work& w, const Features& f) {
     engine::cover(w.s, c, kChin + vec3(-0.095f, -0.030f, -0.12f), kChin + vec3(0.095f, 0.225f, 0.115f), w.close ? 0.0020f : w.tiny ? 0.0088f : 0.0054f,
         [&](vec3 p, float d) {
             const vec3 e = near(p);
-            if (e.z < 0 || std::abs(e.x) > 0.024f || std::abs(e.y) > 0.018f) return d;
+            if (e.z < 0 || std::abs(e.x) > 0.026f || std::abs(e.y) > 0.021f) return d;
             const Lids l = lids(vec2(e), f);
-            const float fold = (l.above - 0.0040f) / 0.0012f;
-            d += (f.young() ? 0.0005f : 0.0011f) * std::exp(-fold * fold) * step01(0.0175f, 0.010f, std::abs(e.x));         // the crease above
-            return std::max(d, -std::max(l.slit, 0.0112f - glm::length(e)));
+            const float fold = (l.above - 0.0046f) / 0.0014f;
+            d += (f.young() ? 0.0006f : 0.0013f) * std::exp(-fold * fold) * step01(0.0205f, 0.012f, std::abs(e.x));         // the crease above
+            return std::max(d, -std::max(l.slit, kEyeball - 0.0011f - glm::length(e)));
         },
         [&](vec3 p, vec3, Paint& a) {
             const vec3 q = p - kChin, e = near(p);
             bind(a, Head, Head, 1), a.ink = 0.45f * step01(0.070f, 0.050f, q.z);           // no line round the nose
             const float ax = std::abs(q.x), blood = std::exp(-glm::dot(vec3(ax, q.y, q.z) - vec3(0.038f, 0.066f, 0.046f), vec3(ax, q.y, q.z) - vec3(0.038f, 0.066f, 0.046f)) / 0.00034f);
             a.color *= glm::mix(vec3(1), vec3(1.10f, 0.88f, 0.84f), blood * (f.man ? 0.55f : 0.85f));
-            const float hollow = std::exp(-glm::dot(e, e) / 0.00042f);
+            const float hollow = std::exp(-glm::dot(e, e) / 0.00052f);
             a.color *= glm::mix(vec3(1), vec3(0.84f, 0.76f, 0.75f), hollow * (0.55f + 0.25f * std::max(f.age - 1, 0.0f)));
             if (f.man) a.color *= glm::mix(vec3(1), vec3(0.84f, 0.84f, 0.88f), step01(0.062f, 0.046f, q.y - 0.35f * std::max(ax - 0.030f, 0.0f)) * step01(-0.03f, 0.0f, q.z) * 0.75f);     // where the beard comes through
-            if (e.z > 0 && std::abs(e.x) < 0.020f && std::abs(e.y) < 0.016f) {                  // lashes, and the wet rims
+            if (e.z > 0 && std::abs(e.x) < 0.024f && std::abs(e.y) < 0.019f) {                  // lashes, and the wet rims
                 const Lids l = lids(vec2(e), f);
-                const float rim = step01(0.0021f, 0.0004f, l.slit);
-                a.color = glm::mix(a.color, e.y > 0.0005f ? vec3(0.10f, 0.07f, 0.06f) : vec3(0.62f, 0.40f, 0.36f), rim * (e.y > 0.0005f ? 0.80f : 0.55f));
+                const float rim = step01(0.0030f, 0.0008f, l.slit);
+                a.color = glm::mix(a.color, e.y > 0.0005f ? vec3(0.06f, 0.04f, 0.035f) : vec3(0.52f, 0.33f, 0.30f), rim * (e.y > 0.0005f ? 0.92f : 0.60f));
+                if (l.above > -0.001f && l.above < 0.0060f) bind(a, p.x > 0 ? LidL : LidR, Head, 0.7f * step01(0.0060f, 0.0010f, l.above) * step01(0.022f, 0.012f, std::abs(e.x)));
             }
         });
-    for (float s : {-1.0f, 1.0f}) bead(w, kChin + kEye * vec3(s, 1, 1), vec3(0.0123f), on(Head, Head, 1, Stuff::Eye, 0));
+    for (float s : {-1.0f, 1.0f}) bead(w, kChin + kEye * vec3(s, 1, 1), vec3(kEyeball), on(Head, Head, 1, Stuff::Eye, 0));
     eyebrows(w, f, c);
 }
 

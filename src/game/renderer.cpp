@@ -48,7 +48,7 @@ struct Renderer::Impl {
     Gpu& gpu;
     const Models& models;
     SDL_GPUSampleCount samples = SDL_GPU_SAMPLECOUNT_4;
-    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline, *groundShadow, *air, *sky, *stage;
+    SDL_GPUGraphicsPipeline *shadow, *backdrop, *ground, *mesh, *water, *decal, *particle, *blur, *post, *ui, *person, *personShadow, *personOutline, *personBehind, *groundShadow, *air, *sky, *stage;
     SDL_GPUSampler *linear, *compare;
     SDL_GPUBuffer *meshVerts, *groundVerts, *figureVerts, *figureIndices;
     SDL_GPUBuffer *stageVerts = nullptr, *stageIndices = nullptr;
@@ -174,6 +174,8 @@ struct Renderer::Impl {
         person = world({.vert = "person.vert", .frag = "person.frag", .fragSamplers = 3, .vertUniforms = 2, .fragUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs});
         personOutline = world({.vert = "person_outline.vert", .frag = "outline.frag", .fragSamplers = 3, .vertUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs,
                                .cull = SDL_GPU_CULLMODE_FRONT});
+        personBehind = world({.vert = "person_behind.vert", .frag = "behind.frag", .fragSamplers = 3, .vertUniforms = 2, .fragUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs,
+                              .blend = true, .depthWrite = false, .behind = true});
         personShadow = gpu.pipeline({.vert = "person_shadow.vert", .vertUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs, .depth = kDepth,
                                      .cull = SDL_GPU_CULLMODE_NONE, .depthBias = 1.5f, .slopeBias = 1.5f});
         water = world({.vert = "water.vert", .frag = "water.frag", .fragSamplers = 4, .cull = SDL_GPU_CULLMODE_NONE, .blend = true, .depthWrite = false});
@@ -364,12 +366,13 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         }
     };
 
-    auto drawPeople = [&](SDL_GPURenderPass* pass, bool shadows) {
+    auto drawPeople = [&](SDL_GPURenderPass* pass, bool shadows, bool beasts = true) {
         if (list.people.empty()) return;
         const SDL_GPUBufferBinding v{r.figureVerts, 0}, i{r.figureIndices, 0};
         SDL_BindGPUVertexBuffers(pass, 0, &v, 1);
         SDL_BindGPUIndexBuffer(pass, &i, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         for (const Person& p : list.people) {
+            if (!beasts && p.wears >> static_cast<size_t>(Wear::Deer)) continue;
             SDL_PushGPUVertexUniformData(cmd, 1, p.bone, offsetof(Person, dye));
             struct { vec4 dye[static_cast<size_t>(Stuff::Count)], look, origin, params, face; } paint;
             std::copy(std::begin(p.dye), std::end(p.dye), paint.dye);
@@ -469,6 +472,11 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         SDL_BindGPUGraphicsPipeline(pass, r.mesh);
         SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
         drawMeshes(pass, Others);
+        if (!staged) {          // before they are drawn themselves, or an arm would show through its own chest
+            SDL_BindGPUGraphicsPipeline(pass, r.personBehind);
+            SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);
+            drawPeople(pass, false, false);
+        }
         for (SDL_GPUGraphicsPipeline* p : {r.person, r.personOutline}) {
             SDL_BindGPUGraphicsPipeline(pass, p);
             SDL_BindGPUFragmentSamplers(pass, 0, tex, 3);

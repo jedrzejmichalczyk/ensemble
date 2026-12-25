@@ -249,10 +249,15 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     // --- markers
     auto ring = [&](const Entity& e, vec4 color, float grow) {
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
-        const float size = isBuilding(e.type) ? static_cast<float>(def(e.type).footprint) * 0.68f : def(e.type).radius.toFloat() + 0.18f;
+        const float size = isBuilding(e.type) ? static_cast<float>(def(e.type).footprint) * 0.68f : def(e.type).radius.toFloat() + (isHuman(e.type) ? 0.18f * kBigness + 0.06f : 0.18f);
         out.decals.push_back({{p.x, std::max(height(w, p), 0.0f) + 0.05f, p.y}, size * grow, color, Ring, 0,
                               static_cast<float>(e.seed & 255) / 255.0f, 1});
     };
+    for (Id id : view.selected)
+        if (const Entity* e = w.find(id); e && isHuman(e->type) && !e->within) {        // they stand in a pool of light
+            const vec2 p = glm::mix(vec2(e->prev.x.toFloat(), e->prev.y.toFloat()), vec2(e->pos.x.toFloat(), e->pos.y.toFloat()), alpha);
+            out.decals.push_back({{p.x, std::max(height(w, p), 0.0f) + 0.045f, p.y}, 0.72f, {1.0f, 0.86f, 0.52f, 0.17f}, Shadow, 0, 0.5f, 1});
+        }
     for (Id id : view.selected)
         if (const Entity* e = w.find(id)) ring(e->within && w.find(e->within) ? *w.find(e->within) : *e, {0.97f, 0.90f, 0.74f, 0.95f}, 1);
     if (const Entity* e = w.find(view.hovered)) ring(*e, {0.97f, 0.90f, 0.74f, 0.4f}, 1.06f);

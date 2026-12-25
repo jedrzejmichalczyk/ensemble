@@ -21,12 +21,12 @@ constexpr uint32_t kHideDark = 0x6e4a30, kFur = 0x60442f, kBone = 0xe6dabb, kWoo
 // Parts painted pure "dye" take the instance's colour: each person's own skin, hide, hair or tribe pigment.
 constexpr uint32_t kDye = 0xffffff;
 // Dark skin, dark hair and brown eyes: so the oldest genomes of our kind in Europe have it, see docs/HISTORY.md. What is red in the hair is ochre.
-constexpr uint32_t kSkinTones[] = {0x633c27, 0x563321, 0x684129, 0x46291a, 0x5e3a26, 0x4e3022};
+constexpr uint32_t kSkinTones[] = {0x7c4c31, 0x6b4029, 0x845437, 0x59351f, 0x744730, 0x633b27};
 constexpr uint32_t kHideTones[] = {0x8f7350, 0xa3906c, 0x7c5238, 0x86694a};
 constexpr uint32_t kPeltTones[] = {0x5b4634, 0x463a31, 0x6d5338, 0x3b322d, 0x77644e};
 constexpr uint32_t kHairTones[] = {0x33241b, 0x2a1d17, 0x3d2a1e, 0x241b18, 0x50281a, 0x30221b};
-constexpr uint32_t kGreyTones[] = {0x77726b, 0x8b867e, 0x5c5751};
-constexpr uint32_t kEyeTones[] = {0x452811, 0x38200e, 0x523318, 0x2c190c};
+constexpr uint32_t kGreyTones[] = {0x625e58, 0x736f68, 0x4c4844};
+constexpr uint32_t kEyeTones[] = {0x4a2a14, 0x3a200e, 0x5c3a1a, 0x2f1c10};
 vec4 dye(uint32_t rgb) { return {static_cast<float>(rgb >> 16 & 255) / 255, static_cast<float>(rgb >> 8 & 255) / 255, static_cast<float>(rgb & 255) / 255, 1}; }
 template <size_t N> vec4 pick(const uint32_t (&tones)[N], uint32_t seed) { return dye(tones[static_cast<size_t>(engine::hash01(seed) * N)]); }
 
@@ -744,7 +744,7 @@ private:
             for (size_t k = 0; k < 3; ++k) p.bone[i * 3 + k] = bone[static_cast<glm::length_t>(k)];
         }
         for (size_t i = 0; i < hung.flex.size(); ++i) p.flex[i / 4][static_cast<glm::length_t>(i % 4)] = hung.flex[i];
-        p.face = {std::clamp(q.gaze[0], -1.0f, 1.0f), std::clamp(q.gaze[1], -1.0f, 1.0f), std::clamp(q.effort * 0.7f + 0.25f * q.smile, 0.0f, 1.0f), 0};
+        p.face = {std::clamp(q.gaze[0], -1.0f, 1.0f), std::clamp(q.gaze[1], -1.0f, 1.0f), std::clamp(q.effort * 0.7f + 0.25f * q.smile, 0.0f, 1.0f), std::clamp((q.shut[0] + q.shut[1]) * 0.5f, 0.0f, 1.0f)};
         const auto roll = [&](uint32_t salt) { return engine::hash01(e.seed + salt); };
         const bool old = elder(e, child);
         const vec4 pigment(tribeColor(e.owner), 1), skin = pick(kSkinTones, e.seed + 41), hair = old ? pick(kGreyTones, e.seed + 23) : pick(kHairTones, e.seed + 23);
