@@ -886,7 +886,7 @@ private:
         dye(Stuff::Eye) = pick(kEyeTones, e.seed + 61);
         dye(Stuff::Pigment) = pigment * 1.12f;
         dye(Stuff::Plain) = vec4(1);
-        p.params = {static_cast<float>(e.seed % 64), 1, old ? 1 : 0, 0};
+        p.params = {static_cast<float>(e.seed % 64), 1, child ? -1 : old ? 1 : 0, 0};
         p.origin = {vec3(stand[3]), roll(71)};
         p.level = c.out.frame.right.w > kPortraitPixels ? 2 : c.out.frame.right.w > 105 ? 1 : 0;
 

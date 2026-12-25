@@ -96,13 +96,14 @@ void main() {
         albedo = mix(albedo, vec3(0.115, 0.080, 0.055), clamp(dirt, 0.0, 0.8) * 0.62);
         float lips = 0.0;
         if (onFace && front && f.z > 0.035) {
-            float u = min(face.x / 0.0272, 1.0), arch = sqrt(1.0 - u * u), between = 0.0404 + 0.0013 * u * u;
-            float top = between + 0.0080 * pow(arch, 1.25) - 0.0017 * smoothstep(0.0055, 0.0, face.x), bottom = between - 0.0096 * arch;
+            float across = face.x / (P.params.z < 0.0 ? 0.78 : 1.0);          // a child has a smaller mouth: kSmallMouth in figure.cpp
+            float u = min(across / 0.0272, 1.0), arch = sqrt(1.0 - u * u), between = 0.0404 + 0.0013 * u * u;
+            float top = between + 0.0080 * pow(arch, 1.25) - 0.0017 * smoothstep(0.0055, 0.0, across), bottom = between - 0.0096 * arch;
             open = mix(open, max(open, 0.86), smoothstep(0.034, 0.016, length((f.xy - vec2(0.0, 0.041)) * vec2(0.80, 1.35))));       // lips are no cave
-            lips = smoothstep(-0.0005, 0.0010, min(top - f.y, f.y - bottom)) * smoothstep(0.0285, 0.0255, face.x);
-            albedo *= mix(vec3(1.0), mix(vec3(1.02, 0.68, 0.62), vec3(0.96, 0.78, 0.72), P.params.z), lips * (f.y > between ? 1.0 : 0.80));
-            albedo = mix(albedo, vec3(0.085, 0.030, 0.024), smoothstep(0.0014, 0.0004, abs(f.y - between)) * smoothstep(0.0300, 0.0250, face.x) * 0.88);
-            if (close > 0.6 && drawn > 2.7 && abs(f.y - between) < 0.0034 && face.x < 0.028) discard;      // between open lips: see mouth() in figure.cpp
+            lips = smoothstep(-0.0005, 0.0010, min(top - f.y, f.y - bottom)) * smoothstep(0.0285, 0.0255, across);
+            albedo *= mix(vec3(1.0), mix(vec3(1.02, 0.68, 0.62), vec3(0.96, 0.78, 0.72), abs(P.params.z)), lips * (f.y > between ? 1.0 : 0.80));
+            albedo = mix(albedo, vec3(0.085, 0.030, 0.024), smoothstep(0.0014, 0.0004, abs(f.y - between)) * smoothstep(0.0300, 0.0250, across) * 0.88);
+            if (close > 0.6 && drawn > 2.7 && abs(f.y - between) < 0.0034 && across < 0.028) discard;      // between open lips: see mouth() in figure.cpp
         }
         albedo *= mix(vec3(0.60, 0.48, 0.44), vec3(1.0), smoothstep(0.05, 0.85, open));
         mat2 turn = mat2(0.80, 0.60, -0.60, 0.80);
@@ -241,6 +242,7 @@ void main() {
     }
     if (vStuff < PELT) albedo *= mix(0.80, 1.10, smoothstep(0.05, 1.00, r.y));        // painted lightest where one looks first: the face
     vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.40)) * P.look.w * mix(1.45, 1.0, close);      // small figures are lifted out of the dark ground
+    if (vStuff == HAIR) matter *= mix(1.0, 1.0 / (1.0 + 5.0 * max(matter.g - 0.06, 0.0)), close);       // or white hair is one white patch
     if (vStuff == SKIN) matter *= mix(vec3(0.74, 0.72, 0.74), vec3(0.66, 0.65, 0.68), close);        // these were dark people, and the light of a portrait is bright
     if (vStuff != EYE && vStuff != SKIN) matter = mix(matter, settleSnow(matter, n.y, r.xz * 6.0 + r.y, 0.55), smoothstep(0.075, 0.105, length(r - CHIN - vec3(0.0, 0.085, 0.045))));       // none in the hood
 
