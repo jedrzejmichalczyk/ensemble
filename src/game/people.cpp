@@ -49,6 +49,8 @@ struct Memory {
     uint32_t doing = 0;
     float lie = 0, run = 0;                         // 0 upright .. 1 on the ground; 0 walking .. 1 running
     float phase = 0, yaw = 0, turning = 0, stroke = 0, breath = 0, seenAt = 0;
+    float hitAt = -9, fell = -9;                    // when they were last struck, and when they last fell to the ground
+    vec2 hitFrom{0};                                // ... and from where
     float pickedAt = -9, look = 0, nod = 0;         // when the player chose them; where the head is on its way to
     Footing foot[2];
     float still = 9;                                // seconds since they last walked
@@ -96,13 +98,22 @@ private:
     bool owns(Type t) const override { return isHuman(t) || t == Type::Grave; }
 
     void onEvent(const World&, const Event& e) override {
-        if (e.kind == Event::Strike || e.kind == Event::FishCaught || e.kind == Event::FishMissed) pending_.push_back(e);
+        if (e.kind == Event::Strike || e.kind == Event::FishCaught || e.kind == Event::FishMissed || e.kind == Event::Hit) pending_.push_back(e);
     }
 
     void begin(Ctx& c) override {
         if (c.view.lineUp) lineUp(c);
         torchLights_ = 0;
-        for (const Event& e : pending_) effects(c, e);
+        for (const Event& e : pending_) {
+            if (e.kind != Event::Hit) { effects(c, e); continue; }
+            const Entity *whom = c.w.find(e.target), *by = c.w.find(e.who);
+            const auto known = mem_.find(e.target.v);
+            if (!whom || !isHuman(whom->type) || known == mem_.end()) continue;
+            const vec2 at = flat2(whom->pos), from = by ? flat2(by->pos) - at : vec2(0);
+            known->second.hitAt = c.time, known->second.hitFrom = glm::length(from) > 0.01f ? glm::normalize(from) : vec2(0);
+            const vec3 wound(at.x + known->second.hitFrom.x * 0.22f, c.ground(at) + 0.85f, at.y + known->second.hitFrom.y * 0.22f);
+            burst(c, wound, 7, Drop, {0.46f, 0.06f, 0.03f, 0.9f}, 0.030f, 0.9f, 1.1f, 0.5f, 6, true);
+        }
         pending_.clear();
         fires_.clear();
         for (const Entity& b : c.w.entities())
@@ -632,6 +643,7 @@ private:
             m.shown.shaft = p.shaft, m.shown.edge = p.edge, m.shown.grip = m.shown.hand[R] + p.grip - p.hand[R];
         }
         m.has = m.fresh || posing_ >= 0 ? (logs || haunch ? 1.0f : 0.0f) : std::clamp(m.has + (logs || haunch ? c.dt / 0.42f : -c.dt / 0.34f), 0.0f, 1.0f);
+        if (m.fresh && lies) m.fell = c.time - 3;            // has been lying there for a while
         m.lie = m.fresh ? (lies ? 1.0f : 0.0f) : std::clamp(m.lie + (lies ? 1.0f : -1.0f) * c.dt / 0.55f, 0.0f, 1.0f);
         if (picked && c.view.orderAge < 1.0f && !dead_) {           // they answer
             const float t = c.view.orderAge;
@@ -644,6 +656,16 @@ private:
         if (!dead_ && c.dt > 0) for (float& eye : q.shut) eye = std::max(eye, blink(c.time, e.seed));
         q.gaze[0] += 0.45f * noise1(c.time * 1.4f, e.seed + 21), q.gaze[1] += 0.25f * noise1(c.time * 1.1f, e.seed + 22);
 
+        // A blow goes through the whole body: away from it, head and shoulders drawn in, and back within half a second.
+        if (const float since = c.time - m.hitAt; since < 0.7f && !lies && posing_ < 0) {
+            const float k = std::min(since / 0.045f, 1.0f) * std::exp(-6.5f * since), ahead = m.hitFrom.x * std::sin(m.yaw) + m.hitFrom.y * std::cos(m.yaw), side = m.hitFrom.x * std::cos(m.yaw) - m.hitFrom.y * std::sin(m.yaw);
+            q.lean -= 0.42f * ahead * k, q.roll -= 0.34f * side * k, q.twist -= 0.45f * side * k, q.nod += 0.30f * k, q.tilt -= 0.22f * side * k;
+            q.hips += vec3(-0.030f * side, -0.022f, -0.034f * ahead) * k;
+            for (int h = 0; h < 2; ++h) q.shrug[h] += 0.34f * k, q.shut[h] = std::max(q.shut[h], std::min(1.4f * k, 1.0f)), q.curl[h] = std::max(q.curl[h], k);
+            if (held == Held::None || held == Held::Basket) q.hand[R] = glm::mix(q.hand[R], vec3(-0.03f, 0.62f, 0.15f), std::min(1.0f, 1.1f * k));
+            q.jaw = std::max(q.jaw, 0.8f * k), q.frown += k, q.smile -= 0.6f * k;
+        }
+
         People::stand(m, q, here, scale, moving, changed, lies || m.lie > 0.02f || e.airborne || (posing_ >= 0 && moved < 1e-5f), c.dt);
         if (!lies && !wading && at.y > 0)                   // every foot finds its own ground
             for (int h = 0; h < 2; ++h) q.foot[h].y += std::clamp((c.ground(m.foot[h].at) - c.ground(here)) / scale / who.tall, -0.16f, 0.16f) * (1 - m.lie);
@@ -655,9 +677,19 @@ private:
             body = body * glm::translate(mat4(1), vec3(0, 0.35f, 0)) * glm::rotate(mat4(1), round, vec3(1, 0, 0.3f)) * glm::translate(mat4(1), vec3(0, -0.35f, 0));
         }
         if (m.lie > 0) {
-            const float k = smooth01(m.lie), side = e.seed & 1 ? 1.0f : -1.0f;
+            float k = smooth01(m.lie);
+            if (act == Act::Down) {                         // nobody lies down like that: the knees give, then it goes faster and faster
+                if (m.lie >= 1 && m.fell < -5) {
+                    m.fell = c.time;
+                    if (c.dt > 0) burst(c, at + vec3(0, 0.08f, 0), 10, Puff, {0.62f, 0.52f, 0.38f, 0.5f}, 0.09f, 0.8f, 0.25f, 0.7f, 0, false);
+                }
+                const float after = m.fell < -5 ? 9.0f : c.time - m.fell;
+                k = std::pow(m.lie, 2.6f) - 0.055f * std::exp(-7.0f * after) * std::abs(std::sin(after * 13));
+            } else m.fell = -9;
+            const float side = e.seed & 1 ? 1.0f : -1.0f;
             body = body * glm::translate(mat4(1), vec3(0.45f * side * k, (she || child ? 0.155f : 0.185f) * k, 0)) * glm::rotate(mat4(1), side * 1.50f * k, vec3(0, 0, 1));
         }
+        else m.fell = -9;
         who.tall = glm::mix(who.tall, 1.0f, smooth01(m.lie));
         const mat4 stand = glm::translate(body, q.root);
         const Hung hung = hang(q, who);

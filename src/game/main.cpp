@@ -58,7 +58,8 @@ Studio mode renders pictures without opening a window:
   --glide H        zoom to this height during the film
   --pan X,Y        ... and move to this place
   --follow         ... or stay with what --focus found (with --look: the one nearest to that place)
-  --speed F        time runs F times as fast in the film: 0.3 is slow motion, 20 shows the snow falling and the paths forming
+  --diary          instead of a picture: in which tick somebody throws, fights, falls or tells, and where, to know which --ticks to film
+  --speed F        time run F times as fast in the film: 0.3 is slow motion, 20 shows the snow falling and the paths forming
   --reveal         no fog of war
   --likeness I     only the portrait of the first of --focus, dressed up as sample person I
   --facing D       ... seen from D degrees further round
@@ -228,9 +229,17 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         scene.onEvents(world);
         hud.onTick(world);
         if (sounds) sounds->onEvents(world, cam);
+        if (args.has("--diary"))
+            for (const sim::Event& e : world.events()) {
+                using E = sim::Event;
+                const char* what = e.kind == E::Launch ? "throws" : e.kind == E::Hit ? "hits" : e.kind == E::Clash ? "clash" : e.kind == E::Downed ? "falls" : e.kind == E::Death ? "dies" : e.kind == E::Impaled ? "spitted" :
+                                   e.kind == E::Tale ? "tells" : e.kind == E::Gave ? "gives" : e.kind == E::Broke ? "runs" : e.kind == E::FishCaught ? "fish" : nullptr;
+                if (what) SDL_Log("tick %u %s %s at %.1f,%.1f", world.now(), what, sim::def(e.type).name, static_cast<double>(e.at.x.toFloat()), static_cast<double>(e.at.y.toFloat()));
+            }
         world.clearEvents();
     };
     for (int i = 0; i < static_cast<int>(args.number("--ticks", 0)); ++i) step();
+    if (args.has("--diary")) return 0;
 
     if (args.has("--wav")) sounds.emplace(mixer, 1);
     cam.height = static_cast<float>(args.number("--zoom", Camera{}.height));
