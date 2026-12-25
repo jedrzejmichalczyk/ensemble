@@ -241,6 +241,7 @@ void main() {
     }
     if (vStuff < PELT) albedo *= mix(0.80, 1.10, smoothstep(0.05, 1.00, r.y));        // painted lightest where one looks first: the face
     vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.40)) * P.look.w * mix(1.45, 1.0, close);      // small figures are lifted out of the dark ground
+    if (vStuff == SKIN) matter *= mix(vec3(1.0), vec3(0.66, 0.65, 0.68), close);        // these were dark people, and the light of a portrait is bright
     if (vStuff != EYE && vStuff != SKIN) matter = mix(matter, settleSnow(matter, n.y, r.xz * 6.0 + r.y, 0.55), smoothstep(0.075, 0.105, length(r - CHIN - vec3(0.0, 0.085, 0.045))));       // none in the hood
 
     // Light. Flesh lets some of it through, so its shadows are warm and their edges red.
