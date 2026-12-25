@@ -231,6 +231,11 @@ struct Hud::State {
     bool hasAlert = false, night = false, winter = false, clockKnown = false;
     vec2 alert{0};
     // hints, each gone once followed
+    std::vector<Id> were;                               // chosen a moment ago
+    bool again = false, told = false, inAnger = false;  // clicked once more, given an order, sent to fight
+    Id pestered;                                        // who has been clicked on over and over, how often and when last
+    int pesters = 0, wordsSaid = 0;
+    double pesteredAt = 0;
     bool knowsSelect = false, knowsOrder = false, knowsBuild = false;
 
     const Region* at(vec2 p) const {

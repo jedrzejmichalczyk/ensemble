@@ -1,6 +1,7 @@
 // How people hold themselves: every kind of work, every way to stand, and the walk. Numbers only; the skeleton makes a body of them.
 #pragma once
 #include "game/skeleton.h"
+#include "game/tongue.h"
 
 namespace game {
 
@@ -58,6 +59,8 @@ struct Mien {
     float sat, told;                    // seconds since they were chosen, and since they were last given an order
     float hurt;                         // 0..1
     bool hostile, asleep, down, sick, cold, grieving, afraid;
+    bool talks = false;
+    Mouth mouth{0, 0};                  // ... and what the lips are doing for it
 };
 constexpr float kQuarter = 0.52f;       // how far the trunk is turned
 Pose portray(const Stature& who, const Mien& m, float t, float breathe);

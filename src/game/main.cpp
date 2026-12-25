@@ -52,6 +52,8 @@ Studio mode renders pictures without opening a window:
   --frames N       save N pictures FILE-000.png, FILE-001.png ... 2 ticks apart
   --film           ... instead 30 pictures a second, smoothly, for making a video
   --wav FILE.wav   the sound that belongs to those pictures
+  --prod           ... in which somebody clicks on what --focus found, once a second
+  --blind          ... only the sound and none of the pictures, which is a hundred times faster
   --glide H        zoom to this height during the film
   --pan X,Y        ... and move to this place
   --follow         ... or stay with what --focus found (with --look: the one nearest to that place)
@@ -60,6 +62,8 @@ Studio mode renders pictures without opening a window:
   --likeness I     only the portrait of the first of --focus, dressed up as sample person I
   --facing D       ... seen from D degrees further round
   --each           ... and in the next picture the next one
+  --say WHAT       ... who says so, 30 pictures a second with --film: chosen, yes, fight, enough, sore, cold, sleepy, chat; --line N: which of those
+  --voices F.wav   nothing but everything they can say, one after another: men, women, children
   --as STATE       ... who is hurt, cold, sick, asleep, down, grieving or talking
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
@@ -164,6 +168,26 @@ int rehearse(const Args& args, uint64_t seed, glm::uvec2 size, Tableau which) {
         renderer.draw(list, ui, size, frames > 1 ? file.substr(0, file.rfind(".png")) + tail : file);
     }
     return 0;
+}
+
+constexpr const char* kSayNames[kSays] = {"chosen", "yes", "fight", "enough", "sore", "cold", "sleepy", "chat"};
+
+int recite(const Args& args) {              // everything there is to say
+    engine::Mixer mixer;
+    const Voices voices = buildVoices(mixer);
+    std::vector<float> track;
+    const auto run = [&](float seconds) {
+        const int n = static_cast<int>(seconds * engine::kSampleRate);
+        track.resize(track.size() + static_cast<size_t>(n) * 2);
+        mixer.mix(track.data() + track.size() - static_cast<size_t>(n) * 2, n);
+    };
+    mixer.setVolume(1), run(0.5f);
+    for (const auto& throat : voices)
+        for (int s = 0; s < kSays; ++s)
+            for (size_t i = 0; i < throat[static_cast<size_t>(s)].size(); ++i) mixer.play(throat[static_cast<size_t>(s)][i], {.gain = 0.7f, .echo = 0.10f}), run(lasts(phraseOf(static_cast<Say>(s), static_cast<int>(i))) + 0.35f);
+    if (engine::saveWav(args.text("--voices"), track)) return 0;
+    SDL_Log("cannot write %s", args.text("--voices").c_str());
+    return 1;
 }
 
 int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
@@ -282,7 +306,9 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
             view.orderAge = as == "talking" ? static_cast<float>(i) / static_cast<float>(frames) * 1.5f + 0.05f : 99.0f, view.orderHostile = args.has("--hostile");
             const std::vector<sim::Id> none;
             if (each && i) ++who;
-            for (int k = i && !each ? 6 : 40; k > 0; --k) likeness.paint(world, scene, list, view, star, size, none, 1, static_cast<float>(args.number("--speed", 1)) / 12);
+            for (int s = 0; s < kSays; ++s)
+                if (args.text("--say") == kSayNames[s]) view.words = {star.v, static_cast<Say>(s), static_cast<int>(args.number("--line", 0)), 1, args.has("--film") ? static_cast<float>(i) / 30 : 0.15f};
+            for (int k = !i || each ? 40 : args.has("--film") ? 1 : 6; k > 0; --k) likeness.paint(world, scene, list, view, star, size, none, 1, static_cast<float>(args.number("--speed", 1)) / (args.has("--film") && i ? 30.0f : 12.0f));
             ui.begin(size, static_cast<float>(size.y) / 226);
             ui.likeness({0, 0}, size, -1, glm::ivec2(size));
             char tail[16];
@@ -320,6 +346,24 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
             }
             scene.build(world, cam, view, alpha, static_cast<float>(std::min(speed, 3.0) / 30), list);
         } else if (i) for (int k = 0; k < 2; ++k) { step(); scene.build(world, cam, view, 1, 0.05f, list); }
+        if (film && args.has("--prod")) {
+            const sim::Entity* e = world.find(star);
+            for (const uint32_t what : {SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+                if (i % 30 != 15 || !e) break;
+                const glm::vec2 spot(e->pos.x.toFloat(), e->pos.y.toFloat()), at = cam.toScreen({spot.x, scene.height(world, spot) + 0.7f, spot.y});
+                SDL_Event click{};
+                click.type = what;
+                if (what == SDL_EVENT_MOUSE_MOTION) click.motion.x = at.x, click.motion.y = at.y, click.motion.xrel = 9;
+                else click.button.x = at.x, click.button.y = at.y, click.button.button = SDL_BUTTON_LEFT, click.button.clicks = 1;
+                hud.onEvent(click, world, scene, cam);
+            }
+            hud.update(world, scene, cam, 1 / 30.0f);
+            view.words = hud.view().words, view.selected = hud.view().selected;
+            if (hud.takeWords()) {
+                SDL_Log("%.1f s: %s, line %d", static_cast<double>(i) / 30, kSayNames[static_cast<int>(view.words.say)], view.words.which);
+                if (sounds) sounds->speak(world, view.words, view.selected);
+            }
+        }
         if (sounds) {
             const float dt = film ? 1 / 30.0f : 0.1f;
             sounds->update(world, cam, dt, false);
@@ -327,6 +371,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
             track.resize(track.size() + static_cast<size_t>(n) * 2);
             mixer.mix(track.data() + track.size() - static_cast<size_t>(n) * 2, n);
         }
+        if (args.has("--blind")) continue;
         cam.lift += (scene.level(world, cam.target) - cam.lift) * 0.12f;
         renderer.updateMaps(world, 1, view.revealAll);
         if (!film) scene.build(world, cam, view, 1, 0, list);
@@ -546,7 +591,8 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
 
                 owed += hud.paused || show.on() ? 0 : dt * hud.pace();
                 const std::vector<sim::Command> orders = hud.takeCommands();
-                if (!orders.empty()) sounds.tap();
+                if (hud.takeWords()) sounds.speak(world, hud.view().words, hud.view().selected);
+                else if (!orders.empty()) sounds.tap();
                 for (const sim::Command& c : orders) world.apply(c);
                 for (int n = 0; owed >= tick; owed -= tick) {
                     if (++n > 14) { owed = 0; break; }  // slow machine: slow the game down rather than spiral
@@ -646,6 +692,7 @@ int main(int argc, char** argv) {
     SDL_SetAppMetadata("Ensemble", "0.1.0", "ensemble.rts");
     const uint64_t seed = args.has("--seed") ? static_cast<uint64_t>(args.number("--seed", 1)) : args.has("--shot") ? 1 : SDL_GetPerformanceCounter();
     const glm::vec2 s = args.pair("--size", 'x', {1600, 900});
+    if (args.has("--voices")) return recite(args);
     if (args.has("--shot") && !SDL_getenv("SDL_VIDEODRIVER")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen,x11,wayland,cocoa,windows");
     SDL_SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) engine::fail("SDL could not start.");

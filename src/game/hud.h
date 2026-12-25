@@ -24,6 +24,7 @@ public:
     void draw(engine::Ui& ui, const sim::World& w, const Camera& cam);
 
     std::vector<sim::Command> takeCommands() { return std::exchange(commands_, {}); }
+    bool takeWords() { return std::exchange(spoke_, false); }               // somebody has just begun to say view().words
     const ViewState& view() const { return view_; }
     void select(std::vector<sim::Id> ids) { view_.selected = std::move(ids); }
 
@@ -107,6 +108,8 @@ private:
     std::vector<sim::Id> groups_[10];
     glm::vec2 mouse_{0}, dragFrom_{0};
     bool dragging_ = false, attackMove_ = false, torch_ = false;   // choosing where to march, or where to lay the fire
+    void speak(const sim::World& w, float dt);                              // the chosen answer
+    bool spoke_ = false;
     struct State;                           // free for hud.cpp to use as it likes
     std::shared_ptr<State> state_;
 };

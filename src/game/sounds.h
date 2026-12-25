@@ -1,7 +1,9 @@
 // Every sound in the game is synthesised here at start-up. There are no recordings.
 #pragma once
 #include <array>
+#include <vector>
 #include "engine/audio.h"
+#include "game/tongue.h"
 
 namespace game {
 
@@ -16,6 +18,9 @@ enum class S {
 };
 
 std::array<int, static_cast<size_t>(S::Count)> buildSounds(engine::Mixer& mixer);  // S -> the mixer's number
+// What a man, a woman and a child say: the mixer's numbers, by throat and by Say, one for each phrase in tongue.cpp.
+using Voices = std::array<std::array<std::vector<int>, kSays>, 3>;
+Voices buildVoices(engine::Mixer& mixer);
 constexpr float kFluteHz = 440;     // the note of S::Flute at pitch 1
 
 }  // namespace game

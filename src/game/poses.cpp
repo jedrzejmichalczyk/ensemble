@@ -734,21 +734,23 @@ Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
 
     const bool well = !m.asleep && !m.down && !m.sick && !m.grieving && !m.afraid && m.hurt < 0.6f && !m.cold;
     const float since = std::min(m.told, m.sat);
+    vec3 touch(0);                              // where the left hand is on the face, as it was sculpted: the head may move under it
+    float touches = 0;
     if (well && since > 2.6f) {                 // now and then something crosses their mind, or itches
         constexpr float kBeat = 5.5f;
         const float beat = (t + roll(9) * kBeat) / kBeat, k = std::floor(beat), u = (beat - k) * kBeat;
         const float pick = engine::hash01(m.seed * 7u + static_cast<uint32_t>(static_cast<int>(k)) * 29u), on = ramp(u, 0.3f, 0.9f) * (1 - ramp(u, 3.4f, 4.3f)) * ramp(since, 2.6f, 3.6f);
         const float side = engine::hash01(static_cast<uint32_t>(static_cast<int>(k)) * 17u + m.seed) < 0.5f ? -1.0f : 1.0f;
-        const auto reach = [&](int h, vec3 to, float curl, vec3 thumb, float elbow) {
-            p.hand[h] = glm::mix(p.hand[h], to, on) + vec3(0, 0, 0.10f * std::sin(on * kPi)), p.curl[h] = glm::mix(p.curl[h], curl, on), p.thumb[h] = thumb * on, p.elbow[h] = glm::mix(p.elbow[h], elbow, on);
+        const auto reach = [&](vec3 to, float curl, vec3 thumb, float elbow) {
+            touch = to, touches = on, p.curl[L] = glm::mix(p.curl[L], curl, on), p.thumb[L] = thumb * on, p.elbow[L] = glm::mix(p.elbow[L], elbow, on);
         };
         if (m.child && pick < 0.35f) p.tilt += 0.24f * side * on, p.smile += 0.9f * on, p.wonder += 0.5f * on;                                          // a grin
         else if (pick < 0.30f) p.look += (side > 0 ? 0.42f : -0.62f) * on, p.gaze[0] += side * 0.7f * on, p.nod -= 0.04f * on, p.shut[R] = p.shut[L] = 0.18f * on, p.frown += 0.25f * on;   // something moved over there
         else if (pick < 0.44f) p.nod -= 0.15f * on, p.lean -= 0.05f * on, p.smile += 0.75f * on, p.tilt -= 0.07f * on, p.shut[R] = p.shut[L] = 0.22f * on;                        // chin up: that went well
         else if (pick < 0.58f) {                // a hand to the beard, or to the hair
             const float rub = std::sin(t * 5.0f) * 0.010f;
-            if (m.man || m.old) reach(L, {0.040f, 0.868f + rub, 0.138f}, 0.50f, {-0.5f, 1, 0}, -0.10f), p.nod += 0.05f * on, p.gaze[1] += 0.5f * on, p.frown += 0.35f * on;
-            else reach(L, {0.088f, 0.930f + rub, 0.055f}, 0.15f, {0, 0.4f, -1}, 0.35f), p.tilt -= 0.12f * on, p.smile += 0.5f * on, p.gaze[0] -= 0.4f * on;
+            if (m.man) reach({0.022f, 0.915f + rub, 0.118f}, 0.50f, {-0.5f, 1, 0}, -0.10f), p.nod += 0.05f * on, p.gaze[1] += 0.5f * on, p.frown += 0.35f * on;
+            else reach({0.094f, 1.000f + rub, 0.034f}, 0.15f, {0, 0.4f, -1}, 0.35f), p.tilt -= 0.12f * on, p.smile += 0.5f * on, p.gaze[0] -= 0.4f * on;
         } else if (pick < 0.70f) p.gaze[1] += 0.8f * on, p.nod -= 0.17f * on, p.wonder += 0.7f * on, p.jaw += 0.06f * on;                                     // what the clouds are up to
         else if (pick < 0.80f) {                // the neck is stiff
             const float round = u * 2.0f;
@@ -768,12 +770,22 @@ Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
     if (!m.asleep && !m.down) {
         if (const float k = swell(m.sat, 0.0f, 1.5f); k > 0) p.wonder += 0.7f * k, p.nod += 0.13f * std::sin(std::clamp(m.sat - 0.15f, 0.0f, 0.55f) / 0.55f * kTau) - 0.03f * k, p.smile += (m.grieving ? 0.0f : 0.45f) * k, p.lean += 0.03f * k;
         if (m.told < 1.7f) {
-            const float u = m.told, on = ramp(u, 0, 0.1f) * (1 - ramp(u, 1.25f, 1.6f)), word = std::abs(std::sin(u * 15.0f + roll(5) * 6) * std::sin(u * 6.1f + 0.6f));
-            p.jaw = std::max(p.jaw, 0.62f * word * on), p.nod += (0.10f * std::sin(u * 7.5f) - 0.03f) * on, p.tilt += 0.05f * std::sin(u * 4.3f) * on;
+            const float u = m.told, on = ramp(u, 0, 0.1f) * (1 - ramp(u, 1.25f, 1.6f));
+            p.nod += (0.10f * std::sin(u * 7.5f) - 0.03f) * on, p.tilt += 0.05f * std::sin(u * 4.3f) * on;
             p.look += (kQuarter - p.look) * on * 0.6f, p.gaze[0] *= 1 - on, p.gaze[1] *= 1 - on;
             if (m.hostile) p.frown += 0.9f * on, p.smile -= 0.4f * on, p.jaw += 0.10f * on, p.lean += 0.06f * on, p.effort = 0.6f * on;
             else p.wonder += 0.45f * on * (0.5f + 0.5f * std::sin(u * 6)), p.smile += 0.3f * on;
         }
+    }
+    if (m.talks || m.mouth.open > 0.01f) {      // the lips go with the sound, the head goes with the weight of the words, and on the loud ones the brows go up
+        const float open = m.mouth.open;
+        p.jaw = m.asleep ? 0.05f + 0.25f * open : 0.05f + 0.72f * open;
+        p.smile = std::clamp(p.smile * 0.45f + 0.80f * m.mouth.wide, -1.0f, 0.85f);
+        if (!m.asleep && !m.down) p.wonder += (m.hostile ? 0.0f : 0.40f) * open, p.nod -= 0.050f * open, p.look += (kQuarter - p.look) * 0.35f, p.lean += 0.02f * open;
+    }
+    if (touches > 0) {
+        const vec3 at = vec3(hang(p, who).bone[Head] * glm::vec4(touch - restOf(who.build).skull, 1));
+        p.hand[L] = glm::mix(p.hand[L], vec3(at.x, at.y / who.tall, at.z), touches) + vec3(0, 0, 0.10f * std::sin(touches * kPi));
     }
     return p;
 }

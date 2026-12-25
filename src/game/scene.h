@@ -7,6 +7,7 @@
 #include "game/camera.h"
 #include "game/frame.h"
 #include "game/models.h"
+#include "game/tongue.h"
 #include "sim/world.h"
 
 namespace game {
@@ -50,6 +51,10 @@ struct Ghost {                          // building being placed
     bool allowed = false;
 };
 
+// Who somebody is follows from their number: nothing in the rules asks for it, but it shows and it sounds.
+bool elder(const sim::Entity& e, bool child);
+bool woman(const sim::Entity& e);
+
 constexpr float kBigness = 1.42f;       // people are drawn larger than life, so that they read first
 
 struct ViewState {                      // what the player is doing, for markers
@@ -60,6 +65,7 @@ struct ViewState {                      // what the player is doing, for markers
     glm::vec3 orderAt{0};               // last right click
     float orderAge = 99;                // seconds since then
     bool orderHostile = false;
+    Speech words;                        // what one of the chosen is saying
     float sat = 99;                     // portraits: seconds since they were chosen
     struct Portrait { float yaw = 0, pitch = 0, height = 0, lift = 0; } portrait;  // studio: a free camera, low and close, when height > 0
     int lineUpOnly = -1;                // ... and which one of them alone, 0..7
