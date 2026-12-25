@@ -150,6 +150,9 @@ In a portrait the mouth and the lids are real: teeth and a tongue behind lips th
 `tongue.cpp` has what people say when they are chosen or sent somewhere: phrases of invented syllables. The same syllables make the sound (`sounds.cpp`) and move the
 lips. A new phrase is a line there.
 
+`pointer.cpp` paints the pointer of the mouse, a flint knife. `Hud::pointing()` says what a click would do: plain over the land, honey-coloured over one's own,
+its tip in green over something to gather and in red over somebody to go for, and three arrowheads while one chooses where to march.
+
 ### Beasts and things
 
 `creature.cpp` sculpts the five beasts the way `figure.cpp` does people: masses over a skeleton, a coat of clumps, horns and tusks. `beasts.cpp`
@@ -215,12 +218,13 @@ ensemble --shot cold.png --focus Hearth --ticks 60 --reveal --no-hud --lineup 4 
 ensemble --shot face.png --focus Hearth --ticks 4300 --reveal --no-hud --lineup 3 --only 1 --zoom 6 --portrait 62,3 --frame 0.86,0.92 --size 1200x1500
 ```
 
-Portraits can be had by themselves, in any state and saying anything, and all voices as one recording:
+Portraits can be had by themselves, in any state and saying anything, all voices as one recording, and the pointers of the mouse as one sheet:
 
 ```
 ensemble --shot hurt.png --focus Hunter --ticks 300 --size 620x700 --likeness 4 --as hurt
 ensemble --shot says.png --focus Hunter --ticks 300 --size 300x340 --likeness 5 --say chosen --line 1 --film --frames 40
 ensemble --voices voices.wav
+ensemble --pointers pointers.png
 ```
 
 To film something that happens by itself, first ask when and where: `--diary --both --ticks 12000` lists who throws, fights, falls and tells. Then

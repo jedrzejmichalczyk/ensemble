@@ -213,7 +213,7 @@ live must reach it. Most groups do not.
 | | |
 |---|---|
 | Left click, drag, double click | choose people |
-| Right click (Ctrl + click on a Mac) | go, gather, hunt, help, build |
+| Right click (Ctrl + click on a Mac) | go, gather, hunt, help, build: the tip of the pointer turns green where there is something to gather, red where there is somebody to go for |
 | B | build |
 | A, F, S, R | attack-move, set fire, stop, rest |
 | Arrows, screen edge, middle drag, wheel | camera |

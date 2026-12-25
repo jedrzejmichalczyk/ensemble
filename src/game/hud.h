@@ -9,6 +9,7 @@
 #include <vector>
 #include "engine/ui.h"
 #include "game/camera.h"
+#include "game/pointer.h"
 #include "game/scene.h"
 #include "sim/world.h"
 
@@ -26,6 +27,7 @@ public:
     std::vector<sim::Command> takeCommands() { return std::exchange(commands_, {}); }
     bool takeWords() { return std::exchange(spoke_, false); }               // somebody has just begun to say view().words
     const ViewState& view() const { return view_; }
+    Pointing pointing(const sim::World& w) const;                           // what a click would do where the mouse is
     void select(std::vector<sim::Id> ids) { view_.selected = std::move(ids); }
 
     bool paused = false;

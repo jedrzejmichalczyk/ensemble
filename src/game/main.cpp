@@ -16,6 +16,7 @@
 #include "game/hud.h"
 #include "game/likeness.h"
 #include "game/parts.h"
+#include "game/pointer.h"
 #include "game/renderer.h"
 #include "game/scene.h"
 #include "game/score.h"
@@ -66,6 +67,7 @@ Studio mode renders pictures without opening a window:
   --each           ... and in the next picture the next one
   --say WHAT       ... who says so, 30 pictures a second with --film: chosen, yes, fight, enough, sore, cold, sleepy, chat; --line N: which of those
   --voices F.wav   nothing but everything they can say, one after another: men, women, children
+  --pointers F.png nothing but the pointers of the mouse, as they are and enlarged, on snow and at night
   --as STATE       ... who is hurt, cold, sick, asleep, down, grieving or talking
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
@@ -517,6 +519,32 @@ void unpackView(const std::vector<uint8_t>& in, Camera& cam) {
     cam.height = glm::clamp(number(8), Camera::kNear, Camera::kFar);
 }
 
+int showPointers(const Args& args) {
+    constexpr int kSize = 40, kLarge = 6, kCell = kSize * kLarge, kAll = static_cast<int>(Pointing::Count);
+    const int wide = kCell * kAll, high = (kCell + kSize * 2) * 2;
+    std::vector<uint8_t> sheet(static_cast<size_t>(wide * high * 4), 255);
+    auto put = [&](const std::vector<uint8_t>& from, int size, glm::ivec2 at, int times, glm::vec3 ground) {
+        for (int y = 0; y < size * times; ++y)
+            for (int x = 0; x < size * times; ++x) {
+                const uint8_t* p = &from[static_cast<size_t>((y / times * size + x / times) * 4)];
+                for (int i = 0; i < 3; ++i) sheet[static_cast<size_t>(((at.y + y) * wide + at.x + x) * 4 + i)] = static_cast<uint8_t>(glm::mix(ground[i], static_cast<float>(p[i]), static_cast<float>(p[3]) / 255));
+            }
+    };
+    for (int half = 0; half < 2; ++half)
+        for (int i = 0; i < kAll; ++i) {
+            const glm::vec3 ground = half ? glm::vec3(214, 220, 228) : glm::vec3(28, 34, 30);
+            const std::vector<uint8_t> nothing(static_cast<size_t>(kSize * kSize * 4), 0), small = paintPointer(static_cast<Pointing>(i), kSize), large = paintPointer(static_cast<Pointing>(i), kSize * 2);
+            const int top = half * high / 2;
+            put(large, kSize * 2, {i * kCell, top}, kLarge / 2, ground);
+            for (int k = 0; k < kLarge; ++k) put(k == 1 ? small : nothing, kSize, {i * kCell + k * kSize, top + kCell}, 1, ground), put(nothing, kSize, {i * kCell + k * kSize, top + kCell + kSize}, 1, ground);
+            put(large, kSize * 2, {i * kCell + kSize * 3, top + kCell}, 1, ground);
+        }
+    const std::string where = args.text("--pointers");
+    if (engine::savePng(where, static_cast<uint32_t>(wide), static_cast<uint32_t>(high), sheet.data())) return 0;
+    SDL_Log("cannot write %s", where.c_str());
+    return 1;
+}
+
 int play(const Args& args, uint64_t seed, glm::uvec2 size) {
     SDL_Window* window = SDL_CreateWindow("Ensemble", static_cast<int>(size.x), static_cast<int>(size.y),
                                           SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
@@ -546,6 +574,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
         sim::Land land = landOf(args);
         Shelf::Choices choices = shelf.choices();
         Show show(models);
+        Pointer pointer;
         const bool scenes = !stopAfter || args.has("--scenes");
         bool introduce = false;             // a new valley deserves a first look
 
@@ -608,6 +637,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 }
                 if (hidden) keepLeft();                     // the page may be closing
                 hud.update(world, scene, cam, static_cast<float>(dt));
+                pointer.show(show.on() ? Pointing::Plain : hud.pointing(world));
                 cam.lift += (scene.level(world, cam.target) - cam.lift) * std::min(1.0f, static_cast<float>(dt) * 5);
                 begun |= !hud.onTitle();
                 mixer.setVolume(hud.sound && !hidden ? 0.8f : 0.0f);
@@ -718,6 +748,7 @@ int main(int argc, char** argv) {
     const uint64_t seed = args.has("--seed") ? static_cast<uint64_t>(args.number("--seed", 1)) : args.has("--shot") ? 1 : SDL_GetPerformanceCounter();
     const glm::vec2 s = args.pair("--size", 'x', {1600, 900});
     if (args.has("--voices")) return recite(args);
+    if (args.has("--pointers")) return showPointers(args);
     if (args.has("--shot") && !SDL_getenv("SDL_VIDEODRIVER")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen,x11,wayland,cocoa,windows");
     SDL_SetHint(SDL_HINT_MAC_CTRL_CLICK_EMULATE_RIGHT_CLICK, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) engine::fail("SDL could not start.");

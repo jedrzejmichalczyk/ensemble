@@ -434,6 +434,17 @@ void Hud::rightDown(const World& w, const Scene& scene, const Camera& cam) {
     view_.orderAge = 0;
 }
 
+Pointing Hud::pointing(const World& w) const {
+    if (state_->modal() || state_->at(mouse_)) return Pointing::Plain;
+    if (attackMove_) return Pointing::Aim;
+    const Entity* e = state_->placing == Type::None ? w.find(view_.hovered) : nullptr;
+    if (!e) return Pointing::Plain;
+    if (e->owner == me_) return Pointing::Own;
+    if (myPeople(w).empty()) return Pointing::Plain;
+    if (e->owner || isAnimal(e->type)) return Pointing::Strike;
+    return isResource(e->type) || e->type == Type::Carcass ? Pointing::Take : Pointing::Plain;
+}
+
 void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& scene, Camera& cam) {
     State& st = *state_;
     if (st.help) { st.help = false; paused = st.pauseMenu || st.title; return; }
