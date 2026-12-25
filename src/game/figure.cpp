@@ -622,6 +622,24 @@ void leggings(Work& w, Build build) {
 
 Tailor shirtFor(Build b) { return {b, 0.0080f, b == Build::Child ? 0.350f : b == Build::Woman ? 0.300f : 0.365f, b == Build::Woman ? 0.040f : 0.034f, -0.004f}; }
 
+// Along the seam of a sleeve, from the shoulder to the cuff: it swings with every move of the arm.
+void sleeveFringe(Work& w, const Tailor& t) {
+    const Rest& r = t.r;
+    for (float side : {-1.0f, 1.0f})
+        for (int i = 0, many = w.close ? 34 : 13; i < many; ++i) {
+            const float k = (static_cast<float>(i) + 0.5f) / static_cast<float>(many) * 1.62f;                 // 0 at the shoulder, 1 at the elbow
+            const vec3 mid = k < 1 ? glm::mix(r.shoulder, r.elbow, 0.22f + 0.78f * k) : glm::mix(r.elbow, r.palm, k - 1);
+            const vec3 along = glm::normalize(k < 1 ? r.elbow - r.shoulder : r.palm - r.elbow);
+            vec3 out(0.45f, 0, -1);
+            out = glm::normalize(out - along * glm::dot(out, along));
+            vec3 p = mid + out * 0.07f;
+            for (int j = 0; j < 8; ++j) p -= out * (t.flesh.dist(p) - t.ease);
+            const auto mirror = [&](vec3 v) { return vec3(v.x * side, v.y, v.z); };
+            const int upper = side > 0 ? ArmL : ArmR, fore = side > 0 ? ForeL : ForeR;
+            fringe(w, mirror(p - out * 0.003f), mirror(glm::normalize(out * 0.75f + along * 0.65f)), 0.036f, static_cast<uint32_t>(i) * 13 + 1700, on(k < 1 ? upper : fore, k < 1 ? upper : fore, 1, Stuff::Hide, 0.2f), vec3(0.74f, 0.62f, 0.52f));
+        }
+}
+
 void shirt(Work& w, Build build) {
     const Tailor t = shirtFor(build);
     const float cell = w.cell(), roomy = w.tiny ? 0.003f : 0.0f;
@@ -636,8 +654,10 @@ void shirt(Work& w, Build build) {
         },
         [&](vec3 p, vec3 n, Paint& a) {
             t.bones(p, a), a.stuff = static_cast<int>(Stuff::Hide), a.ink = 0.8f;
-            const float low = t.sleeve(p) ? step01(0.2f, 0.9f, t.reach(p)) * 0.7f : t.fall(p);
-            a.color = glm::mix(vec3(1.06f, 1.04f, 1.0f), vec3(0.76f, 0.68f, 0.61f), low * low) * (n.y < -0.85f ? 0.35f : 1.0f);
+            // the sleeves are of a browner hide, or an arm in front of the breast would not be seen
+            const bool set = std::abs(p.x) > (p.y > 0.785f ? t.r.shoulder.x - 0.012f + 0.10f * (p.y - 0.80f) : armpit(p.y, t.r, of(build).limb));
+            const float low = set ? step01(0.0f, 0.9f, t.reach(p)) : t.fall(p);
+            a.color = (set ? glm::mix(vec3(0.54f, 0.47f, 0.43f), vec3(0.44f, 0.38f, 0.35f), low) : glm::mix(vec3(1.06f, 1.04f, 1.0f), vec3(0.76f, 0.68f, 0.61f), low * low)) * (n.y < -0.85f && !set ? 0.35f : 1.0f);
         });
     // a yoke, cuffs and a border at the hem rubbed with the tribe's ochre
     const vec3 lo = t.lo(), hi = t.hi();
@@ -654,6 +674,7 @@ void shirt(Work& w, Build build) {
         strand(w, {{-x - 0.010f, 0.620f, 0.028f}, {-x - 0.012f, 0.580f, 0.026f}}, 0.0080f, 0.9f, {-1, 0, 0}, vec3(1), vec3(0.8f), on(Pelvis, ThighR, 0.6f, Stuff::Bone), 1);
     }
     if (w.tiny) return;
+    sleeveFringe(w, t);
     for (int i = 0, many = w.close ? 120 : 44; i < many; ++i) {
         const float a = 2 * kPi * (static_cast<float>(i) + 0.5f) / static_cast<float>(many);
         vec3 p(std::cos(a) * 0.24f, 0, std::sin(a) * 0.24f);
