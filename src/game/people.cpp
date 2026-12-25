@@ -3,6 +3,7 @@
 #include <bit>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <string_view>
 #include <unordered_map>
 #include "game/parts.h"
@@ -51,6 +52,8 @@ struct Memory {
     float pickedAt = -9, look = 0, nod = 0;         // when the player chose them; where the head is on its way to
     Footing foot[2];
     float still = 9;                                // seconds since they last walked
+    float has = 0;                                  // a load: 0 on the ground .. 1 on the shoulder
+    M load{};                                       // ... and what it is, for the moment it takes to put it down
     vec2 cape[3]{};                                 // each a spring: where it is and how fast it moves
     vec2 last{0};
     bool fresh = true, picked = false;
@@ -621,6 +624,7 @@ private:
         if (held != Held::None && !m.fresh && (m.doing >> 8 & 15) != static_cast<uint32_t>(held)) {     // a tool taken up is in the hand at once
             m.shown.shaft = p.shaft, m.shown.edge = p.edge, m.shown.grip = m.shown.hand[R] + p.grip - p.hand[R];
         }
+        m.has = m.fresh || posing_ >= 0 ? (logs || haunch ? 1.0f : 0.0f) : std::clamp(m.has + (logs || haunch ? c.dt / 0.42f : -c.dt / 0.34f), 0.0f, 1.0f);
         m.lie = m.fresh ? (lies ? 1.0f : 0.0f) : std::clamp(m.lie + (lies ? 1.0f : -1.0f) * c.dt / 0.55f, 0.0f, 1.0f);
         if (picked && c.view.orderAge < 1.0f && !dead_) {           // they answer
             const float t = c.view.orderAge;
@@ -689,8 +693,17 @@ private:
             if (c.dt > 0 && Effects::random() < c.dt * 14)
                 burst(c, apply(stand, tip), 1, Drop, {0.82f, 0.9f, 0.9f, 0.9f}, 0.022f, 0.25f, 0.2f, 0.45f, 5, false);
         }
-        if (logs) add(M::LogBundle, on(ClavR) * shift({-0.135f, 1.030f, 0.020f}) * euler(0.10f, -0.10f, 0) * big(1.15f), plain);
-        if (haunch) add(M::MeatHaunch, on(Chest) * frameAt({-0.115f, 0.930f, -0.110f}, {0.62f, -1, -0.10f}, {0, 0, -1}) * big(1.55f), plain);
+        // What goes on the shoulder is swung up there from the ground, and let down again.
+        if (logs || haunch) m.load = logs ? M::LogBundle : M::MeatHaunch;
+        if (m.has > 0 && !lies) {
+            const bool wood = m.load == M::LogBundle, takes = logs || haunch;
+            const mat4 there = wood ? on(ClavR) * shift({-0.135f, 1.030f, 0.020f}) * euler(0.10f, -0.10f, 0) : on(Chest) * frameAt({-0.115f, 0.930f, -0.110f}, {0.62f, -1, -0.10f}, {0, 0, -1});
+            const mat4 low = shift({-0.06f, takes ? 0.24f : 0.09f, 0.38f}) * euler(0, 0.5f, 0);
+            const float k = takes ? smooth01(m.has) : m.has * (2 - m.has), swing = std::sin(k * kPi);
+            const vec3 way = glm::mix(vec3(low[3]), vec3(there[3]), k) + vec3(-0.10f, takes ? 0.10f : 0.04f, 0.10f) * swing;
+            add(m.load, shift(way) * glm::mat4_cast(glm::slerp(glm::quat_cast(glm::mat3(low)), glm::quat_cast(glm::mat3(there)), k)) * big((wood ? 1.15f : 1.55f) * glm::mix(takes ? 0.7f : 1.0f, 1.0f, k)), plain);
+            if (!takes && m.has <= c.dt / 0.34f && c.dt > 0) burst(c, apply(stand, vec3(low[3])), 5, Puff, {0.62f, 0.52f, 0.38f, 0.45f}, 0.07f, 0.4f, 0.2f, 0.6f, 0, false);
+        }
         if (load && e.cargoFrom == Type::Shoal)
             for (int i = 0; i < (load > 5 ? 2 : 1); ++i)
                 add(M::FishInHand, frameAt(inHand(R) + vec3(-0.035f * static_cast<float>(i), -0.02f, 0.02f * static_cast<float>(i)),
