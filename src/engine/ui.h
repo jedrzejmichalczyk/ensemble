@@ -41,8 +41,7 @@ public:
 
     const std::vector<UiVertex>& vertices() const { return verts_; }
     const Texture& atlas() const { return atlas_; }     // R8, fonts
-    const Texture& glyphs() const { return glyphs_; }   // R8, 8x8 cells, also painted on the cave wall
-    static constexpr int kGlyphColumns = 8;
+    const Texture& glyphs() const { return glyphs_; }   // R8, also painted on the cave wall
     // All portraits lie on one sheet, twice as wide as high: the large one on the left half, on the right small faces.
     static constexpr int kSheet = 1024, kFace = 128, kFaces = kSheet / kFace;
 

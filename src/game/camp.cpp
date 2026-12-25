@@ -1,6 +1,6 @@
 // The camp: buildings and building sites, the fire that keeps everyone alive, its smoke and light,
 // and the weather that falls on all of it. The shapes are made in dwellings.cpp.
-#include "game/parts.h"
+#include "game/earthworks.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
@@ -130,7 +130,8 @@ class Camp : public Part {
 
     void onEvent(const World& w, const Event& e) override {
         const bool site = e.kind == Event::Placed || e.kind == Event::Built;
-        if (site || (e.kind == Event::Death && isBuilding(e.type) && e.type != Type::Cave)) pending_.push_back({e, w.now()});
+        const bool gone = (e.kind == Event::Death && isBuilding(e.type) && e.type != Type::Cave) || e.kind == Event::Breached || e.kind == Event::Pitfall;
+        if (site || gone) pending_.push_back({e, w.now()});
     }
 
     void begin(Ctx& c) override {
@@ -138,6 +139,7 @@ class Camp : public Part {
             if (c.w.now() - tick < kTicksPerSecond) happen(c, e);   // studio runs skip hours; old news is no news
         pending_.clear();
         std::erase_if(builtAt_, [&](const auto& kv) { return c.time - kv.second > 2; });
+        works_.begin(c);
         fires(c);
         wildfire(c);
         ruins(c);
@@ -146,6 +148,7 @@ class Camp : public Part {
     }
 
     void draw(Ctx& c, const Entity& e, vec3 at, float) override {   // buildings always face the eye, not their random heading
+        if (Earthworks::owns(e.type)) { works_.draw(c, e, at); return; }
         const Def& d = def(e.type);
         const float size = static_cast<float>(d.footprint), h = height(e.type);
         const vec4 tint(tribeColor(e.owner), 1);
@@ -155,9 +158,10 @@ class Camp : public Part {
         c.out.decals.push_back({at + vec3(0, 0.03f, 0), size * (e.type == Type::Campfire ? 0.6f : 0.72f), {0.07f, 0.045f, 0.03f, 0.5f}, Shadow, 0, 0, 1});
 
         if (!e.built()) {
-            const float done = static_cast<float>(e.progress) / static_cast<float>(d.makeTicks);
+            const float done = std::max(static_cast<float>(e.progress) / static_cast<float>(d.makeTicks), 0.0f);    // below 0 while the ground is still being levelled
             // trodden earth, then poles, then the thing itself grows up inside them
             c.out.decals.push_back({at + vec3(0, 0.035f, 0), size * 0.55f, {0.36f, 0.27f, 0.17f, 0.75f}, Shadow, 0, 0, 1});
+            if (e.progress < 0) return;
             c.out.add(M::Scaffold, instance(glm::scale(base, vec3(size * 0.94f, std::max(h * 0.85f, 0.5f), size * 0.94f)), tint, params));
             params.z = at.y + 0.08f + h * done;
             shell(c.out, e.type, base, tint, params, {});
@@ -199,11 +203,18 @@ private:
     std::vector<News> pending_;
     std::vector<Ruin> ruins_;
     std::unordered_map<uint32_t, float> builtAt_;
+    Earthworks works_;
 
     void happen(Ctx& c, const Event& e) {
         const vec2 p(e.at.x.toFloat(), e.at.y.toFloat());
         if (!c.seen(p)) return;
         const vec3 at(p.x, c.ground(p), p.y);
+        if (e.kind == Event::Pitfall) {
+            dust(c.fx, at + vec3(0, 0.2f, 0), 0.5f, 14);
+            splinters(c.fx, at, 0.4f, e.value ? 26 : 12);
+            return;
+        }
+        if (e.kind == Event::Breached && std::any_of(ruins_.begin(), ruins_.end(), [&](const Ruin& r) { return c.time - r.since < 0.1f && glm::distance(r.at, at) < 0.5f; })) return;     // seen already
         const float r = static_cast<float>(def(e.type).footprint) * 0.5f;
         if (e.kind == Event::Placed) {
             dust(c.fx, at, r, static_cast<int>(14 * r));
@@ -222,6 +233,7 @@ private:
         std::erase_if(ruins_, [&](const Ruin& r) { return c.time - r.since > 4; });
         for (const Ruin& r : ruins_) {
             const float t = c.time - r.since, fall = std::min(t / 1.1f, 1.0f), k = fall * fall;
+            if (Earthworks::owns(r.type)) { Earthworks::fall(c, r.type, r.at, r.owner, t); continue; }
             mat4 base = place(r.at - vec3(0, k * height(r.type) * 0.55f, 0), 0);
             base = glm::rotate(base, k * 0.5f + (t < 0.3f ? std::sin(t * 60) * 0.03f : 0.0f), vec3(0.6f, 0, -0.8f));
             base = glm::scale(base, vec3(1 + 0.15f * k, 1 - 0.4f * k, 1 + 0.15f * k));
@@ -233,7 +245,7 @@ private:
 
     void fires(Ctx& c) {
         for (const Entity& e : c.w.entities()) {
-            if ((e.type != Type::Hearth && e.type != Type::Campfire) || !e.lit()) continue;
+            if ((e.type != Type::Hearth && e.type != Type::Campfire && e.type != Type::RoastPit) || !e.lit()) continue;
             const vec2 p(e.pos.x.toFloat(), e.pos.y.toFloat());
             const float radius = e.type == Type::Hearth ? 9.0f : 6.0f;
             const vec3 at(p.x, c.ground(p), p.y);
@@ -242,6 +254,7 @@ private:
             const float flicker = 1 + 0.09f * std::sin(c.time * 11 + s) + 0.06f * std::sin(c.time * 23.7f + s * 2) + 0.04f * std::sin(c.time * 5.3f);
             const float power = (0.3f + 1.7f * c.night) * (0.45f + 0.55f * fuel) * flicker;
             const vec3 color = glm::mix(vec3(0.9f, 0.27f, 0.08f), vec3(1.0f, 0.46f, 0.16f), fuel);
+            if (e.type == Type::RoastPit) stoke(c, e, {at.x, c.ground({at.x + 0.49f, at.z}), at.z});
             c.light(at + vec3(0, 1.1f, 0), radius * (0.65f + 0.35f * fuel) * (0.96f + 0.04f * flicker), color * power);
         }
     }
@@ -299,6 +312,15 @@ private:
         c.out.add(M::Flame, instance(m, vec4(rgb, 1), {0, glow, 1e6f, 1}));
     }
 
+    void stoke(Ctx& c, const Entity& e, vec3 at) {                  // the fire on the stones of a roasting pit
+        const uint32_t seed = e.seed | 1;
+        const vec3 deep = at - vec3(0, 0.22f, 0);
+        tongue(c, deep - kToEye * 0.10f + kAcross * 0.12f, 0.62f, 0.80f, {0.52f, 0.08f, 0.01f}, 0.45f, seed);
+        tongue(c, deep - kAcross * 0.16f, 0.52f, 0.62f, {0.78f, 0.27f, 0.02f}, 0.8f, seed + 1);
+        tongue(c, deep + kToEye * 0.12f + kAcross * 0.03f, 0.40f, 0.42f, {0.95f, 0.62f, 0.12f}, 1, seed + 2);
+        for (int i = burst(2.2f, c.dt); i > 0; --i) smoke(c.fx, at + vec3(0, 0.5f, 0), 0.10f, 0.5f, 0.42f, 0.6f);
+    }
+
     void fire(Ctx& c, const Entity& e, vec3 at, const mat4& base) {
         const bool great = e.type == Type::Hearth;
         const float fuel = static_cast<float>(e.fuel) / static_cast<float>(fuelRoom(e.type)), scale = great ? 1.0f : 0.68f;
@@ -353,11 +375,13 @@ private:
     void ghost(Ctx& c) {
         const Ghost& g = c.view.ghost;
         if (g.type == Type::None) return;
+        if (Earthworks::owns(g.type)) Earthworks::ghost(c, g);
+        if (!g.tiles.empty()) return;
         const float size = static_cast<float>(def(g.type).footprint);
         const vec2 p(static_cast<float>(g.corner.x) + size / 2, static_cast<float>(g.corner.y) + size / 2);
         const vec3 at(p.x, c.ground(p), p.y);
         const vec4 tint = g.allowed ? vec4(0.86f, 0.76f, 0.58f, 0.55f) : vec4(0.8f, 0.07f, 0.02f, 0.55f);
-        shell(c.out, g.type, place(at, 0), tint, {0, 0, 1e6f, g.allowed ? 1.5f : 0.6f}, {0.5f, 0.5f, 0.5f});
+        shell(c.out, g.type, place(at, 0), tint, {0, 0, 1e6f, g.allowed ? 1.5f : 0.6f}, {0.5f, 0.5f, 0.5f});        // the works in the earth are drawn already
         const vec4 mark = g.allowed ? vec4(0.95f, 0.86f, 0.64f, 0.6f) : vec4(0.8f, 0.1f, 0.04f, 0.75f);
         // one dab of pigment per tile of the footprint, on the terrain as it lies
         for (int y = 0; y < def(g.type).footprint; ++y)

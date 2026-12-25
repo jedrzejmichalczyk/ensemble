@@ -39,7 +39,7 @@ Entity* World::volunteer(int p, const Entity& at) {
         Entity& e = ents_[s];
         if (e.owner != p || !isHuman(e.type) || child(e) || e.sick || e.downed() || e.within || e.scared(now_) || e.wary > now_) continue;
         if (e.task != Task::Idle && !(e.task == Task::Gather && !e.cargo)) continue;
-        if (e.hp * 10 < def(e.type).hp * 7 || !reachable(e.pos, at)) continue;
+        if (e.hp * 10 < def(e.type).hp * 7 || !reachable(e.pos, at, peopleOf(e.owner))) continue;
         if (!who || distance(e.pos, at.pos) < distance(who->pos, at.pos)) who = &e;
     }
     if (who) {
@@ -58,7 +58,7 @@ void World::stringBeads(Entity& e) {
         if (e.work == Work::None) {
             const Vec2 seat = seatBy(*fire, e);
             if (distance(e.pos, seat) > 0.8_fx && !(gap(e.pos, *fire) < 2 && e.stuck > 20)) {
-                if (!walkable(tileOf(seat)) || !reachable(e.pos, seat)) { if (!approach(e, *fire, 1.2_fx)) return; }
+                if (!walkable(tileOf(seat)) || !reachable(e.pos, seat, peopleOf(e.owner))) { if (!approach(e, *fire, 1.2_fx)) return; }
                 else {
                     if (e.path.empty() || distance(e.goal, seat) > 0.5_fx) walkTo(e, seat);
                     if (!follow(e)) return;

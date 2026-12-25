@@ -8,7 +8,7 @@
 namespace game {
 
 enum class S {
-    Chop0, Chop1, Chop2, Creak, Crash, Rustle0, Rustle1, Knock0, Knock1, Cut, Mallet0, Mallet1, Splash, SplashBig, Whoosh, Thud, Clunk, Drop, Rumble,
+    Chop0, Chop1, Chop2, Creak, Crash, Rustle0, Rustle1, Knock0, Knock1, Cut, Mallet0, Mallet1, Dig0, Dig1, Splash, SplashBig, Whoosh, Thud, Clunk, Drop, Rumble,
     Howl, Growl, Roar, Trumpet, Bleat, Yelp, Grunt0, Grunt1, Cry, Baby, Cheer, Lament,
     Flute, Drum, DrumLow, Horn,
     LongFlute, Men, Women, Shout, GreatDrum, Rattle, Bullroarer, Ring /* a stalactite, struck */, Drip, Blow, DroneLoop,      // for the score

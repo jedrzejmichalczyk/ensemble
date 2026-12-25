@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -33,6 +34,12 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth, frame, workshop, smokehouse,
                          bonehouse, pole, snare; without x,y: a free spot near the hearth. Snares (8 wood, at most 8) want
                          to be 6+ tiles from buildings and 4+ from each other; "gather WHO snares" goes round them all
+  build WHO pit|trap|earthhouse [x,y]   a storage pit: 60 raw meat or fish keep in it, hidden from thieves. A trap pit: running deer
+                         and beasts fall in; whoever goes round the snares sees to it. An earth house: sleeps six, warm as a cave
+  build WHO fence|ditch|palisade x,y x,y   from here to there, up to 24 tiles, with the bank on your side; paid by the tile
+  build WHO gate x,y     also into a palisade that stands already: only you and your friends get through
+  build WHO level x,y x,y   makes the ground even between two corners, up to 8 by 8. Takes away fences, ditches and pits as well
+                         Digging takes four times as long in frozen ground, unless a campfire burns within three tiles
   settle WHO [cave|#id]  move into a cave: shelter for six, food spoils half as fast, and with a campfire at its mouth very warm.
                          Beasts within 8 tiles of it must be gone first. Bears sleep in winter.
   help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
@@ -53,7 +60,7 @@ Orders. WHO is a name, several names with commas, or: all, idle, gatherers, hunt
   call                   everybody to the fire this evening, to eat and hear stories (in autumn and winter they come anyway)
   paint                  somebody paints the greatest deed not painted yet, in your cave or on the spirit pole (5 fat)
   hunter                 teach a gatherer the spear at the lodge
-  learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling
+  learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling, palisades
   pack food|wood|light   in a crossing: break camp and march. Stores are on people's backs then: loads slow and tire them, and
                          only a campfire or a new hearth can be built. Everybody must reach the good land
   rally x,y              where the hearth and the lodge send new people
@@ -75,6 +82,8 @@ Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood 4 hides | rack 60 
     picks 40/30/0 + 8 bones, harpoons 60/30/0 + 12 bones after hooks, flute 40/0/0 + 6 bones, grindstone 30/0/40, figures 80/0/20 + 6 ivory after toolage (workshop)
   tanning frame 40 wood 2 bones | workshop 50 wood 20 flint | smokehouse 70 wood 8 hides: smokes 1 raw a second, day and night
   bonehouse 60 wood 40 bones 16 hides after toolage: sleeps 10, warm as a cave | snare 8 wood | pole 40 wood 6 bones 3 furs: mourning is half as long
+  storage pit 20 wood | trap pit 8 wood | roasting pit 20 wood 10 flint | fence 3 wood a tile | earthhouse 70 wood 8 hides 6 bones, ditch 0: both after picks | palisade 8 wood a tile, gate 20 wood: after palisades
+    palisades 80/100/40 after toolage (lodge)
 Hides, furs, bones and ivory come home with the meat: skins first, then bones, then the ivory of mammoths. Deer give hides, beasts give furs.
 An alarm ends the waiting and drops the orders after it, so that you can react.
 
@@ -90,8 +99,9 @@ constexpr Named kThings[] = {
     {"flint", Type::Flint}, {"stone", Type::Flint}, {"fish", Type::Shoal}, {"shoal", Type::Shoal}, {"roots", Type::Reeds}, {"cattails", Type::Reeds}, {"nuts", Type::Hazel}, {"hazel", Type::Hazel}, {"snare", Type::Snare}, {"snares", Type::Snare}, {"meat", Type::Carcass}, {"carcass", Type::Carcass},
     {"hut", Type::Hut}, {"rack", Type::DryingRack}, {"stockpile", Type::Stockpile}, {"campfire", Type::Campfire}, {"lodge", Type::Lodge}, {"hearth", Type::Hearth}, {"cave", Type::Cave},
     {"frame", Type::HideFrame}, {"workshop", Type::Workshop}, {"smokehouse", Type::Smokehouse}, {"bonehouse", Type::BoneHouse}, {"pole", Type::SpiritPole},
+    {"pit", Type::StoragePit}, {"trap", Type::TrapPit}, {"roast", Type::RoastPit}, {"earthhouse", Type::EarthHouse}, {"fence", Type::Fence}, {"palisade", Type::Palisade}, {"gate", Type::Gate}, {"ditch", Type::Ditch}, {"level", Type::Level},
     {"deer", Type::Deer}, {"wolf", Type::Wolf}, {"lion", Type::Lion}, {"bear", Type::Bear}, {"mammoth", Type::Mammoth}, {"boulder", Type::Boulder}};
-constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage", "coats", "boots", "shields", "picks", "harpoons", "flute", "figures", "grindstone", "boiling"};
+constexpr const char* kTechWords[] = {"axe", "baskets", "hooks", "furs", "atlatl", "toolage", "coats", "boots", "shields", "picks", "harpoons", "flute", "figures", "grindstone", "boiling", "palisades"};
 
 Type typeNamed(const std::string& s) {
     for (const Named& n : kThings) if (s == n.word) return n.type;
@@ -159,7 +169,11 @@ struct Game {
                 case Event::Trained: s = nameOf(e.who) + " is now a hunter"; break;
                 case Event::Downed: s = "! " + nameOf(e.target) + " has fallen at " + at(e.at) + " (" + (w.find(e.who) ? nameOf(e.who) : e.value ? "HUNGER" : e.cause == Cause::Trunk ? "a FALLING TREE" : e.cause == Cause::Rock ? "a BOULDER" : e.cause == Cause::Fire ? "FIRE" : e.cause == Cause::Fall ? "A FALL" : "cold or illness") + "), 45 s to save them"; bad = true; break;
                 case Event::Saved: s = nameOf(e.target) + " is saved"; break;
-                case Event::Death: s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
+                case Event::Pitfall: s = isHuman(e.type) ? "a rival has fallen into your trap pit at " + at(e.at) : e.value ? "a mammoth has broken through your trap pit at " + at(e.at) : "a " + lower(def(e.type).name) + " is in your trap pit at " + at(e.at) + ": gather WHO snares, and it is seen to"; break;
+                case Event::Escaped: s = "the " + (isHuman(e.type) ? "rival" : lower(def(e.type).name)) + " has got out of the pit at " + at(e.at); break;
+                case Event::Unearthed: s = "the roasting pit is opened: " + std::to_string(e.value) + " food"; break;
+                case Event::Breached: s = "! your " + lower(def(e.type).name) + " is broken through at " + at(e.at); bad = e.type != Type::Fence; break;
+                case Event::Death: if (isBarrier(e.type)) break; s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
                 case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: send an adult to sit with them by the fire (help WHO NAME)" : " is ill"); bad |= w.find(e.target) && w.child(*w.find(e.target)); break;
                 case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
                 case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
@@ -213,8 +227,8 @@ struct Game {
                 case Event::ColdEmbers: s = "! the embers have died, a new fire takes five times as long"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 4"};
-                    s = std::string(e.value == static_cast<int>(Deny::Far) ? "careful: " : "refused: ") + why[e.value];
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 4", "the ground is frozen, digging takes four times as long unless a campfire burns close by"};
+                    s = std::string(e.value == static_cast<int>(Deny::Far) || e.value == static_cast<int>(Deny::Frozen) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
                 default: break;
@@ -282,7 +296,7 @@ struct Game {
         if (t == Type::None || isAnimal(t) != hunted) return nullptr;
         const Entity* best = nullptr;
         for (const Entity& e : w.entities())
-            if (e.type == t && knows(w, e) && (e.amount > 0 || isAnimal(t) || t == Type::Cave || t == Type::Boulder) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
+            if ((isTrap(t) ? isTrap(e.type) && e.owner == kMe && e.built() : e.type == t) && knows(w, e) && (e.amount > 0 || isTrap(t) || isAnimal(t) || t == Type::Cave || t == Type::Boulder) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
         return best;
     }
 
@@ -377,7 +391,8 @@ struct Game {
             if (news.size() == before) news += "  ok: " + text + "\n";
             return;
         }
-        in >> who >> what >> where;
+        std::string far;
+        in >> who >> what >> where >> far;
         c.units = people(who);
         if (c.units.empty()) return;
         what = lower(what);
@@ -394,6 +409,17 @@ struct Game {
             c.kind = Command::Build;
             c.type = typeNamed(what);
             if (!isBuilding(c.type)) return fail("build what?");
+            if (isLine(c.type) || c.type == Type::Level) {
+                if (!point(far)) return fail("from where to where? x,y x,y");
+                c.to = c.at;
+                if (!point(where)) return fail("from where to where? x,y x,y");
+                const std::vector<Tile> sites = w.plan(kMe, c.type, c.at, c.to);
+                if (sites.empty()) return fail("nothing to do there, or too steep, wet, occupied or unexplored");
+                news += "  " + std::to_string(sites.size()) + " of " + std::to_string(World::layout(c.type, c.at, c.to).size()) + " tiles\n";
+                w.apply(c);
+                hear();
+                return;
+            }
             if (where.empty()) {
                 const Tile h = tileOf(home());
                 Fixed best = 1000;
@@ -440,7 +466,7 @@ struct Game {
         std::ostringstream o;
         o << hour(w) << (w.night() ? " NIGHT" : "") << (w.winter() ? " WINTER" : "") << ", " << w.temperature(home()) << " degrees where your people are. Played "
           << w.now() / kTicksPerSecond / 60 << " min.\n";
-        o << "food " << p.eats() << " (cooked " << p.food << ", berries " << p.berries << ", roots " << p.roots << ", nuts " << p.nuts << ", dried " << p.dried << ", fat " << p.parts.fat << ")  raw meat " << p.raw << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
+        o << "food " << p.eats() << " (cooked " << p.food << ", berries " << p.berries << ", roots " << p.roots << ", nuts " << p.nuts << ", dried " << p.dried << ", fat " << p.parts.fat << ")  raw meat " << p.raw << (w.cold(kMe) ? " (" + std::to_string(w.cold(kMe)) + " of it in pits)" : "") << "  wood " << p.wood << "  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
           << "  (the evening meal at 17:45 takes " << w.mealFor(kMe) << " food)\n";
         o << "hides " << p.parts.hide << "  furs " << p.parts.fur << "  bones " << p.parts.bone << "  ivory " << p.parts.ivory << "  beads " << p.beads << "  the rivals think of you: " << w.player(2).regard << (w.player(2).friends ? " (friends)" : "") << "\n";
         if (w.map().kind == Land::Crossing) {
@@ -479,16 +505,27 @@ struct Game {
             o << '\n';
         }
         o << "BUILDINGS\n";
+        std::map<std::pair<Type, bool>, int> lines;
+        std::set<Type> open;
         for (const Entity& e : w.entities()) {
             if (e.owner != kMe || !isBuilding(e.type)) continue;
+            if (isBarrier(e.type) || isEarthwork(e.type)) {
+                ++lines[{e.type, e.built()}];
+                if (isBarrier(e.type) && e.built()) if (const auto way = w.wayRound(e); way && !way->empty()) open.insert(e.type);
+                continue;
+            }
             o << "  #" << e.id.v << ' ' << def(e.type).name << " at " << at(e.pos);
-            if (!e.built()) o << ", " << e.progress * 100 / def(e.type).makeTicks << "% built";
+            if (!e.built()) o << ", " << std::max(e.progress, 0) * 100 / def(e.type).makeTicks << "% built";
+            if (e.type == Type::TrapPit && e.built()) o << (e.amount ? ", OPEN" : ", covered");
+            if (e.type == Type::RoastPit && e.built()) o << (e.amount ? ", " + std::to_string(e.amount) + " meat under the earth" : e.fuel ? ", heating its stones" : "");
             if (e.hp < def(e.type).hp) o << ", hp " << e.hp << "/" << def(e.type).hp;
             if (e.type == Type::Hearth || e.type == Type::Campfire) o << (e.lit() ? ", fire has " + std::to_string(e.fuel) + "/" + std::to_string(fuelRoom(e.type)) + " wood" : ", FIRE IS OUT");
             for (const Job& j : e.queue) o << ", making " << (j.unit != Type::None ? (j.unit == Type::Hunter ? "hunter" : "child") : def(j.tech).name);
             if (!e.queue.empty()) o << " (first: " << e.queue[0].ticks / kTicksPerSecond << " s done)";
             o << '\n';
         }
+        for (const auto& [what, n] : lines)
+            o << "  " << n << " tiles of " << lower(def(what.first).name) << (!what.second ? ", not finished" : !isBarrier(what.first) ? "" : open.contains(what.first) ? (what.first == Type::Fence ? ", herds can walk round it" : ", strangers can walk round it") : ", closed") << '\n';
         o << "IN SIGHT OR REMEMBERED (nearest to the hearth first, distance in tiles)\n";
         std::map<std::pair<int, bool>, std::vector<const Entity*>> seen;
         for (const Entity& e : w.entities())
@@ -513,7 +550,7 @@ struct Game {
 
     void chart() {
         // One character is two by two tiles; the most telling thing in it wins.
-        news += "each character is 2x2 tiles; column c, row r is x=2c, y=2r. H hearth, B building, R rival, @ people, T forest, b berries, f flint, s fish, r cattails, n hazel, A animal, ~ water, . open, blank unknown\n";
+        news += "each character is 2x2 tiles; column c, row r is x=2c, y=2r. H hearth, B building, R rival, @ people, # fence, T forest, b berries, f flint, s fish, r cattails, n hazel, A animal, ~ water, . open, blank unknown\n";
         for (int r = 0; r < Map::N; r += 2) {
             std::string line;
             for (int q = 0; q < Map::N; q += 2) {
@@ -523,9 +560,9 @@ struct Game {
             for (const Entity& e : w.entities()) {
                 if (!knows(w, e) || tileOf(e.pos).y / 2 * 2 != r) continue;
                 char& c = line[static_cast<size_t>(tileOf(e.pos).x / 2)];
-                const char n = e.owner == 2 ? 'R' : isHuman(e.type) ? '@' : e.type == Type::Hearth ? 'H' : isBuilding(e.type) ? 'B' : isAnimal(e.type) ? 'A' :
+                const char n = e.owner == 2 ? 'R' : isHuman(e.type) ? '@' : e.type == Type::Hearth ? 'H' : isBarrier(e.type) ? '#' : isBuilding(e.type) ? 'B' : isAnimal(e.type) ? 'A' :
                                e.type == Type::Tree ? 'T' : e.type == Type::BerryBush ? 'b' : e.type == Type::Flint ? 'f' : e.type == Type::Shoal ? 's' : e.type == Type::Reeds ? 'r' : e.type == Type::Hazel ? 'n' : c;
-                const std::string rank = " .~TbfsAB@HR";
+                const std::string rank = " .~#TbfsAB@HR";
                 if (rank.find(n) > rank.find(c)) c = n;
             }
             line.erase(line.find_last_not_of(' ') + 1);

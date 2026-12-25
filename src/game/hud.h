@@ -68,6 +68,7 @@ private:
         sim::Type place = sim::Type::None;  // ... or a building to put down
         SDL_Keycode hotkey = 0;
         bool wall = false;                  // ... or the paintings to look at
+        enum class Opens : uint8_t { Nothing, Plans, Digging, Back } opens = Opens::Nothing;     // ... or another set of buttons
     };
     struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false; };
 
@@ -76,6 +77,8 @@ private:
     void drawWall(engine::Ui& ui, const sim::World& w);
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
+    void lay(const sim::World& w, glm::vec2 at);                            // puts down what is being placed
+    Ghost ghost(const sim::World& w, glm::vec2 at) const;
     void key(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);
     void steer(const SDL_KeyboardEvent& k, const sim::World& w, const Scene& scene, Camera& cam);   // the keys that stand in for a mouse
     glm::vec2 aim(const sim::World& w, const Scene& scene, const Camera& cam) const;
@@ -92,6 +95,7 @@ private:
 
     void drawTopBar(engine::Ui& ui, const sim::World& w);
     void drawSelection(engine::Ui& ui, const sim::World& w);
+    void drawWayRound(engine::Ui& ui, const sim::World& w, const Camera& cam);
     void drawPortrait(engine::Ui& ui, const sim::World& w, const sim::Entity& e);
     bool drawFace(engine::Ui& ui, const sim::World& w, const sim::Entity& e, glm::vec2 at, float size);
     void drawCommands(engine::Ui& ui, const sim::World& w);

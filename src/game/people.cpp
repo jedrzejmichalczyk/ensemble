@@ -33,7 +33,9 @@ template <size_t N> vec4 pick(const uint32_t (&tones)[N], uint32_t seed) { retur
 
 // --- the specialist --------------------------------------------------------------------------
 
-enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket, Staff };
+enum class Held : uint8_t { None, Axe, Pick, Stick, Spear, Hammerstone, Basket, Staff };
+
+bool digs(const Entity& b) { return isBuilding(b.type) && !b.built() && (isDug(b.type) || b.progress < 0); }     // a building site where the earth is moved
 
 struct Footing {                // where a foot really is, in the world: once down it stays until it is lifted
     vec2 at{0}, off{0}, from{0};
@@ -178,6 +180,10 @@ private:
             burst(c, spot(0.45f, 0.5f), 3, Leaf, {0.32f, 0.38f, 0.18f, 0.95f}, 0.03f, 0.5f, 0.5f, 0.8f, 2, true);
         } else if (e.type == Type::Carcass) {
             burst(c, spot(0.34f, 0.17f), 2, Drop, {0.42f, 0.08f, 0.05f, 0.85f}, 0.022f, 0.35f, 0.6f, 0.4f, 5, true);
+        } else if (const Entity* t = c.w.find(e.target); t && digs(*t)) {      // clods, and a little dust when it is dry
+            const bool hard = c.w.frozen(tileOf(t->pos));
+            burst(c, spot(0.60f, 0.05f), hard ? 4 : 8, Chip, hard ? vec4(0.40f, 0.36f, 0.33f, 1) : vec4(0.27f, 0.19f, 0.12f, 1), hard ? 0.022f : 0.036f, 0.9f, 1.5f, 0.8f, 7, true);
+            if (!hard) burst(c, spot(0.60f, 0.04f), 1, Puff, {0.42f, 0.33f, 0.23f, 0.35f}, 0.09f, 0.3f, 0.3f, 0.7f, 0, false);
         } else {
             burst(c, spot(0.42f, 0.42f), 4, Chip, {0.62f, 0.52f, 0.36f, 1}, 0.025f, 0.8f, 1.0f, 0.6f, 7, true);
         }
@@ -382,10 +388,11 @@ private:
         else if (working && e.task == Task::Beads) act = Act::Thread;
         else if (working && e.task == Task::Bury && target) act = target->rite == Rite::Open && target->progress < kGraveDug ? Act::Butcher : Act::Tend;
         else if (!moving && (e.task == Task::Warm || e.task == Task::Supper)) act = Act::Warm;
+        else if (!moving && e.task == Task::Gather && e.lastWork == Type::Snare && e.spell > c.w.now()) act = Act::Sit;     // between two rounds
         else if (e.work == Work::Throw) act = Act::Throw;
         else if (!moving && !child && e.work == Work::Brace) act = Act::Brace;
         else if (target && !moving && target->type == Type::Tree && target->falling()) act = Act::Watch;
-        else if (working && e.task == Task::Build) act = Act::Build;
+        else if (working && e.task == Task::Build) act = !target || !digs(*target) ? Act::Build : child || !c.w.player(e.owner).has(Tech::BonePicks) ? Act::Delve : Act::Hack;
         else if (working && e.task == Task::Tend) act = Act::Tend;
         else if (working && e.task == Task::Learn) act = Act::Practise;
         else if (working && e.task == Task::Push) act = Act::Heave;
@@ -482,6 +489,15 @@ private:
                 p = hammer(std::min(u, 24.0f), 13, 24);
                 held = Held::Hammerstone;
                 break;
+            case Act::Hack: case Act::Delve: {
+                step = glm::clamp(reach - 0.62f, -0.2f, 0.4f);
+                const vec2 way(std::sin(m.yaw), std::cos(m.yaw));
+                const float lie = glm::clamp((c.ground(here + way * (reach - step) * scale) - at.y) / scale, -0.30f, 0.35f) / kTall;
+                const vec3 hit(0, lie, glm::max(reach - step, 0.45f));
+                p = act == Act::Hack ? chopLog(std::min(u, 24.0f), 13, 24, hit + vec3(0, 0.05f, 0)) : delve(std::min(u, 24.0f), 13, 24, hit);
+                held = act == Act::Hack ? Held::Pick : Held::Stick;
+                break;
+            }
             case Act::Heave:
                 step = glm::clamp(reach - boulderRadius(target->seed).toFloat() / scale - 0.30f, -0.3f, 0.4f);
                 p = heave(static_cast<float>(e.workTick) + c.alpha, boulderRadius(target->seed).toFloat() / scale);
@@ -612,12 +628,12 @@ private:
         }
         if (torch && act == Act::Throw) p.hand[L] = glm::mix(p.hand[L], vec3(0.270f, 0.760f, 0.180f), 0.8f), p.elbow[L] = 0.12f, p.curl[L] = 1, p.thumb[L] = {0, 1, 0};
         // --- what the fingers do
-        if (held == Held::Axe) p.curl[R] = p.curl[L] = 1;
+        if (held == Held::Axe || held == Held::Pick || held == Held::Stick) p.curl[R] = p.curl[L] = 1;
         else if (held == Held::Spear || held == Held::Staff) p.curl[R] = std::max(p.curl[R], act == Act::Stand ? p.curl[R] : 1.0f);
         else if (held == Held::Hammerstone) p.curl[R] = 0.80f;
         else if (held == Held::Basket) p.curl[L] = 0.9f;
         const float shiver = cold && act != Act::Down ? 1.0f : 0.0f;
-        who.armed = held == Held::Axe || held == Held::Spear;
+        who.armed = held == Held::Axe || held == Held::Pick || held == Held::Stick || held == Held::Spear;
 
         // --- where they look: at what they were told, at whoever chose them, at what goes on
         if (posing_ < 0 && !dead_ && (afoot || act == Act::Warm)) {
@@ -721,6 +737,8 @@ private:
         const float tools = child ? 0.9f : 1.22f;           // made for these hands
         switch (held) {
             case Held::Axe: add(M::Axe, frameAt(grip, shaft, up(q.edge)) * big(tools), plain); break;
+            case Held::Pick: add(M::Pick, frameAt(grip, shaft, up(q.edge)) * big(tools), plain); break;
+            case Held::Stick: add(M::DiggingStick, frameAt(grip, shaft, {0, 0, 1}) * big(tools), plain); break;
             case Held::Spear: add(M::Spear, frameAt(grip, shaft, {0, 0, 1}) * big(tools * 1.04f), plain); break;
             case Held::Staff: add(M::Staff, frameAt(grip, shaft, {0, 0, 1}) * big(tools), plain); break;
             case Held::Hammerstone: add(M::Hammerstone, fist(R, -0.004f, 0.034f) * big(tools * 0.86f), plain); break;
@@ -981,7 +999,7 @@ private:
             e.task = Task::Idle, e.work = Work::None, e.target = {}, e.cargo = c.view.load == Type::None ? 0 : 10, e.cargoFrom = c.view.load, e.prev = e.pos, e.hp = def(e.type).hp, e.warmth = kWarm, e.sick = 0;
             const vec2 at = c.cam.target + vec2(0.7071f, -0.7071f) * (row ? static_cast<float>(i) - 3.5f : 0.0f) * 0.72f * kBigness;
             if (c.view.lineUpWork && c.view.strip < 0) {            // each at another kind of work, or walking on the spot
-                posing_ = (i + 8 * (c.view.lineUpWork - 1)) % 17;
+                posing_ = (i + 8 * (c.view.lineUpWork - 1)) % 19;
                 e.workTick = static_cast<int>(c.w.now()) % 26;
                 walked_ = c.time * 1.4f;
             }

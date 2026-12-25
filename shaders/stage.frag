@@ -17,8 +17,7 @@ void painted(inout vec3 rock, vec2 w, vec2 at, float size, int glyph, vec3 pigme
     q += (vec2(noise(w * 7.0), noise(w * 7.0 + 9.0)) - 0.5) * 0.030;
     q.x += (noise(vec2(w.y * 3.0, F.sunDir.w * 1.7)) - 0.5) * breath;       // by a moving flame they move
     if (max(abs(q.x), abs(q.y)) > 0.49) return;
-    vec2 uv = (vec2(glyph % 8, glyph / 8) + vec2(0.5 + q.x, 0.5 - q.y)) / 8.0;
-    float a = textureLod(AT(glyphMap), uv, 0.0).r;
+    float a = textureLod(AT(glyphMap), onSheet(glyph, vec2(0.5 + q.x, 0.5 - q.y)), 0.0).r;
     a *= smoothstep(0.12, 0.62, noise(w * 6.0) * 0.6 + noise(w * 23.0) * 0.4) * 0.6 + 0.4;     // flaked, and rubbed into the grain
     rock = mix(rock, pigment * (0.75 + 0.5 * noise(w * 31.0)), a * 0.86);
 }
@@ -29,7 +28,7 @@ void blown(inout vec3 rock, vec2 w, vec2 at, float size, int glyph, vec3 pigment
     if (r > 1.0) return;
     vec2 k = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * q;
     float a = 0.0;
-    if (max(abs(k.x), abs(k.y)) < 0.49) a = textureLod(AT(glyphMap), (vec2(glyph % 8, glyph / 8) + vec2(0.5 + k.x, 0.5 - k.y)) / 8.0, 0.0).r;
+    if (max(abs(k.x), abs(k.y)) < 0.49) a = textureLod(AT(glyphMap), onSheet(glyph, vec2(0.5 + k.x, 0.5 - k.y)), 0.0).r;
     float spray = smoothstep(0.98, 0.30, r + (noise(w * 9.0) - 0.5) * 0.30) * (0.45 + 0.55 * noise(w * 46.0));
     rock = mix(rock, pigment, spray * (1.0 - a) * 0.80);
 }

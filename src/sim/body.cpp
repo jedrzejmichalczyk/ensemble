@@ -6,6 +6,7 @@ namespace sim {
 
 void World::tickHuman(Entity& e) {
     if (falls(e)) return;
+    const Gait me = peopleOf(e.owner);
     if (e.within) {
         const Entity *roof = get(e.within), *ward = e.task == Task::Tend ? get(e.target) : nullptr;
         if (!roof || (e.task != Task::Rest && e.task != Task::Warm && !(ward && ward->within == e.within))) e.within = {};
@@ -13,6 +14,7 @@ void World::tickHuman(Entity& e) {
     if (e.cooldown > 0) --e.cooldown;
     feel(e);
     if (!isHuman(e.type) || e.task == Task::Down) return;             // whoever has just died is a grave by now
+    if (struggle(e)) return;
     brace(e);
     keepGift(e);
     if (e.stuck > 160) {  // the way is barred; stop trying
@@ -25,7 +27,7 @@ void World::tickHuman(Entity& e) {
         if (const Entity* fire = nullptr; std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) {
                 const Entity& b = ents_[s];
                 if (b.owner != e.owner || b.type != Type::Hearth) return false;
-                if (reachable(e.pos, b) && walkable(tileOf(e.pos))) { fire = nullptr; return true; }
+                if (reachable(e.pos, b, me) && passable(tileOf(e.pos), me)) { fire = nullptr; return true; }
                 fire = &b;
                 return false;
             }) == false && fire) {
@@ -34,7 +36,7 @@ void World::tickHuman(Entity& e) {
             Vec2 gapAt = e.pos;
             for (int y = -4; y <= 4; ++y)
                 for (int x = -4; x <= 4; ++x)
-                    if (const Tile t{c.x + x, c.y + y}; Map::inside(t) && walkable(t) && distance(center(t), e.pos) < near && reachable(center(t), *fire)) {
+                    if (const Tile t{c.x + x, c.y + y}; Map::inside(t) && walkable(t) && distance(center(t), e.pos) < near && reachable(center(t), *fire, me)) {
                         near = distance(center(t), e.pos);
                         gapAt = center(t);
                     }
@@ -96,7 +98,7 @@ void World::tickHuman(Entity& e) {
                 break;
             }
             const Vec2 seat = seatBy(*fire, e);
-            const bool free = walkable(tileOf(seat)) && reachable(e.pos, seat);
+            const bool free = walkable(tileOf(seat)) && reachable(e.pos, seat, me);
             if (e.path.empty() && (distance(e.pos, seat) < 1 || (gap(e.pos, *fire) < 2.2_fx && (e.stuck > 20 || !free)))) turnTo(e, fire->pos);
             else if (!free) { if (approach(e, *fire, 0.8_fx)) halt(e); }
             else {
@@ -138,13 +140,13 @@ Entity* World::nearestShelter(const Entity& e, bool fireOnly) {
         const bool hut = isRoof(b.type) && b.built() && !fireOnly && (warmRoof(b) || (e.task == Task::Rest && e.warmth > 500));
         if (b.owner != e.owner || (!fire && !hut) || (hut && !room(b, e))) continue;
         const bool bare = !fireOnly && (e.task == Task::Rest || e.task == Task::Warm) && (b.type == Type::Campfire || !room(b, e));
-        if (const Fixed d = gap(e.pos, b) + (bare ? 15 : 0); d < bestD && reachable(e.pos, b)) { best = &b; bestD = d; }   // better a bed than the bare ground
+        if (const Fixed d = gap(e.pos, b) + (bare ? 15 : 0); d < bestD && reachable(e.pos, b, peopleOf(e.owner))) { best = &b; bestD = d; }   // better a bed than the bare ground
     }
     return best;
 }
 
 bool World::warmRoof(const Entity& hut) const {
-    const int far = hut.type == Type::Cave ? 6 : 13;  // embers can be carried into a hut; a cave wants its own fire at the mouth
+    const int far = hut.type == Type::Cave ? 6 : hut.type == Type::EarthHouse ? 20 : 13;  // embers can be carried into a hut; a cave wants its own fire at the mouth
     for (uint16_t slot : actors_)
         if (const Entity& f = ents_[slot]; (f.type == Type::Hearth || f.type == Type::Campfire) && f.owner == hut.owner && f.lit() && distance(f.pos, hut.pos) < far) return true;
     return false;
@@ -218,7 +220,7 @@ void World::feel(Entity& e) {
         if (b.owner != e.owner) continue;
         if (b.type == Type::Hearth || b.type == Type::Campfire) fire |= b.lit() && distance(b.pos, e.pos) < 5;
         else if (b.type == Type::Cave) { if (gap(e.pos, b) < 1.4_fx) { roof = cave = true; cosy |= warmRoof(b); } }
-        else if (b.type == Type::Hut || b.type == Type::BoneHouse) { if (b.built() && gap(e.pos, b) < 1.2_fx) { roof = true; cave |= b.type == Type::BoneHouse; cosy |= warmRoof(b); } }
+        else if (isRoof(b.type)) { if (b.built() && gap(e.pos, b) < 1.2_fx) { roof = true; cave |= b.type != Type::Hut; cosy |= warmRoof(b); } }
     }
     const bool wet = map_.water(tileOf(e.pos));
     weary(e, fire, roof || cave);
@@ -274,7 +276,7 @@ void World::feel(Entity& e) {
     if (!working) return;
     if (supper(e.owner) && (e.task == Task::Idle || e.task == Task::Gather) && !pl.marching && !e.aggressive && e.wary <= now_ && e.upTill <= now_)
         for (uint16_t slot : actors_)
-            if (const Entity& b = ents_[slot]; b.owner == e.owner && b.type == Type::Hearth && b.built() && distance(b.pos, e.pos) < 40 && reachable(e.pos, b)) {
+            if (const Entity& b = ents_[slot]; b.owner == e.owner && b.type == Type::Hearth && b.built() && distance(b.pos, e.pos) < 40 && reachable(e.pos, b, peopleOf(e.owner))) {
                 const Type habit = e.lastWork;
                 idle(e);
                 e.lastWork = habit;
@@ -413,7 +415,7 @@ Entity* World::apprenticeFor(const Entity& lodge) {
         Entity& e = ents_[slot];
         if (e.owner != lodge.owner || e.type != Type::Gatherer || child(e) || e.sick || e.downed() || e.task == Task::Learn) continue;
         const Fixed d = distance(e.pos, lodge.pos) + (e.task == Task::Idle ? 0 : 40);
-        if (d < bestD && reachable(e.pos, lodge)) { best = &e; bestD = d; }
+        if (d < bestD && reachable(e.pos, lodge, peopleOf(e.owner))) { best = &e; bestD = d; }
     }
     return best;
 }

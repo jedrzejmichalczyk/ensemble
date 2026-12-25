@@ -450,6 +450,35 @@ Pose hammer(float u, float s, float c) {
     return perform({{0, 0, rest}, {s - 4, -0.4f, up}, {s - 2.5f, 0, up}, {s, 0.7f, hit}, {s + 3, -1, back}, {c, 0, rest}}, u);
 }
 
+// The digging stick: driven in with both hands and the weight of the body, then the clod is levered up.
+Pose delve(float u, float s, float c, vec3 hit) {
+    const vec3 down = glm::normalize(vec3(0.05f, -0.90f, 0.40f));
+    Pose rest;
+    stance(rest, 0.345f, 0.135f, 0.095f);
+    rest.lean = 0.34f, rest.nod = 0.22f;
+    rest.shaft = down, rest.grip = hit - down * 0.68f + vec3(0, 0, -0.03f);
+    hold(rest, 0.25f, 0.03f);
+    Pose up = rest;
+    up.hips = {0, 0.385f, 0.010f}, up.heel[R] = 0.25f;
+    up.lean = 0.10f, up.nod = 0.28f, up.breath = 1;
+    up.grip = rest.grip + vec3(0, 0.17f, -0.03f);
+    hold(up, 0.25f, 0.03f);
+    Pose stab = rest;
+    stance(stab, 0.290f, 0.145f, 0.120f);
+    stab.lean = 0.56f, stab.nod = 0.14f, stab.tuck = 0.10f, stab.heel[R] = 0.35f;
+    stab.grip = hit - down * 0.56f;
+    hold(stab, 0.25f, 0.03f), strain(stab, 1), stab.breath = -1;
+    Pose lever = stab;                                      // the handle down and back, the point comes up
+    stance(lever, 0.262f, 0.150f, 0.120f);
+    lever.lean = 0.42f, lever.nod = 0.26f;
+    lever.shaft = glm::normalize(vec3(0.05f, -0.60f, 0.80f));
+    lever.grip = hit - lever.shaft * 0.62f + vec3(0, 0.02f, 0);
+    hold(lever, 0.25f, 0.03f), strain(lever, 0.6f);
+    Pose p = perform({{0, 0, rest}, {s - 4, -0.4f, up}, {s - 2.5f, 0, up}, {s, 0.7f, stab}, {s + 2, 0, stab}, {s + 7, 0, lever}, {c, 0, rest}}, u, 0.8f);
+    onShaft(p);
+    return p;
+}
+
 // Shoulder to a boulder: both palms on the stone, the legs driving in slow surges.
 Pose heave(float u, float r) {
     const float push = 0.5f - 0.5f * std::cos(u / 22 * kTau), late = 0.5f - 0.5f * std::cos((u - 3) / 22 * kTau);

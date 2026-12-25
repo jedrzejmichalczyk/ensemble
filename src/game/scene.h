@@ -43,12 +43,16 @@ struct Sitting {
     Canvas canvas{};
     glm::ivec2 size{0};                 // pixels
     int cell = -1;                      // which of the little ones, -1 for the large one
+    bool dug = false;                   // nothing to look at without the ground it lies in
 };
 
 struct Ghost {                          // building being placed
     sim::Type type = sim::Type::None;
     sim::Tile corner;
     bool allowed = false;
+    std::vector<sim::Tile> tiles;       // of a fence, a ditch, an area ...
+    std::vector<bool> fits;             // ... and for each of them whether it can be done there
+    std::vector<sim::Tile> bank;        // ... and the side the earth of a ditch goes to
 };
 
 // Who somebody is follows from their number: nothing in the rules asks for it, but it shows and it sounds.

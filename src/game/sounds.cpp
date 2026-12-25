@@ -297,6 +297,14 @@ std::array<int, static_cast<size_t>(S::Count)> buildSounds(engine::Mixer& mixer)
         Low l;
         put(S::Ignite, make(1.1f, [&](float t) { return l(n(), 260 + 900 * std::exp(-t * 4)) * bump(t, 0.12f, 0.8f, 1.1f); }), 0.7f);
     }
+    for (uint32_t i = 0; i < 2; ++i) {          // a point goes into the soil, roots tear, crumbs fall
+        Noise n(80 + i);
+        Low deep;
+        Band grit;
+        Wave w = make(0.42f, [&](float t) { return deep(n(), 210) * std::exp(-t * 26) * 7 + grit(n(), 1500 - 1500 * t, 0.8f) * bump(t, 0.02f, 0.30f, 0.42f) * std::exp(-t * 7) * 0.9f; });
+        for (int k = 0; k < 9; ++k) add(w, strike(800 + i * 20 + static_cast<uint32_t>(k), 0.05f, {{n.range(300, 700), 120, 0.3f}}, 1.2f, n.range(900, 2200)), n.range(0.10f, 0.36f), n.range(0.05f, 0.22f));
+        put(i ? S::Dig1 : S::Dig0, std::move(w), 0.55f);
+    }
     put(S::Splash, splash(0.7f, 0.8f, 61), 0.55f);
     put(S::SplashBig, splash(1.1f, 2.2f, 62), 0.75f);
     put(S::Thud, together({drum(105, 24, 5), strike(63, 0.2f, {{190, 40, 0.5f}}, 1.4f, 700)}), 0.75f);

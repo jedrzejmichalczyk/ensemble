@@ -70,7 +70,7 @@ struct Likeness::Impl {
 
     void sit(const World& w, const Scene& scene, const DrawList& valley, const ViewState& view, const Entity& who, glm::ivec2 size, int cell, float alpha, float dt) {
         Sitting& s = out.emplace_back();
-        s.size = size, s.cell = cell;
+        s.size = size, s.cell = cell, s.dug = isDug(who.type);
         DrawList& l = s.picture;
         const bool large = cell < 0;
         const FrameUniforms& day = valley.frame;
@@ -104,7 +104,7 @@ struct Likeness::Impl {
         Shot shot;
         if (human) shot = {at + vec3(0, 1.4f, 0), (large ? w.child(e) ? 0.47f : 0.60f : 0.37f), kQuarter, 0.035f, 0};
         else if (beast) shot = {at + vec3(0, 1, 0), 1, 0.72f, 0.05f, 0.1f};
-        else shot = {at + vec3(0, 1, 0), 2, facing - 0.34f, e.type == Type::Shoal || e.type == Type::Stockpile ? 0.30f : 0.11f, 0.55f};
+        else shot = {at + vec3(0, 1, 0), 2, facing - 0.34f, s.dug ? 0.62f : e.type == Type::Shoal || e.type == Type::Stockpile ? 0.30f : 0.11f, 0.55f};
         f.right.w = static_cast<float>(size.y) / shot.height;
 
         Effects still;                                          // nothing that flies about in a small one
@@ -145,6 +145,7 @@ struct Likeness::Impl {
             const float tall = b.empty() ? 1.0f : std::max(b.high.y - std::max(b.low.y, ground - 0.1f), 0.3f), wide = b.empty() ? 1.0f : glm::length(vec2(b.high.x - b.low.x, b.high.z - b.low.z)) * 0.80f;
             shot.height = std::max(tall, wide * static_cast<float>(size.y) / static_cast<float>(size.x)) * 1.12f;
             shot.at = b.empty() ? at + vec3(0, 0.6f, 0) : vec3((b.low.x + b.high.x) / 2, std::max(b.low.y, ground) + tall * 0.47f, (b.low.z + b.high.z) / 2);
+            if (s.dug && !e.built()) shot.at = at, shot.height = static_cast<float>(def(e.type).footprint) * 2.1f;          // so far there is a hole and a few pegs
             const vec3 turf = glm::pow(glm::mix(glm::mix(vec3(0.235f, 0.185f, 0.085f), vec3(0.120f, 0.150f, 0.045f), day.lens.z * 0.8f), vec3(0.255f, 0.115f, 0.040f), day.lens.w * 0.5f), vec3(1 / 1.55f));      // as in canvas.frag
             if (e.type != Type::Shoal && snow < 0.5f)     // something has to grow round it
                 for (int i = 0; i < 26; ++i) {
@@ -152,7 +153,7 @@ struct Likeness::Impl {
                     const float a = hash01(h) * kTau, far = std::max(wide * 0.5f, 0.5f) * (0.95f + 0.7f * hash01(h + 1));
                     const vec2 q = spot + vec2(std::cos(a), std::sin(a)) * far;
                     const bool stones = i % 5 == 0, straw = i % 2 == 0;
-                    l.add(stones ? M::Pebbles : straw ? M::GrassB : M::GrassA, instance(place({q.x, stands, q.y}, hash01(h + 2) * kTau, 0.8f + 0.5f * hash01(h + 3)), vec4(stones ? vec3(0.75f) : turf * (0.85f + 0.4f * hash01(h + 5)) * (straw ? vec3(0.98f, 0.86f, 0.66f) : vec3(0.9f)), 1), {hash01(h + 4) * kTau, 0, 1e6f, 1}));
+                    l.add(stones ? M::Pebbles : straw ? M::GrassB : M::GrassA, instance(place({q.x, s.dug ? c.ground(q) : stands, q.y}, hash01(h + 2) * kTau, 0.8f + 0.5f * hash01(h + 3)), vec4(stones ? vec3(0.75f) : turf * (0.85f + 0.4f * hash01(h + 5)) * (straw ? vec3(0.98f, 0.86f, 0.66f) : vec3(0.9f)), 1), {hash01(h + 4) * kTau, 0, 1e6f, 1}));
                 }
         }
         if (large) {        // whoever holds the frame follows them, a little late
@@ -185,13 +186,13 @@ struct Likeness::Impl {
         const float fire = human ? std::max((hearth ? glm::smoothstep(16.0f, 3.0f, warmest) : 0.0f) * glm::mix(0.35f, 1.0f, night), within ? 0.9f : 0.0f) : 0.0f;
         const vec3 key = glm::normalize(-side * 0.72f + up * 0.62f + back * 0.50f);
         f.sunDir = vec4(key, time);
-        const vec3 sun(day.sunColor);
+        const vec3 sun = vec3(day.sunColor) * (s.dug ? 0.62f : 1.0f);          // bare earth is paler than a face
         f.sunColor = vec4(glm::mix(vec3(glm::dot(sun, vec3(0.3f, 0.59f, 0.11f))) * vec3(1.06f, 1.0f, 0.90f), sun, 0.30f) * glm::mix(0.66f, 1.9f, night) * (within ? 0.45f : 1.0f), night);       // less of a morning's orange, or skin turns to brick
         f.ambient = vec4(vec3(day.ambient) * glm::mix(0.92f, 1.55f, night), snow);
         const float reach = shot.height, flick = 0.86f + 0.14f * std::sin(time * 9) * std::sin(time * 5.3f + 1);
         // from behind the right shoulder: the sky, or the fire
         c.light(shot.at + side * reach * 0.85f + up * reach * 0.45f - back * reach * 0.75f, reach * 2.6f, glm::mix(vec3(day.ambient) * 2.6f + vec3(day.sunColor) * 0.35f, vec3(2.3f, 0.95f, 0.30f) * flick, fire));
-        c.light(shot.at + back * reach * 1.7f + up * reach * 0.5f + side * reach * 0.25f, reach * 3.6f, vec3(day.ambient) * glm::mix(1.7f, 2.3f, night) + vec3(day.sunColor) * 0.22f);         // and what a pale hide held up before them would throw back
+        if (!s.dug) c.light(shot.at + back * reach * 1.7f + up * reach * 0.5f + side * reach * 0.25f, reach * 3.6f, vec3(day.ambient) * glm::mix(1.7f, 2.3f, night) + vec3(day.sunColor) * 0.22f);         // and what a pale hide held up before them would throw back
         if (fire > 0.02f) c.light(shot.at + side * reach * 0.75f - up * reach * 0.70f + back * reach * 0.60f, reach * 2.4f, vec3(1.35f, 0.56f, 0.20f) * flick * fire * glm::mix(0.6f, 1.0f, night));
 
         const mat4 lv = glm::lookAt(shot.at + key * 20.0f, shot.at, std::abs(key.y) > 0.95f ? vec3(1, 0, 0) : vec3(0, 1, 0));

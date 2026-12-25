@@ -112,7 +112,7 @@ void World::flee(Entity& e, const Entity& from) {
     if (fire && distance(fire->pos, e.pos) > 9 && dot(normalize(fire->pos - e.pos), away) > -0.5_fx) walkTo(e, fire->pos + Vec2{0, 3});
     else
         for (const Vec2 d : {away, Vec2{away.x - away.y, away.y + away.x} * 0.7_fx, Vec2{away.x + away.y, away.y - away.x} * 0.7_fx, Vec2{-away.y, away.x}, Vec2{away.y, -away.x}})
-            if (const Vec2 to = e.pos + d * 10; Map::inside(tileOf(to)) && walkable(tileOf(to)) && reachable(e.pos, to)) { walkTo(e, to); break; }
+            if (const Vec2 to = e.pos + d * 10; Map::inside(tileOf(to)) && walkable(tileOf(to)) && reachable(e.pos, to, peopleOf(e.owner))) { walkTo(e, to); break; }
     emit({.kind = Event::Broke, .player = e.owner, .at = e.pos, .who = from.id, .target = e.id});
     emit({.kind = Event::Broke, .player = from.owner, .at = e.pos, .who = from.id, .target = e.id, .value = 1});
 }
@@ -123,7 +123,7 @@ bool World::fetch(Entity& e, Fixed radius) {
     const Body* best = nullptr;
     for (const Body& b : physics_.bodies)
         if (b.kind == Body::Dart && b.kept && b.asleep)
-            if (const Fixed d = distance(b.at.flat(), e.pos); d < radius && reachable(e.pos, b.at.flat())) { radius = d; best = &b; }
+            if (const Fixed d = distance(b.at.flat(), e.pos); d < radius && reachable(e.pos, b.at.flat(), peopleOf(e.owner))) { radius = d; best = &b; }
     if (!best) return false;
     const Vec2 at = best->at.flat();
     e.work = Work::None;

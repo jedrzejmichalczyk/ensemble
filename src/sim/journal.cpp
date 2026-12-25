@@ -6,10 +6,10 @@
 
 namespace sim {
 namespace {
-constexpr uint32_t kMagic = 0x4D534E45;  // "ENSM"
+constexpr uint32_t kMagic = 0x4F534E45;  // "ENSO"
 }
 
-template <class A> void io(A& a, Command& c) { all(a, c.kind, c.player, c.units, c.target, c.at, c.type, c.tech); }
+template <class A> void io(A& a, Command& c) { all(a, c.kind, c.player, c.units, c.target, c.at, c.type, c.tech, c.to); }
 template <class A> void io(A& a, Journal::Order& o) { all(a, o.tick, o.command); }
 template <class A> void io(A& a, Journal::Mark& m) { all(a, m.tick, m.sum); }
 

@@ -47,6 +47,19 @@ void spear(MeshBuilder& b) {    // a peeled shaft, a long leaf of flint, sinew, 
     }
 }
 
+void pick(MeshBuilder& b) {     // a shed antler: the beam is the haft, the brow tine does the work, everything else is broken off
+    b.of(Matter::Bone).color(0xa08b6c).bough({{0.010f, -0.13f, -0.034f}, {0.004f, -0.05f, -0.012f}, {0, 0.08f, 0}, {-0.004f, 0.21f, -0.006f}, {0, 0.32f, -0.018f}, {0, 0.392f, -0.044f}}, {0.013f, 0.016f, 0.017f, 0.019f, 0.022f, 0.027f}, 9, 3);
+    b.color(0x8a765a).tube({{0, 0.386f, -0.044f}, {0, 0.402f, -0.049f}, {0, 0.414f, -0.053f}}, {0.029f, 0.036f, 0.024f}, 9);     // the burr
+    b.color(0xb09c7c).bough({{0, 0.345f, -0.022f}, {0.004f, 0.372f, 0.050f}, {0.006f, 0.376f, 0.118f}, {0.003f, 0.352f, 0.176f}, {0, 0.318f, 0.214f}}, {0.021f, 0.019f, 0.016f, 0.011f, 0.003f}, 8, 2);
+    b.color(0x93805f).bough({{0, 0.200f, 0.006f}, {0.018f, 0.212f, 0.030f}}, {0.013f, 0.009f}, 7, 1);      // the stump of the second one
+    binding(b, -0.045f, 0.045f, 0.019f, 0x4f3a2b);
+}
+
+void diggingStick(MeshBuilder& b) {     // hard wood, the point charred in the fire
+    b.of(Matter::Wood).color(0x7d6145).bough({{0.004f, -0.40f, 0.004f}, {-0.006f, -0.20f, 0}, {0.006f, 0.05f, -0.005f}, {-0.003f, 0.30f, 0.003f}, {0, 0.50f, 0}}, {0.015f, 0.018f, 0.020f, 0.019f, 0.017f}, 8, 2);
+    b.color(0x2f2620).bough({{0, 0.50f, 0}, {0, 0.57f, 0.004f}, {0, 0.62f, 0.008f}}, {0.017f, 0.013f, 0.004f}, 8, 1);
+}
+
 void staff(MeshBuilder& b) {    // driftwood, polished by one hand for thirty years. An antler on top, and under it feathers, teeth and a rag of red hide
     b.of(Matter::Wood).color(0x8d7354).bough({{0.010f, -0.52f, 0.004f}, {-0.012f, -0.36f, 0}, {0.010f, -0.17f, 0.007f}, {-0.004f, 0, 0}, {-0.013f, 0.16f, -0.006f}, {0.012f, 0.30f, 0.004f}, {0, 0.40f, 0}},
                                              {0.0125f, 0.0160f, 0.0195f, 0.0170f, 0.0215f, 0.0185f, 0.0225f}, 9, 3);
@@ -249,6 +262,8 @@ void sculptGear(Models& m) {
     };
     sculpt(M::Axe, axe);
     sculpt(M::Spear, spear);
+    sculpt(M::Pick, pick);
+    sculpt(M::DiggingStick, diggingStick);
     sculpt(M::Staff, staff);
     sculpt(M::Hammerstone, [](MeshBuilder& b) { stone(b, {{0, 0.015f, 0}, {0.060f, 0.052f, 0.068f}, 0.3f, 0.1f, 0.022f, 6, 0, 0.003f, 0x8d8478, 3}, 0.013f); });
     sculpt(M::Basket, basket);

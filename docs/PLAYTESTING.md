@@ -43,6 +43,26 @@ With 12 worlds each (December 2026):
 
 The aim was that careful groups arrive one time in three. How far a person falls short of the script has to be seen.
 
+## What walls and pits are worth
+
+Measured with two bots in the same valleys (December 2026). On day 6 the first tribe was given a square palisade with four gates round its hearth, or a
+palisade and a ditch, or only a ditch, all of it finished; then three more days were played. In 17 of 24 valleys there was room for a closed ring, and only these count:
+
+| Days 7 to 9, 17 valleys together | nothing | palisade | palisade and ditch | ditch alone |
+|---|---|---|---|---|
+| robbed | 9 times | never | never | 19 times |
+| own people dead | 23 | 24 | 15 | 15 |
+| food brought home, per valley | 2450 | 2040 | 2130 | 2440 |
+
+So a closed palisade keeps raiders out, though they hack at it for up to 100 seconds before they give up and were through once. It costs the wood, and then a sixth
+of the food, because everybody has to go round by the gates. It saves the stores, not lives: most people die outside, of beasts.
+A ring with holes in it, left where trees and rocks stood, was worth nothing: raiders walked through the holes. That is why a selected wall shows them.
+A ditch alone does not keep anybody out. The numbers are too small to tell 15 dead from 24.
+
+The bots dig pits as well, but build no walls. In nine days a tribe digs 1.3 storage pits and 2.5 trap pits, and 2.5 deer fall into them. Over 128 matches
+deaths and births per tribe (2.5 and 19.1) are what they were before there was any digging. They dig a roasting pit only after the Tool Age: earlier it ties up meat and
+flint, and of 48 tribes 34 instead of 41 got there within 32 minutes.
+
 ## What we are aiming for
 
 From the owner's two issues:

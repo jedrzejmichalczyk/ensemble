@@ -4,8 +4,10 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <glm/glm.hpp>
 #include "engine/audio.h"
@@ -83,6 +85,8 @@ Studio mode renders pictures without opening a window:
   --no-hud
   --wall           what the tribe remembers
   --select         select what the picture is centred on
+  --do "E D W @84,20 down @84,26"   keys and mouse, as a player would use them: letters, Esc, Return, a place in
+                   tiles, down, up, right, click, shift, noshift, and a number of ticks to wait
   --title          the opening screen
   --fine           with --title or --tableau: people sculpted as finely as for a portrait
   --tableau NAME   one of the great moments: cave, morning, leaving, winter, strangers, hunt, hands, goodland, coldhearth
@@ -110,6 +114,41 @@ struct Args {
         return cut == std::string::npos ? other : glm::vec2(std::atof(v.c_str()), std::atof(v.c_str() + cut + 1));
     }
 };
+
+// A player's hands, for pictures of the interface: see --do.
+void play(const std::string& script, Hud& hud, sim::World& world, const Scene& scene, Camera& cam, const std::function<void()>& step) {
+    glm::vec2 mouse(0);
+    bool shift = false;
+    auto send = [&](SDL_Event e) {
+        hud.onEvent(e, world, scene, cam);
+        hud.update(world, scene, cam, 0.01f);
+        for (const sim::Command& c : hud.takeCommands()) world.apply(c);
+        hud.onTick(world);
+        world.clearEvents();
+    };
+    auto key = [&](SDL_Keycode k, bool down) { SDL_Event e{}; e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP; e.key.key = k; e.key.down = down; e.key.mod = shift ? SDL_KMOD_SHIFT : SDL_KMOD_NONE; send(e); };
+    auto button = [&](uint8_t b, bool down) { SDL_Event e{}; e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP; e.button.button = b; e.button.x = mouse.x, e.button.y = mouse.y; send(e); };
+    std::istringstream words(script);
+    for (std::string word; words >> word;) {
+        if (word == "down" || word == "click") button(SDL_BUTTON_LEFT, true);
+        if (word == "up" || word == "click") button(SDL_BUTTON_LEFT, false);
+        if (word == "right") button(SDL_BUTTON_RIGHT, true), button(SDL_BUTTON_RIGHT, false);
+        if (word == "shift" || word == "noshift") shift = word == "shift", key(SDLK_LSHIFT, shift);
+        else if (word[0] == '@' || word.find(',') != std::string::npos) {
+            const bool tiles = word[0] == '@';
+            const size_t cut = word.find(',');
+            mouse = {std::atof(word.c_str() + tiles), std::atof(word.c_str() + cut + 1)};
+            if (tiles) mouse = cam.toScreen({mouse.x, scene.height(world, mouse), mouse.y});
+            SDL_Event e{};
+            e.type = SDL_EVENT_MOUSE_MOTION, e.motion.x = mouse.x, e.motion.y = mouse.y;
+            send(e);
+        } else if (std::isdigit(static_cast<unsigned char>(word[0]))) for (int i = std::atoi(word.c_str()); i > 0; --i) step(), hud.update(world, scene, cam, 0.05f);
+        else if (word == "Esc" || word == "Return" || word.size() == 1) {
+            const SDL_Keycode k = word == "Esc" ? SDLK_ESCAPE : word == "Return" ? SDLK_RETURN : static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(word[0])));
+            key(k, true), key(k, false);
+        }
+    }
+}
 
 glm::vec2 campOf(const sim::World& w, int p) {
     const sim::Tile t = w.map().start[p];
@@ -298,6 +337,15 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     const int frames = std::max(1, static_cast<int>(args.number("--frames", 1)));
     const std::string file = args.text("--shot");
     DrawList list;
+    if (args.has("--do")) {
+        cam.lift = scene.level(world, cam.target);
+        scene.build(world, cam, view, 1, 0.05f, list);
+        ui.begin(cam.screen, cam.screen.y / 1080);
+        hud.draw(ui, world, cam);                   // the buttons have to be somewhere before they can be pressed
+        play(args.text("--do"), hud, world, scene, cam, step);
+        view = hud.view();
+        view.revealAll = args.has("--reveal");
+    }
     if (!saved) for (int i = 0; i < 140; ++i) scene.build(world, cam, view, 1, 0.05f, list);  // smoke takes a while to rise; the world waits
     for (int i = 0; i < (saved ? 2 : 40); ++i) { step(); scene.build(world, cam, view, 1, 0.05f, list); }
     for (int i = 0; i < 30; ++i) renderer.updateMaps(world, 1, view.revealAll);

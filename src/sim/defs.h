@@ -11,6 +11,8 @@ constexpr int kDayTicks = 300 * kTicksPerSecond;  // one full day and night
 constexpr int kDusk = kDayTicks * 78 / 100;        // when night falls
 constexpr int kFireside = kDayTicks * 81 / 100;    // the end of the evening round the fire
 constexpr int kMealtime = kDayTicks * 74 / 100;    // the one meal of the day
+constexpr int kMorning = kDayTicks * 25 / 100;     // cooked meat from the day before goes stale
+constexpr int kStoke = kDayTicks * 40 / 100, kBury = kDayTicks * 52 / 100, kUnearth = kMealtime - 40;      // the day of a roasting pit
 constexpr int kMaxPop = 30;      // a tribe, not an army: everyone has a name
 constexpr int kChildTicks = kDayTicks * 3 / 2;     // a childhood lasts a day and a half
 constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved; halved with every further fall
@@ -23,8 +25,12 @@ constexpr int kLoot = 120;                           // what one raider drags ho
 constexpr int kDryTicks = 30, kSmokeTicks = 20;      // to dry one piece of meat on a rack by day; to smoke one, day and night
 constexpr int kMarrow = 3;                           // meals' worth of fat in a bone
 constexpr int kHare = 10;                            // meat on one
-constexpr int kSnares = 8;                           // more than that nobody can look after
+constexpr int kSnares = 8, kTrapPits = 8;            // more than that nobody can look after
 constexpr int kFeverAt = kChildTicks * 2 / 3;        // one child in three catches a fever this long before it is grown
+constexpr int kPitMeat = 60;                         // pieces of raw meat one storage pit keeps cold
+constexpr int kRoast = 60, kRoastWood = 6;           // pieces of raw meat a roasting pit holds, and what heats its stones
+constexpr int roasted(int raw) { return raw * 8 / 5; }   // what it makes of them. An open fire makes five of four
+constexpr int kLongest = 24, kWidest = 8;            // steps in one order: along a fence or ditch, and across ground to be levelled
 constexpr int kPack = 40;                            // what a grown person carries on the march
 constexpr int kEmberTicks = kDayTicks * 3 / 4;       // embers wrapped in moss and fungus live this long
 constexpr int kSpent = 1000;                         // nothing left in the legs
@@ -39,11 +45,13 @@ enum class Type : uint8_t {
     Tree, BerryBush, Flint, Shoal, Reeds, Hazel,
     Hearth, Hut, DryingRack, Stockpile, Lodge, Campfire, Cave,
     HideFrame, Workshop, Smokehouse, BoneHouse, SpiritPole, Snare,
+    StoragePit, TrapPit, RoastPit, EarthHouse, Fence, Palisade, Gate,
+    Ditch, Level,              // only sites: once they are done nothing stands there, but the land has changed
     Boulder,
     Count
 };
 enum class Res : uint8_t { Food, Wood, Stone, Count };
-enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Grindstone, Boiling, Count };
+enum class Tech : uint8_t { HaftedAxe, Baskets, BoneHooks, Furs, Atlatl, ToolAge, FurCoats, Boots, Shields, BonePicks, Harpoons, Flute, Figures, Grindstone, Boiling, Palisades, Count };
 enum class Season : uint8_t { Spring, Summer, Autumn, Winter };
 enum class Kind : uint8_t { None, Human, Animal, Resource, Building, Marker, Loose };
 
@@ -135,6 +143,26 @@ inline constexpr auto kDefs = [] {
         .cost = {0, 40, 0, {.fur = 3, .bone = 6}}, .makeTicks = 300, .blurb = "The dead are remembered here. The tribe mourns half as long."};
     at(Type::Snare) = {.name = "Snare", .kind = Kind::Building, .hp = 20, .footprint = 1, .sight = 1,
         .cost = {0, 8, 0}, .makeTicks = 120, .blurb = "A loop of cord on a hare's path. Set several, 6 steps or more from any building and 4 from each other. One person, or a child, goes round them all and brings home meat and fur."};
+    // Works in the earth, see earth.cpp.
+    at(Type::StoragePit) = {.name = "Storage pit", .kind = Kind::Building, .hp = 120, .footprint = 1, .sight = 2,
+        .cost = {0, 20, 0}, .makeTicks = 460, .blurb = "Dug down to where the earth is always cold, and covered. Sixty pieces of raw meat or fish keep in it far longer, and thieves do not find them. Hunters and fishers can bring their catch here instead of to the hearth."};
+    at(Type::TrapPit) = {.name = "Trap pit", .kind = Kind::Building, .hp = 60, .footprint = 1, .sight = 1,
+        .cost = {0, 8, 0}, .makeTicks = 420, .blurb = "A hole deeper than a deer can jump out of, hidden under twigs and grass. A grazing deer may smell people and step round it, a running one falls in. Whoever dug it goes round the pits and snares, kills what is in there and covers it again."};
+    at(Type::RoastPit) = {.name = "Roasting pit", .kind = Kind::Building, .hp = 120, .footprint = 1, .sight = 2,
+        .cost = {0, 20, 10}, .makeTicks = 460, .blurb = "In the morning a fire heats its stones, at noon the meat goes in under the earth, and for the evening it is opened: a quarter more food than from the spit. A storage pit keeps meat for it."};
+    at(Type::EarthHouse) = {.name = "Earth house", .kind = Kind::Building, .hp = 420, .footprint = 3, .sight = 4,
+        .cost = {0, 70, 0, {.hide = 8, .bone = 6}}, .makeTicks = 1300, .pop = 6,
+        .needs = Tech::BonePicks, .blurb = "A room sunk into the ground under a low roof of poles, bones and turf. Sleeps six, holds the warmth as a cave does, and embers can be carried to it from further off than to a hut. Grass fires pass over it."};
+    at(Type::Fence) = {.name = "Brush fence", .kind = Kind::Building, .hp = 40, .footprint = 1,
+        .cost = {0, 3, 0}, .makeTicks = 60, .blurb = "Poles and brushwood. Deer run along it and not through it, so two of them drive a herd into a trap or over an edge. Wolves stay outside as well. People climb over, a lion jumps, bears and mammoths tread it down."};
+    at(Type::Palisade) = {.name = "Palisade", .kind = Kind::Building, .hp = 260, .footprint = 1,
+        .cost = {0, 8, 0}, .makeTicks = 150, .needs = Tech::Palisades, .blurb = "Pointed trunks side by side. No beast gets through, and raiders have to break it down. Your own people climb over on a notched log, which takes time: better leave them a gate."};
+    at(Type::Gate) = {.name = "Gate", .kind = Kind::Building, .hp = 180, .footprint = 1,
+        .cost = {0, 20, 0}, .makeTicks = 240, .needs = Tech::Palisades, .blurb = "A way through the palisade for your own people and for friends. It gives way sooner than the wall."};
+    at(Type::Ditch) = {.name = "Ditch and bank", .kind = Kind::Building, .hp = 60, .footprint = 1,
+        .makeTicks = 260, .needs = Tech::BonePicks, .blurb = "The earth is thrown up as a bank on the side of your nearest hearth. Everybody is slow in it, beasts would rather go round, rolling stones stop there, and grass does not burn across bare earth. Near a shore it fills with water."};
+    at(Type::Level) = {.name = "Level the ground", .kind = Kind::Building, .hp = 60, .footprint = 1,
+        .makeTicks = 110, .blurb = "Cut away what is too high and fill what is too low, over a stretch of up to eight steps by eight. Ditches and banks disappear in the same way."};
     at(Type::Boulder) = {.name = "Boulder", .kind = Kind::Loose, .radius = 0.5_fx};
     // Nobody builds a cave. It is found, and somebody usually lives in it already.
     at(Type::Cave) = {.name = "Cave", .kind = Kind::Building, .hp = 500, .footprint = 3, .sight = 5, .pop = 6,
@@ -161,12 +189,13 @@ inline constexpr std::array<TechDef, static_cast<size_t>(Tech::Count)> kTechs{{
     {"Fur coats", "Wolf, lion and bear on the shoulders. The cold bites half as fast once more.", Type::HideFrame, {40, 0, 0, {.hide = 6, .fur = 16, .bone = 3}}, 600, Tech::Furs},
     {"Hide boots", "Everybody walks a tenth faster.", Type::HideFrame, {40, 0, 0, {.hide = 14, .bone = 2}}, 450, Tech::Furs},
     {"Hide shields", "Hunters take a quarter less harm from claws and spears.", Type::Lodge, {40, 50, 0, {.hide = 18}}, 600},
-    {"Antler picks", "Flint breaks loose a third faster.", Type::Workshop, {40, 30, 0, {.bone = 8}}, 450},
+    {"Antler picks", "Flint breaks loose a third faster, and digging goes half again as fast. Earth houses and ditches can be dug.", Type::Workshop, {40, 30, 0, {.bone = 8}}, 450},
     {"Barbed harpoons", "Every catch brings three more fish.", Type::Workshop, {60, 30, 0, {.bone = 12}}, 550, Tech::BoneHooks},
     {"Bone flute", "Music against sorrow. Mourning passes twice as fast.", Type::Workshop, {40, 0, 0, {.bone = 6}}, 400},
     {"Ivory figures", "A small carved mother in every hand. Children come in two thirds of the time.", Type::Workshop, {80, 0, 20, {.ivory = 6}}, 800, Tech::ToolAge},
     {"Grindstone", "Cattail roots are pounded into flour. They feed half as many again.", Type::Workshop, {30, 0, 40}, 450},
     {"Boiling stones", "Hot stones in a hide full of water draw the grease out of every bone. Bones give twice the fat.", Type::HideFrame, {30, 30, 0, {.hide = 6}}, 450},
+    {"Palisades", "Trunks are pointed, set in the earth and lashed together: palisades and gates.", Type::Lodge, {80, 100, 40}, 700, Tech::ToolAge},
 }};
 constexpr const TechDef& def(Tech t) { return kTechs[static_cast<size_t>(t)]; }
 
@@ -175,13 +204,19 @@ constexpr uint8_t kWithBeads = 1, kWithSpear = 2;
 constexpr int kGraveDug = 20 * kTicksPerSecond, kGraveClosed = 36 * kTicksPerSecond;
 constexpr Cost kBeadCost{0, 0, 0, {.bone = 4}};              // a strand of beads
 
-constexpr int fuelRoom(Type t) { return t == Type::Hearth ? 60 : 20; }   // armfuls of wood a fire holds
+constexpr int fuelRoom(Type t) { return t == Type::Hearth ? 60 : t == Type::RoastPit ? kRoastWood : 20; }   // armfuls of wood a fire holds
 
 constexpr bool isHuman(Type t) { return def(t).kind == Kind::Human; }
 constexpr bool isAnimal(Type t) { return def(t).kind == Kind::Animal; }
 constexpr bool isMobile(Type t) { return isHuman(t) || isAnimal(t); }
-constexpr bool isRoof(Type t) { return t == Type::Hut || t == Type::Cave || t == Type::BoneHouse; }
+constexpr bool isRoof(Type t) { return t == Type::Hut || t == Type::Cave || t == Type::BoneHouse || t == Type::EarthHouse; }
 constexpr bool isBuilding(Type t) { return def(t).kind == Kind::Building; }
+constexpr bool isBarrier(Type t) { return t == Type::Fence || t == Type::Palisade || t == Type::Gate; }
+constexpr bool isEarthwork(Type t) { return t == Type::Ditch || t == Type::Level; }
+constexpr bool isTrap(Type t) { return t == Type::Snare || t == Type::TrapPit; }
+constexpr bool isLine(Type t) { return t == Type::Fence || t == Type::Palisade || t == Type::Ditch; }       // laid out from here to there
+constexpr bool isDug(Type t) { return t == Type::StoragePit || t == Type::TrapPit || t == Type::RoastPit || t == Type::EarthHouse || isEarthwork(t); }    // hard work in frozen ground
+constexpr bool liesLow(Type t) { return t == Type::StoragePit || t == Type::TrapPit || isEarthwork(t); }    // nothing of it stands in anybody's way
 constexpr bool isPlant(Type t) { return t == Type::BerryBush || t == Type::Reeds || t == Type::Hazel; }
 constexpr bool isResource(Type t) { return def(t).kind == Kind::Resource; }
 

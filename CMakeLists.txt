@@ -27,7 +27,7 @@ endif()
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
 add_library(sim STATIC
   src/sim/map.cpp src/sim/land_valley.cpp src/sim/land_crossing.cpp src/sim/setup.cpp src/sim/valley.cpp src/sim/crossing.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/larder.cpp src/sim/nerve.cpp src/sim/hunt.cpp src/sim/culture.cpp src/sim/neighbours.cpp src/sim/burial.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
-  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
+  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/earth.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
 
@@ -57,6 +57,13 @@ target_link_options(physics_tests PRIVATE ${ENSEMBLE_NODE})
 foreach(case trigonometry throws slopes knocks rest trunks boulders)
   add_test(NAME physics.${case} COMMAND physics_tests ${case})
 endforeach()
+add_executable(earth_tests tests/earth_tests.cpp)
+target_link_libraries(earth_tests PRIVATE sim warnings)
+target_link_options(earth_tests PRIVATE ${ENSEMBLE_NODE})
+foreach(case terraces ditches frost pits roasting traps fences palisades loading listing nonsense)
+  add_test(NAME earth.${case} COMMAND earth_tests ${case})
+endforeach()
+set_tests_properties(earth.listing earth.nonsense PROPERTIES TIMEOUT 300)      # the world once hung
 foreach(seed RANGE 1 8)
   add_test(NAME sim.thrive.${seed} COMMAND sim_tests thrive ${seed})
 endforeach()
@@ -73,8 +80,8 @@ if(ENSEMBLE_GAME)
   target_compile_definitions(engine PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL)
 
   add_executable(ensemble
-    src/game/main.cpp src/game/scene.cpp src/game/score.cpp src/game/renderer.cpp src/game/crags.cpp src/game/hud.cpp src/game/hud_draw.cpp src/game/pointer.cpp
-    src/game/people.cpp src/game/poses.cpp src/game/skeleton.cpp src/game/joints.cpp src/game/figure.cpp src/game/fuzz.cpp src/game/creature.cpp src/game/beasts.cpp src/game/nature.cpp src/game/growth.cpp src/game/carving.cpp src/game/dwellings.cpp src/game/gear.cpp src/game/loose.cpp src/game/camp.cpp src/game/props.cpp
+    src/game/main.cpp src/game/scene.cpp src/game/score.cpp src/game/renderer.cpp src/game/crags.cpp src/game/soil.cpp src/game/hud.cpp src/game/hud_draw.cpp src/game/pointer.cpp
+    src/game/people.cpp src/game/poses.cpp src/game/skeleton.cpp src/game/joints.cpp src/game/figure.cpp src/game/fuzz.cpp src/game/creature.cpp src/game/beasts.cpp src/game/nature.cpp src/game/growth.cpp src/game/carving.cpp src/game/dwellings.cpp src/game/works.cpp src/game/earthworks.cpp src/game/gear.cpp src/game/loose.cpp src/game/camp.cpp src/game/props.cpp
     src/game/land.cpp src/game/likeness.cpp src/game/theatre.cpp src/game/show.cpp
     src/game/tongue.cpp src/game/sounds.cpp src/game/soundscape.cpp)
   target_link_libraries(ensemble PRIVATE engine sim warnings Threads::Threads)

@@ -8,6 +8,7 @@ PICTURE(3, paintMap);   // r trails, g forest floor, b contact shade, a depth of
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in float vFoot;     // how much rock there is round about
+layout(location = 3) in float vDug;      // earth that people have heaped up here, or taken away: below 0
 layout(location = 0) out vec4 oColor;
 
 // A small drawing scattered over the picture plane: returns ink coverage.
@@ -77,7 +78,8 @@ void main() {
     float grassy = step(0.0, turf) * (1.0 - wood);
 
     float steep = 1.0 - level + (noise(xz * 2.6) - 0.5) * 0.09 + tuft * 0.06;
-    float rock = smoothstep(0.155, 0.175, steep);
+    float moved = vDug * (0.70 + 0.90 * noise(xz * 3.1 + 4.0)), dug = smoothstep(0.02, 0.09, abs(moved));
+    float rock = smoothstep(0.155, 0.175, steep) * (1.0 - dug);
     vec3 stone = mix(vec3(0.190, 0.175, 0.165), vec3(0.330, 0.300, 0.265), smoothstep(0.35, 0.62, noise(xz * 1.4 + 8.0) + brush * 0.4));
     // beds of the rock, dark seams under the ledges, water stains and lichen
     float standing = smoothstep(0.30, 0.60, 1.0 - flatN.y);
@@ -101,6 +103,22 @@ void main() {
     c = mix(c, mix(vec3(0.205, 0.160, 0.118), vec3(0.310, 0.250, 0.185), smoothstep(0.2, 0.55, paint.r) + brush * 0.3), bare * 0.92);
     c *= 1.0 - 0.26 * footprints(xz) * smoothstep(0.05, 0.2, worn) * step(0.05, h);
     grassy *= 1.0 - bare;
+
+    // earth that was moved: under the dark sod the pale loess, on a bank both of them, thrown together. Grass comes back over it with the years, but not where it is steep
+    if (dug > 0.0) {
+        float lump = noise(xz * 6.5 + 1.0), crumb = noise(xz * 17.0 + 3.0), deep = -vDug + (noise(xz * 2.7 + 9.0) - 0.5) * 0.12;
+        vec3 sod = vec3(0.088, 0.066, 0.046), loess = mix(vec3(0.300, 0.228, 0.140), vec3(0.370, 0.292, 0.188), noise(vec2((xz.x - xz.y) * 0.8, vWorld.y * 9.0)));
+        vec3 wall = mix(sod, loess, smoothstep(0.13, 0.22, deep));
+        wall = mix(wall, vec3(0.170, 0.118, 0.074), smoothstep(0.045, 0.02, abs(deep - 0.55)) * 0.55);      // the grass of some warmer age
+        wall = mix(wall, wall * vec3(0.50, 0.47, 0.46), smoothstep(0.62, 1.0, deep));                      // damp down there
+        float clods = lump * 0.34 + crumb * 0.30 + noise(xz * 33.0 + 5.0) * 0.22 + noise(xz * 1.3 + 7.0) * 0.24;
+        vec3 heap = mix(vec3(0.262, 0.200, 0.128), vec3(0.128, 0.096, 0.064), smoothstep(0.30, 0.82, clods));
+        vec3 earth = (vDug > 0.0 ? heap : wall) * (0.72 + 0.34 * lump + 0.26 * crumb);
+        float raw = dug * max(smoothstep(0.10, 0.36, paint.r + (lump - 0.5) * 0.24), smoothstep(0.13, 0.26, 1.0 - flatN.y));
+        c = mix(c, earth, raw);
+        grassy *= 1.0 - raw;
+        flatN = normalize(flatN + vec3(noised(xz * 6.5 + 1.0).y, 0.0, noised(xz * 6.5 + 1.0).z) * -0.16 * raw + vec3(noised(xz * 17.0 + 3.0).y, 0.0, noised(xz * 17.0 + 3.0).z) * -0.10 * raw * finer);
+    }
 
     c = mix(c, c * 0.45, tufts(pl, px) * grassy * 0.5);
 
@@ -127,6 +145,8 @@ void main() {
                                            + texture(AT(paintMap), at + vec2(-step_ * 0.3, step_)).b + texture(AT(paintMap), at - vec2(-step_ * 0.3, step_)).b);
     float leaves = noise(xz * 2.6) * 0.6 + noise(xz * 6.5) * 0.4;
     float occlusion = smoothstep(0.27, 0.40, under + (leaves - 0.5) * 0.55) * (0.55 + 0.35 * under);
+
+    occlusion = max(occlusion, 0.55 * smoothstep(0.35, 1.05, -vDug));
 
     float cover = 1.0 - 0.6 * max(wood, under) - 0.45 * bare;
     // trodden snow is packed, grey and full of footprints; deep snow swallows the tufts

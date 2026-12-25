@@ -90,7 +90,7 @@ void World::alarm(Entity& b, Entity& t) {
         for (Entity* f : band) {
             const Vec2 away = normalize(f->pos - b.pos);
             Vec2 to = f->pos + away * 5;
-            if (!Map::inside(tileOf(to)) || !walkable(tileOf(to)) || !reachable(f->pos, to)) to = f->pos;
+            if (!Map::inside(tileOf(to)) || !walkable(tileOf(to)) || !reachable(f->pos, to, peopleOf(f->owner))) to = f->pos;
             huddle(*f, to, now_ + secs(9));
         }
     } else ring(band, t.pos, now_ + secs(4));

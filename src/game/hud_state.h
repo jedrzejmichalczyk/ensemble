@@ -67,6 +67,15 @@ inline int glyphOf(const World& w, const Entity& e) {
         case Type::Smokehouse: return engine::GlSmokehouse;
         case Type::BoneHouse: return engine::GlBoneHouse;
         case Type::SpiritPole: return engine::GlSpiritPole;
+        case Type::StoragePit: return engine::GlStoragePit;
+        case Type::TrapPit: return engine::GlTrapPit;
+        case Type::RoastPit: return engine::GlRoastPit;
+        case Type::EarthHouse: return engine::GlEarthHouse;
+        case Type::Fence: return engine::GlFence;
+        case Type::Palisade: return engine::GlPalisade;
+        case Type::Gate: return engine::GlGate;
+        case Type::Ditch: return engine::GlDitch;
+        case Type::Level: return engine::GlLevel;
         default: return engine::GlSpiral;
     }
 }
@@ -98,9 +107,13 @@ inline const char* wordFor(Type from) {
 }
 inline int glyphOf(Tech t) {
     static constexpr int g[] = {engine::GlAxe, engine::GlBasket, engine::GlHook, engine::GlHides, engine::GlAtlatl, engine::GlToolAge,
-                                engine::GlCoat, engine::GlBoot, engine::GlShield, engine::GlPick, engine::GlHarpoon, engine::GlFlute, engine::GlFigure, engine::GlRoot, engine::GlFat};
+                                engine::GlCoat, engine::GlBoot, engine::GlShield, engine::GlPick, engine::GlHarpoon, engine::GlFlute, engine::GlFigure, engine::GlRoot, engine::GlFat, engine::GlPalisade};
+    static_assert(std::size(g) == static_cast<size_t>(Tech::Count));
     return g[static_cast<size_t>(t)];
 }
+
+// Put down by its two ends, or by two corners.
+constexpr bool isDrawn(Type t) { return isLine(t) || t == Type::Level; }
 
 inline std::string reason(Deny why, const Player& p, Cost c) {
     switch (why) {
@@ -126,13 +139,14 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Busy: return "Not possible just now.";
         case Deny::Afraid: return "They have lost heart and will not fight now. Send them away, or give them time.";
         case Deny::Scared: return "No hare comes here. Keep 6 steps from buildings and 4 from other snares.";
-        case Deny::Enough: return "Eight snares are all one tribe can look after.";
+        case Deny::Enough: return "Eight snares and eight pits are all one tribe can look after.";
         case Deny::Know: return "Something else must be learned first.";
         case Deny::Far: return "Forest bars the way. They are taking a very long way round.";
         case Deny::Den: return "Something lives in that cave. Drive it out first.";
         case Deny::Bare: return "Nothing to gather there at this time of year.";
         case Deny::Untold: return "Everything worth telling is on the wall already.";
         case Deny::Late: return "Too late for this evening.";
+        case Deny::Frozen: return "The ground is frozen hard: digging takes four times as long. A fire close by would thaw it.";
         case Deny::Unknown: return "We do not know where others live. Send a hunter to look, or wait for a clear morning.";
         case Deny::None: break;
     }
@@ -151,6 +165,7 @@ inline int glyphOf(const Deed& d) {
         case Deed::Kill: case Deed::Spitted:
             return d.type == Type::Mammoth ? engine::GlMammoth : d.type == Type::Bear ? engine::GlBear : d.type == Type::Deer ? engine::GlDeer : engine::GlWolf;
         case Deed::Death: return engine::GlHandPrint2;
+        case Deed::Pit: return engine::GlTrapPit;
         case Deed::Robbed: case Deed::Caught: return engine::GlAttack;
         case Deed::Loot: return engine::GlHunt;
         case Deed::Winter: return engine::GlSnow;
@@ -217,8 +232,11 @@ struct Hud::State {
     vec2 screen{1600, 900};
     float s = 1;                    // UI scale
     float time = 0;
-    bool buildMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, canContinue = false;
+    bool buildMenu = false, digMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, canContinue = false;
     Type placing = Type::None;
+    bool drawing = false, held = false;                 // a line or an area, the button still down; it begins at ...
+    vec2 drawnFrom{0};
+    void putAway() { placing = Type::None; drawing = buildMenu = digMenu = false; }
     Ending ending = Ending::None;
     bool endingDismissed = false;
     float saidAt = -1;                                  // when the last word began, on the clock below
@@ -246,6 +264,8 @@ struct Hud::State {
     std::vector<Gain> gains;        // what has just been brought in, floating over the store
     uint32_t robbed = 0;            // when thieves were last at a store of ours, and where
     vec2 robbedAt{0};
+    // Of the wall that is selected: how one gets round it.
+    struct { Id wall; uint32_t at = 0; std::optional<std::vector<Tile>> way; } round;
     // What is said once, when it first matters.
     enum Lesson { Raw = 1, Racks = 2, Autumn = 4, Lean = 8, Marrow = 16 };
     int taught = 0;

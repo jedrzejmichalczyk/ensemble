@@ -61,11 +61,11 @@ struct Ctx {                    // everything a specialist may need while drawin
 };
 
 // What people can be seen doing. The rules decide in the game, the director in a tableau.
-enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace, Tell, Dance, Play, Paint, Offer, Thread,
+enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Hack, Delve, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace, Tell, Dance, Play, Paint, Offer, Thread,
                            Sit, Gaze, Raise, Bow, March, Point,      // these are for tableaux only
                            Portray };               // and this for the likeness at the bottom of the screen
 
-constexpr const char* kActNames[] = {"Stand", "Walk", "Wade", "Throw", "Chop", "Split", "Pick", "Knap", "Butcher", "Fish", "Build", "Practise", "Tend", "Watch", "Warm", "Rest", "Down", "Heave", "Brace", "Tell",
+constexpr const char* kActNames[] = {"Stand", "Walk", "Wade", "Throw", "Chop", "Split", "Pick", "Knap", "Butcher", "Fish", "Build", "Hack", "Delve", "Practise", "Tend", "Watch", "Warm", "Rest", "Down", "Heave", "Brace", "Tell",
                                      "Dance", "Play", "Paint", "Offer", "Thread", "Sit", "Gaze", "Raise", "Bow", "March", "Point", "Portray", "Run" /* only the studio asks for this */};
 
 class Part {

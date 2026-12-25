@@ -42,18 +42,21 @@ std::string clock(int ticks) {
 
 std::string doing(const World& w, const Entity& e) {
     if (e.airborne) return "Falling!";
+    if (e.trapped) return "Down in a pit, climbing out";
     const Entity* t = w.find(e.target);
     const bool walking = e.work == Work::None;
     switch (e.task) {
         case Task::Idle: return !e.path.empty() ? "Picking up spears" : e.scared(w.now()) ? "Catching their breath" : e.type == Type::Hunter ? "Keeping watch" : "Waiting to be told";
         case Task::Move: return e.aggressive ? "Advancing, spear ready" : "Walking";
         case Task::Gather:
+            if (e.lastWork == Type::Snare && e.spell > w.now()) return "Leaving the traps in peace for a while";
             switch (t ? t->type : e.lastWork) {
                 case Type::Tree: return walking ? "Off to fell a tree" : t && t->felled() ? "Cutting up the fallen trunk" : "Felling a tree";
                 case Type::BerryBush: return walking ? "Off to pick berries" : "Picking berries";
                 case Type::Reeds: return walking ? "Off to the cattails" : "Digging up roots";
                 case Type::Hazel: return walking ? "Off to the hazels" : "Gathering nuts";
                 case Type::Snare: return walking ? "Going round the snares" : "Looking at a snare";
+                case Type::TrapPit: return walking ? "Going round the pits" : "Covering a pit again";
                 case Type::Flint: return walking ? "Off to the flint" : "Knapping flint";
                 case Type::Shoal: return walking ? "Wading out to fish" : "Waiting for a fish";
                 case Type::Carcass: return walking ? "Off to the kill" : "Cutting meat";
@@ -63,7 +66,8 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Build:
             if (!t) return "Building";
             if (t->type == Type::Cave) return "Moving into the cave";
-            return std::string(t->built() ? "Mending the " : "Building the ") + lower(def(t->type).name);
+            if (!t->built() && (t->type == Type::Level || t->progress < 0)) return walking ? "Off to level the ground" : "Levelling the ground";
+            return std::string(t->built() ? "Mending the " : isDug(t->type) ? "Digging the " : "Building the ") + lower(def(t->type).name);
         case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
         case Task::Flee: return e.scared(w.now()) ? "Has lost heart, running" : "Running for it";
         case Task::Bury: return t && t->rite == Rite::Carried ? "Carrying " + std::string(kNames[t->name]) + " to the grave" : t && t->rite == Rite::Open ? "Digging a grave for " + std::string(kNames[t->name]) : "Going to fetch the dead";
@@ -156,6 +160,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         write(ui, std::to_string(n), p + vec2(11.5f, 1.5f) * st.s, 34 * st.s, kShade);
         write(ui, std::to_string(n), p + vec2(10, 0) * st.s, 34 * st.s, kBone);
     }
+    drawWayRound(ui, w, cam);
     drawTopBar(ui, w);
     drawTribe(ui, w);
     drawSelection(ui, w);
@@ -368,6 +373,26 @@ void Hud::drawTribe(Ui& ui, const World& w) {
     }
 }
 
+// A wall with a hole in it is no wall. Dots go from one side of the selected piece to the other, if there is a way.
+void Hud::drawWayRound(Ui& ui, const World& w, const Camera& cam) {
+    State& st = *state_;
+    const Entity* e = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
+    if (!e || !isBarrier(e->type) || e->owner != me_ || !e->built()) { st.round = {}; return; }
+    if (st.round.wall != e->id || st.round.at + 10 < w.now()) st.round = {e->id, w.now(), w.wayRound(*e)};
+    if (!st.round.way) return;
+    const vec4 color = e->type == Type::Fence ? kBone : kRed;
+    float n = 0;
+    for (const Tile t : *st.round.way) {
+        const float beat = 0.5f + 0.5f * std::sin(n++ * 0.7f - st.time * 5);
+        if (!w.explored(me_, t)) continue;
+        const Vec2 at = center(t);
+        const vec2 p = cam.toScreen({at.x.toFloat(), std::max(w.map().height(at).toFloat(), 0.0f) + 0.15f, at.y.toFloat()});
+        const float r = (4 + 3 * beat) * st.s;
+        ui.rect(p - r - 1.5f * st.s, vec2(2 * r + 3 * st.s), {kShade.r, kShade.g, kShade.b, 0.6f}, r + 1.5f * st.s);
+        ui.rect(p - r, vec2(2 * r), color, r);
+    }
+}
+
 void Hud::drawSelection(Ui& ui, const World& w) {
     State& st = *state_;
     const float s = st.s;
@@ -490,7 +515,10 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             return;
         }
         if (!e->built()) {
-            meter("Built", static_cast<float>(e->progress) / static_cast<float>(d.makeTicks), kOchre, std::to_string(e->progress * 100 / d.makeTicks) + "%");
+            const int done = std::max(e->progress, 0) * 100 / d.makeTicks;
+            meter(isDug(e->type) ? "Dug" : "Built", static_cast<float>(done) / 100, kOchre, std::to_string(done) + "%");
+            if (e->progress < 0) line("First the ground is levelled.", kOchre);
+            if (isDug(e->type) && w.frozen(tileOf(e->pos))) line("Frozen hard: digging takes four times as long. A fire close by would thaw it.", kBlue);
             line("Right click it with gatherers to help.", kDim);
             return;
         }
@@ -521,6 +549,25 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                 const int rate = (rack ? kDayTicks * 58 / 100 / kDryTicks : kDayTicks / kSmokeTicks);
                 line(!pl.raw ? "Idle: there is no raw meat." : off ? (w.winter() ? "Idle: nothing dries in the frost." : "Waiting for daylight.") : !rack && !pl.wood ? "Idle: it needs wood." : (rack ? "Drying. " : "Smoking. ") + std::to_string(pl.raw) + " raw meat to go.", pl.raw && !off && (rack || pl.wood) ? kMoss : kOchre);
                 line("Up to " + std::to_string(rate) + " a day. Dried meat in store: " + std::to_string(pl.dried) + ".", kBone);
+            } else if (e->type == Type::StoragePit) {
+                int pits = 0;
+                for (const Entity& p : w.entities()) pits += p.type == Type::StoragePit && p.owner == me_ && p.built();
+                line("Raw meat lying cold: " + std::to_string(w.cold(me_)) + " of " + std::to_string(pits * kPitMeat) + (pits > 1 ? " in " + std::to_string(pits) + " pits." : "."), kBone);
+            } else if (e->type == Type::RoastPit) {
+                const int t = w.dayTick();
+                if (e->amount) line("Meat under the earth: " + std::to_string(roasted(e->amount)) + " food in " + clock(kUnearth - t), kMoss);
+                else if (e->fuel) line("The stones are getting hot. The meat goes in at noon.", kOchre);
+                else line(t > kMorning && t < kStoke ? "The fire is lit later in the morning." : "Until tomorrow the stones are cold.", kDim);
+                if (!pl.raw && !e->amount) line("There is no raw meat to roast.", kOchre);
+                else if (pl.wood < kRoastWood && !e->amount && !e->fuel) line("It needs " + std::to_string(kRoastWood) + " wood every morning.", kOchre);
+            } else if (e->type == Type::TrapPit) {
+                line(e->amount ? "It lies open and catches nothing until somebody covers it." : "Covered. Something may run into it.", e->amount ? kOchre : kMoss);
+                bool tended = false;
+                for (const Entity& p : w.entities()) tended |= p.owner == me_ && isHuman(p.type) && p.lastWork == Type::Snare;
+                if (!tended) line("Nobody goes round snares and pits. Send somebody.", kOchre);
+            } else if (isBarrier(e->type) && st.round.way) {
+                const bool fence = e->type == Type::Fence, open = !st.round.way->empty();
+                line(open ? std::string(fence ? "Herds" : "Strangers") + " can walk round it, the way the dots go." : fence ? "Closed: no herd gets past it." : "Closed: strangers have to break through.", !open ? kMoss : fence ? kBone : kOchre);
             } else if (e->type == Type::Snare) {
                 line(e->amount ? "A hare hangs in it." : "Empty.", e->amount ? kMoss : kDim);
                 if (!w.haresCome(e->pos)) line("Useless here: the camp has grown too close.", kRed);
@@ -626,6 +673,7 @@ void Hud::drawCommands(Ui& ui, const World& w) {
         price(engine::GlFur, hover->cost.parts.fur, pl.parts.fur);
         price(engine::GlBone, hover->cost.parts.bone, pl.parts.bone);
         price(engine::GlTusk, hover->cost.parts.ivory, pl.parts.ivory);
+        if (isLine(hover->place)) write(ui, "for every step", {x, y + 8 * s}, px, kDim);
         y += 34 * s;
     }
     if (!why.empty()) write(ui, why, {at.x + 14 * s, y}, px, kRed);
@@ -690,6 +738,19 @@ void Hud::drawMessages(Ui& ui, const World& w) {
         hint(st.knowsSelect, st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
         if (!st.knowsOrder) hint(false, "Press / to see all the keys. You can play without a mouse");
     }
+    if (const Ghost& g = view_.ghost; g.type != Type::None) {       // what is drawn: how much of it, and what it takes
+        const int n = static_cast<int>(std::count(g.fits.begin(), g.fits.end(), true));
+        const Tile spot = g.tiles.empty() ? g.corner : g.tiles.back();
+        std::string what;
+        if (g.type == Type::Level && !g.tiles.empty()) what = std::to_string(std::abs(g.tiles.back().x - g.tiles[0].x) + 1) + " by " + std::to_string(std::abs(g.tiles.back().y - g.tiles[0].y) + 1) + " steps" + (n ? "" : ", nothing to do");
+        else if (isLine(g.type)) {
+            what = std::to_string(n) + (n == 1 ? " step" : " steps");
+            if (const int wood = w.costOf(me_, g.type).wood * n) what += ", " + std::to_string(wood) + " wood";
+        }
+        if (isDrawn(g.type) && !st.drawing) what = st.keys ? "Return: where it begins" : g.type == Type::Level ? "Drag over the ground" : "Drag along the line";
+        write(ui, what, mouse_ + vec2(st.keys ? 38 : 18, 8) * s, 24 * s, g.allowed ? kBone : kRed);
+        if (isDug(g.type) && Map::inside(spot) && w.frozen(spot)) write(ui, "Frozen hard: four times the work", mouse_ + vec2(18, 34) * s, 20 * s, kBlue);
+    }
     if (attackMove_ && (st.mouseInside || st.keys)) write(ui, torch_ ? "Set fire where?" : "Attack where?", mouse_ + vec2(18, 8) * s, 22 * s, kRed);
 }
 
@@ -705,7 +766,7 @@ void Hud::drawKeys(Ui& ui) {
         {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}, {"Esc, F10", "cancel, menu"}};
     const std::pair<const char*, const char*> right[] = {
         {"N", "point to plants, snares, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
-        {"B", "build, then the letter on the plan"}, {"Return", "put it down where the ring is"}, {"A  F  G  S  R", "attack, set fire, stand together, stop, rest"},
+        {"B   D", "build, dig and fence; then the letter on the plan"}, {"Return", "put it down there; a fence: here it begins, there it ends"}, {"A  F  G  S  R", "attack, set fire, stand together, stop, rest"},
         {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
         {"Y", "what the tribe remembers"}, {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
     const vec2 size = vec2(1420, 640) * s, at = (st.screen - size) * 0.5f;

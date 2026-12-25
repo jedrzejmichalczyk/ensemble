@@ -1,6 +1,7 @@
 #include "engine/hands.h"
 #include "game/palette.h"
 #include "game/parts.h"
+#include "game/soil.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
@@ -13,6 +14,7 @@ Models buildModels(Fine fine) {
     Models m;
     m.figures = sculptFigures(fine);
     sculptCamp(m);
+    sculptWorks(m);
     constexpr void (*sculptors[])(Models&) = {sculptGear, sculptNature, sculptProps};
     std::array<Models, std::size(sculptors)> made;
     engine::manyHands(made.size(), [&](size_t i) { sculptors[i](made[i]); });
@@ -129,14 +131,7 @@ void Scene::onEvents(const World& w) {
         for (auto& p : impl_->parts) p->onEvent(w, e);
 }
 
-float Scene::height(const World& w, vec2 p) const {
-    const Map& m = w.map();
-    const float x = glm::clamp(p.x, 0.0f, Map::N - 0.01f), y = glm::clamp(p.y, 0.0f, Map::N - 0.01f);
-    const int xi = static_cast<int>(x), yi = static_cast<int>(y);
-    const float fx = x - static_cast<float>(xi), fy = y - static_cast<float>(yi);
-    auto v = [&](int a, int b) { return m.vertex(xi + a, yi + b).toFloat(); };
-    return glm::mix(glm::mix(v(0, 0), v(1, 0), fx), glm::mix(v(0, 1), v(1, 1), fx), fy);
-}
+float Scene::height(const World& w, vec2 p) const { return landAt(w, p); }
 
 float Scene::level(const World& w, vec2 p) const {
     float sum = 0;

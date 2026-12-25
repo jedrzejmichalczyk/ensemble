@@ -28,6 +28,7 @@ Pose knap(float u, float s, float c);
 Pose butcher(float u, float s, float c);
 Pose fish(float u, float s, float c, glm::vec3 water, bool hit, float time);
 Pose hammer(float u, float s, float c);
+Pose delve(float u, float s, float c, glm::vec3 hit);           // with a digging stick
 Pose heave(float u, float r);
 Pose practise(float u);
 Pose throwSpear(float u);
