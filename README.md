@@ -1,5 +1,7 @@
 # Ensemble
 
+**Keep the fire burning and your people alive through the Ice Age winters.**
+
 A real-time strategy game about the first people, written in C++20 with its own engine.
 
 ![The title: a family by the fire in the mouth of a cave, mammoths passing below the mountains](docs/title.jpg)

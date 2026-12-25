@@ -1,5 +1,10 @@
 # Where this is going
 
+**Keep the fire burning and your people alive through the Ice Age winters.**
+
+That is the game in one sentence. The fire is what you do, the people are what you can lose. Every idea has to answer: does it make
+it harder, or more interesting, to keep the fire or somebody alive? If not, it stays out.
+
 > Your land is dying. Lead your people to a safer one: over the mountains, around them or across the sea.
 > You see only what is near and choose your way by signs. Most groups never arrive. Those who do must hold the new land,
 > until no other tribe can destroy them.
@@ -87,6 +92,11 @@ air pass, the length of the grass and the four samples of anti-aliasing.
 
 ## Ideas kept for later
 
+- **Fat and oil: eat it or burn it.** A hollow stone with a wick of moss first, a small light under a roof; then lamps that melt snow
+  and dry clothes; by the sea seals, and oil enough to warm a house. It only makes sense once firewood is scarce in winter. Stone lamps
+  that burned fat are known from the Ice Age ([sources](HISTORY.md#stories-music-and-pictures-mixed)). The Inuit, a people of our own time and no window into
+  the Ice Age, heated, cooked and melted snow with [seal oil](https://en.wikipedia.org/wiki/Qulliq), while those who lived inland on
+  caribou [hardly knew the lamp](https://en.wikisource.org/wiki/The_Caribou_Eskimos/Part_1/Chapter_2) and cooked over small fires.
 - **Bonds.** Couples, parents and children, elders who teach. Losing someone should be felt by particular people.
 - **Burial and memory** are done: a cave wall, graves with ochre, beads and spears. Still open: scavengers that come for the unburied, giving the fallen back to the neighbours.
 - **A ring of mammoth bones**, as at Kostenki: the great work of a tribe, raised over several winters, where neighbours meet.
