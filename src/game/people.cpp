@@ -58,6 +58,8 @@ struct Memory {
     float still = 9;                                // seconds since they last walked
     float has = 0;                                  // a load: 0 on the ground .. 1 on the shoulder
     M load{};                                       // ... and what it is, for the moment it takes to put it down
+    bool lit = false;                               // a torch stands in the ground beside them
+    vec2 litAt{};
     vec2 cape[3]{};                                 // each a spring: where it is and how fast it moves
     vec2 last{0};
     bool fresh = true, picked = false;
@@ -579,7 +581,10 @@ private:
         const int load = e.cargo > 0 && (afoot) ? e.cargo : 0;
         const Type goods = !e.hasLoot() ? e.cargoFrom : e.cargoRes == Res::Food ? Type::Carcass : e.cargoRes == Res::Wood ? Type::Tree : Type::Flint;
         const bool logs = load && goods == Type::Tree, haunch = e.cargo > 0 && goods == Type::Carcass && (afoot || act == Act::Throw);  // stays slung while they throw
-        const bool torch = afoot && !child && !wading && (posing_ < 0 ? c.night > 0.6f && !load && farFromFire(e) : e.rushing != 0);     // in a tableau the director hands them out
+        // Away from the fire nobody goes without a light: in the left hand if that is free, else stuck in the ground beside them. In a tableau the director hands them out.
+        const bool dark = posing_ < 0 && !child && !wading && !dead_ && c.night > 0.6f && farFromFire(e), free = !load || ((logs || haunch) && !hunter && !sage);
+        const bool torch = posing_ < 0 ? dark && ((afoot && free && !bears && e.gift != Gift::Furs) || act == Act::Throw) : afoot && !child && !wading && e.rushing != 0;
+        const bool stuck = dark && !torch && !afoot;
         uint32_t burden = 0;                                // changes when their hands get something else to do
         const auto hangs = [&](int h, float ahead, float aside, float crook, float inward) { p.hand[h] = dangle(p, who, h, ahead, aside, crook, inward); };
         if (afoot) {
@@ -621,6 +626,7 @@ private:
                 if (!hunter && !sage) p.grip = p.hand[L];
             }
         }
+        if (torch && act == Act::Throw) p.hand[L] = glm::mix(p.hand[L], vec3(0.270f, 0.760f, 0.180f), 0.8f), p.elbow[L] = 0.12f, p.curl[L] = 1, p.thumb[L] = {0, 1, 0};
         // --- what the fingers do
         if (held == Held::Axe || held == Held::Pick || held == Held::Stick) p.curl[R] = p.curl[L] = 1;
         else if (held == Held::Spear || held == Held::Staff) p.curl[R] = std::max(p.curl[R], act == Act::Stand ? p.curl[R] : 1.0f);
@@ -773,6 +779,14 @@ private:
                 add(M::Hare, frameAt(inHand(R) + vec3(-0.05f * static_cast<float>(i), 0, 0.03f * static_cast<float>(i)), {std::sin(c.time * 3 + static_cast<float>(i)) * 0.08f, 1, 0}, {0, 0, 1}) * big(1.15f), plain);
         if (load && goods == Type::Flint) add(M::FlintLump, shift(palms + vec3(0, 0.05f, 0.02f)) * big(1.7f), plain);
         if (torch) flame(c, e, stand, inHand(L), glm::normalize(vec3(0.10f, 1, 0.12f)));
+        if (!stuck) m.lit = false;
+        else {
+            const bool dropped = act == Act::Down;
+            if (!m.lit) m.lit = true, m.litAt = vec2(at.x, at.z) + (vec2(std::cos(m.yaw), -std::sin(m.yaw)) * 0.62f + vec2(std::sin(m.yaw), std::cos(m.yaw)) * 0.12f) * scale;
+            const mat4 there = glm::translate(mat4(1), vec3(m.litAt.x, c.ground(m.litAt), m.litAt.y)) * glm::scale(mat4(1), vec3(scale * (dropped ? 1.0f : 1.35f)));
+            if (dropped) flame(c, e, there, {0, 0.045f, 0}, glm::normalize(vec3(0.8f, 0.10f, 0.6f)));
+            else flame(c, e, there, {0, 0.20f, 0}, glm::normalize(vec3(0.10f, 1, -0.06f)));
+        }
 
         const float heading = m.yaw;
         atmosphere(c, e, m, at, stand, mouth, act, moving, speed, wading, breathe);
@@ -926,8 +940,9 @@ private:
             if (!hood && !hooded && (hunter || roll(22) < 0.3f)) p.wear(Wear::Feathers);
         }
         const int warlike[] = {1, 2, 5, 3}, peaceful[] = {0, 3, 4, 1, 0, 4};
+        const float lost = 1 - static_cast<float>(e.hp) / static_cast<float>(def(e.type).hp), hurt = std::clamp((lost - 0.10f) * 1.3f, 0.0f, child ? 0.12f : 0.98f);
         p.look = {child ? 0.0f : static_cast<float>(hunter ? warlike[static_cast<size_t>(roll(29) * 4)] : peaceful[static_cast<size_t>(roll(29) * 6)]),
-                  child ? 0.0f : 1.0f + std::floor(roll(30) * 3), child ? 0.55f : 0.6f + 0.4f * roll(31), down ? 0.85f : 1.0f};
+                  (child ? 0.0f : 1.0f + std::floor(roll(30) * 3)) + hurt, child ? 0.55f : 0.6f + 0.4f * roll(31), down ? 0.85f : 1.0f};
         c.out.people.push_back(p);
         return b[Head] * unrest[Head];
     }
@@ -989,9 +1004,10 @@ private:
         c.out.particles.push_back({tip + vec3(0, 0.025f, 0), 0.04f, {1.0f, 0.78f, 0.3f, 1}, Flame, 0, seed, 0});
         if (c.dt > 0 && Effects::random() < c.dt * 3)
             burst(c, tip + vec3(0, 0.1f, 0), 1, Spark, {1.0f, 0.6f, 0.15f, 1}, 0.012f, 0.2f, 0.7f, 0.7f, 0, false);
-        if (static_cast<int>(e.owner) == c.view.player && torchLights_ < 5) {
+        if (static_cast<int>(e.owner) == c.view.player && torchLights_ < 6) {
             ++torchLights_;
-            c.light(tip + vec3(0, 0.25f, 0), 4.0f, vec3(1.0f, 0.55f, 0.22f) * flick);
+            if (posing_ >= 0) c.light(tip + vec3(0, 0.25f, 0), 4.0f, vec3(1.0f, 0.55f, 0.22f) * flick);
+            else c.light(tip + vec3(0, 0.45f, 0) - Camera::forward() * 0.9f, 5.5f, vec3(1.0f, 0.55f, 0.22f) * 2.6f * flick);       // it shines from a little nearer to the eye than it burns, or nobody would see who holds it
         }
     }
 
