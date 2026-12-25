@@ -14,6 +14,7 @@ World::World(uint64_t seed, Land land) : seed_(seed), rng_(seed ^ 0xA5A5A5A5ULL)
     const size_t tiles = static_cast<size_t>(Map::N) * Map::N;
     occupant_.assign(tiles, 0);
     high_.resize(tiles);
+    rough_.assign(tiles, 0);
     for (int i = 0; i < static_cast<int>(tiles); ++i) high_[static_cast<size_t>(i)] = static_cast<int16_t>((map_.height(Tile{i % Map::N, i / Map::N}) * 10).floor());
     mark_.assign(tiles, 0);
     cost_.assign(tiles, 0);
@@ -105,11 +106,17 @@ bool World::canPlace(int p, Type b, Tile corner) const {
     for (int y = 0; y < n; ++y)
         for (int x = 0; x < n; ++x) {
             const Tile t{corner.x + x, corner.y + y};
-            if (!walkable(t) || !explored(p, t) || map_.height(t) < 0.08_fx) return false;
+            const Fixed high = b == Type::Level ? (map_.wild(t.x, t.y) + map_.wild(t.x + 1, t.y + 1)) / 2 : map_.height(t);
+            if (!map_.passableGround(t) || !(walkable(t) || yields(p, b, t)) || !explored(p, t) || high < 0.08_fx) return false;
             lo = min(lo, map_.height(t));
             hi = max(hi, map_.height(t));
         }
-    return hi - lo < 0.9_fx && (b != Type::Snare || haresCome(center(corner)));
+    if (hi - lo >= 1.4_fx || (b == Type::Snare && !haresCome(center(corner)))) return false;
+    if (b != Type::Ditch && hi - lo < 0.9_fx) return true;
+    for (int y = 0; y <= n; ++y)                                    // here the ground has to give way
+        for (int x = 0; x <= n; ++x)
+            if (fast(corner.x + x, corner.y + y, nullptr)) return false;
+    return true;
 }
 
 bool World::accepts(Type building, Res r) const {
@@ -178,7 +185,7 @@ void World::tick() {
     mourn();
     if (now_ % 100 == 0) rot();
     separate();
-    for (uint16_t i : actors_) if (isMobile(ents_[i].type)) tread(ents_[i]);
+    for (uint16_t i : actors_) if (isMobile(ents_[i].type)) { tread(ents_[i]); stepOnto(ents_[i]); }
     for (uint16_t i : actors_) if (isHuman(ents_[i].type) && !ents_[i].downed() && !ents_[i].airborne) watchStep(ents_[i]);
     if (now_ % 20 == 0) { changeGround(); burnOn(); }
     fleeFire();

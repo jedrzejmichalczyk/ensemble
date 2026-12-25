@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 22;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 23;  // "ENSL"
 
 }  // namespace
 
@@ -25,7 +25,7 @@ template <class A> void io(A& a, Entity& e) {
     all(a, e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath);
     all(a, e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts);
     all(a, e.name, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls);
-    all(a, e.within, e.upTill, e.wary, e.nerve, e.broke, e.darts, e.spell, e.rushing, e.heart, e.gift, e.rite, e.goods);
+    all(a, e.within, e.upTill, e.wary, e.nerve, e.broke, e.darts, e.spell, e.rushing, e.heart, e.gift, e.rite, e.goods, e.trapped, e.rounds);
     all(a, e.tired, e.harm, e.airborne, e.high, e.rush, e.brink, e.leap);
     all(a, e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.burnt, e.fallDir, e.log);
     all(a, e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);
@@ -39,7 +39,7 @@ template <class A> void io(A& a, Player& p) {
 }
 
 template <class Archive> void World::archive(Archive& a) {
-    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
+    all(a, rng_.state, now_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, ground_.dug, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
 }
 
 uint64_t World::checksum() const {
@@ -74,9 +74,13 @@ std::optional<World> World::load(std::span<const uint8_t> bytes) {
     if (w->map_.fingerprint() != land) return {};          // the generator has changed: this would be another valley
     const size_t tiles = w->occupant_.size();
     w->archive(r);
+    if (w->ground_.dug.size() != tiles + 2 * Map::N + 1) return {};
+    for (int y = 0; y <= Map::N; ++y)
+        for (int x = 0; x <= Map::N; ++x)
+            if (w->ground_.dug[static_cast<size_t>(y * (Map::N + 1) + x)]) w->survey(x, y);
     const bool whole = r.ok && r.at == r.bytes.size() && w->generation_.size() == w->ents_.size() &&
                        w->occupant_.size() == tiles && w->ground_.snow.size() == tiles && w->ground_.worn.size() == tiles && w->ground_.fire.size() == tiles && w->ground_.ash.size() == tiles &&
-                       std::all_of(w->burning_.begin(), w->burning_.end(), [&](uint16_t i) { return i < tiles; }) && w->region_.size() == tiles && w->sight_[0].size() == tiles &&
+                       std::all_of(w->burning_.begin(), w->burning_.end(), [&](uint16_t i) { return i < tiles; }) && std::all_of(w->region_.begin(), w->region_.end(), [&](const auto& of) { return of.size() == tiles; }) && w->sight_[0].size() == tiles &&
                        w->sight_[1].size() == tiles && w->sight_[2].size() == tiles;
     if (!whole) return {};
     return w;

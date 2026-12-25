@@ -77,8 +77,9 @@ void World::rot() {
     if (winter()) return;
     for (size_t p = 1; p < kPlayers; ++p) {
         Player& pl = players_[p];
-        if (!pl.raw || (cellar(p) && now_ % 200)) continue;
-        const int lost = std::min(pl.raw, 1 + pl.raw / 60);
+        const int kept = cold(static_cast<int>(p)), bare = pl.raw - kept;           // what lies in the pits rots four times slower
+        int lost = bare && !(cellar(p) && now_ % 200) ? std::min(bare, 1 + bare / 60) : 0;
+        if (kept && now_ % 400 == 0) lost += 1 + kept / 60;
         pl.raw -= lost;
         pl.spoiled += lost;
     }
@@ -150,7 +151,7 @@ void World::grow(Entity& e) {
 
 bool World::haresCome(Vec2 at) const {
     return std::none_of(ents_.begin(), ents_.end(), [&](const Entity& o) {
-        return isBuilding(o.type) && o.type != Type::Cave && o.pos != at && distance(o.pos, at) < (o.type == Type::Snare ? 4 : 6);
+        return isBuilding(o.type) && o.type != Type::Cave && !isBarrier(o.type) && !liesLow(o.type) && o.pos != at && distance(o.pos, at) < (o.type == Type::Snare ? 4 : 6);
     });
 }
 
@@ -171,7 +172,7 @@ void World::trap(Entity& e) {
     Entity *next = nullptr, *start = nullptr;
     const uint32_t at = s ? s->id.v & 0xFFFF : 0;
     for (uint16_t slot : actors_)
-        if (Entity& o = ents_[slot]; o.type == Type::Snare && o.owner == e.owner && o.built() && reachable(e.pos, o)) {
+        if (Entity& o = ents_[slot]; isTrap(o.type) && o.owner == e.owner && o.built() && reachable(e.pos, o, peopleOf(e.owner))) {
             if (!start) start = &o;
             if (!next && slot > at) next = &o;
         }
@@ -182,19 +183,20 @@ void World::trap(Entity& e) {
         e.lastWork = Type::None;
         return;
     }
-    if (!s || s->type != Type::Snare || s->owner != e.owner || !s->built() || e.stuck > 80) {
+    if (!s || !isTrap(s->type) || s->owner != e.owner || !s->built() || e.stuck > 80) {
         e.stuck = 0;
         halt(e);
         e.target = (next ? next : start)->id;
         return;
     }
     if (!approach(e, *s, kBuildReach)) { e.work = Work::None; e.workTick = 0; return; }
-    e.work = Work::Swing;
+    if (s->type == Type::TrapPit && s->amount && watchPit(e, *s)) return;
+    if (s->type == Type::Snare || e.workTick) e.work = Work::Swing;
     turnTo(e, s->pos);
-    if (++e.workTick < (s->amount ? 40 : 16)) return;
+    if (++e.workTick < (s->type == Type::Snare && s->amount ? 40 : 16)) return;
     e.workTick = 0;
     e.work = Work::None;
-    if (s->amount) {
+    if (s->type == Type::Snare && s->amount) {
         if (e.cargo && e.cargoFrom != Type::Snare) e.cargo = 0;
         e.cargoRes = Res::Food;
         e.cargoFrom = Type::Snare;

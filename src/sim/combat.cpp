@@ -7,7 +7,7 @@ namespace sim {
 // Every tribe hides enough for one evening and a night's fire. The rest is there for the taking.
 int World::open(uint8_t owner, Res r) const {
     const Player& pl = player(owner);
-    return std::max(0, r == Res::Food ? pl.eats() + pl.raw - mealFor(owner) : r == Res::Wood ? pl.wood - 40 : pl.stone);
+    return std::max(0, r == Res::Food ? pl.eats() + pl.raw - cold(owner) - mealFor(owner) : r == Res::Wood ? pl.wood - 40 : pl.stone);
 }
 
 // What a thief would take from this store: food if there is plenty, but one in three has an eye for flint.
@@ -97,6 +97,8 @@ void World::fight(Entity& e) {
         else { e.task = Task::Move; walkTo(e, post); }
         return;
     }
+    if (e.aggressive && !isBarrier(t->type) && (now_ + e.id.v) % 20 == 0 && e.work == Work::None && !reachable(e.pos, *t, peopleOf(e.owner)))
+        if (Entity* wall = breach(e, t->pos)) { begin(e, Task::Attack, wall->id); return; }
     // On a march the stores are for plundering. Only a direct order tears them down.
     if (e.aggressive && e.type == Type::Hunter && isBuilding(t->type) && (e.hasLoot() || prize(e, *t))) { plunder(e, *t); return; }
     if (isHuman(t->type) && e.work != Work::Throw) {
@@ -204,6 +206,7 @@ void World::collapse(Entity& v, Cause cause, Id by) {
     v.task = Task::Down;
     v.downedAt = now_;
     v.tended = 0;
+    v.trapped = 0;
     v.harm = cause;
     if (v.falls < 100) ++v.falls;
     if (v.hasLoot() && a && a->owner && a->owner != v.owner) {  // the thief is caught: everything goes back
@@ -244,17 +247,19 @@ void World::perish(Entity& v, Cause cause, Id by) {
             }
         }
     if (v.type == Type::Cave) { v.owner = 0; v.hp = def(v.type).hp; return; }  // rock does not fall; its people are driven out
+    if (isBarrier(v.type)) emit({.kind = Event::Breached, .player = v.owner, .at = v.pos, .who = by, .type = v.type});
     if (!isAnimal(v.type)) { remove(v); return; }
     if (v.type == Type::Wolf)                                       // one of them dead is one too many
         nearby(v.pos, 9, [&](Entity& w) { if (w.type == Type::Wolf && w.id != v.id && distance(w.pos, w.home) > 5) slink(w, 60, true); });
-    if (a && a->owner && !connected(a->pos, v.pos, 0, 0.6_fx))      // it staggers its last few steps, not into a thicket
-        if (const auto open = nearestConnected(a->pos, v.pos); open && distance(center(*open), v.pos) < 4) v.pos = center(*open);
+    if (a && a->owner && !connected(a->pos, v.pos, 0, 0.6_fx, peopleOf(a->owner)))      // it staggers its last few steps, not into a thicket
+        if (const auto open = nearestConnected(a->pos, v.pos, peopleOf(a->owner)); open && distance(center(*open), v.pos) < 4) v.pos = center(*open);
     v.was = v.type;
     v.amount = def(v.type).amount * (winter() && v.type != Type::Bear ? 2 : 3) / 3;  // winter game is lean; a sleeping bear is not
     v.parts = def(v.type).parts;
     constexpr int fatness[] = {25, 60, 100, 40};                    // percent: thin in spring, sleek in autumn
     if (v.type != Type::Bear) v.parts.fat = v.parts.fat * fatness[static_cast<int>(season())] / 100;
     v.hp = 0;
+    v.trapped = 0;
     idle(v);
     v.type = Type::Carcass;
     v.born = now_;
@@ -330,8 +335,7 @@ void World::stampede(Entity& v, const Entity& a) {
         if (h.type == Type::Deer) {
             h.task = Task::Flee;
             if (overTheEdge(h, normalize(h.pos - from))) continue;
-            const Vec2 run = h.pos + normalize(h.pos - from) * rng_.between(4, 7);
-            walkTo(h, run);
+            walkTo(h, bolt(h, normalize(h.pos - from), rng_.between(4, 7)));
         } else {
             h.aggressive = true;                                    // everybody knows by now
             lunge(h, by);

@@ -40,6 +40,11 @@ Cost giftCost(Gift g);                                                // beads a
 constexpr Type signOf(Gift g) { return g == Gift::Furs ? Type::Wolf : g == Gift::Food ? Type::BerryBush : Type::None; }
 constexpr Gift giftOf(Type sign) { return sign == Type::Wolf ? Gift::Furs : sign == Type::BerryBush ? Gift::Food : Gift::Beads; }
 
+// Who wants to get through? Fences and palisades tell them apart. Deer and wolves; the people of either tribe; lions, bears and mammoths.
+enum class Gait : uint8_t { Herd, First, Second, Great, Count };
+constexpr Gait peopleOf(int p) { return p == 2 ? Gait::Second : Gait::First; }
+constexpr Gait gaitOf(Type t, int owner) { return isHuman(t) ? peopleOf(owner) : t == Type::Deer || t == Type::Wolf ? Gait::Herd : Gait::Great; }
+
 struct Job {  // one entry of a building's production queue
     Type unit = Type::None;
     Tech tech = Tech::Count;
@@ -87,7 +92,7 @@ struct Entity {
     Cause harm{};              // what brought them down
     // falling
     bool airborne = false;
-    Fixed high;                // height of the feet, while falling
+    Fixed high;                // height of the feet, while falling; of ground to be levelled, how high it shall be
     Vec3 rush;                 // ... and how fast
     Vec2 brink;                // where it began
     Vec2 leap;                 // beasts in panic: at the end of this path they go over, that way
@@ -105,6 +110,8 @@ struct Entity {
     bool unburied() const { return rite == Rite::Lying || rite == Rite::Carried || rite == Rite::Open; }
     Gift gift{};               // on the way to the other tribe with this
     uint32_t rushing = 0;      // beasts: at full charge until then
+    uint32_t trapped = 0;      // down in a trap pit until then
+    bool rounds = false;       // goes on with the round of snares and pits once this carcass is cut up
     bool scared(uint32_t now) const { return broke > now; }
     bool wavers(uint32_t now) const { return nerve < kWavers && wary > now && !scared(now); }
     uint32_t grownAt = 0;      // children cannot hunt, fell trees or build until then
@@ -113,12 +120,12 @@ struct Entity {
     uint8_t falls = 0;         // collapses since last in good health; each leaves less time for rescue
 
     // resources
-    int amount = 0;
+    int amount = 0;            // ... and of a trap pit: 1 while it lies open and catches nothing
     int fell = 0;              // trees: blows taken so far
     uint32_t fellAt = 0;       // trees: tick the trunk gave way, 0 while standing
     uint32_t landedAt = 0;     // ... and hit the ground
     Hinge hinge;               // ... and how far down it is
-    Vec2 fallDir;              // for a boulder: the way it is being pushed
+    Vec2 fallDir;              // for a boulder: the way it is being pushed; for a ditch: where the bank goes
     Vec2 log;                  // where the felled trunk is cut up
 
     // buildings
@@ -142,7 +149,7 @@ struct Entity {
 };
 
 struct Deed {                                 // something worth telling, see culture.cpp
-    enum Kind : uint8_t { Kill, Spitted, Death, Robbed, Caught, Loot, Winter, Famine, ToolAge, Cave, Joined, Born, Friends, Buried } kind{};
+    enum Kind : uint8_t { Kill, Spitted, Death, Robbed, Caught, Loot, Winter, Famine, ToolAge, Cave, Joined, Born, Friends, Buried, Pit } kind{};
     Type type = Type::None;    // of beast
     uint16_t day = 0, who = 0; // a name
     Cause cause = Cause::None;
@@ -213,6 +220,7 @@ struct Command {
     Vec2 at;
     Type type = Type::None;
     Tech tech = Tech::Count;
+    Vec2 to{};                 // Build: the far end of a fence, a palisade or a ditch, the far corner of ground to be levelled
 };
 
 // Things the presentation layer may want to show or play. They never influence the rules.
@@ -266,7 +274,10 @@ struct Event {
         Tumbled,               // ... and hit the ground
         StormComing,           // clouds gather over the mountains
         ColdEmbers,            // the embers have died
-        Arrived                // `value` people stand in the good land, all who live
+        Arrived,               // `value` people stand in the good land, all who live
+        Pitfall,               // `target`, of `type`, has fallen into a pit of `player` at `at`; value 1: too big for it, and the pit is gone
+        Escaped,               // ... and has got out again
+        Breached               // the fence or palisade of `player` (type) is broken through at `at`
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -278,7 +289,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -346,6 +357,18 @@ public:
     bool asleep(int p) const;                                       // the whole tribe, and it is night
     bool night() const { const int t = dayTick(); return t > kDusk || t < kDayTicks * 20 / 100; }
 
+    // Free of everything. Where fences, gates and pits count, ask whether somebody is let through.
+    bool passable(Tile t, Gait as) const {
+        if (!map_.passableGround(t)) return false;
+        const uint16_t o = occupant_[static_cast<size_t>(Map::idx(t))];
+        return !o || lets(ents_[o], as);
+    }
+    bool lets(const Entity& o, Gait as) const;
+    bool frozen(Tile t) const;                                      // digging takes four times as long. Fires thaw it round about
+    static std::vector<Tile> layout(Type b, Vec2 from, Vec2 to);     // the tiles of a fence, palisade or ditch, or of ground to be levelled
+    std::vector<Tile> plan(int p, Type b, Vec2 from, Vec2 to) const; // ... of those the ones where it can be done
+    Fixed levelOf(const std::vector<Tile>& tiles) const;             // the height they would be levelled to
+    int cold(int p) const;                                          // how much raw meat lies in storage pits
     bool walkable(Tile t) const { return map_.passableGround(t) && !occupant_[static_cast<size_t>(Map::idx(t))]; }
     const Entity* occupantOf(Tile t) const;
     bool visible(int p, Tile t) const { return sight_[static_cast<size_t>(p)][static_cast<size_t>(Map::idx(t))] & 1; }
@@ -358,8 +381,8 @@ public:
     bool accepts(Type building, Res r) const;
     Fixed gap(Vec2 from, const Entity& to) const;                   // distance to its edge
     int carryLimit(const Entity& e) const;
-    bool reachable(Vec2 from, const Entity& target) const;          // on foot, to right beside it
-    bool reachable(Vec2 from, Vec2 to) const { return connected(from, to, 0, 0.6_fx); }
+    bool reachable(Vec2 from, const Entity& target, Gait as = Gait::First) const;   // on foot, to right beside it
+    bool reachable(Vec2 from, Vec2 to, Gait as = Gait::First) const { return connected(from, to, 0, 0.6_fx, as); }
 
 private:
     friend struct Setup;
@@ -427,6 +450,7 @@ private:
     Entity* nearestDropoff(const Entity& e, Res r);
     Entity* nearestFoe(const Entity& e, Fixed radius);
     void updateRegions();
+    void label(std::vector<uint16_t>& region, Gait as) const;
     void feel(Entity& e);                                           // cold, illness, healing
     void recover(Entity& e);
     // hunt.cpp
@@ -483,8 +507,27 @@ private:
     void weather();
     void tread(const Entity& e);
     Fixed going(const Entity& e, Vec2 dir) const;
-    uint32_t toll(size_t from, size_t to) const;
-    uint32_t tollOf(Vec2 a, Vec2 b) const;
+    uint32_t toll(size_t from, size_t to, Gait as) const;
+    uint32_t tollOf(Vec2 a, Vec2 b, Gait as) const;
+
+    // earth.cpp: digging, levelling, pits and fences
+    void moveEarth(int x, int y, Fixed by);
+    void survey(int x, int y);
+    void survey(Entity& site, Fixed level);
+    bool fast(int x, int y, const Entity* but) const;
+    void shape(const Entity& site, int left);
+    void dig(Entity& site, int by);
+    int digging(const Entity& e, const Entity& site) const;
+    bool yields(int p, Type b, Tile t) const;
+    void stepOnto(Entity& e);
+    void pitfall(Entity& e, Entity& pit);
+    bool struggle(Entity& e);
+    Entity* caught(const Entity& pit);
+    bool watchPit(Entity& e, Entity& pit);
+    Entity* breach(const Entity& e, Vec2 to);
+    Vec2 bolt(const Entity& e, Vec2 away, Fixed far) const;
+    void moveOn(Entity& e, Type done, Vec2 at);
+    bool vast(Tile t, Gait as) const;                               // part of the open country, not of some enclosure
 
     // loose.cpp: spears, boulders and falling trunks
     void moveBodies();
@@ -508,11 +551,11 @@ private:
                 for (uint16_t s = head_[static_cast<size_t>(y * kCells + x)]; s; s = next_[s])
                     if (isMobile(ents_[s].type)) f(ents_[s]);
     }
-    bool findPath(Vec2 from, Vec2 to, Fixed reach, int half, std::vector<Vec2>& out);
-    bool clearLine(Vec2 a, Vec2 b) const;
-    std::array<uint16_t, 9> footing(Vec2 p) const;
-    bool connected(Vec2 from, Vec2 to, Fixed half, Fixed reach) const;
-    std::optional<Tile> nearestConnected(Vec2 from, Vec2 to) const;
+    bool findPath(Vec2 from, Vec2 to, Fixed reach, int half, std::vector<Vec2>& out, Gait as);
+    bool clearLine(Vec2 a, Vec2 b, Gait as) const;
+    std::array<uint16_t, 9> footing(Vec2 p, Gait as) const;
+    bool connected(Vec2 from, Vec2 to, Fixed half, Fixed reach, Gait as) const;
+    std::optional<Tile> nearestConnected(Vec2 from, Vec2 to, Gait as) const;
     bool firelit(Vec2 p) const;
     void eveningMeal();
     void spoil();
@@ -545,6 +588,7 @@ private:
     std::vector<uint16_t> burning_;
     Vec2 wind_{0.35_fx, 0.2_fx};
     std::vector<int16_t> high_;                                     // the land in tenths, for a quick look
+    std::vector<uint8_t> rough_;                                    // ... and where people have dug: how uneven they left it, in tenths
     Physics physics_;
     std::vector<Knock> knocks_;
     static constexpr int kCells = Map::N / 2;                       // squares of two by two tiles ...
@@ -555,7 +599,7 @@ private:
     Journal* journal_ = nullptr;
 
     // path-finder scratch, reused between searches
-    std::vector<uint16_t> region_;                                  // walkable tiles with the same label connect; 0 = blocked
+    std::array<std::vector<uint16_t>, static_cast<size_t>(Gait::Count)> region_;   // tiles with the same label connect; 0 = blocked
     std::vector<uint32_t> mark_, cost_, from_;
     uint32_t stamp_ = 0;
 };

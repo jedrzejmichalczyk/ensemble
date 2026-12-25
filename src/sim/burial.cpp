@@ -48,7 +48,7 @@ std::optional<Vec2> World::restingPlace(const Entity& g, const Entity& bearer) c
             for (const Vec2 o : others) kin = std::min(kin, distance(at, o));
             if (kin < 1.7_fx) continue;
             if (kin < 20) score = kin * 2 + score * 0.3_fx;
-            if (score < least && connected(bearer.pos, at, 0, 0.5_fx)) { least = score; best = at; }
+            if (score < least && connected(bearer.pos, at, 0, 0.5_fx, peopleOf(bearer.owner))) { least = score; best = at; }
         }
     return best;
 }
@@ -150,7 +150,7 @@ void World::summonMourners(const Entity& g, const Entity& bearer) {
         if (come >= 6) break;
         if (e.owner != g.owner || !isHuman(e.type) || e.id == bearer.id || e.sick || e.downed() || e.within || e.scared(now_) || e.wary > now_) continue;
         if (e.task != Task::Idle && !(e.task == Task::Gather && !e.cargo)) continue;
-        if (distance(e.pos, g.pos) > 20 || !connected(e.pos, g.pos, 0, 1.5_fx)) continue;
+        if (distance(e.pos, g.pos) > 20 || !connected(e.pos, g.pos, 0, 1.5_fx, peopleOf(e.owner))) continue;
         const Type habit = e.lastWork;
         idle(e);
         e.lastWork = habit;

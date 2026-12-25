@@ -38,7 +38,10 @@ public:
     bool passableGround(Tile t) const { return inside(t) && !solid_[static_cast<size_t>(idx(t))]; }
     bool water(Tile t) const { return height(t) < 0_fx; }
 
-    uint64_t fingerprint() const;                  // changes whenever the land does
+    Fixed wild(int x, int y) const { return wild_[static_cast<size_t>(y * (N + 1) + x)]; }                   // as it was before anybody dug
+    void dig(int x, int y, Fixed by) { height_[static_cast<size_t>(y * (N + 1) + x)] = wild(x, y) + by; }    // World::moveEarth keeps the books
+
+    uint64_t fingerprint() const;                  // of the land as it grew from the seed: it changes whenever the generator does
 
     std::vector<uint8_t> forest;                   // 0..255 tree density wish, per tile
     std::vector<Tile> caves;                       // where a cave opens at the foot of a cliff
@@ -49,7 +52,7 @@ private:
     bool valley(uint32_t seed, Rng& rng);
     bool crossing(uint32_t seed, Rng& rng);
     size_t close();
-    std::vector<Fixed> height_;
+    std::vector<Fixed> height_, wild_;
     std::vector<uint8_t> solid_;
 };
 

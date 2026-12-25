@@ -27,7 +27,7 @@ endif()
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
 add_library(sim STATIC
   src/sim/map.cpp src/sim/land_valley.cpp src/sim/land_crossing.cpp src/sim/setup.cpp src/sim/valley.cpp src/sim/crossing.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/larder.cpp src/sim/nerve.cpp src/sim/hunt.cpp src/sim/culture.cpp src/sim/neighbours.cpp src/sim/burial.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
-  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
+  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/earth.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
 target_include_directories(sim PUBLIC src)
 target_link_libraries(sim PRIVATE warnings)
 
@@ -56,6 +56,12 @@ target_link_libraries(physics_tests PRIVATE sim warnings)
 target_link_options(physics_tests PRIVATE ${ENSEMBLE_NODE})
 foreach(case trigonometry throws slopes knocks rest trunks boulders)
   add_test(NAME physics.${case} COMMAND physics_tests ${case})
+endforeach()
+add_executable(earth_tests tests/earth_tests.cpp)
+target_link_libraries(earth_tests PRIVATE sim warnings)
+target_link_options(earth_tests PRIVATE ${ENSEMBLE_NODE})
+foreach(case terraces ditches frost pits traps fences palisades)
+  add_test(NAME earth.${case} COMMAND earth_tests ${case})
 endforeach()
 foreach(seed RANGE 1 8)
   add_test(NAME sim.thrive.${seed} COMMAND sim_tests thrive ${seed})

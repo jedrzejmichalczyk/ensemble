@@ -69,7 +69,7 @@ void Bot::think(World& w) {
         const Entity* best = nullptr;
         for (const Entity& e : w.entities()) {
             if (e.type != t || (isPlant(t) && (!w.ripe(t) || e.amount < 5)) || !w.explored(me_, tileOf(e.pos))) continue;
-            if (const Fixed d = distance(e.pos, from); d < radius && w.reachable(home, e)) { radius = d; best = &e; }
+            if (const Fixed d = distance(e.pos, from); d < radius && w.reachable(home, e, peopleOf(me_))) { radius = d; best = &e; }
         }
         return best;
     };
@@ -86,7 +86,7 @@ void Bot::think(World& w) {
                 for (int x = -r; x <= r; ++x) {
                     if (std::max(std::abs(x), std::abs(y)) != r) continue;
                     const Vec2 at = around + Vec2{x, y};
-                    if (distance(at, home) < minGap || !w.canPlace(me_, t, World::cornerFor(t, at)) || !w.reachable(home + Vec2{0, 2}, at)) continue;
+                    if (distance(at, home) < minGap || !w.canPlace(me_, t, World::cornerFor(t, at)) || !w.reachable(home + Vec2{0, 2}, at, peopleOf(me_))) continue;
                     // Leave a walkable lane around every building.
                     bool open = true;
                     const Tile c = World::cornerFor(t, at);
@@ -136,10 +136,12 @@ void Bot::think(World& w) {
         const bool sew = gatherers.size() >= 5 && !countOf(Type::HideFrame) && w.day() >= 2;
         if (tight && bones) placed = build(Type::BoneHouse, home, 6);
         else if (sew && !tight) placed = build(Type::HideFrame, home, 5);
+        else if (tight && pl.has(Tech::BonePicks) && pl.canPay(def(Type::EarthHouse).cost)) placed = build(Type::EarthHouse, home, 5);
         else if (tight && pl.canPay(def(Type::Hut).cost)) placed = build(Type::Hut, home, 5);
         else if (dark && pl.wood > 80 && w.night()) placed = build(Type::Campfire, dark->pos + Vec2{3, 3}, 0);
         else if (trees && !covered(trees->pos, Res::Wood)) placed = build(Type::Stockpile, trees->pos, 0);
         else if (pl.raw > 70 * countOf(Type::DryingRack) && countOf(Type::DryingRack) < 4 && !w.winter()) placed = build(Type::DryingRack, home, 5);
+        else if (pl.raw > 40 + w.cold(me_) && countOf(Type::StoragePit) * 10 < static_cast<int>(gatherers.size()) && !w.winter()) placed = build(Type::StoragePit, home, 4);
         else if (berries && countOf(Type::DryingRack) < 6 && !covered(berries->pos, Res::Food)) placed = build(Type::DryingRack, berries->pos, 0);
         else if (gatherers.size() >= 5 && !countOf(Type::DryingRack)) placed = build(Type::DryingRack, home, 5);
         else if (gatherers.size() >= 5 && countOf(Type::Snare) < 5) {
@@ -148,6 +150,7 @@ void Bot::think(World& w) {
         }
         else if (gatherers.size() >= 7 && !countOf(Type::Lodge)) placed = build(Type::Lodge, home, 6);
         else if (sew) placed = build(Type::HideFrame, home, 5);
+        else if (const Entity* deer = gatherers.size() >= 8 && countOf(Type::TrapPit) < 3 && !w.winter() ? nearest(Type::Deer, home, 26) : nullptr) placed = build(Type::TrapPit, deer->home, 0, 2);
         else if (gatherers.size() >= 9 && !countOf(Type::Workshop)) placed = build(Type::Workshop, home, 5);
         else if (pl.raw > 120 && !countOf(Type::Smokehouse) && pl.has(Tech::Furs)) placed = build(Type::Smokehouse, home, 5);
         else if (pl.grief > 0 && !countOf(Type::SpiritPole) && pl.has(Tech::ToolAge) && pl.canPay(def(Type::SpiritPole).cost)) placed = build(Type::SpiritPole, home, 4);
@@ -161,7 +164,7 @@ void Bot::think(World& w) {
         const Entity* cave = nullptr;
         Fixed far = 30;
         for (const Entity& e : w.entities())
-            if (e.type == Type::Cave && !e.owner && w.explored(me_, tileOf(e.pos)) && distance(e.pos, home) < far && w.reachable(home, e)) { far = distance(e.pos, home); cave = &e; }
+            if (e.type == Type::Cave && !e.owner && w.explored(me_, tileOf(e.pos)) && distance(e.pos, home) < far && w.reachable(home, e, peopleOf(me_))) { far = distance(e.pos, home); cave = &e; }
         if (cave && !w.denned(*cave)) {
             const Entity* who = *std::min_element(gatherers.begin(), gatherers.end(), [&](const Entity* a, const Entity* b) { return distance(a->pos, cave->pos) < distance(b->pos, cave->pos); });
             if (who->task != Task::Build) send({.kind = Command::Target, .units = {who->id}, .target = cave->id});
@@ -324,7 +327,7 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
         const Vec2 dir = normalize(hearth.pos - foe->pos);
         for (int out = 20; out < 26; ++out) {
             const Vec2 at = foe->pos + dir * out;
-            if (!Map::inside(tileOf(at)) || !w.walkable(tileOf(at)) || !w.reachable(at, *foe)) continue;
+            if (!Map::inside(tileOf(at)) || !w.walkable(tileOf(at)) || !w.reachable(at, hearth, peopleOf(me_))) continue;
             m_.place = static_cast<uint32_t>(size) << 24 | static_cast<uint32_t>(tileOf(at).y) << 16 | static_cast<uint32_t>(tileOf(at).x);
             party = hunters;
             std::sort(party.begin(), party.end(), [](const Entity* a, const Entity* b) { return a->hp != b->hp ? a->hp > b->hp : a->id.v < b->id.v; });
