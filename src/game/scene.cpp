@@ -261,10 +261,15 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
     for (Id id : view.selected)
         if (const Entity* e = w.find(id)) ring(e->within && w.find(e->within) ? *w.find(e->within) : *e, {0.97f, 0.90f, 0.74f, 0.95f}, 1);
     if (const Entity* e = w.find(view.hovered)) ring(*e, {0.97f, 0.90f, 0.74f, 0.4f}, 1.06f);
-    if (view.orderAge < 0.6f) {
-        const float t = view.orderAge / 0.6f;
+    if (view.orderAge < 0.75f) {                // three points of arrows run together where the order goes
+        const float t = view.orderAge / 0.75f, far = 0.36f + 0.90f * (1 - t) * (1 - t);
+        const vec4 head = view.orderHostile ? vec4(0.92f, 0.16f, 0.07f, 1) : vec4(1.0f, 0.80f, 0.36f, 1);
+        for (int i = 0; i < 3; ++i) {
+            const float a = 0.7854f + static_cast<float>(i) * 2.0944f;
+            out.decals.push_back({view.orderAt + vec3(-std::cos(a) * far, 0.17f, -std::sin(a) * far), 0.40f, {vec3(head), std::min((1 - t) * 4, 1.0f)}, Point, a, 0, 1});
+        }
         const vec4 color = view.orderHostile ? vec4(0.75f, 0.12f, 0.06f, 1 - t) : vec4(0.97f, 0.88f, 0.66f, 1 - t);
-        out.decals.push_back({view.orderAt + vec3(0, 0.06f, 0), 0.75f - 0.5f * t, color, Ring, t * 2, 0.3f, 1});
+        out.decals.push_back({view.orderAt + vec3(0, 0.06f, 0), 0.50f - 0.20f * t, color, Ring, t * 2, 0.3f, 1});
     }
     s.fx.update(dt, ctx.ground);
     s.fx.draw(out.particles);

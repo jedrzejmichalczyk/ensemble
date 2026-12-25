@@ -47,7 +47,7 @@ Studio mode renders pictures without opening a window:
   --both           ... in which the computer plays both tribes
   --look X,Y       centre of the picture, in tiles
   --focus NAME     ... or on the first thing of that kind, e.g. Tree, Hearth, Mammoth, "Fish shoal"
-  --select         ... and it is chosen; --talk: and answers an order; --select-tribe: everybody is
+  --select         ... and it is chosen; --talk: and answers an order, with --hostile to attack; --select-tribe: everybody is
   --work           ... or on somebody hard at work, combined with --focus: at work on such a thing
   --zoom H         world units from top to bottom, default 15
   --frames N       save N pictures FILE-000.png, FILE-001.png ... 2 ticks apart
@@ -330,6 +330,10 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         return 0;
     }
     const bool film = args.has("--film");
+    if (args.has("--talk")) {               // sent a few steps towards whoever looks
+        const glm::vec2 to = cam.target + glm::vec2(2.6f, 0.4f);
+        view.orderAt = {to.x, std::max(scene.height(world, to), 0.0f), to.y}, view.orderHostile = args.has("--hostile");
+    }
     std::vector<float> track;
     cam.lift = scene.level(world, cam.target);
     double filmTime = 0;
@@ -401,10 +405,10 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
         if (args.has("--blind")) continue;
         cam.lift += (scene.level(world, cam.target) - cam.lift) * 0.12f;
         renderer.updateMaps(world, 1, view.revealAll);
+        view.orderAge = args.has("--talk") ? static_cast<float>(i) * 0.05f + 0.2f : 99.0f;
         if (!film) scene.build(world, cam, view, 1, 0, list);
         ui.begin(cam.screen, cam.screen.y / 1080);
         if (!args.has("--no-hud")) {
-            view.orderAge = args.has("--talk") ? static_cast<float>(i) * 0.05f + 0.2f : 99.0f;
             const Hud::Sitter who = hud.sitter(world, ui.scale());
             const std::vector<sim::Id> faces = hud.faces(world);
             likeness.haste = i ? 1 : 64;                                            // in a single picture everybody has a face already

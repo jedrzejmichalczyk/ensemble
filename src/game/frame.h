@@ -58,7 +58,7 @@ struct Particle {                   // camera-facing ink shape, or a decal lying
     float seed;                     // 0..1, varies the hand-drawn wobble
     float flat;                     // 1 = lies on the ground; below 0: drawn out that many times longer, along its rotation
 };
-enum Shape { Puff = 0, Leaf, Chip, Spark, Ripple, Drop, Ring, Shadow, Flame, Skull, Heart, Snow, Blaze /* a whole fire, for tableaux */ };
+enum Shape { Puff = 0, Leaf, Chip, Spark, Ripple, Drop, Ring, Shadow, Flame, Skull, Heart, Snow, Blaze /* a whole fire, for tableaux */, Point /* of an arrow, along its rotation */ };
 
 inline Instance instance(const glm::mat4& m, glm::vec4 tint = {1, 1, 1, 1}, glm::vec4 params = {0, 0, 1e6f, 1}) {
     const glm::mat4 t = glm::transpose(m);
