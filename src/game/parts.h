@@ -64,6 +64,9 @@ struct Ctx {                    // everything a specialist may need while drawin
 enum class Act : uint8_t { Stand, Walk, Wade, Throw, Chop, Split, Pick, Knap, Butcher, Fish, Build, Practise, Tend, Watch, Warm, Rest, Down, Heave, Brace, Tell, Dance, Play, Paint, Offer, Thread,
                            Sit, Gaze, Raise, Bow, March, Point };   // the last row is for tableaux only
 
+constexpr const char* kActNames[] = {"Stand", "Walk", "Wade", "Throw", "Chop", "Split", "Pick", "Knap", "Butcher", "Fish", "Build", "Practise", "Tend", "Watch", "Warm", "Rest", "Down", "Heave", "Brace", "Tell",
+                                     "Dance", "Play", "Paint", "Offer", "Thread", "Sit", "Gaze", "Raise", "Bow", "March", "Point", "Run" /* only the studio asks for this */};
+
 class Part {
 public:
     virtual ~Part() = default;

@@ -14,6 +14,7 @@
 #include "engine/ui.h"
 #include "game/exhibit.h"
 #include "game/hud.h"
+#include "game/parts.h"
 #include "game/renderer.h"
 #include "game/scene.h"
 #include "game/score.h"
@@ -57,6 +58,8 @@ Studio mode renders pictures without opening a window:
   --lineup N       a row of sample people, chosen by N
   --only I         ... just one of them, 0..7
   --acts K         ... at eight kinds of work, K = 1, 2 or 3
+  --strip ACT      ... one of them (--only) at eight moments of an act: Walk, Run, Chop, Throw ...
+  --facing D       ... turned D degrees away
   --wardrobe N     what everybody wears: 0 summer hides, 1 leggings and capes, 2 sewn shirts, 3 coats of fur
   --alone          what --focus found, and nothing else
   --model N        one shape out of models.h, and nothing else
@@ -229,6 +232,9 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     view.lineUpOnly = static_cast<int>(args.number("--only", -1));
     view.lineUpWork = static_cast<int>(args.number("--acts", 0));
     view.wardrobe = static_cast<int>(args.number("--wardrobe", -1));
+    view.facing = glm::radians(static_cast<float>(args.number("--facing", 0)));
+    if (args.has("--strip"))
+        for (int i = 0; i < static_cast<int>(std::size(kActNames)); ++i) if (args.text("--strip") == kActNames[i]) view.strip = i;
     if (args.has("--alone")) view.alone = star;
     view.model = static_cast<int>(args.number("--model", -1));
     if (view.model >= static_cast<int>(M::Count)) { SDL_Log("there are only %d shapes", static_cast<int>(M::Count)); return 2; }

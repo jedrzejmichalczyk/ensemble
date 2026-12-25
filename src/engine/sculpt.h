@@ -15,8 +15,9 @@ struct SkinVertex {
     uint8_t bone[4];    // two bones, the share of the first (0..255), and what it is made of
     int8_t along[4];    // the way hair runs here (nothing where there is none); w = across the lock, -1 to 1
     uint8_t strand[4];  // of a lock: from root to tip, which one it is; how thin the hair grows here; free
+    uint8_t flesh[4];   // which muscle lies under it, and how far that lifts the skin; a third bone, and its share
 };
-static_assert(sizeof(SkinVertex) == 32);
+static_assert(sizeof(SkinVertex) == 36);
 
 struct Skin {
     std::vector<SkinVertex> v;

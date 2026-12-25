@@ -168,7 +168,9 @@ struct Renderer::Impl {
             {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(engine::SkinVertex, color)},
             {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(engine::SkinVertex, bone)},
             {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_BYTE4_NORM, offsetof(engine::SkinVertex, along)},
-            {5, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(engine::SkinVertex, strand)}};
+            {5, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(engine::SkinVertex, strand)},
+            {6, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4, offsetof(engine::SkinVertex, flesh)}};
+        static_assert(BoneCount == 41 && kMuscles == 28, "shaders/person.glsl counts them too");
         person = world({.vert = "person.vert", .frag = "person.frag", .fragSamplers = 3, .vertUniforms = 2, .fragUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs});
         personOutline = world({.vert = "person_outline.vert", .frag = "outline.frag", .fragSamplers = 3, .vertUniforms = 2, .buffers = skinBuffers, .attributes = skinAttrs,
                                .cull = SDL_GPU_CULLMODE_FRONT});
@@ -369,9 +371,9 @@ void Renderer::draw(const DrawList& list, engine::Ui& ui, glm::uvec2 size, const
         SDL_BindGPUIndexBuffer(pass, &i, SDL_GPU_INDEXELEMENTSIZE_32BIT);
         for (const Person& p : list.people) {
             SDL_PushGPUVertexUniformData(cmd, 1, p.bone, offsetof(Person, dye));
-            struct { vec4 dye[static_cast<size_t>(Stuff::Count)], look, origin, params; } paint;
+            struct { vec4 dye[static_cast<size_t>(Stuff::Count)], look, origin, params, face; } paint;
             std::copy(std::begin(p.dye), std::end(p.dye), paint.dye);
-            paint.look = p.look, paint.origin = p.origin, paint.params = p.params;
+            paint.look = p.look, paint.origin = p.origin, paint.params = p.params, paint.face = p.face;
             if (!shadows) SDL_PushGPUFragmentUniformData(cmd, 1, &paint, sizeof paint);
             for (size_t w = 0; w < static_cast<size_t>(Wear::Count); ++w) {
                 const engine::MeshRange range = r.models.figures.levels[shadows ? std::min<size_t>(p.level, 1) : p.level].range[w];

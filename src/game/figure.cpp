@@ -12,102 +12,104 @@ using glm::vec2, glm::vec3, glm::vec4, glm::mat4;
 
 namespace {
 constexpr float kPi = glm::pi<float>();
-const vec3 kChin(0, 0.932f, 0.022f);            // the point all faces are measured from
-constexpr float kKnuckleBend = 0.16f;           // of a hand at rest
 struct Shapeliness {            // what makes one body unlike another
     float muscle, chest, waist, hips, limb, neck, bust;
 };
 Shapeliness of(Build b) {
-    if (b == Build::Man) return {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f};
-    if (b == Build::Woman) return {0.42f, 0.80f, 0.80f, 1.03f, 0.80f, 0.68f, 1.0f};
-    return {0.0f, 0.76f, 0.92f, 0.86f, 0.80f, 0.66f, 0.0f};
+    if (b == Build::Man) return {1.0f, 1.06f, 0.97f, 1.0f, 1.10f, 1.12f, 0.0f};
+    if (b == Build::Woman) return {0.45f, 0.82f, 0.78f, 1.04f, 0.86f, 0.72f, 1.0f};
+    return {0.0f, 0.78f, 0.94f, 0.88f, 0.86f, 0.68f, 0.0f};
 }
 
 // --- flesh -----------------------------------------------------------------------------------
 
+// The trunk is not a pillar: the ribs lean back over the loins, the seat sits behind them, and the neck comes forward out of the shoulders.
 Clay body(Build build, bool arms = true) {
     const Shapeliness s = of(build);
     const Rest r = restOf(build);
-    const float m = s.muscle, L = s.limb;
+    const float m = s.muscle, L = s.limb, X = r.shoulder.x;
     const vec3 plain(1), flush(1.05f, 0.90f, 0.86f), pale(1.06f, 1.05f, 1.02f);
     Clay c;
-    c.pairedFrom(ArmR);
+    c.pairedFrom(kPaired);
 
     // trunk
-    c.bone(Chest).melt(0.05f).color(plain);
-    c.ball({0, 0.745f, -0.004f}, {0.112f * s.chest, 0.125f, 0.072f * s.chest});
-    c.ball({0, 0.835f, -0.010f}, {0.130f * s.chest, 0.046f, 0.056f * s.chest});
-    c.ball({0, 0.650f, 0.002f}, {0.087f * s.waist, 0.085f, 0.059f * s.waist});
-    c.bone(Pelvis).ball({0, 0.565f, 0.000f}, {0.086f * s.waist, 0.060f, 0.062f * s.waist});
-    c.ball({0, 0.505f, -0.004f}, {0.100f * s.hips, 0.058f, 0.072f * s.hips});
+    c.bone(Chest).melt(0.050f).color(plain);
+    c.ball({0, 0.750f, -0.010f}, {0.112f * s.chest, 0.122f, 0.076f * s.chest}, {-0.14f, 0, 0});
+    c.ball({0, 0.838f, -0.016f}, {0.130f * s.chest, 0.046f, 0.056f * s.chest});
+    c.ball({0, 0.640f, 0.002f}, {0.086f * s.waist, 0.085f, 0.058f * s.waist});
+    c.bone(Pelvis).ball({0, 0.565f, 0.004f}, {0.086f * s.waist, 0.060f, 0.061f * s.waist});
+    c.ball({0, 0.505f, -0.006f}, {0.100f * s.hips, 0.058f, 0.071f * s.hips});
 
     c.bone(Chest);
     if (m > 0) c.both([&] {
-        c.melt(0.030f).ball({0.090f * s.chest, 0.752f, -0.030f}, {0.034f + 0.005f * m, 0.098f, 0.040f}, {0, 0, 0.20f});            // the wings of the back
-        c.melt(0.026f).limb({0.022f, 0.930f, -0.030f}, {0.128f * s.chest, 0.876f, -0.020f}, 0.026f + 0.006f * m, 0.020f + 0.006f * m);
-        c.melt(0.020f).ball({0.056f, 0.805f, -0.068f}, {0.042f, 0.052f, 0.018f}, {0, 0.3f, 0.2f});                                 // shoulder blade
-        c.melt(0.018f).ball({0.027f, 0.665f, -0.054f}, {0.017f, 0.090f, 0.017f});
-        c.melt(0.010f).limb({0.012f, 0.868f, 0.044f}, {0.138f * s.chest, 0.882f, 0.010f}, 0.0085f, 0.010f);                        // collar bone
+        c.melt(0.028f).ball({0.092f * s.chest, 0.758f, -0.034f}, {0.034f + 0.009f * m, 0.096f, 0.040f}, {0, 0, 0.24f});            // the wings of the back
+        c.melt(0.024f).limb({0.020f, 0.940f, -0.028f}, {X - 0.026f, 0.880f, -0.020f}, 0.026f + 0.009f * m, 0.020f + 0.009f * m);    // from the neck to the shoulder
+        c.melt(0.018f).ball({0.058f, 0.808f, -0.074f}, {0.044f, 0.054f, 0.018f}, {0, 0.3f, 0.2f});                                 // shoulder blade
+        c.melt(0.016f).ball({0.027f, 0.665f, -0.054f}, {0.018f, 0.095f, 0.018f});
+        c.melt(0.009f).limb({0.012f, 0.870f, 0.042f}, {X - 0.018f, 0.884f, 0.010f}, 0.0088f, 0.0105f);                             // collar bone
     });
-    if (s.bust > 0) c.both([&] { c.melt(0.024f).ball({0.041f, 0.772f, 0.056f}, {0.037f, 0.038f, 0.034f}, {0.15f, 0.2f, 0}); });
+    if (s.bust > 0) c.both([&] { c.melt(0.024f).ball({0.041f, 0.772f, 0.052f}, {0.037f, 0.038f, 0.034f}, {0.15f, 0.2f, 0}); });
     if (build == Build::Man) c.both([&] {
-        c.color(pale).melt(0.013f);                                                                                                // chest: a fan of cords gathered at the armpit
-        c.limb({0.020f, 0.777f, 0.0555f}, {0.122f, 0.836f, 0.022f}, 0.0205f, 0.0130f);
-        c.limb({0.017f, 0.803f, 0.0560f}, {0.126f, 0.846f, 0.022f}, 0.0205f, 0.0135f);
-        c.limb({0.019f, 0.832f, 0.0480f}, {0.128f, 0.858f, 0.020f}, 0.0185f, 0.0130f);
-        c.ball({0.060f, 0.795f, 0.0520f}, {0.036f, 0.024f, 0.0200f}, {0.10f, 0.35f, 0.30f});
-        for (int i = 0; i < 3; ++i)
-            c.melt(0.0050f).ball({0.0220f, 0.716f - 0.040f * static_cast<float>(i), 0.0615f - 0.0025f * static_cast<float>(i)}, {0.0215f, 0.0205f, 0.0145f}, {0, 0.18f, 0});
-        c.ball({0.0195f, 0.587f, 0.054f}, {0.020f, 0.032f, 0.0140f});
+        c.color(pale).melt(0.012f);                                                                                                // chest: a fan of cords gathered at the armpit
+        c.limb({0.021f, 0.776f, 0.0560f}, {X - 0.034f, 0.834f, 0.024f}, 0.0225f, 0.0150f);
+        c.limb({0.018f, 0.804f, 0.0565f}, {X - 0.030f, 0.846f, 0.024f}, 0.0225f, 0.0155f);
+        c.limb({0.020f, 0.834f, 0.0465f}, {X - 0.028f, 0.860f, 0.020f}, 0.0195f, 0.0145f);
+        c.ball({0.062f, 0.794f, 0.0530f}, {0.040f, 0.026f, 0.0215f}, {0.10f, 0.35f, 0.30f});
+        for (int i = 0; i < 3; ++i) {                                                                                             // the belly: broad plates, flatter the lower they lie
+            const float t = static_cast<float>(i);
+            c.melt(0.0085f).ball({0.0225f, 0.714f - 0.041f * t, 0.0560f - 0.0010f * t}, {0.0235f, 0.0230f, 0.0150f - 0.0010f * t}, {0, 0.22f, 0});
+        }
+        c.ball({0.0200f, 0.585f, 0.0540f}, {0.021f, 0.034f, 0.0130f});
         for (int i = 0; i < 4; ++i) {                                                                                             // the saw of the ribs
             const float t = static_cast<float>(i);
-            c.melt(0.0055f).limb({0.100f - 0.004f * t, 0.752f - 0.024f * t, 0.020f}, {0.066f - 0.002f * t, 0.734f - 0.025f * t, 0.052f}, 0.0110f, 0.0060f);
+            c.melt(0.0065f).limb({0.106f - 0.005f * t, 0.752f - 0.025f * t, 0.018f}, {0.068f - 0.002f * t, 0.732f - 0.026f * t, 0.050f}, 0.0115f, 0.0065f);
         }
-        c.melt(0.018f).ball({0.069f, 0.600f, 0.018f}, {0.020f, 0.056f, 0.036f}, {0, 0, 0.12f});
+        c.melt(0.016f).ball({0.069f, 0.600f, 0.018f}, {0.021f, 0.056f, 0.036f}, {0, 0, 0.12f});
         c.bone(Pelvis).melt(0.012f).limb({0.090f, 0.545f, 0.018f}, {0.030f, 0.492f, 0.058f}, 0.012f, 0.006f);
         c.bone(Chest);
     });
-    c.color(plain).bone(Pelvis).both([&] { c.melt(0.022f).ball({0.046f * s.hips, 0.496f, -0.052f}, {0.049f * s.hips, 0.050f, 0.042f * s.hips}); });
+    c.color(plain).bone(Pelvis).both([&] { c.melt(0.022f).ball({0.046f * s.hips, 0.496f, -0.055f}, {0.049f * s.hips, 0.050f, 0.043f * s.hips}); });
     c.bone(Chest).melt(0.018f);
-    if (m > 0) c.cutLimb({0, 0.850f, -0.094f}, {0, 0.560f, -0.078f}, 0.011f, 0.010f);
+    if (m > 0) c.cutLimb({0, 0.850f, -0.102f}, {0, 0.560f, -0.079f}, 0.012f, 0.011f);
     if (build == Build::Man) {
-        c.melt(0.006f).cutLimb({0, 0.840f, 0.087f}, {0, 0.765f, 0.092f}, 0.009f, 0.009f);
-        c.cutBall({0, 0.606f, 0.0755f}, {0.0055f, 0.0075f, 0.010f});
+        c.melt(0.006f).cutLimb({0, 0.842f, 0.086f}, {0, 0.765f, 0.093f}, 0.010f, 0.010f);
+        c.cutLimb({0, 0.735f, 0.082f}, {0, 0.620f, 0.080f}, 0.0060f, 0.0060f);
+        c.cutBall({0, 0.606f, 0.0745f}, {0.0055f, 0.0075f, 0.010f});
     }
-    c.cutBall({0, 0.881f, 0.052f}, {0.013f, 0.013f, 0.013f});
+    c.cutBall({0, 0.883f, 0.050f}, {0.013f, 0.013f, 0.013f});
 
     // neck
-    c.bone(Neck).melt(0.026f).limb({0, 0.865f, -0.016f}, {0, 0.965f, 0.000f}, 0.053f * glm::mix(0.6f, 1.0f, s.neck), 0.047f * glm::mix(0.72f, 1.0f, s.neck));
+    c.bone(Neck).melt(0.026f).limb({0, 0.865f, -0.022f}, {0, 0.970f, 0.002f}, 0.053f * glm::mix(0.6f, 1.0f, s.neck), 0.047f * glm::mix(0.72f, 1.0f, s.neck));
     if (build == Build::Man) {
-        c.both([&] { c.melt(0.009f).limb({0.013f, 0.880f, 0.040f}, {0.044f, 0.962f, -0.004f}, 0.0095f, 0.012f); });
-        c.melt(0.008f).ball({0, 0.922f, 0.041f}, {0.010f, 0.013f, 0.010f});
+        c.both([&] { c.melt(0.009f).limb({0.013f, 0.882f, 0.040f}, {0.046f, 0.966f, -0.004f}, 0.0100f, 0.0130f); });
+        c.melt(0.008f).ball({0, 0.922f, 0.042f}, {0.010f, 0.013f, 0.010f});
     }
 
     // arms
-    const vec3 S = r.shoulder, E = r.elbow, P = r.palm, along = glm::normalize(P - E), wrist = P - along * 0.046f;
-    const vec3 ua = E - S, out = glm::normalize(vec3(1, 0.35f, 0)), front(0, 0, 1);
+    const vec3 S = r.shoulder, E = r.elbow, P = r.palm, along = glm::normalize(P - E);
+    const HandRest hr = handOf(build);
+    const float H = hr.size;
+    const vec3 wrist = P - along * 0.044f * H, ua = E - S, out = glm::normalize(vec3(1, 0.35f, 0)), front(0, 0, 1);
     if (arms) c.both([&] {
-        c.bone(ArmL).melt(0.024f).ball(S + vec3(0.006f, -0.012f, 0), vec3(0.040f, 0.056f, 0.041f) * (L * glm::mix(0.86f, 1.06f, m)), {0, 0, 0.36f});
+        c.bone(ArmL).melt(0.024f).ball(S + vec3(0.006f, -0.012f, 0), vec3(0.041f, 0.056f, 0.041f) * (L * glm::mix(0.88f, 1.04f, m)), {0, 0, 0.36f});
         if (m > 0.8f) {                                                        // three heads of the shoulder
-            c.melt(0.0055f).ball(S + vec3(0.014f, -0.018f, 0.030f), {0.019f, 0.056f, 0.021f}, {-0.16f, 0, 0.40f});
-            c.ball(S + vec3(0.036f, -0.014f, 0.001f), {0.020f, 0.060f, 0.022f}, {0, 0, 0.30f});
-            c.ball(S + vec3(0.014f, -0.018f, -0.030f), {0.019f, 0.054f, 0.020f}, {0.16f, 0, 0.40f});
+            c.melt(0.0060f).ball(S + vec3(0.013f, -0.018f, 0.032f), {0.021f, 0.060f, 0.022f}, {-0.16f, 0, 0.40f});
+            c.ball(S + vec3(0.039f, -0.013f, 0.001f), {0.022f, 0.064f, 0.024f}, {0, 0, 0.30f});
+            c.ball(S + vec3(0.013f, -0.018f, -0.032f), {0.021f, 0.058f, 0.021f}, {0.16f, 0, 0.40f});
         }
-        c.melt(0.018f).limb(S + ua * 0.05f, E, 0.034f * L, 0.027f * L);
+        c.melt(0.018f).limb(S + ua * 0.05f, E, 0.033f * L, 0.0255f * L);
         if (m > 0) {
-            c.color(pale).melt(0.0065f).ball(S + ua * 0.62f + front * 0.020f * L, {0.020f * L + 0.007f * m, 0.056f, 0.020f * L + 0.009f * m}, {0, 0, 0.36f});
+            c.color(pale).melt(0.0065f).ball(S + ua * 0.62f + front * 0.020f * L, {0.020f * L + 0.007f * m, 0.054f, 0.020f * L + 0.009f * m}, {0, 0, 0.36f});
             c.color(plain).ball(S + ua * 0.52f - front * 0.019f * L + out * 0.009f, {0.022f * L + 0.007f * m, 0.064f, 0.018f * L + 0.009f * m}, {0, 0, 0.36f});
         }
         c.color(flush).bone(ForeL).melt(0.012f).ball(E - front * 0.019f * L, vec3(0.014f, 0.015f, 0.013f) * L);
-        c.color(plain).melt(0.016f).limb(E, wrist, 0.027f * L, 0.0185f * L);
-        if (m > 0) {
-            c.melt(0.006f).limb(E + out * 0.012f - ua * 0.12f + front * 0.010f, glm::mix(E, wrist, 0.52f) + out * 0.006f + front * 0.008f, 0.012f + 0.007f * m, 0.009f);
-            c.limb(E - out * 0.010f + front * 0.006f + along * 0.02f, glm::mix(E, wrist, 0.60f) - out * 0.006f, 0.013f + 0.006f * m, 0.008f);
-            c.limb(E - front * 0.010f + out * 0.008f + along * 0.02f, glm::mix(E, wrist, 0.66f) - front * 0.006f, 0.011f + 0.006f * m, 0.007f);
+        c.color(plain).melt(0.016f).limb(E, wrist, 0.0275f * L, 0.0190f * L * glm::mix(1.0f, H, 0.4f));
+        if (m > 0) {                                                            // thick below the elbow, thin at the wrist
+            c.melt(0.0075f).limb(E + out * 0.013f - ua * 0.12f + front * 0.010f, glm::mix(E, wrist, 0.48f) + out * 0.006f + front * 0.008f, 0.012f + 0.010f * m, 0.009f);
+            c.limb(E - out * 0.011f + front * 0.006f + along * 0.02f, glm::mix(E, wrist, 0.56f) - out * 0.006f, 0.013f + 0.009f * m, 0.008f);
+            c.limb(E - front * 0.010f + out * 0.008f + along * 0.02f, glm::mix(E, wrist, 0.62f) - front * 0.006f, 0.011f + 0.008f * m, 0.007f);
         }
         // the hand as it hangs when nobody thinks of it; the animator closes and opens it
-        const HandRest hr = handOf(build);
-        const float H = hr.size;
         auto at = [&](float d, float md, float z) { return P + (hr.along * d + hr.inward * md + hr.across * z) * H; };
         const auto turned = [](float a) { return vec2(std::cos(a), std::sin(a)); };         // along, inward
         for (int i = 0; i < 4; ++i) {
@@ -124,29 +126,29 @@ Clay body(Build build, bool arms = true) {
             p += two;
             c.color(flush).limb(at(p.x, p.y, z * 0.92f), at(p.x + three.x, p.y + three.y, z * 0.90f), 0.0062f * H, 0.0050f * H);
         }
-        c.bone(HandL).color(plain).melt(0.010f).limb(at(-0.040f, 0.003f, 0.013f), at(-0.016f, 0.011f, 0.030f), 0.0135f * H, 0.0098f * H);      // ball of the thumb
+        c.bone(HandL).color(plain).melt(0.010f).limb(at(-0.040f, 0.003f, 0.013f), at(-0.020f, 0.010f, 0.027f), 0.0135f * H, 0.0102f * H);      // ball of the thumb
         c.melt(0.008f).ball(at(-0.024f, 0.004f, -0.012f), vec3(0.0130f, 0.0200f, 0.0130f) * H);
-        c.melt(0.0035f).limb(at(-0.016f, 0.011f, 0.030f), at(0.004f, 0.016f, 0.036f), 0.0086f * H, 0.0074f * H);
-        c.color(flush).limb(at(0.004f, 0.016f, 0.036f), at(0.020f, 0.017f, 0.033f), 0.0074f * H, 0.0054f * H);
+        c.bone(ThumbL).melt(0.0035f).limb(at(-0.018f, 0.011f, 0.029f), at(0.004f, 0.016f, 0.036f), 0.0090f * H, 0.0076f * H);
+        c.color(flush).limb(at(0.004f, 0.016f, 0.036f), at(0.021f, 0.017f, 0.033f), 0.0076f * H, 0.0056f * H);
         c.color(plain);
     });
 
     // legs
     const vec3 T = r.hip, K = r.knee, A = r.ankle, th = K - T, sh = A - K;
     c.both([&] {
-        c.bone(ThighL).color(plain).melt(0.030f).limb(T + vec3(0.002f, -0.012f, 0), K, 0.060f * glm::mix(0.86f, 1.0f, m) * (s.hips + L) * 0.5f, 0.037f * L);
+        c.bone(ThighL).color(plain).melt(0.030f).limb(T + vec3(0.002f, -0.012f, 0), K, 0.060f * glm::mix(0.86f, 1.0f, m) * (s.hips + L) * 0.5f, 0.0350f * L);
         if (m > 0) {
-            c.melt(0.007f).ball(T + th * 0.50f + vec3(0.024f * L, 0, 0.012f), {0.026f, 0.078f, 0.030f}, {0, 0, 0.08f});
-            c.ball(T + th * 0.46f + vec3(-0.002f, 0, 0.031f), {0.024f, 0.082f, 0.020f + 0.006f * m});
+            c.melt(0.007f).ball(T + th * 0.50f + vec3(0.024f * L, 0, 0.012f), {0.026f, 0.078f, 0.031f}, {0, 0, 0.08f});
+            c.ball(T + th * 0.46f + vec3(-0.002f, 0, 0.032f), {0.024f, 0.082f, 0.020f + 0.008f * m});
             c.melt(0.006f).ball(T + th * 0.80f + vec3(-0.020f, 0, 0.017f), {0.019f * L, 0.034f, 0.019f});
             c.ball(T + th * 0.80f + vec3(0.019f, 0, 0.017f), {0.016f * L, 0.028f, 0.017f});
-            c.melt(0.016f).ball(T + th * 0.52f + vec3(0.002f, 0, -0.032f), {0.034f, 0.080f, 0.022f + 0.006f * m});
+            c.melt(0.016f).ball(T + th * 0.52f + vec3(0.002f, 0, -0.032f), {0.034f, 0.080f, 0.022f + 0.008f * m});
         }
         c.bone(ShinL).color(flush).melt(0.009f).ball(K + vec3(0, 0.002f, 0.024f * L), vec3(0.018f, 0.021f, 0.013f) * L);
-        c.color(plain).melt(0.018f).limb(K, A, 0.033f * L, 0.0215f * L);
+        c.color(plain).melt(0.018f).limb(K, A, 0.0315f * L, 0.0200f * L);
         if (m > 0) {
-            c.melt(0.012f).ball(K + sh * 0.30f + vec3(-0.012f, 0, -0.020f), {0.021f * L, 0.055f, 0.023f});
-            c.ball(K + sh * 0.27f + vec3(0.014f, 0, -0.017f), {0.019f * L, 0.050f, 0.021f});
+            c.melt(0.010f).ball(K + sh * 0.29f + vec3(-0.012f, 0, -0.022f), {0.022f * L, 0.052f, 0.023f + 0.003f * m});
+            c.ball(K + sh * 0.26f + vec3(0.015f, 0, -0.019f), {0.020f * L, 0.047f, 0.021f + 0.003f * m});
         }
     });
     return c;
@@ -262,7 +264,7 @@ void boots(Work& w, Build build, bool tall) {
     const Rest r = restOf(build);
     const float L = of(build).limb, top = r.ankle.y + (!tall ? 0.026f : build == Build::Child ? 0.085f : 0.125f);
     Clay c;
-    c.pairedFrom(ArmR);
+    c.pairedFrom(kPaired);
     const vec3 A = r.ankle;
     c.both([&] {
         const float x = A.x;
@@ -1284,6 +1286,15 @@ void sculpt(Work& w, Wear id) {
         case Wear::BeardShort: beard(w, false); break;
         default: sculptBeast(w, id); break;
     }
+    if (id < Wear::Deer) {
+        const auto k = static_cast<int>(id);
+        const auto among = [&](Wear a, Wear b) { return k >= static_cast<int>(a) && k <= static_cast<int>(b); };
+        const auto third = [&](Wear man) { return static_cast<Build>((k - static_cast<int>(man)) % 3); };
+        if (id <= Wear::ChildBody) articulate(w.s, third(Wear::ManBody), Fit::Snug);
+        else if (among(Wear::ManGarb, Wear::ChildCoat)) articulate(w.s, third(Wear::ManGarb), Fit::Snug);
+        else if (among(Wear::ManIvory, Wear::WomanIvory)) articulate(w.s, id == Wear::ManIvory ? Build::Man : Build::Woman, Fit::Snug);
+        else articulate(w.s, Build::Man, among(Wear::FaceHawk, Wear::FaceCrone) || among(Wear::BeardLong, Wear::BeardShort) ? Fit::Face : Fit::Loose);
+    }
     // every face looks outwards, whichever way it was wound
     for (size_t i = 0; i + 2 < w.s.i.size(); i += 3) {
         const auto &a = w.s.v[w.s.i[i]], &b = w.s.v[w.s.i[i + 1]], &c = w.s.v[w.s.i[i + 2]];
@@ -1292,66 +1303,6 @@ void sculpt(Work& w, Wear id) {
     }
 }
 }  // namespace
-
-Rest restOf(Build b) {
-    Rest r;
-    const float x = b == Build::Man ? 0.158f : b == Build::Woman ? 0.124f : 0.112f;
-    r.shoulder = {x, 0.856f, -0.006f};
-    r.elbow = {x + 0.066f, 0.686f, -0.012f};
-    r.palm = {x + 0.128f, 0.500f, 0.022f};
-    r.hip = {0.064f, 0.490f, 0.0f};
-    r.knee = {0.082f, 0.278f, 0.010f};
-    r.ankle = {0.088f, 0.070f, -0.008f};
-    return r;
-}
-
-HandRest handOf(Build b) {
-    const Rest r = restOf(b);
-    HandRest h;
-    h.size = b == Build::Man ? 1.0f : b == Build::Woman ? 0.84f : 0.88f;
-    h.along = glm::normalize(r.palm - r.elbow);
-    h.across = glm::normalize(vec3(0, 0, 1) - h.along * h.along.z);
-    h.inward = glm::cross(h.along, h.across);
-    h.knuckle = r.palm + (h.along * 0.003f - h.inward * 0.0205f) * h.size;
-    h.middle = h.knuckle + (h.along * std::cos(kKnuckleBend) + h.inward * std::sin(kKnuckleBend)) * 0.0250f * h.size;
-    return h;
-}
-
-mat4 boneFrame(vec3 from, vec3 y, vec3 front, float length) {
-    y = glm::length(y) > 1e-5f ? glm::normalize(y) : vec3(0, 1, 0);
-    vec3 z = front - y * glm::dot(front, y);
-    if (glm::length(z) < 1e-3f) z = std::abs(y.z) < 0.9f ? vec3(0, 0, 1) - y * y.z : vec3(0, 1, 0) - y * y.y;
-    z = glm::normalize(z);
-    return mat4(vec4(glm::cross(y, z), 0), vec4(y * length, 0), vec4(z, 0), vec4(from, 1));
-}
-
-std::array<mat4, BoneCount> restFrames(Build b) {
-    const Rest r = restOf(b);
-    std::array<mat4, BoneCount> m;
-    const mat4 one(1);
-    m[Pelvis] = m[Chest] = glm::translate(one, r.hips);
-    m[Neck] = glm::translate(one, r.neck - vec3(0, 0.03f, 0));
-    m[Head] = glm::translate(one, r.skull);
-    m[Apron] = glm::translate(one, vec3(0, 0.545f, 0.09f));
-    m[CapeTop] = glm::translate(one, vec3(0, 0.87f, -0.06f));
-    m[CapeTail] = glm::translate(one, vec3(0, 0.58f, -0.13f));
-    const vec3 front(0, 0, 1);
-    for (int side = 0; side < 2; ++side) {
-        const vec3 k(side ? 1 : -1, 1, 1);
-        const vec3 S = r.shoulder * k, E = r.elbow * k, P = r.palm * k, H = r.hip * k, K = r.knee * k, A = r.ankle * k;
-        m[static_cast<size_t>(ArmR + side)] = boneFrame(S, E - S, front, glm::distance(S, E));
-        m[static_cast<size_t>(ForeR + side)] = boneFrame(E, P - E, front, glm::distance(E, P));
-        m[static_cast<size_t>(HandR + side)] = boneFrame(P, P - E, front);
-        const HandRest hand = handOf(b);
-        const vec3 mirror(side ? 1 : -1, 1, 1);
-        m[static_cast<size_t>(KnuckleR + side)] = boneFrame(hand.knuckle * mirror, P - E, front);
-        m[static_cast<size_t>(FingerR + side)] = boneFrame(hand.middle * mirror, P - E, front);
-        m[static_cast<size_t>(ThighR + side)] = boneFrame(H, K - H, front, glm::distance(H, K));
-        m[static_cast<size_t>(ShinR + side)] = boneFrame(K, A - K, front, glm::distance(K, A));
-        m[static_cast<size_t>(FootR + side)] = glm::translate(one, A);
-    }
-    return m;
-}
 
 Figures sculptFigures(bool portraits) {
     constexpr size_t N = static_cast<size_t>(Wear::Count);

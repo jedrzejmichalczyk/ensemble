@@ -16,6 +16,7 @@ layout(std140, set = 3, binding = 1) uniform Person {
     vec4 look;          // x face paint, y body paint, z grime, w brightness
     vec4 origin;        // w = seed
     vec4 params;        // y opacity, z old, w in a coat of fur
+    vec4 face;          // xy where the eyes look, z how flushed the skin is
 } P;
 layout(location = 0) out vec4 oColor;
 

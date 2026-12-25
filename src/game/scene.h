@@ -36,6 +36,8 @@ struct Ghost {                          // building being placed
     bool allowed = false;
 };
 
+constexpr float kBigness = 1.26f;       // people are drawn larger than life, so that they read first
+
 struct ViewState {                      // what the player is doing, for markers
     int player = 1;
     std::vector<sim::Id> selected;
@@ -47,6 +49,8 @@ struct ViewState {                      // what the player is doing, for markers
     struct Portrait { float yaw = 0, pitch = 0, height = 0, lift = 0; } portrait;  // studio: a free camera, low and close, when height > 0
     int lineUpOnly = -1;                // ... and which one of them alone, 0..7
     int lineUpWork = 0;                 // ... at work: 1, 2 or 3 for the first, second and third eight acts
+    int strip = -1;                     // ... or all of them the same person, at eight moments of one act; 100 more for running
+    float facing = 0;                   // ... turned this far away from the eye, radians
     int wardrobe = -1;                  // studio and stage: 0 hides for summer, 1 against the wind, 2 sewn, 3 coats of fur; -1 as the world has it
     int lineUp = 0;                     // studio: show a row of sample people, this number picks which
     sim::Id alone;                      // studio: a single thing on bare ground, as in a museum
