@@ -107,6 +107,9 @@ inline int glyphOf(Tech t) {
     return g[static_cast<size_t>(t)];
 }
 
+// Put down by its two ends, or by two corners.
+constexpr bool isDrawn(Type t) { return isLine(t) || t == Type::Level; }
+
 inline std::string reason(Deny why, const Player& p, Cost c) {
     switch (why) {
         case Deny::Cost: {
@@ -131,7 +134,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Busy: return "Not possible just now.";
         case Deny::Afraid: return "They have lost heart and will not fight now. Send them away, or give them time.";
         case Deny::Scared: return "No hare comes here. Keep 6 steps from buildings and 4 from other snares.";
-        case Deny::Enough: return "Eight snares are all one tribe can look after.";
+        case Deny::Enough: return "Eight snares and eight pits are all one tribe can look after.";
         case Deny::Know: return "Something else must be learned first.";
         case Deny::Far: return "Forest bars the way. They are taking a very long way round.";
         case Deny::Den: return "Something lives in that cave. Drive it out first.";
@@ -199,8 +202,11 @@ struct Hud::State {
     vec2 screen{1600, 900};
     float s = 1;                    // UI scale
     float time = 0;
-    bool buildMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, canContinue = false;
+    bool buildMenu = false, digMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, canContinue = false;
     Type placing = Type::None;
+    bool drawing = false, held = false;                 // a line or an area, the button still down; it begins at ...
+    vec2 drawnFrom{0};
+    void putAway() { placing = Type::None; drawing = buildMenu = digMenu = false; }
     Ending ending = Ending::None;
     bool endingDismissed = false;
     float saidAt = -1;                                  // when the last word began, on the clock below

@@ -660,7 +660,7 @@ Art paint(int glyph) {
             a.line({{44, 66}, {36, 78}}, 3, 3);
             a.dot(35, 80, 4);
             break;
-        case GlTrapPit:  // a stag going down among stakes
+        case GlTrapPit:  // a stag going down
             a.line({{4, 40}, {24, 40}, {30, 92}, {70, 92}, {76, 40}, {96, 40}}, 3.4f, 3.4f);
             a.fill({{42, 38}, {62, 24}, {68, 32}, {52, 52}, {44, 50}}, 2);
             a.line({{46, 46}, {40, 60}}, 4, 3.4f);
@@ -670,8 +670,6 @@ Art paint(int glyph) {
             a.line({{64, 28}, {76, 14}}, 2.6f, 1.6f);
             a.line({{60, 26}, {62, 10}}, 2.6f, 1.6f);
             a.line({{52, 52}, {56, 66}}, 2.6f, 1.6f);
-            a.line({{44, 92}, {43, 76}}, 2.6f, 0.8f);
-            a.line({{58, 92}, {60, 74}}, 2.6f, 0.8f);
             break;
         case GlEarthHouse:  // a low roof, the floor below the grass
             a.line({{2, 56}, {16, 56}}, 3.4f, 3.4f);

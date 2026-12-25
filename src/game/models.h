@@ -13,6 +13,7 @@ enum class M : int {
     // --- things people hold: the grip is at the origin, the business end along +Y
     Axe,            // total 0.55, stone blade at the top pointing towards +Z
     Spear,          // from y=-0.55 to y=0.75, flint tip at the top
+    Pick /* an antler, its tine towards +Z */, DiggingStick /* its point at y=0.62 */,
     Hammerstone, Basket /* origin at the handle, hangs down */, FishInHand /* mouth at origin, 0.3 long along +Y */,
     MeatHaunch, FlintLump, LogBundle /* logs along +Z, centred */, Torch, Flute,
     Strand /* of beads, hanging from the origin */, Pelts /* a rolled bundle, across X */,

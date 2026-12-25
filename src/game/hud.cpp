@@ -1,6 +1,7 @@
 // Controls follow Age of Empires: select with the left button, order with the right. The screen is
 // painted afresh every frame (hud_draw.cpp) and remembers what it drew, so that clicks on it never reach the world.
 #include <cmath>
+#include <span>
 #include "game/hud_state.h"
 
 namespace game {
@@ -86,6 +87,8 @@ void Hud::onTick(const World& w) {
             if (st.ending == Ending::None) st.ending = e.player == me_ ? Ending::Defeat : Ending::Victory;
             continue;
         }
+        if (e.kind == Event::Pitfall && e.player != me_)
+            if (const Entity* t = w.find(e.target); t && t->owner == me_) { alarm(e); say(w, nameOf(w, e.target) + " has fallen into a pit of the other tribe!", kRed, &e.at); }
         if (e.player != me_) continue;
         const std::string name = nameOf(w, e.target);
         switch (e.kind) {
@@ -98,7 +101,7 @@ void Hud::onTick(const World& w) {
                 if (isHuman(e.type)) {
                     alarm(e);
                     say(w, std::string(kNames[e.value]) + (w.player(me_).marching ? " is dead. We pile stones over them." : " is dead. Click them to choose what goes into the grave."), kBone, &e.at, true);
-                } else if (isBuilding(e.type)) {
+                } else if (isBuilding(e.type) && !isBarrier(e.type)) {     // see Breached
                     alarm(e);
                     say(w, "The " + lower(def(e.type).name) + (e.type == Type::Cave ? " is lost" : " is destroyed"), kRed, &e.at);
                 }
@@ -148,7 +151,20 @@ void Hud::onTick(const World& w) {
                 break;
             case Event::Snared: if (fresh(e.kind, 0, 60)) say(w, "A hare hangs in the snare", kDim, &e.at); break;
             case Event::Herds: say(w, "The great herds pass to the " + std::string(bearing(home, e.at)) + ", fat from the summer. Hunt now, dry the meat: tomorrow is winter.", kOchre, &e.at, true); break;
-            case Event::Built: if (e.type == Type::Cave) say(w, "The cave is ours. Light a fire at its mouth.", kOchre, &e.at); else say(w, "The " + lower(def(e.type).name) + " is finished", kOchre, &e.at); break;
+            case Event::Built: if (e.type == Type::Cave) say(w, "The cave is ours. Light a fire at its mouth.", kOchre, &e.at); else say(w, e.type == Type::Level ? "The ground is level" : e.type == Type::Ditch ? "The ditch is dug, the bank thrown up" : "The " + lower(def(e.type).name) + " is finished", kOchre, &e.at); break;
+            case Event::Pitfall:
+                if (e.value) say(w, "A mammoth has put its foot through our pit. The pit is gone, the beast is lame with pain.", kOchre, &e.at);
+                else if (isHuman(e.type)) { alarm(e); say(w, "One of the other tribe has fallen into our pit!", kOchre, &e.at); }
+                else say(w, "A " + lower(def(e.type).name) + " is down in our pit! Send a spear before it gets out.", kOchre, &e.at);
+                break;
+            case Event::Escaped: say(w, isHuman(e.type) ? "They have climbed out of our pit" : "The " + lower(def(e.type).name) + " has got out of the pit again", kDim, &e.at); break;
+            case Event::Breached: {
+                if (!fresh(e.kind, static_cast<uint32_t>(e.type), 8)) break;
+                const Entity* who = w.find(e.who);
+                alarm(e);
+                say(w, who && isAnimal(who->type) ? "A " + lower(def(who->type).name) + " has trodden down our fence" : "They have broken through the " + lower(def(e.type).name) + "!", kRed, &e.at);
+                break;
+            }
             case Event::Researched:
                 say(w, std::string(def(e.tech).name) + " learned", kOchre, &e.at);
                 if (e.tech == Tech::ToolAge) {
@@ -267,7 +283,7 @@ namespace {
 bool shown(const World& w, int me, const Entity& e) {
     const Tile t = tileOf(e.pos);
     const bool moves = isMobile(e.type) || e.type == Type::Carcass;
-    return !e.within && w.explored(me, t) && !(moves && e.owner != me && !w.visible(me, t));
+    return !e.within && w.explored(me, t) && !(moves && e.owner != me && !w.visible(me, t)) && !w.secret(e, me);
 }
 // The screen segment that stands for a thing (foot to head) and how near a click must come to it.
 struct Outline { vec2 foot, head; float reach; };
@@ -287,7 +303,7 @@ Outline outline(const World& w, const Scene& scene, const Camera& cam, const Ent
         default:
             if (isBuilding(e.type)) {
                 wide = static_cast<float>(def(e.type).footprint) * 0.6f;
-                tall = e.type == Type::Campfire ? 0.5f : e.type == Type::Cave ? 2.4f : 1.9f;
+                tall = e.type == Type::Campfire ? 0.5f : e.type == Type::Cave ? 2.4f : liesLow(e.type) ? 0.2f : e.type == Type::EarthHouse || e.type == Type::Fence ? 0.9f : isBarrier(e.type) ? 1.4f : 1.9f;
             }
             break;
     }
@@ -364,6 +380,7 @@ void Hud::leftUp(const World& w, const Scene& scene, const Camera& cam) {
 
 void Hud::rightDown(const World& w, const Scene& scene, const Camera& cam) {
     State& st = *state_;
+    if (st.drawing) { st.drawing = false; return; }         // the line first, then the plan
     if (st.placing != Type::None || attackMove_) {
         st.placing = Type::None;
         attackMove_ = false;
@@ -469,19 +486,9 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
     }
     if (st.modal()) return;
     if (st.placing != Type::None) {
-        std::vector<Id> builders;
-        for (Id id : myPeople(w))
-            if (w.find(id)->type == Type::Gatherer || w.player(me_).marching) builders.push_back(id);
         const vec2 at = site(w, groundAt(w, scene, cam, mouse_));
-        const Cost cost = w.costOf(me_, st.placing);
-        if (!w.player(me_).canPay(cost)) say(w, reason(Deny::Cost, w.player(me_), cost), kRed);
-        else if (!w.canPlace(me_, st.placing, World::cornerFor(st.placing, exact(at)))) say(w, reason(st.placing == Type::Snare && !w.haresCome(center(World::cornerFor(st.placing, exact(at)))) ? Deny::Scared : Deny::Place, w.player(me_), cost), kRed);
-        else if (!builders.empty()) {
-            order(Command::Build, builders, at);
-            commands_.back().type = st.placing;
-            st.knowsBuild = true;
-            if (!st.shift) st.placing = Type::None;
-        }
+        if (isDrawn(st.placing) && !st.drawing) st.drawing = st.held = true, st.drawnFrom = at;       // drag, or click again at the other end
+        else lay(w, at);
         return;
     }
     if (attackMove_) {
@@ -511,6 +518,57 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
     dragFrom_ = mouse_;
 }
 
+void Hud::lay(const World& w, vec2 at) {
+    State& st = *state_;
+    std::vector<Id> builders;
+    for (Id id : myPeople(w))
+        if (w.find(id)->type == Type::Gatherer || w.player(me_).marching) builders.push_back(id);
+    const Type type = st.placing;
+    const vec2 from = st.drawing ? st.drawnFrom : at;
+    const Player& pl = w.player(me_);
+    const Cost cost = w.costOf(me_, type);
+    st.drawing = false;
+    if (!pl.canPay(cost)) say(w, reason(Deny::Cost, pl, cost), kRed);
+    else if (isDrawn(type) ? w.plan(me_, type, exact(from), exact(at)).empty() : !w.canPlace(me_, type, World::cornerFor(type, exact(at)))) {
+        say(w, type == Type::Level ? "It is level enough there, or it is rock." : reason(type == Type::Snare && !w.haresCome(center(World::cornerFor(type, exact(at)))) ? Deny::Scared : Deny::Place, pl, cost), kRed);
+    } else if (!builders.empty()) {
+        order(Command::Build, builders, from);
+        commands_.back().type = type;
+        commands_.back().to = exact(at);
+        st.knowsBuild = true;
+        if (!st.shift) st.placing = Type::None;
+        else if (isLine(type)) st.drawing = true, st.drawnFrom = flat(center(World::layout(type, exact(from), exact(at)).back()));      // the next stretch goes on from here
+    }
+}
+
+// What it would look like. More than there is wood for is not drawn.
+Ghost Hud::ghost(const World& w, vec2 at) const {
+    const State& st = *state_;
+    const Player& pl = w.player(me_);
+    const Cost one = w.costOf(me_, st.placing);
+    Ghost g;
+    g.type = st.placing;
+    g.corner = World::cornerFor(st.placing, exact(at));
+    g.allowed = w.canPlace(me_, st.placing, g.corner) && pl.canPay(one);
+    if (!isDrawn(st.placing) && st.placing != Type::Gate) return g;
+    const sim::Vec2 from = exact(st.drawing ? st.drawnFrom : at), to = exact(at);
+    g.tiles = World::layout(st.placing, from, to);
+    const std::vector<Tile> good = st.placing == Type::Gate ? g.allowed ? g.tiles : std::vector<Tile>{} : w.plan(me_, st.placing, from, to);
+    Cost sum;
+    for (const Tile t : g.tiles) {
+        bool fits = std::find(good.begin(), good.end(), t) != good.end();
+        if (fits) {
+            sum.food += one.food, sum.wood += one.wood, sum.stone += one.stone;     // nothing that is drawn takes hides or bones
+            fits = pl.canPay(sum);
+        }
+        g.fits.push_back(fits);
+        const sim::Vec2 bank = st.placing == Type::Ditch ? w.bankSide(me_, center(t), to - from) : sim::Vec2{};
+        g.bank.push_back({bank.x.floor(), bank.y.floor()});
+    }
+    g.allowed = std::find(g.fits.begin(), g.fits.end(), true) != g.fits.end();
+    return g;
+}
+
 void Hud::press(const World& w, const Button& b) {
     State& st = *state_;
     if (b.state != Deny::None) {
@@ -519,14 +577,15 @@ void Hud::press(const World& w, const Button& b) {
     }
     if (b.wall) { showWall(); return; }
     if (b.place != Type::None) {
+        st.putAway();
         st.placing = b.place;
-        st.buildMenu = false;
-    } else if (b.hotkey == SDLK_B) st.buildMenu = true;
-    else if (b.hotkey == SDLK_ESCAPE) st.buildMenu = false;
-    else if (b.command.kind == Command::AttackMove || b.command.kind == Command::Kindle) {
+    } else if (b.opens != Button::Opens::Nothing) {
+        st.buildMenu = b.opens == Button::Opens::Plans;
+        st.digMenu = b.opens == Button::Opens::Digging;
+    } else if (b.command.kind == Command::AttackMove || b.command.kind == Command::Kindle) {
         attackMove_ = true;
         torch_ = b.command.kind == Command::Kindle;
-        st.placing = Type::None;
+        st.putAway();
     } else commands_.push_back(b.command);
 }
 
@@ -569,8 +628,9 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     if (st.title || st.elders || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
     if (c == SDLK_ESCAPE || c == SDLK_F10) {        // in full screen some browsers keep Escape for themselves
         if (st.pauseMenu) st.pauseMenu = paused = false;
+        else if (st.drawing) st.drawing = false;
         else if (st.placing != Type::None || attackMove_) { st.placing = Type::None; attackMove_ = false; }
-        else if (st.buildMenu) st.buildMenu = false;
+        else if (st.buildMenu || st.digMenu) st.putAway();
         else if (!view_.selected.empty()) view_.selected.clear();
         else st.pauseMenu = paused = true;
         return;
@@ -677,7 +737,7 @@ void Hud::leapTo(const World& w, Camera& cam, bool same) {
 // With the keys, a plan slides to the nearest ground that will take it.
 vec2 Hud::site(const World& w, vec2 at) const {
     const State& st = *state_;
-    if (!st.keys) return at;
+    if (!st.keys || st.drawing) return at;
     vec2 best = at;
     float nearest = 1e9f;
     for (int y = -5; y <= 5; ++y)
@@ -761,7 +821,7 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
         case SDL_EVENT_WINDOW_MOUSE_LEAVE: st.mouseInside = false; break;     // it is inside again once it moves: before that nobody knows where
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             std::fill(std::begin(st.arrows), std::end(st.arrows), false);
-            st.shift = st.panning = st.mapDrag = dragging_ = false;
+            st.shift = st.panning = st.mapDrag = dragging_ = st.drawing = false;
             break;
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP: {
@@ -807,6 +867,9 @@ void Hud::onEvent(const SDL_Event& e, const World& w, const Scene& scene, Camera
             if (e.button.button == SDL_BUTTON_MIDDLE) st.panning = false;
             if (e.button.button != SDL_BUTTON_LEFT) break;
             st.mapDrag = false;
+            if (st.drawing && std::exchange(st.held, false) && !st.at(mouse_)) {        // let go at the other end; where it began, it is only a click
+                if (const vec2 at = groundAt(w, scene, cam, mouse_); tileOf(exact(at)) != tileOf(exact(st.drawnFrom))) lay(w, at);
+            }
             if (dragging_) {
                 dragging_ = false;
                 leftUp(w, scene, cam);
@@ -880,14 +943,10 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
     view_.hovered = st.at(mouse_) || st.modal() || !(st.mouseInside || st.keys) ? Id{} : pick(w, scene, cam, mouse_);
     if (myPeople(w).empty()) {
         attackMove_ = false;
-        st.buildMenu = false;
-        st.placing = Type::None;
+        st.putAway();
     }
     view_.ghost = {};
-    if (st.placing != Type::None && !st.at(mouse_)) {
-        const Tile corner = World::cornerFor(st.placing, exact(site(w, groundAt(w, scene, cam, mouse_))));
-        view_.ghost = {st.placing, corner, w.canPlace(me_, st.placing, corner) && w.player(me_).canPay(w.costOf(me_, st.placing))};
-    }
+    if (st.placing != Type::None && !st.at(mouse_)) view_.ghost = ghost(w, site(w, groundAt(w, scene, cam, mouse_)));
 }
 
 // --- the command grid -------------------------------------------------------------------------
@@ -921,14 +980,16 @@ void Hud::layoutButtons(const World& w) {
                 gatherers.push_back(id);
                 grown |= !w.child(*e);
             }
-        if (st.buildMenu && !gatherers.empty()) {
+        if ((st.buildMenu || st.digMenu) && !gatherers.empty()) {
             struct Plan { Type type; SDL_Keycode key; };
             constexpr Plan plans[] = {{Type::Hut, SDLK_H},       {Type::DryingRack, SDLK_D}, {Type::Stockpile, SDLK_S},
                                       {Type::Campfire, SDLK_C},  {Type::Lodge, SDLK_L},      {Type::Hearth, SDLK_E},
-                                      {Type::HideFrame, SDLK_T}, {Type::Workshop, SDLK_K},   {Type::Smokehouse, SDLK_M},
-                                      {Type::BoneHouse, SDLK_B}, {Type::SpiritPole, SDLK_P}};
+                                      {Type::HideFrame, SDLK_T}, {Type::Workshop, SDLK_K},   {Type::Smokehouse, SDLK_O},
+                                      {Type::BoneHouse, SDLK_B}, {Type::SpiritPole, SDLK_R}};
+            constexpr Plan works[] = {{Type::StoragePit, SDLK_S}, {Type::TrapPit, SDLK_T}, {Type::EarthHouse, SDLK_E}, {Type::Level, SDLK_L},
+                                      {Type::Fence, SDLK_F},      {Type::Palisade, SDLK_W}, {Type::Gate, SDLK_G},      {Type::Ditch, SDLK_D}};
             int slot = 0;
-            for (const Plan& plan : plans) {
+            for (const Plan& plan : st.digMenu ? std::span<const Plan>(works) : std::span<const Plan>(plans)) {
                 if (pl.marching && plan.type != Type::Campfire && plan.type != Type::Hearth) continue;
                 const Def& d = def(plan.type);
                 Button& b = add(slot++, glyphOf(w, Entity{.type = plan.type}), d.name, d.blurb, plan.key);
@@ -936,12 +997,13 @@ void Hud::layoutButtons(const World& w) {
                 b.place = plan.type;
                 b.state = !grown ? Deny::People : d.needs != Tech::Count && !pl.has(d.needs) ? Deny::Know : pl.canPay(b.cost) ? Deny::None : Deny::Cost;
             }
-            add(11, engine::GlCancel, "Back", "Put the plans away.", SDLK_ESCAPE);
+            add(11, engine::GlCancel, "Back", "Put the plans away.", SDLK_ESCAPE).opens = Button::Opens::Back;
             return;
         }
         int slot = 0;
-        if (!gatherers.empty()) add(slot++, engine::GlHut, "Build", pl.marching ? "Light a campfire for the night, or settle down here with a new hearth." : "Raise a shelter, a store or a fire.", SDLK_B);
+        if (!gatherers.empty()) add(slot++, engine::GlHut, "Build", pl.marching ? "Light a campfire for the night, or settle down here with a new hearth." : "Raise a shelter, a store or a fire.", SDLK_B).opens = Button::Opens::Plans;
         if (!gatherers.empty() && !pl.marching) {
+            add(slot++, engine::GlDig, "Dig and fence", "Pits to keep meat cold or to catch what runs, houses sunk into the earth, fences, palisades, ditches, level ground.", SDLK_D).opens = Button::Opens::Digging;
             Button& b = add(slot++, engine::GlSnare, "Set a snare", def(Type::Snare).blurb, SDLK_V);
             b.cost = def(Type::Snare).cost;
             b.place = Type::Snare;
@@ -1042,7 +1104,7 @@ void Hud::layoutButtons(const World& w) {
     }
     if (e->type == Type::Lodge)
         train(Type::Hunter, engine::GlHunter, "Teach a hunter", "A grown gatherer takes up the spear. Nobody new is born of it.", SDLK_T);
-    constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T, SDLK_G, SDLK_B, SDLK_S, SDLK_P, SDLK_H, SDLK_U, SDLK_I, SDLK_G, SDLK_O, SDLK_P};
+    constexpr SDL_Keycode techKey[] = {SDLK_X, SDLK_K, SDLK_O, SDLK_F, SDLK_L, SDLK_T, SDLK_G, SDLK_B, SDLK_S, SDLK_X, SDLK_H, SDLK_U, SDLK_I, SDLK_G, SDLK_O, SDLK_W};     // not P or M: those are taken
     static_assert(std::size(techKey) == static_cast<size_t>(Tech::Count));
     for (int i = 0; i < static_cast<int>(Tech::Count); ++i) {
         const Tech t = static_cast<Tech>(i);

@@ -282,6 +282,33 @@ Pose hammer(float u, float s, float c) {
     return sample({{0, 0, rest}, {s - 4, -0.4f, up}, {s - 2.5f, 0, up}, {s, 0.7f, hit}, {s + 3, -1, back}, {c, 0, rest}}, u);
 }
 
+// The digging stick: driven in with both hands and the weight of the body, then the clod is levered up.
+Pose delve(float u, float s, float c, vec3 hit) {
+    const vec3 down = glm::normalize(vec3(0.05f, -0.90f, 0.40f));
+    Pose rest;
+    squat(rest, 0.35f, 0.13f, 0.10f);
+    rest.lean = 0.34f, rest.nod = 0.25f;
+    rest.shaft = down;
+    rest.grip = hit - down * 0.56f + vec3(0, 0.06f, -0.03f);
+    Pose up = rest;
+    up.lean = 0.10f, up.nod = 0.30f, up.hips.y = 0.38f;
+    up.grip = rest.grip + vec3(0, 0.20f, -0.04f);
+    Pose stab = rest;
+    squat(stab, 0.29f, 0.14f, 0.13f);
+    stab.lean = 0.58f, stab.nod = 0.15f, stab.root = {0, 0, 0.03f};
+    stab.grip = hit - down * 0.50f - stab.root;
+    Pose lever = stab;                                      // the handle down and back, the point comes up
+    squat(lever, 0.26f, 0.14f, 0.13f);
+    lever.lean = 0.46f, lever.nod = 0.28f;
+    lever.shaft = glm::normalize(vec3(0.05f, -0.60f, 0.80f));
+    lever.grip = hit - lever.shaft * 0.53f - lever.root + vec3(0, 0.03f, 0);
+    Pose p = sample({{0, 0, rest}, {s - 4, -0.4f, up}, {s - 2.5f, 0, up}, {s, 0.7f, stab}, {s + 2, 0, stab}, {s + 7, 0, lever}, {c, 0, rest}}, u);
+    p.shaft = glm::normalize(p.shaft);
+    p.hand[R] = p.grip + p.shaft * 0.06f;
+    p.hand[L] = p.grip - p.shaft * 0.19f;
+    return p;
+}
+
 // Shoulder to a boulder: both palms on the stone, the legs driving in slow surges.
 Pose heave(float u, float r) {
     const float push = 0.5f - 0.5f * std::cos(u / 22 * kTau);
@@ -508,7 +535,7 @@ Pose throwSpear(float u) {
 
 // --- the specialist --------------------------------------------------------------------------
 
-enum class Held : uint8_t { None, Axe, Spear, Hammerstone, Basket };
+enum class Held : uint8_t { None, Axe, Pick, Stick, Spear, Hammerstone, Basket };
 
 struct Memory {
     Pose from, shown;
@@ -518,6 +545,8 @@ struct Memory {
     vec2 last{0};
     bool fresh = true;
 };
+
+bool digs(const Entity& b) { return isBuilding(b.type) && !b.built() && (isDug(b.type) || b.progress < 0); }     // a building site where the earth is moved
 
 vec2 flat2(Vec2 v) { return {v.x.toFloat(), v.y.toFloat()}; }
 
@@ -626,6 +655,10 @@ private:
             burst(c, spot(0.45f, 0.5f), 3, Leaf, {0.32f, 0.38f, 0.18f, 0.95f}, 0.03f, 0.5f, 0.5f, 0.8f, 2, true);
         } else if (e.type == Type::Carcass) {
             burst(c, spot(0.34f, 0.17f), 2, Drop, {0.42f, 0.08f, 0.05f, 0.85f}, 0.022f, 0.35f, 0.6f, 0.4f, 5, true);
+        } else if (const Entity* t = c.w.find(e.target); t && digs(*t)) {      // clods, and a little dust when it is dry
+            const bool hard = c.w.frozen(tileOf(t->pos));
+            burst(c, spot(0.60f, 0.05f), hard ? 4 : 8, Chip, hard ? vec4(0.40f, 0.36f, 0.33f, 1) : vec4(0.27f, 0.19f, 0.12f, 1), hard ? 0.022f : 0.036f, 0.9f, 1.5f, 0.8f, 7, true);
+            if (!hard) burst(c, spot(0.60f, 0.04f), 1, Puff, {0.42f, 0.33f, 0.23f, 0.35f}, 0.09f, 0.3f, 0.3f, 0.7f, 0, false);
         } else {
             burst(c, spot(0.42f, 0.42f), 4, Chip, {0.62f, 0.52f, 0.36f, 1}, 0.025f, 0.8f, 1.0f, 0.6f, 7, true);
         }
@@ -770,7 +803,7 @@ private:
         else if (e.work == Work::Throw) act = Act::Throw;
         else if (!moving && !child && e.work == Work::Brace) act = Act::Brace;
         else if (target && !moving && target->type == Type::Tree && target->falling()) act = Act::Watch;
-        else if (working && e.task == Task::Build) act = Act::Build;
+        else if (working && e.task == Task::Build) act = !target || !digs(*target) ? Act::Build : child || !c.w.player(e.owner).has(Tech::BonePicks) ? Act::Delve : Act::Hack;
         else if (working && e.task == Task::Tend) act = Act::Tend;
         else if (working && e.task == Task::Learn) act = Act::Practise;
         else if (working && e.task == Task::Push) act = Act::Heave;
@@ -857,6 +890,15 @@ private:
                 p = hammer(std::min(u, 24.0f), 13, 24);
                 held = Held::Hammerstone;
                 break;
+            case Act::Hack: case Act::Delve: {
+                step = glm::clamp(reach - 0.62f, -0.2f, 0.4f);
+                const vec2 way(std::sin(m.yaw), std::cos(m.yaw));
+                const float lie = glm::clamp((c.ground(here + way * (reach - step) * scale) - at.y) / scale, -0.30f, 0.35f) / kTall;
+                const vec3 hit(0, lie, glm::max(reach - step, 0.45f));
+                p = act == Act::Hack ? chopLog(std::min(u, 24.0f), 13, 24, hit + vec3(0, 0.05f, 0)) : delve(std::min(u, 24.0f), 13, 24, hit);
+                held = act == Act::Hack ? Held::Pick : Held::Stick;
+                break;
+            }
             case Act::Heave:
                 step = glm::clamp(reach - boulderRadius(target->seed).toFloat() / scale - 0.30f, -0.3f, 0.4f);
                 p = heave(static_cast<float>(e.workTick) + c.alpha, boulderRadius(target->seed).toFloat() / scale);
@@ -973,7 +1015,7 @@ private:
             }
         }
         // --- what the fingers do
-        if (held == Held::Axe) p.curl[R] = p.curl[L] = 1;
+        if (held == Held::Axe || held == Held::Pick || held == Held::Stick) p.curl[R] = p.curl[L] = 1;
         else if (held == Held::Spear) p.curl[R] = std::max(p.curl[R], act == Act::Walk || act == Act::Wade ? 0.9f : 1.0f);
         else if (held == Held::Hammerstone) p.curl[R] = 0.55f;
         else if (held == Held::Basket) p.curl[L] = 0.9f;
@@ -1025,12 +1067,14 @@ private:
         auto add = [&](M id, const mat4& local, vec4 tint) { c.out.add(id, instance(body * local, tint, params)); };
         const mat4 trunk = glm::translate(mat4(1), q.hips) * euler(q.twist, q.lean, q.roll);
         const mat4 stand = glm::scale(body, vec3(1, 1 / tall, 1));
-        const bool armed = held == Held::Axe || held == Held::Spear;
+        const bool armed = held == Held::Axe || held == Held::Spear || held == Held::Pick || held == Held::Stick;
         const mat4 mouth = figure(c, e, q, stand, tall, child, hunter, sick, moving ? speed : 0.0f, armed, act == Act::Down);
 
         // --- things in the hands
         switch (held) {
             case Held::Axe: add(M::Axe, frameAt(q.grip, q.shaft, q.edge), plain); break;
+            case Held::Pick: add(M::Pick, frameAt(q.grip, q.shaft, q.edge), plain); break;
+            case Held::Stick: add(M::DiggingStick, frameAt(q.grip, q.shaft, {0, 0, 1}), plain); break;
             case Held::Spear: add(M::Spear, frameAt(q.grip, q.shaft, {0, 0, 1}), plain); break;
             case Held::Hammerstone: add(M::Hammerstone, glm::translate(mat4(1), q.hand[R] + vec3(0, 0, 0.035f)), plain); break;
             case Held::Basket: add(M::Basket, glm::translate(mat4(1), afoot ? q.hand[L] : q.grip), plain); break;
@@ -1283,7 +1327,7 @@ private:
             e.task = Task::Idle, e.work = Work::None, e.target = {}, e.cargo = 0, e.prev = e.pos, e.hp = def(e.type).hp, e.warmth = kWarm, e.sick = 0;
             const vec2 at = c.cam.target + vec2(0.7071f, -0.7071f) * (first < 0 ? static_cast<float>(i) - 3.5f : 0.0f) * 0.72f;
             if (c.view.lineUpWork) {            // each at another kind of work, or walking on the spot
-                posing_ = (i + 8 * (c.view.lineUpWork - 1)) % 17;
+                posing_ = (i + 8 * (c.view.lineUpWork - 1)) % 19;
                 e.workTick = static_cast<int>(c.w.now()) % 26;
                 if (posing_ == static_cast<int>(Act::Walk)) mem_[e.id.v].odometer = c.time * 1.4f;
             }

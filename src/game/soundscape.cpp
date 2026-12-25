@@ -89,7 +89,11 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                     case Type::BerryBush: case Type::Hazel: case Type::Reeds: case Type::Snare: at(w, cam, e.at, pick(S::Rustle0, 2), 0.35f, 4, 0); break;
                     case Type::Flint: at(w, cam, e.at, pick(S::Knock0, 2), 0.4f, 8, 0.1f, 0.12f); break;
                     case Type::Carcass: at(w, cam, e.at, S::Cut, 0.35f, 4, 0); break;
-                    default: if (isBuilding(e.type)) at(w, cam, e.at, pick(S::Mallet0, 2), 0.5f, 8, 0.1f, 0.12f); break;
+                    default:
+                        if (t && isBuilding(e.type) && !t->built() && (isDug(e.type) || t->progress < 0)) {
+                            if (w.frozen(tileOf(t->pos))) at(w, cam, e.at, pick(S::Knock0, 2), 0.25f, 8, 0.1f, 0.12f);      // like stone
+                            at(w, cam, e.at, pick(S::Dig0, 2), 0.5f, 8, 0.05f, 0.12f);
+                        } else if (isBuilding(e.type)) at(w, cam, e.at, pick(S::Mallet0, 2), 0.5f, 8, 0.1f, 0.12f); break;
                 }
                 break;
             }
@@ -107,6 +111,13 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::Lightning: if (mine) play(S::Crash, 0.9f, hear(cam, flat(e.at), 60).pan, 0.55f, 0.8f); break;
             case Event::Wildfire: if (mine && rest(RWildfire, 12)) beats("XX.XX.XX", 0.16f, 0.6f); break;
             case Event::Heaved: at(w, cam, e.at, S::Grunt0, 0.8f, 10, 0.1f, 0.1f); break;
+            case Event::Pitfall:                                    // the twigs give way, then the bottom
+                at(w, cam, e.at, S::Crash, 0.55f, 16, 0.1f, 0.1f);
+                at(w, cam, e.at, S::Thud, 0.8f, 16, 0.2f, 0.1f);
+                if (mine) beats("xX", 0.16f, 0.6f, 0.5f);
+                break;
+            case Event::Escaped: at(w, cam, e.at, S::Dig0, 0.6f, 10, 0.05f); break;
+            case Event::Breached: at(w, cam, e.at, S::Crash, 0.8f, 20, 0.2f, 0.1f); if (mine && rest(RHorn, 14)) play(S::Horn, 0.6f, 0, 1, 0.5f, 0.3f); break;
             case Event::Rockfall: at(w, cam, e.at, S::Crash, 0.7f, 30, 0.5f); break;
             case Event::Bump: {
                 const float hard = std::min(static_cast<float>(e.value) / 60, 1.0f);

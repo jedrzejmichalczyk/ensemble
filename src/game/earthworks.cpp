@@ -202,8 +202,10 @@ void Earthworks::ghost(Ctx& c, const Ghost& g) {
         }
         const vec4 mark = !fine ? vec4(0.8f, 0.1f, 0.04f, 0.6f) : g.type == Type::Ditch ? vec4(0.10f, 0.06f, 0.03f, 0.75f) : vec4(0.95f, 0.86f, 0.64f, 0.40f);
         c.out.decals.push_back({{p.x, std::max(at.y, 0.0f) + 0.06f, p.y}, 0.50f, mark, Puff, 0, 0, 1});
+        if (!isBarrier(g.type) || !fine)                                           // chalk, so that it shows in the shade as well
+            c.out.decals.push_back({{p.x, std::max(at.y, 0.0f) + 0.07f, p.y}, 0.46f, fine ? vec4(0.96f, 0.92f, 0.82f, 0.9f) : vec4(0.9f, 0.12f, 0.05f, 0.9f), Ring, 0, engine::hash01(static_cast<uint32_t>(t.x * 131 + t.y)), 1});
         if (g.type != Type::Ditch || !fine) continue;
-        const vec2 b = p + vec2(g.bank.x, g.bank.y) * 1.5f;                     // the earth goes there
+        const vec2 b = p + vec2(g.bank[i].x, g.bank[i].y) * 1.5f;                     // the earth goes there
         c.out.decals.push_back({{b.x, std::max(c.ground(b), 0.0f) + 0.06f, b.y}, 0.55f, {0.93f, 0.80f, 0.52f, 0.38f}, Puff, 0, 0, 1});
     }
     if (g.type != Type::EarthHouse && g.type != Type::StoragePit && g.type != Type::TrapPit) return;
