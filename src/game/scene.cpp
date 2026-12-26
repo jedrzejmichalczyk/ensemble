@@ -237,7 +237,7 @@ void Scene::build(const World& w, const Camera& cam, const ViewState& view, floa
 
     for (auto& p : s.parts) p->begin(ctx);
     for (const Entity& e : w.entities()) {
-        if (e.type == Type::None || e.within || view.lineUp || view.model >= 0 || (view.alone && e.id != view.alone)) continue;
+        if (e.type == Type::None || e.within || (e.bearer && w.find(e.bearer)) || view.lineUp || view.model >= 0 || (view.alone && e.id != view.alone)) continue;
         const vec2 p = glm::mix(vec2(e.prev.x.toFloat(), e.prev.y.toFloat()), vec2(e.pos.x.toFloat(), e.pos.y.toFloat()), alpha);
         const vec3 at(p.x, e.airborne ? std::max(height(w, p), e.high.toFloat()) : height(w, p), p.y);
         // trees reach far into the picture with their shadows

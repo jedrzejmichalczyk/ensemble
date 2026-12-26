@@ -579,8 +579,8 @@ private:
         if (sick && act != Act::Rest && act != Act::Down) p.lean += 0.14f, p.nod += 0.20f, p.shut[R] = p.shut[L] = 0.45f, p.smile = -0.6f, p.wonder = 0.3f;
 
         // --- what they carry while going about
-        const bool bears = e.task == Task::Bury && target && target->rite == Rite::Carried;
-        const int load = e.cargo > 0 && (afoot) ? e.cargo : 0;
+        const bool saves = e.task == Task::Tend && target && target->bearer == e.id, bears = saves || (e.task == Task::Bury && target && target->rite == Rite::Carried);
+        const int load = e.cargo > 0 && afoot && !bears ? e.cargo : 0;
         const Type goods = !e.hasLoot() ? e.cargoFrom : e.cargoRes == Res::Food ? Type::Carcass : e.cargoRes == Res::Wood ? Type::Tree : Type::Flint;
         const bool logs = load && goods == Type::Tree, haunch = e.cargo > 0 && goods == Type::Carcass && (afoot || act == Act::Throw);  // stays slung while they throw
         // Away from the fire nobody goes without a light: in the left hand if that is free, else stuck in the ground beside them. In a tableau the director hands them out.
@@ -831,7 +831,8 @@ private:
 
         const float heading = m.yaw;
         atmosphere(c, e, m, at, stand, mouth, act, moving, speed, wading, breathe);
-        if (bears) this->body(c, *target, at + vec3(std::sin(heading) * 0.3f, 0.62f, std::cos(heading) * 0.3f), heading);    // last: it may move the memories about
+        if (const vec3 arms = at + vec3(std::sin(heading) * 0.3f, 0.62f, std::cos(heading) * 0.3f); saves) draw(c, *target, arms, heading);
+        else if (bears) this->body(c, *target, arms, heading);      // last: it may move the memories about
     }
 
     // While somebody tells: a few dance if it is a good story, one plays if they know how, the others sit and listen.
@@ -1056,12 +1057,15 @@ private:
     static void atmosphere(Ctx& c, const Entity& e, Memory& m, vec3 at, const mat4& body, const mat4& head, Act act,
                            bool moving, float speed, bool wading, float breathe) {
         if (e.task == Task::Down && !dead_) {
-            const float left = glm::clamp(1 - (static_cast<float>(c.w.now() - e.downedAt) + c.alpha) / kDownedTicks, 0.0f, 1.0f);
+            const float left = glm::clamp(1 - (static_cast<float>(c.w.now() - e.downedAt) + c.alpha) / static_cast<float>(e.diesAt() - e.downedAt), 0.0f, 1.0f);
             const float seed = engine::hash01(e.seed + 1);
-            c.out.decals.push_back({{at.x, at.y + 0.03f, at.z}, 0.42f, {0.2f, 0.03f, 0.02f, 0.6f}, Puff, 1, seed, 1});
-            c.out.decals.push_back({{at.x + 0.2f, at.y + 0.035f, at.z - 0.12f}, 0.2f, {0.2f, 0.03f, 0.02f, 0.55f}, Puff, 2, seed, 1});
+            const bool frozen = e.harm == Cause::Cold;      // no blood then, and the heart is blue
+            if (!frozen) {
+                c.out.decals.push_back({{at.x, at.y + 0.03f, at.z}, 0.42f, {0.2f, 0.03f, 0.02f, 0.6f}, Puff, 1, seed, 1});
+                c.out.decals.push_back({{at.x + 0.2f, at.y + 0.035f, at.z - 0.12f}, 0.2f, {0.2f, 0.03f, 0.02f, 0.55f}, Puff, 2, seed, 1});
+            }
             const float throb = 1 + 0.18f * std::pow(std::max(0.0f, std::sin(c.time * (3 + 5 * (1 - left)))), 4.0f);
-            c.out.particles.push_back({at + vec3(0, 0.95f + breathe * 0.02f, 0), 0.11f * throb, {0.68f, 0.1f, 0.07f, 0.25f + 0.75f * left}, Heart, 0, 0.3f, 0});
+            c.out.particles.push_back({at + vec3(0, 0.95f + breathe * 0.02f, 0), 0.11f * throb, vec4(frozen ? vec3(0.25f, 0.45f, 0.75f) : vec3(0.68f, 0.1f, 0.07f), 0.25f + 0.75f * left), Heart, 0, 0.3f, 0});
         }
         if (c.dt <= 0) return;
         if (wading && act != Act::Fish && Effects::random() < c.dt * (moving ? 5 : 0.7f)) ripple(c, at, 0.12f, 0.35f, 1.0f);

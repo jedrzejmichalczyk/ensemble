@@ -208,6 +208,7 @@ void World::collapse(Entity& v, Cause cause, Id by) {
     v.task = Task::Down;
     v.downedAt = now_;
     v.tended = 0;
+    v.bearer = {};
     v.trapped = 0;
     v.harm = cause;
     if (v.falls < 100) ++v.falls;

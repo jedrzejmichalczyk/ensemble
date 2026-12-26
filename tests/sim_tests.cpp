@@ -545,8 +545,8 @@ static void theFoodYear() {
     CHECK(pl.dried > before + 25 && pl.raw < 30);
     std::printf("  of 200 raw %d rotted in a day, %d left; %d of 60 dried\n", gone, left, pl.dried - before);
 
-    // Two evenings on nothing but meat, then berries again.
-    auto meatOnly = [&] { pl.berries = pl.roots = pl.nuts = pl.parts.fat = pl.parts.bone = 0; pl.dried = 1000; };
+    // Two evenings on nothing but meat, then berries again. By a good fire, for it is winter by then.
+    auto meatOnly = [&] { pl.wood = 2000, pl.berries = pl.roots = pl.nuts = pl.parts.fat = pl.parts.bone = 0; pl.dried = 1000; };
     meatOnly();
     until(3, 1);
     CHECK(pl.lean == 1 && !pl.owed);
@@ -883,16 +883,153 @@ static void winterNightsAreSleptThrough() {
     until(4, 90);
     CHECK(w.winter() && w.night() && w.asleep(1));
     const Entity* guard = nullptr;
-    int people = 0, inside = 0;
+    int people = 0, inside = 0, round = 0;                          // in a hut, or in a place of their own by the fire, where everybody sees them
+    const Entity* hearth = first(w, Type::Hearth, 1);
+    std::vector<Vec2> beds;
     for (const Entity& e : w.entities())
-        if (isHuman(e.type) && e.owner == 1) { ++people; inside += static_cast<bool>(e.within); if (!w.child(e)) guard = &e; }
-    std::printf("  %d of %d under a roof\n", inside, people);
-    CHECK(people > 6 && inside == people);
+        if (isHuman(e.type) && e.owner == 1) {
+            ++people;
+            if (const Entity* roof = w.find(e.within)) { ++inside; CHECK(isRoof(roof->type)); }
+            else if (e.task == Task::Rest) {
+                round += distance(e.pos, hearth->pos) < 4.3_fx && distance(e.pos, hearth->pos) > 2;
+                for (const Vec2 o : beds) CHECK(distance(o, e.pos) > 0.6_fx);
+                beds.push_back(e.pos);
+            }
+            if (!w.child(e)) guard = &e;
+        }
+    std::printf("  %d of %d in huts, %d round the fire\n", inside, people, round);
+    CHECK(people > 6 && round > 0 && inside + round == people);
     w.apply(order(1, Command::Stop, guard->id));
     for (int i = 0; i < 1500; ++i) w.tick();
     CHECK(w.night() && !w.asleep(1) && !guard->within && guard->task != Task::Rest);
     until(5, 30);
     for (const Entity& e : w.entities()) if (isHuman(e.type) && e.owner == 1 && !e.sick) CHECK(!e.within);   // up with the sun
+}
+
+// The cold. A house without a fire helps a little, and nobody mends in it as they do beside one. Whom it has felled nobody can help where they lie: they are
+// carried to a fire, and without one they die.
+static void onlyAFireHelps() {
+    World w(3);
+    Player& pl = const_cast<Player&>(w.player(1));
+    Bot bot(1);
+    while (w.day() < 4 || w.dayTick() < kDayTicks * 40 / 100) { bot.think(w); w.tick(); w.clearEvents(); pl.wood = std::max(pl.wood, 300); }
+    std::vector<Entity*> grown;
+    Entity *hearth = const_cast<Entity*>(first(w, Type::Hearth, 1)), *hut = nullptr;
+    for (const Entity& e : w.entities()) {
+        if (e.owner == 1 && isHuman(e.type) && !w.child(e) && !e.sick && !e.downed()) grown.push_back(const_cast<Entity*>(&e));
+        if (e.owner == 1 && e.type == Type::Hut && e.built()) hut = const_cast<Entity*>(&e);
+        if (e.type == Type::Wolf || e.type == Type::Bear || e.type == Type::Lion) const_cast<Entity&>(e).pos = const_cast<Entity&>(e).home = {4, 4};
+    }
+    CHECK(grown.size() > 4 && hut);
+    if (grown.size() < 5 || !hut) return;
+    const Id a = grown[0]->id, b = grown[1]->id;
+
+    // One lies in the snow a good way off, and somebody who stands by them picks them up.
+    Vec2 out = hearth->pos;
+    for (int r = 9; r < 14 && out == hearth->pos; ++r) for (int k = 0; k < 16 && out == hearth->pos; ++k) {
+        const Vec2 p = hearth->pos + Vec2{sin(kPi * k / 8 - kPi), cos(kPi * k / 8 - kPi)} * r;
+        if (Map::inside(tileOf(p)) && w.walkable(tileOf(p)) && !w.map().water(tileOf(p)) && w.reachable(p, *hearth, peopleOf(1))) out = p;
+    }
+    const auto fell = [&](Id id, Vec2 at) {
+        Entity& e = *const_cast<Entity*>(w.find(id));
+        w.apply(order(1, Command::Stop, id));
+        e.pos = e.prev = at, e.task = Task::Down, e.downedAt = w.now(), e.harm = Cause::Cold, e.falls = 1, e.hp = 0, e.warmth = 0, e.tended = 0;
+    };
+    for (Entity* e : grown) if (e->id != a && e->id != b) w.apply(order(1, Command::Rest, e->id));
+    fell(a, out);
+    w.apply(order(1, Command::Stop, b));
+    Entity& helper = *const_cast<Entity*>(w.find(b));
+    helper.pos = helper.prev = out + Vec2{0.8_fx, 0}, helper.warmth = kWarm;
+    Command save = order(1, Command::Target, b);
+    save.target = a;
+    w.apply(save);
+    int carried = 0, atFire = 0;
+    bool up = false;
+    for (int i = 0; i < 900 && !up && w.find(a) && isHuman(w.find(a)->type); ++i) {
+        pl.wood = 300;
+        w.tick(), w.clearEvents();
+        const Entity& e = *w.find(a);
+        up = !e.downed();
+        carried += e.bearer == b && distance(e.pos, w.find(b)->pos) < 0.1_fx;
+        atFire += e.downed() && !e.bearer && distance(e.pos, hearth->pos) < 5;
+        if (!up && !e.bearer && distance(e.pos, hearth->pos) > 6) CHECK(!e.tended);         // hands alone do nothing
+        if (i == 60) { const std::optional<World> copy = World::load(w.save()); CHECK(copy && copy->checksum() == w.checksum()); }
+    }
+    std::printf("  carried for %d ticks, %d beside the fire, %s\n", carried, atFire, up ? "saved" : "dead");
+    CHECK(up && carried > 40 && atFire >= kTendTicks / 2);
+
+    // Without a fire nobody can be sent to help, and it is over in half a minute.
+    for (const Entity& e : w.entities()) if (e.type == Type::Hearth || e.type == Type::Campfire) const_cast<Entity&>(e).fuel = 0;
+    pl.wood = pl.parts.bone = pl.parts.fat = 0;
+    fell(a, out);
+    w.clearEvents();
+    w.apply(save);
+    CHECK(std::any_of(w.events().begin(), w.events().end(), [](const Event& e) { return e.kind == Event::Denied && e.value == static_cast<int>(Deny::NoFire); }) && w.find(b)->task != Task::Tend);
+    int lasted = 0;
+    for (; lasted < 900 && w.find(a) && isHuman(w.find(a)->type); ++lasted) pl.wood = pl.parts.bone = pl.parts.fat = 0, w.tick(), w.clearEvents();
+    CHECK(lasted <= kFrozenTicks + 2);
+
+    // In a hut without a fire it gets cold only a little slower than outside, and hardly anybody mends.
+    int left[2] = {}, mended[2] = {};
+    for (const bool warm : {false, true}) {
+        hearth->fuel = warm ? 60 : 0;
+        Entity& e = *const_cast<Entity*>(w.find(b));
+        w.apply(order(1, Command::Stop, b));
+        e.pos = e.prev = hut->pos + Vec2{0, 1.6_fx}, e.warmth = kWarm, e.hp = 10, e.sick = 0, e.downedAt = 0;
+        Command in = order(1, Command::Rest, b);
+        w.apply(in);
+        in.kind = Command::Target, in.target = hut->id;
+        w.apply(in);
+        for (int i = 0; i < 300; ++i) pl.wood = warm ? 300 : 0, pl.parts.bone = pl.parts.fat = 0, w.tick(), w.clearEvents();
+        CHECK(w.find(b)->within == hut->id);
+        left[warm] = w.find(b)->warmth, mended[warm] = w.find(b)->hp - 10;
+    }
+    std::printf("  a quarter of a minute in a hut: cold it leaves %d of 1000 warmth and mends %d, warm %d and %d\n", left[0], mended[0], left[1], mended[1]);
+    CHECK(left[1] > 950 && left[0] < left[1] - 40 && mended[1] >= mended[0] * 3 && mended[1] > 20);
+}
+
+// What the owner asked for after the first evening. Five people who do nothing but cut wood can put some by in winter if they have an axe and baskets, and hold out
+// without; and a tribe without a stick of wood does not live through two winter nights, not even in fur coats.
+static void woodIsLife() {
+    int brought[2] = {}, eaten[2] = {}, lived = 0, tribes = 0;
+    for (const uint64_t seed : {1, 3, 5}) {
+        World start(seed);
+        Bot a(1, false), b(2, false);
+        while (start.day() < 4) { a.think(start); b.think(start); start.tick(); start.clearEvents(); }
+        for (const bool tools : {false, true}) {
+            World w = *World::load(start.save());
+            Player& pl = const_cast<Player&>(w.player(1));
+            pl.wood = 3000, pl.dried += 1000, pl.food += 1000;
+            pl.tech[static_cast<size_t>(Tech::HaftedAxe)] = pl.tech[static_cast<size_t>(Tech::Baskets)] = tools;
+            const Vec2 home = first(w, Type::Hearth, 1)->pos;
+            std::vector<Id> five;
+            for (const Entity& e : w.entities()) if (e.owner == 1 && e.type == Type::Gatherer && !w.child(e) && !e.sick && !e.downed() && five.size() < 5) five.push_back(e.id);
+            CHECK(five.size() == 5);
+            eaten[tools] += w.burns(1);
+            while (w.day() < 5) {
+                const bool light = w.dayTick() > kDayTicks / 5 && w.dayTick() < kDayTicks * 7 / 10;
+                if (light && w.now() % 200 == 0)
+                    for (const Id id : five)
+                        if (const Entity* e = w.find(id); e && !e->downed() && (e->task == Task::Idle || e->lastWork != Type::Tree)) {
+                            Command c = order(1, Command::Target, id);
+                            const Entity* tree = nullptr;
+                            for (const Entity& t : w.entities()) if (t.type == Type::Tree && t.amount > 0 && !t.falling() && (!tree || distance(t.pos, home) < distance(tree->pos, home)) && w.reachable(e->pos, t)) tree = &t;
+                            if (tree) c.target = tree->id, w.apply(c);
+                        }
+                w.tick();
+                for (const Event& e : w.events()) if (e.kind == Event::Deposit && e.player == 1 && e.type == Type::Tree) brought[tools] += e.value;
+                w.clearEvents();
+            }
+        }
+        Player& pl = const_cast<Player&>(start.player(1));
+        pl.tech[static_cast<size_t>(Tech::Furs)] = pl.tech[static_cast<size_t>(Tech::FurCoats)] = true;
+        for (const Entity& e : start.entities()) if (e.owner == 1 && (e.type == Type::Hearth || e.type == Type::Campfire)) const_cast<Entity&>(e).fuel = 0;
+        while (pl.alive && start.day() < 6) { pl.wood = pl.parts.bone = pl.parts.fat = 0, pl.dried = 500; start.tick(); start.clearEvents(); }
+        ++tribes, lived += pl.alive;
+    }
+    std::printf("  five woodcutters in a winter day: %d of %d with bare hands, %d of %d with axe and baskets; without wood %d of %d tribes lived\n", brought[0], eaten[0], brought[1], eaten[1], lived, tribes);
+    CHECK(brought[0] * 10 > eaten[0] * 7 && brought[1] * 10 > eaten[1] * 11 && brought[1] > brought[0]);
+    CHECK(!lived);
 }
 
 // Winter eats wood. Whoever has enough of it sits by a fire that never goes out, whoever gives a few orders and looks away does not live to see
@@ -918,7 +1055,7 @@ static void winterEatsWood() {
             for (size_t i = 0; i < people.size(); ++i) {
                 Command c = order(1, Command::Target, people[i]);
                 const Entity& who = *v.find(people[i]);
-                c.target = closest(v, who.type == Type::Hunter ? Type::Deer : i < 3 ? Type::BerryBush : Type::Tree, who.pos)->id;
+                c.target = closest(v, who.type == Type::Hunter ? Type::Deer : i ? Type::BerryBush : Type::Tree, who.pos)->id;     // a single woodcutter
                 v.apply(c);
             }
             while (v.player(1).alive && v.day() < 7) { v.tick(); v.clearEvents(); }
@@ -927,8 +1064,8 @@ static void winterEatsWood() {
             if (!v.player(1).alive && !gentle) CHECK(!whatEndedThem(v.player(1)).empty());
         }
     }
-    std::printf("  a winter day eats %d wood, a gentle one %d; left alone %d and %d of 4 tribes died, %d had no wood left\n", eaten[0], eaten[1], fallen[0], fallen[1], dark);
-    CHECK(std::abs(eaten[0] - eaten[1] * kWinterFire) < eaten[0] / 10);
+    std::printf("  a winter day eats %d wood, a gentle one %d; left alone with one woodcutter %d and %d of 4 tribes died, %d had no wood left\n", eaten[0], eaten[1], fallen[0], fallen[1], dark);
+    CHECK(std::abs(eaten[0] - eaten[1] * kHardWinter / 100) < eaten[0] / 10);
     CHECK(fallen[0] >= 3 && fallen[1] <= 1 && dark >= fallen[0]);
 }
 
@@ -1031,7 +1168,7 @@ static void sunFollowsLatitude() {
         std::printf("  %-20s %d N: dark %2d%% of a winter day, %2d%% of a summer day; %3d degrees at noon in winter; a hearth burns %d\n", kNorth[n].name, kNorth[n].latitude,
                     dark[n][4] * 100 / kDayTicks, dark[n][2] * 100 / kDayTicks, noon[n], burns[n]);
     }
-    CHECK(dark[kFarthest][4] == kDayTicks && dark[kFarthest][5] == kDayTicks && !dark[kFarthest][2] && burns[0] > 600 && burns[0] < 660);
+    CHECK(dark[kFarthest][4] == kDayTicks && dark[kFarthest][5] == kDayTicks && !dark[kFarthest][2] && burns[0] > 250 && burns[0] < 290);
 }
 
 // Every land further north has fewer trees and more to hunt, nobody else lives beyond the last trees, and the last one has a coast.
@@ -1327,7 +1464,7 @@ static void giftsMakeFriends() {
         }
         if (!w.player(2).friends) continue;
         while (w.night() || w.dayTick() < kDayTicks * 30 / 100) w.tick();
-        const Id host = first(w, Type::Gatherer, 2)->id, guest = first(w, Type::Hunter, 1)->id;
+        const Id host = first(w, Type::Gatherer, 2)->id, guest = (first(w, Type::Hunter, 1) ? first(w, Type::Hunter, 1) : first(w, Type::Gatherer, 1))->id;
         const_cast<Entity*>(w.find(guest))->pos = w.find(host)->pos + Vec2{1, 1};
         for (int t = 0; t < 1200 && w.player(2).friends; ++t) {
             if (t % 100 == 0) w.apply({.kind = Command::Target, .player = 1, .units = {guest}, .target = host});
@@ -1777,6 +1914,8 @@ static void nothingHappensInSilence() {
 // A long life ends in the evening, by the fire, with a day's notice; those who sat there remember that, and get over it sooner.
 static void livesEndByTheFire() {
     World w(3);
+    for (const Entity& e : w.entities())                            // whom a beast has frightened keeps watch instead of coming to the fire: not on this evening
+        if (e.type == Type::Wolf || e.type == Type::Bear || e.type == Type::Lion) const_cast<Entity&>(e).pos = const_cast<Entity&>(e).prev = const_cast<Entity&>(e).home = {4, 4};
     Bot one(1, false), two(2, false);
     const auto run = [&](auto&& until) { for (int i = 0; i < kDayTicks * 3 && !until(); ++i) { w.clearEvents(); one.think(w); two.think(w); w.tick(); } };
     run([&] { return w.day() == 2 && w.dayTick() > kDayTicks / 2; });
@@ -2066,7 +2205,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"age", livesEndByTheFire}, {"cousins", cousinsDoNotMarry}, {"mark", theyMeetAtTheMark}, {"meeting", theyMarryOut}, {"sun", sunFollowsLatitude}, {"north", theNorthIsBare}, {"further", theTribeGoesNorth}, {"seals", sealsAreWaitedFor}, {"lamps", lampsBurnFat}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"cold", onlyAFireHelps}, {"wood", woodIsLife}, {"kin", familiesHold}, {"age", livesEndByTheFire}, {"cousins", cousinsDoNotMarry}, {"mark", theyMeetAtTheMark}, {"meeting", theyMarryOut}, {"sun", sunFollowsLatitude}, {"north", theNorthIsBare}, {"further", theTribeGoesNorth}, {"seals", sealsAreWaitedFor}, {"lamps", lampsBurnFat}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

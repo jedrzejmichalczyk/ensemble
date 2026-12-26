@@ -165,6 +165,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Early: return "There is no meeting yet. Say who goes on the day before, or on the day itself.";
         case Deny::Last: return "It is our only hearth. Without it there is no camp.";
         case Deny::Rock: return "Nobody takes down a mountain.";
+        case Deny::NoFire: return "Only a fire helps against the cold, and none is burning. Light one beside them.";
         case Deny::Common: return "Nobody builds where the tribes meet.";
         case Deny::Nobody: return "Everybody here has a partner, or is too young or too old.";
         case Deny::None: break;

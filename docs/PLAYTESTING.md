@@ -43,7 +43,7 @@ Mended since:
 
 - A falling tree took 390 of the hearth's 700 without a word, and later broke a stockpile. Neither player ever learned what it was. Now both screens say so.
 - A shoal nine steps from the camp lay behind trees. Three times somebody was sent there and came back with "no more fish nearby"; the player even learned to make hooks for it. In 31 of 200 valleys a shoal near the camp is cut off like that. Now they say that they cannot get there.
-- "Campfires are cheap", said the handbook. One campfire raised the wood for a winter day from 642 to 936. Handbook and button now say what it eats.
+- "Campfires are cheap", said the handbook. One campfire raised the wood for a winter day from 642 to 936 (272 to 395 since the fires eat less, see [below](#what-the-owner-found)). Handbook and button now say what it eats.
 - The text version did not say who is old, which the screen does. It called people at the meeting fire "threatening", and said that a winter day burns 0 wood whenever no time had passed.
 
 To be decided, for these are questions of rules:
@@ -146,6 +146,46 @@ Not touched then, because these are questions of rules: work at night in winter,
 
 Still open: night work, loads, the second year, and whether other groups should come to the meeting as well.
 
+### What the owner found
+
+After the first evening with the game (December 2026) came three remarks. All three were right, and together they turned the winter round.
+
+**"It is really hard to build up a wood reserve in winter. Is the wood wet?"** No: wood is never wet in this game, and it does not run out either, with about twenty trees within twelve steps of a hearth. The fire simply ate twice what five people can bring.
+Twelve valleys, five grown people who do nothing but fetch wood by day and sleep at night, armfuls in the first winter day:
+
+| | brought | the hearth burned then | burns now |
+|---|---|---|---|
+| bare hands | 280 | 643 | 272 |
+| axe and baskets | 372 | 643 | 272 |
+
+Two fifths of the day they sleep, a tenth they eat, three tenths they chop and a sixth they walk. Now a hard winter burns a quarter more than a gentle one instead of three times as much. Five people keep the hearth going with bare hands, and with axe and baskets they put a hundred armfuls by
+each day. What sets the two kinds of winter apart now is the cold: in a gentle one people get cold half as fast.
+
+**"It is not that easy to die without wood."** It was not. Without a stick of wood through two winter nights 11 to 12 of 13 people lived, if they wore furs or coats. They fell some sixty times, and were picked up again sixty times; besides, sleep healed as well in the snow as in a warm hut. So:
+
+- People get cold half again as fast in the open, and a hut without a fire keeps off a fifth of the cold. Before it was more than half.
+- Who freezes loses health up to twice as fast as before, and who has fallen from the cold dies within 30 seconds. Nobody can help where they lie. A friend carries them to a fire, and there they come round.
+- Sleep heals as before in a warm hut, less by the fire, and hardly at all in a cold one.
+- Who gets cold goes home while the warmth still lasts for the way.
+
+Without wood now all twelve tribes die, whatever they wear, and nearly everybody already in the first night. The first person dies after half a day to a day.
+
+**"People vanish into the hearth to sleep."** Who finds no bed in a hut now lies down round the fire under a fur, in plain sight.
+
+The computer had to learn it as well. Under the new rules 5 of 48 tribes that it looked after all the time died in the first winter; not one had under the old. It cut its wood with bare hands, and in the snow half its people looked for food although there was enough until the thaw.
+Now it learns the axe first, puts wood by from the second day of summer, cuts wood in winter instead of looking for food it does not need, and sends nobody back to a wood where wolves are about. All 48 live.
+So the winter has become easier for whoever thinks of wood, and stays deadly for whoever does not (24 valleys, until the first winter is over):
+
+| The computer looks after the tribe | Tribes lost | People at the end, on average |
+|---|---|---|
+| once a minute | 0 of 24 | 12.2 |
+| every two and a half minutes | 0 of 24 | 9.8 |
+| only in the first 20 seconds | 11 of 24 | 2.6 |
+
+A tribe that is told on the first morning who gathers what, and then never again, needs two woodcutters: with one it dies in 12 of 12 valleys, with two in none. In a gentle winter one is enough in 11 of 12.
+
+Two things followed from it: nobody sets out cold for the meeting in the frost of the morning, and on a march people wear everything they have and walk themselves warm, or no group would come over the mountains.
+
 ## What the crossing should be like
 
 The leaders are in `tools/leader.h`. They give the orders a player could give, but know the way perfectly, so people will do worse.
@@ -165,7 +205,7 @@ The aim was that careful groups arrive one time in three. How far a person falls
 The tables of this section were measured before there was a laboratory, by a computer player that was asked for orders at fixed intervals. It looked at some things only at certain seconds of the clock, and an interval could hit or miss all of them. So the
 rows say less about the number of orders than they seem to. [What holds today](BALANCE.md) is measured without that mistake.
 
-In hard winters a fire eats three times the wood of a gentle one. Bots played the first seven days, some of them slower than any person (December 2026):
+In hard winters a fire ate three times the wood of a gentle one then; [today it is a quarter more](#what-the-owner-found). Bots played the first seven days, some of them slower than any person (December 2026):
 
 | Player | Tribes lost, gentle | Tribes lost, hard |
 |---|---|---|
@@ -230,6 +270,9 @@ and only two of sixteen had seen the last land after ten years, which is five ho
 
 Three things had to be changed before it was so. Fat was so good a fuel that 78 degrees was the safest place of all; now a fire of fat burns low and warms little. Tribes without a stick of wood could not
 found a camp at all; now a first fire can be made of bones. And a seal hunt has to be rewarded for patience, or nobody would sit there: seals come sooner to a hole where somebody waits.
+
+**Since the cold kills faster** (see [what the owner found](#what-the-owner-found)) the last two lands are harder. Of eight prepared tribes 8, 8, 8, 6 and 3 came to the five lands, and 8, 8, 8, 6 and 2 lived through the first winter there; just before it had been 8, 8, 8, 8 and 6. Nobody freezes while a fire burns. They die in the last
+hours of the winter, when wood, bones and fat are all used up. With the old rules they sat that night out in the cold. In the bare land four trees stand within reach, and a tribe needs some 120 pieces of fat a day for the fire and the lamps, while the evening meal wants fat as well. Whoever goes there has to think of fuel first.
 
 ## What walls and pits are worth
 

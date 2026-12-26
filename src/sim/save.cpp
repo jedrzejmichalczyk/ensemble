@@ -46,7 +46,7 @@ template <class A> void io(A& a, Entity& e) {
         e.task, e.target, e.goal, e.home, e.lastWork, e.aggressive, e.path, step, e.best, e.stuck, e.repath,
         e.work, e.workTick, e.lastStrikeHit, e.cooldown, e.cargoRes, e.cargoFrom, e.cargo, e.parts,
         e.name, e.life, e.old, e.missing, e.warmth, e.sick, e.pushed, e.grownAt, e.downedAt, e.tended, e.falls,
-        e.within, e.upTill, e.wary, e.nerve, e.broke, e.darts, e.spell, e.rushing, e.heart, e.gift, e.rite, e.goods, e.trapped, e.rounds,
+        e.within, e.bearer, e.upTill, e.wary, e.nerve, e.broke, e.darts, e.spell, e.rushing, e.heart, e.gift, e.rite, e.goods, e.trapped, e.rounds,
         e.tired, e.harm, e.airborne, e.high, e.rush, e.brink, e.leap,
         e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.burnt, e.fallDir, e.log,
         e.progress, e.stood, e.undone, e.paid, e.queue, e.rally, e.fuel, e.born, e.seed);

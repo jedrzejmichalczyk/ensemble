@@ -156,6 +156,7 @@ void World::apply(const Command& given) {
                 if (isResource(t->type) && t->type != Type::Tree && std::any_of(people.begin(), people.end(), [&](const Entity* e) { return e->type == Type::Gatherer && !reachable(e->pos, *t, peopleOf(c.player)); })) deny(Deny::Stuck);
                 const bool any = std::any_of(people.begin(), people.end(), [&](const Entity* e) { return e->id != c.target && !beyond(*e, *t); });
                 if (!people.empty() && !any) deny(Deny::Child);     // or nobody learns why nothing happens
+                if (t->owner == c.player && t->downed() && t->harm == Cause::Cold && !nearestShelter(*t, true)) { deny(Deny::NoFire); break; }
                 for (Entity* e : people)
                     if (e->id != c.target) assign(*e, *t);
             }

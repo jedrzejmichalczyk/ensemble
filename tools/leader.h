@@ -71,6 +71,25 @@ struct Leader {
             for (const Entity* e : careful ? grown : hunters) if (e->task != Task::Attack) send({.kind = Command::Target, .units = {e->id}, .target = beast->id});
             if (careful) return;
         }
+        // Against the cold only a fire helps: one is lit beside them, if there is wood for it and room, and everybody waits for it. Where none can burn,
+        // nobody can be helped, and the others go on.
+        for (size_t i = down.size(); i--;) {
+            const Entity& d = *down[i];
+            if (d.harm != Cause::Cold) continue;
+            bool burns = false;
+            for (const Entity& f : w.entities()) {
+                if (f.owner != 1 || (f.type != Type::Campfire && f.type != Type::Hearth) || distance(f.pos, d.pos) > 14) continue;
+                if (!f.built() && std::any_of(grown.begin(), grown.end(), [&](const Entity* e) { return e->task == Task::Build && e->target == f.id; })) return;
+                burns |= f.built() && f.lit();
+            }
+            for (int k = 0; k < 16 && !burns && pl.wood >= 20 && !grown.empty(); ++k) {
+                const Vec2 at = d.pos + kAround[k % 8] * (k < 8 ? 1 : 2);
+                if (!w.canPlace(1, Type::Campfire, World::cornerFor(Type::Campfire, at))) continue;
+                send({.kind = Command::Build, .units = ids(grown), .at = at, .type = Type::Campfire});
+                return;                                 // it may have moved everything in memory
+            }
+            if (!burns) down.erase(down.begin() + static_cast<std::ptrdiff_t>(i));
+        }
         if (!down.empty() && (careful || down.size() > 1)) {
             for (const Entity* d : down) {
                 const Entity* helper = nullptr;

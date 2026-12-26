@@ -21,12 +21,13 @@ constexpr int kOldAt = kDayTicks * 15;             // too old for children, and 
 constexpr int kLifetime = kDayTicks * 19, kLongLife = kDayTicks * 23;     // ... and nobody gets older than that
 constexpr int kFading = kDayTicks;                 // the last day, and everybody knows it
 constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved; halved with every further fall
+constexpr int kFrozenTicks = 30 * kTicksPerSecond;   // ... if it was the cold; beside a fire the clock stands still
 constexpr int kTendTicks = 5 * kTicksPerSecond;
 constexpr int kGriefTicks = 120 * kTicksPerSecond;
 constexpr int kMissing = kDayTicks;                  // how long their own people are heavy-hearted, see kin.cpp
 constexpr int kSickTicks = 120 * kTicksPerSecond;
 constexpr int kWarm = 1000;                          // full body warmth
-constexpr int kWinterFire = 3;                       // armfuls a fire eats in a hard winter where a gentle one takes one
+constexpr int kHardWinter = 125;                     // a hard winter's fire eats so much, in percent of what it takes in a gentle one
 constexpr int kMeal = 10, kWinterMeal = 14;          // food per person and evening
 constexpr int kLoot = 120;                           // what one raider drags home from a plundered store
 constexpr int kDryTicks = 30, kSmokeTicks = 20;      // to dry one piece of meat on a rack by day; to smoke one, day and night
@@ -135,7 +136,7 @@ inline constexpr auto kDefs = [] {
         .cost = {0, 300, 100}, .makeTicks = 2400, .amount = 400, .pop = 8,
         .blurb = "The fire at the heart of the tribe. It cooks, it warms, and beasts fear it. It eats wood."};
     at(Type::Hut) = {.name = "Hide hut", .kind = Kind::Building, .hp = 220, .footprint = 2, .sight = 4,
-        .cost = {0, 40, 0, {.hide = 4}}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. People go in to sleep, to get warm and to mend, twice as fast as outside. It is only warm with a burning fire not far off."};
+        .cost = {0, 40, 0, {.hide = 4}}, .makeTicks = 360, .pop = 4, .blurb = "Sleeps four. People go in to sleep, to get warm and to mend, twice as fast as beside the fire. It is only warm with a burning fire not far off, and hardly anybody mends in the cold."};
     at(Type::DryingRack) = {.name = "Drying rack", .kind = Kind::Building, .hp = 160, .footprint = 2, .sight = 4,
         .cost = {0, 60, 0}, .makeTicks = 360, .amount = 100, .blurb = "Wind and sun turn raw meat and fish into dried meat, which keeps for good. By day only, not in winter. Food can be brought here instead of to the hearth."};
     at(Type::Stockpile) = {.name = "Stockpile", .kind = Kind::Building, .hp = 200, .footprint = 2, .sight = 4,

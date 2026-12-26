@@ -29,7 +29,7 @@ const char* kHelp = R"(Ensemble playtest
 
   playtest new GAME [seed] [crossing] [gentle]  start a match, saved in the file GAME; or a journey over the mountains.
   playtest new GAME seed north 1..4 [gentle]    start further north: 58, 66, 72 or 78 degrees
-                                    gentle: winter fires eat a third of the wood. until 6: a test that ends with day 6
+                                    gentle: winter fires eat a fifth less, and people get cold half as fast. until 6: a test that ends with day 6
   playtest GAME "order; order; ..." carry out orders, then report
   playtest orders                   only the orders and what things cost, without a word about how to survive
   playtest serve                    the same game over a pipe, for programs: see tools/serve.h and lab/
@@ -57,7 +57,7 @@ const char* kOrders = R"(Orders. WHO is a name, #id, several of them with commas
                          Digging takes four times as long in frozen ground, unless a campfire burns within three tiles
   settle WHO [cave|#id]  move into a cave: shelter for six, food spoils half as fast, and with a campfire at its mouth very warm.
                          Beasts within 8 tiles of it must be gone first. Bears sleep in winter.
-  help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
+  help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME). Who fell from the cold is carried to a fire: without one that burns nobody can help
   burn WHO x,y           set dry grass alight: the wind drives it, beasts run from it, snow, water and worn ground stop it
   push WHO [#id]         heave a boulder off its brink: it goes the steepest way and crushes what it meets
   hunt WHO KIND|#id      deer, wolf, lion, bear, mammoth (in sight, nearest to the first of WHO)

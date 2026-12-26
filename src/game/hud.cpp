@@ -136,7 +136,7 @@ void Hud::onTick(const World& w) {
                 else if (e.value > 0) say(w, "The meeting is over. The fire at " + placeOf(w) + " burns down.", kDim, &e.at);
                 break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
-            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : e.cause == Cause::Fall ? " lies broken after a fall! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
+            case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : e.cause == Cause::Fall ? " lies broken after a fall! Hurry." : e.cause == Cause::Cold ? " collapses from the cold! Carry them to a fire, nothing else helps." : " has fallen! Hurry."), kRed, &e.at); break;
             case Event::Saved: {
                 std::string by;
                 if (const int l = lifeOf(e.target); l >= 0)
@@ -302,7 +302,7 @@ void Hud::onTick(const World& w) {
     const Player& own = w.player(me_);
     st.larder = {own.food, own.berries, own.roots, own.nuts, own.dried, own.parts.fat, own.raw};
     st.dream = w.asleep(me_) && w.now() >= st.quiet ? st.dream + 1 : 0;
-    if (st.clockKnown && w.night() && !st.night) say(w, w.longNight() ? "A winter night. All go in to sleep; Stop (S) keeps somebody on watch." : w.dark() ? "Night falls. Stay near the fire." : "It is time to sleep, but the sun stays up.", kBlue);
+    if (st.clockKnown && w.night() && !st.night) say(w, w.longNight() ? "A winter night. All lie down to sleep; Stop (S) keeps somebody on watch." : w.dark() ? "Night falls. Stay near the fire." : "It is time to sleep, but the sun stays up.", kBlue);
     if (w.day() % 6 == 3 && w.dayTick() == kDayTicks / 2) {
         const Player& pl = w.player(me_);
         const int meal = pl.pop * kWinterMeal * 2, keeps = pl.dried + pl.nuts + pl.roots + pl.parts.fat;

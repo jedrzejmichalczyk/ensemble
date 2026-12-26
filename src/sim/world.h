@@ -102,6 +102,7 @@ struct Entity {
     Vec2 leap;                 // beasts in panic: at the end of this path they go over, that way
     bool pushed = false;       // ordered to carry on in spite of wounds
     Id within;                 // the roof they are under: out of sight, out of the wind and out of reach
+    Id bearer;                 // who carries them to the fire
     uint32_t upTill = 0;       // no sleep before then: an order keeps people up for a while, a watch all night
     uint32_t wary = 0;         // knows of an enemy until then; before that a spear out of the dark does twice the harm
     int nerve = 100;           // courage against other people
@@ -149,7 +150,7 @@ struct Entity {
     bool burnt = false;        // trees: a black snag; hearths: the wood is gone and a little fat burns in it
     bool drifted() const { return type == Type::Tree && was == Type::Tree; }     // a trunk the sea has brought
     bool hasLoot() const { return cargo > 0 && cargoFrom == Type::Hearth; }  // stolen, not gathered
-    uint32_t diesAt() const { return downedAt + static_cast<uint32_t>(kDownedTicks >> (falls > 1 ? (falls < 4 ? falls - 1 : 3) : 0)); }
+    uint32_t diesAt() const { return downedAt + static_cast<uint32_t>((harm == Cause::Cold ? kFrozenTicks : kDownedTicks) >> (falls > 1 ? (falls < 4 ? falls - 1 : 3) : 0)); }
     bool lit() const { return fuel > 0 && built(); }
     bool felled() const { return fellAt != 0; }
     bool falling() const { return fellAt && !landedAt; }
@@ -369,7 +370,7 @@ struct Event {
     int flint = 0;
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless, Turn, Nobody, Few, Shut, Child, Early, Common, Last, Rock };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless, Turn, Nobody, Few, Shut, Child, Early, Common, Last, Rock, NoFire };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -572,6 +573,10 @@ private:
     Vec2 seatBy(const Entity& fire, const Entity& e) const;
     Vec2 bedBy(const Entity& fire, const Entity& e) const;
     bool settleBy(Entity& e, const Entity& fire, Vec2 place, Fixed close);
+    int cooling(const Entity& e, bool roof, bool cave) const;       // what the cold takes from them in half a second
+    int warmthFor(const Entity& e, Fixed way) const;                // ... and to be on the safe side until they are there
+    bool byFire(Vec2 at, int owner) const;                          // near enough to a fire to be warmed by it
+    bool carryIn(Entity& e, Entity& fallen);
     void stringBeads(Entity& e);
     void visit(Entity& e);
     void receive(Entity& e, const Entity& camp);

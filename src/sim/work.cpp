@@ -270,7 +270,7 @@ void World::dismantle(Entity& e, Entity& b) {
 int World::appetite(const Entity& f, bool dark, bool cold) const {
     bool sheltered = false;
     for (uint16_t s : actors_) sheltered |= ents_[s].type == Type::Cave && ents_[s].owner == f.owner && distance(ents_[s].pos, f.pos) < 6;
-    return (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (dark ? 2 : 1) * 10 / (cold ? 16 : 10);
+    return (f.type == Type::Hearth ? 75 : 160) * (sheltered ? 3 : 2) / 2 / (dark ? 2 : 1) * 1000 / (cold ? 16 * (gentle_ ? 100 : kHardWinter) : 1000);
 }
 int World::burns(int p) const {
     const Sun sun = country().winter;
@@ -278,7 +278,7 @@ int World::burns(int p) const {
     int wood = 0;
     for (uint16_t s : actors_)
         if (const Entity& f = ents_[s]; f.owner == p && (f.type == Type::Hearth || f.type == Type::Campfire) && f.built() && (f.type == Type::Hearth || f.lit()))
-            wood += (dark / appetite(f, true, true) + (kDayTicks - dark) / appetite(f, false, true)) * (gentle_ ? 1 : kWinterFire);
+            wood += dark / appetite(f, true, true) + (kDayTicks - dark) / appetite(f, false, true);
     return wood;
 }
 // The same for fat, when there is no wood: a hearth burns three pieces in the time a lamp burns one, and the roofs want theirs for half the day.
@@ -296,11 +296,11 @@ void World::burn(Entity& f) {
     Player& pl = players_[f.owner];
     const bool wasLit = f.fuel > 0;
     const int before = f.fuel;
-    const int bite = winter() && !gentle_ ? kWinterFire : 1, half = fuelRoom(f.type) / 2;
-    if ((now_ + f.id.v) % static_cast<uint32_t>(f.burnt ? kLampTicks / 3 / kLampWood : appetite(f, dark(), winter())) == 0) f.fuel = std::max(0, f.fuel - (f.burnt ? 1 : bite));
+    const int half = fuelRoom(f.type) / 2;
+    if ((now_ + f.id.v) % static_cast<uint32_t>(f.burnt ? kLampTicks / 3 / kLampWood : appetite(f, dark(), winter())) == 0) f.fuel = std::max(0, f.fuel - 1);
     // On the march nobody feeds a fire that was left behind.
     const bool tended = !pl.marching || std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].owner == f.owner && isHuman(ents_[s].type) && distance(ents_[s].pos, f.pos) < 8; });
-    if (const int more = std::min({bite, pl.wood, fuelRoom(f.type) - f.fuel}); more > 0 && tended && now_ % 10 == 0) { pl.wood -= more; f.fuel += more; f.burnt = false; }
+    if (pl.wood > 0 && f.fuel < fuelRoom(f.type) && tended && now_ % 10 == 0) { --pl.wood; ++f.fuel; f.burnt = false; }
     else if (f.fuel < 5 && tended && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; f.burnt = false; }  // greasy bones burn when the wood is gone
     else if (f.fuel < 5 && tended && pl.burnsFat() && f.type == Type::Hearth && now_ % 10 == 0) { --pl.parts.fat; f.fuel += kLampWood; f.burnt = true; }
     if (tended && !pl.wood && f.fuel <= half && before > half) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});

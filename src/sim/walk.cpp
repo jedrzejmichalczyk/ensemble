@@ -271,6 +271,7 @@ bool World::follow(Entity& e) {
         if (e.sick || e.hp * 3 < def(e.type).hp) pace = pace * 0.65_fx;
         else if (e.warmth < 200) pace = pace * 0.8_fx;
         if (e.task == Task::Bury) if (const Entity* g = find(e.target); g && g->rite == Rite::Carried) pace = pace * 0.7_fx;
+        if (e.task == Task::Tend) if (const Entity* t = find(e.target); t && t->bearer == e.id) pace = pace * 0.7_fx;
         if (e.hasLoot()) pace = pace * 0.85_fx;  // a thief can be caught
         if (e.old && !pl.marching) pace = pace * (fading(e) ? 0.6_fx : 0.8_fx);
         if (child(e) && !pl.marching) pace = pace * 0.85_fx;
@@ -347,7 +348,7 @@ void World::fillGrid() {
     head_.assign(static_cast<size_t>(kCells) * kCells, 0);
     next_.assign(ents_.size(), 0);
     for (uint16_t i : actors_) {
-        if (!isMobile(ents_[i].type) || ents_[i].within) continue;
+        if (!isMobile(ents_[i].type) || ents_[i].within || ents_[i].bearer) continue;
         const Tile c = cellOf(ents_[i].pos);
         uint16_t& h = head_[static_cast<size_t>(c.y * kCells + c.x)];
         next_[i] = h;
@@ -371,7 +372,7 @@ void World::separate() {
     };
     for (uint16_t i : actors_) {
         Entity& a = ents_[i];
-        if (!isMobile(a.type) || a.within) continue;
+        if (!isMobile(a.type) || a.within || a.bearer) continue;
         if (const Entity* wall = occupantOf(tileOf(a.pos)); wall && isBuilding(wall->type) && !lets(*wall, gaitOf(a.type, a.owner)))
             a.pos += normalize(a.pos - wall->pos) * 0.12_fx;  // step out from under a new building
         const Tile c = cellOf(a.pos);

@@ -162,9 +162,12 @@ live must reach it. Most groups do not.
 
 - **Fire first.** The hearth burns wood, twice as fast in the dark. Without wood it dies, and the cold comes in. People carry wood
   to it by themselves as long as the tribe has some.
-- **Winter eats wood.** Its two days burn about 1,260 for a single hearth, more than five times as much as two days in summer. The bar at the top
-  counts how many winter nights your wood will last. Cut it in time, and think twice what you build in autumn. A hearth close to a cave of yours
-  burns a third less. Whoever looks away for a winter comes back to a cold hearth. The menu has gentle winters too: they burn a third.
+- **Winter eats wood.** Its two days burn about 550 for a single hearth, two and a half times as much as two days in summer. Five people who do nothing else
+  bring just as much as it burns with their bare hands, and a third more with axe and baskets. So cut wood in time, think twice what you build
+  in autumn, and learn the axe before the snow. The bar at the top counts how many winter nights your wood will last. A second fire eats nearly half as much
+  again. A hearth close to a cave of yours burns a third less. The menu has gentle winters too: they burn a fifth less, and people get cold half as fast.
+- **The cold kills quickly.** Hardly anybody lives through a winter night without a fire, whatever they wear; furs and coats buy hours, not days. A hut without
+  a fire near by keeps the wind off and little more. Who gets cold goes home by themselves while they still can, if there is a fire to go to.
 - **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter at the top shows how many evenings your food lasts.
   If there is not enough, people are weak; from the second hungry evening on they waste away.
 - **The year has six days, and each has its food.** Thaw: fish run up the shallows, cattail roots can be dug, everything else is
@@ -207,6 +210,8 @@ live must reach it. Most groups do not.
 - **Stay in the light.** Wolves, cave lions and bears avoid fires. One hunter is no match for a lion; go in threes.
 - **Go to the fallen.** Someone at zero health has collapsed, not died. Reach them within 45 seconds. A person who
   falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
+- **Carry the frozen to a fire.** Who has fallen from the cold dies within 30 seconds, and kind hands do not help where they lie. Whoever you send picks them up
+  and carries them to the nearest fire that burns; there they come round. If no fire burns, nobody can do anything: light one.
 - **Nothing of a kill is wasted.** The hunt brings home hides (deer, mammoth), furs (wolf, lion, bear), bones and the ivory
   of mammoths. Hides go into huts, and at the tanning frame into sewn clothes, boots and fur coats. Bones become hooks,
   picks, harpoons and flutes at the knapping floor. After the Tool Age, mammoth bones make a house for ten. When the wood
@@ -262,8 +267,9 @@ live must reach it. Most groups do not.
   mourners are braver for a day. Until then grief does not fade. For those who lie far away or beside a beast select people and right click the body; after a
   day and a half nobody can be buried any more, and that weighs on everybody. On the march there is only time for a few stones.
 - **Winter nights are for sleeping.** At the end of the day all come to the fire and eat; what the meal took rises from the hearth.
-  Then they go in and sleep till morning, and once everybody sleeps the night flies past. An order keeps somebody up for a
-  while, Stop (`S`) puts them on watch all night. Right click a hut to send people in at any time: the hurt mend much faster there.
+  Then they go into the huts, and whoever finds no bed there lies down round the hearth under a fur. Once everybody sleeps the night flies past.
+  An order keeps somebody up for a while, Stop (`S`) puts them on watch all night. Right click a hut to send people in at any time: with a fire
+  near by the hurt mend twice as fast in there as beside the fire. In a cold hut they hardly mend at all.
 - **People have courage, and it runs out.** Friends near by, a fire and home give it; wounds, the dark, empty hands and seeing
   somebody fall take it. `!` over a head means they give ground, `!!` that they run, and then they obey only move and rest.
 - **Who strikes first out of hiding strikes twice as hard.** People at work, in the dark or with their backs turned see little.

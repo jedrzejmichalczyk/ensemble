@@ -83,13 +83,13 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Supper: return w.player(e.owner).teller == e.id ? "Telling a story" : w.player(e.owner).tale >= 0 ? "Listening" : e.path.empty() ? "Eating with the others" : "Coming to the evening meal";
         case Task::Warm: return e.within ? "Warming up inside" : "Warming up by the fire";
         case Task::Rest: return e.sick ? "Ill, resting" : e.hp * 10 < def(e.type).hp * 9 ? "Wounded, resting" : w.night() ? "Asleep" : e.within ? "Waiting inside" : "Resting";
-        case Task::Tend: return (t && !t->downed() ? "Watching over " : "Saving ") + (t ? std::string(kNames[t->name]) : "a friend");
+        case Task::Tend: return (t && !t->downed() ? "Watching over " : t && t->bearer == e.id ? "Carrying to the fire: " : "Saving ") + (t ? std::string(kNames[t->name]) : "a friend");
         case Task::Learn: return "Learning the spear";
         case Task::Push: return walking ? "Off to the boulder" : "Heaving at the boulder";
         case Task::Kindle: return walking ? "Carrying an ember" : "Laying a fire in the grass";
         case Task::Hold: return e.work == Work::Brace ? "Spear planted, standing together" : walking && !e.path.empty() ? "Closing ranks" : "Standing together";
         case Task::Menace: return "";
-        case Task::Down: return "Bleeding. Send someone to help";
+        case Task::Down: return e.harm != Cause::Cold ? "Bleeding. Send someone to help" : e.bearer ? "Carried to the fire" : "Freezing to death. Carry them to a fire";
     }
     return "";
 }

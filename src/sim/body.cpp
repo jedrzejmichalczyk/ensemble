@@ -237,6 +237,24 @@ void World::sicken(Entity& e) {
     emit({.kind = Event::Sick, .player = e.owner, .at = e.pos, .who = own ? own->id : Id{}, .target = e.id});
 }
 
+// Furs halve it, coats halve it again. A roof without a fire under it helps a little, thick earth and rock somewhat more. On the march they wear
+// everything that lies on their beds at home, and walk themselves warm under their loads. In gentle winters it all goes half as fast.
+int World::cooling(const Entity& e, bool roof, bool cave) const {
+    const Player& pl = player(e.owner);
+    const int cold = temperature(e.pos), worn = pl.has(Tech::FurCoats) ? 1 : pl.has(Tech::Furs) ? 2 : 4;
+    const int chill = std::max(0, 12 - cold) + std::max(0, -18 - cold) * 3 + (map_.water(tileOf(e.pos)) ? 9 : 0) + (roof || cave ? 0 : (storm(e.pos) * 36).floor());
+    return chill ? chill * worn * 5 / (gentle_ ? 2 : 1) / (cave ? 60 : roof ? 42 : pl.marching ? child(e) ? 64 : 80 : child(e) ? 26 : 33) + 1 : 0;
+}
+
+int World::warmthFor(const Entity& e, Fixed way) const { return 160 + cooling(e, false, false) * (2 + (way * 3 / def(e.type).speed).floor()); }
+
+bool World::byFire(Vec2 at, int owner) const {
+    return std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) {
+        const Entity& f = ents_[s];
+        return (f.type == Type::Hearth || f.type == Type::Campfire) && (f.owner == owner || !f.owner) && f.lit() && distance(f.pos, at) < (f.burnt ? 3 : 5);
+    });
+}
+
 void World::feel(Entity& e) {
     if (e.grownAt && now_ == e.grownAt) emit({.kind = Event::Grown, .player = e.owner, .at = e.pos, .target = e.id});
     if ((now_ + e.id.v) % 10 == 0 && growOld(e)) return;
@@ -261,14 +279,14 @@ void World::feel(Entity& e) {
     weary(e, fire, roof || cave);
     if (fire) players_[e.owner].embers = kEmberTicks;
     const int cold = temperature(e.pos);
-    const int chill = std::max(0, 12 - cold) + std::max(0, -18 - cold) * 3 + (wet ? 9 : 0) + (roof || cave ? 0 : (storm(e.pos) * 36).floor());
     if (fire) e.warmth += low ? 12 : 40;
     else if (cosy && !wet) e.warmth += cave || e.within ? 20 : 8;
-    else e.warmth += chill ? -(chill * (pl.has(Tech::FurCoats) ? 1 : pl.has(Tech::Furs) ? 2 : 4) / 2 / (cave ? 20 : roof ? 12 : child(e) ? 4 : 5) + 1) : 6;
+    else if (const int lost = cooling(e, roof, cave)) e.warmth -= lost;
+    else e.warmth += 6;
     e.warmth = std::clamp(e.warmth, 0, kWarm);
 
     const uint32_t beat = now_ / 10 + (e.id.v & 0xFFFF);
-    if (e.warmth == 0 && beat % (cold < -5 ? 2 : 5) == 0) {  // deep cold: a strong adult lasts forty seconds
+    if (e.warmth == 0 && beat % (cold < -5 ? 1 : 3) == 0) {  // deep cold: a strong adult lasts twenty seconds
         if (e.hp == d.hp || beat % 20 == 0) emit({.kind = Event::Freezing, .player = e.owner, .at = e.pos, .target = e.id});
         if (rng_.range(0, 30) == 0) sicken(e);
         hurt(e, 1, Cause::Cold);
@@ -338,7 +356,7 @@ void World::feel(Entity& e) {
         idle(e);
         e.lastWork = habit;
         e.task = Task::Rest;
-    } else if (e.warmth < 220 && nearestShelter(e, false)) {
+    } else if (const Entity* refuge = e.warmth < 700 && (now_ + e.id.v) % 10 == 0 ? nearestShelter(e, false) : nullptr; refuge && e.warmth < warmthFor(e, gap(e.pos, *refuge))) {      // while there is enough left for the way
         const Type habit = e.lastWork;
         idle(e);
         e.lastWork = habit;
@@ -376,6 +394,9 @@ void World::recover(Entity& e) {
 }
 
 void World::lieDown(Entity& e) {
+    if (const Entity* b = get(e.bearer); !b || b->task != Task::Tend || b->target != e.id) e.bearer = {};
+    const bool frozen = e.harm == Cause::Cold;                       // no hands help against that, only a fire does
+    if (frozen && !e.bearer && byFire(e.pos, e.owner)) ++e.tended, ++e.downedAt;
     if (now_ >= e.diesAt()) { die(e); return; }
     if (e.tended >= kTendTicks) {
         e.downedAt = 0;
@@ -389,7 +410,7 @@ void World::lieDown(Entity& e) {
         e.task = Task::Rest;
         return;
     }
-    if ((now_ + e.id.v) % 10) return;
+    if ((now_ + e.id.v) % 10 || (frozen && !nearestShelter(e, true))) return;
     // Whoever is closest drops what they are doing and runs. Their own people come from twice as far.
     Entity* helper = nullptr;
     Fixed best = 14;
@@ -415,11 +436,34 @@ void World::tend(Entity& e) {
         if (habit != Type::None && e.type == Type::Gatherer) e.task = Task::Gather;
         return;
     }
+    if (!fever && t->harm == Cause::Cold && (t->bearer || !byFire(t->pos, t->owner)) && !carryIn(e, *t)) return;
     if (!approach(e, *t, 0.45_fx)) return;
     e.within = t->within;
     e.work = Work::Swing;
     e.workTick = (e.workTick + 1) % 30;
-    if (!fever) ++t->tended;
+    if (!fever && t->harm != Cause::Cold) ++t->tended;
+}
+
+// Whom the cold has felled is carried to the nearest fire: the warmth does there what hands cannot. True once they lie beside it.
+bool World::carryIn(Entity& e, Entity& fallen) {
+    const Entity* fire = nearestShelter(fallen, true);
+    if (!fire || (fallen.bearer && fallen.bearer != e.id)) {        // none burns, or somebody else was quicker
+        if (fallen.bearer == e.id) fallen.bearer = {};
+        const Type habit = e.lastWork;
+        idle(e);
+        if (habit != Type::None && e.type == Type::Gatherer) e.task = Task::Gather;
+        return false;
+    }
+    if (!fallen.bearer) {
+        if (!approach(e, fallen, 0.45_fx)) return false;
+        fallen.bearer = e.id;
+        halt(e);
+    }
+    const bool there = approach(e, *fire, 0.7_fx);
+    fallen.pos = e.pos;
+    fallen.facing = e.facing;
+    if (there) fallen.bearer = {};
+    return there;
 }
 
 void World::die(Entity& e) {

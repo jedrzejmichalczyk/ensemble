@@ -217,6 +217,12 @@ void World::attend(Entity& e) {
         if (const Entity* mine = campOf(e.owner)) { e.task = Task::Move; walkTo(e, mine->pos + Vec2{0, 3}); }
         return;
     }
+    // It is a long way on a frosty morning, so nobody sets out cold: first to their own fire.
+    if (const Fixed way = distance(e.pos, m.at); way > 8)
+        if (const Entity* own = nearestShelter(e, true); own && distance(e.pos, own->pos) < way && e.warmth < (byFire(e.pos, e.owner) ? 900 : std::min(warmthFor(e, way), 600))) {
+            if (approach(e, *own, 1.3_fx)) e.path.clear();
+            return;
+        }
     const Entity* fire = find(m.fire);
     if (!fire) {
         if (distance(e.pos, m.at) > 1.6_fx) {
