@@ -38,9 +38,9 @@ With 12 worlds each (December 2026):
 | Leader | Arrive |
 |---|---|
 | careless: marches at once or in winter, never stops | 10 of 36, usually with one or two left alive |
-| careful over the pass, but at the wrong hour | 6 of 24 |
-| sleeps below the pass, crosses at first light | 30 of 36, mostly with everybody alive |
-| careful through the gorge | 15 of 24 |
+| careful over the pass, but at the wrong hour | 1 of 24 |
+| sleeps below the pass, crosses at first light | 31 of 36, with four of five people alive |
+| careful through the gorge | 10 of 24 |
 
 The aim was that careful groups arrive one time in three. How far a person falls short of the script has to be seen.
 
@@ -60,6 +60,8 @@ So it is not quick hands that save a tribe, but thinking of winter in time. Four
 cold hearth for a third of the winter. The price is time: the bots reach the Tool Age after 31 minutes instead of 22. Bots know neither fear nor
 boredom, so people have to say whether it is fair.
 
+When a tribe dies in its first winter, it is lost earlier than one thinks: [the last morning on which the computer could still save it](TECHNOLOGY.md#6-the-day-it-was-lost) is that of day 4 or 5.
+
 Families changed births, not the odds. A mother has her hands full for a while, so a tribe has about 15 children in nine days instead of 18, and 20 people instead of 21. Asked for
 orders once a minute, today's bot (which saves half of the winter's wood) lost 3 of 24 tribes with families and 2 of 24 without; left alone after the first 20 seconds, 12 and 11.
 
@@ -73,21 +75,39 @@ winter day. The same bot, 24 tribes, seven days:
 | every two and a half minutes | 9 of 24 | 3.9 |
 | only in the first 20 seconds | 13 of 24 | 2.3 |
 
+And with people who grow old and marry the neighbours (five seconds of orders each time):
+
+| Orders | Tribes lost | People at the end, on average |
+|---|---|---|
+| every 20 seconds | 0 of 24 | 12.8 |
+| once a minute | 0 of 24 | 11.4 |
+| every two and a half minutes | 3 of 24 | 8.0 |
+| only in the first 20 seconds | 16 of 24 | 1.2 |
+
+Measured in the same way, the rules from before lost 0 of 24 with orders once a minute and 13 of 24 with none. The computer has learned to put its idle grown people to work in winter, so who plays is a little safer, and who does not play dies more often.
+
 ## What the north should be like
 
-Each land has to ask more than the last, and preparation has to decide, not luck. Sixteen tribes went north, led by the computer (December 2026). *Prepared* means: sewn clothes before leaving the
-valley, stone lamps and fur coats before going beyond the thin woods, at least nine people and something to burn. *Rash* means: on after every winter, ready or not.
+Each land has to ask more than the last, and preparation has to decide, not luck. Sixteen tribes went north, led by the computer, for ten years at the most (December 2026, with people who grow old). *Prepared* means: sewn clothes before
+leaving the valley, stone lamps and fur coats before going beyond the thin woods, at least 14 people of whom no more than a third are old, something to burn, and an early start in the year. *Rash* means: on after every winter, ready or not.
 
-| Land | Prepared: came | lived through its winter | Rash: came | lived through its winter |
+| Land | Prepared: came | lived through the first winter there | Rash: came | lived through the first winter there |
 |---|---|---|---|---|
 | The valley, 50° | 16 | 16 | 16 | 16 |
-| The thin woods, 58° | 15 | 15 | 15 | 14 |
-| The last trees, 66° | 14 | 14 | 14 | 13 |
-| The bare land, 72° | 14 | 14 | 12 | **none** |
-| The end of the land, 78° | 8 | 7 | none | |
+| The thin woods, 58° | 16 | 16 | 16 | 14 |
+| The last trees, 66° | 12 | 12 | 14 | 11 |
+| The bare land, 72° | 11 | 10 | 8 | **none** |
+| The end of the land, 78° | 2 | 2 | none | |
 
-Who did not come was still getting ready when time was up, or had died. The prepared stay one or two years in every land, and stand before the last winter with 23 people and about 140 pieces of fat. They lose people too: at 72 degrees
-about ten a tribe over all their time there, half of them to the cold. The rash die of it: no lamps, no coats, and no wood to make up for either.
+So whoever is prepared lives through nearly every winter, and whoever is not dies at 72 degrees at the latest. But the way has become long: a tribe waits three or four years in the thin woods until the children of its many old people have grown up,
+and only two of sixteen had seen the last land after ten years, which is five hours of play. People may find a quicker way. If they do not, it is too long.
+
+**When people began to grow old, the north became impossible at first,** and only these numbers showed it. Before that, eight of sixteen tribes had seen the last land; now it was one, for four reasons that had nothing to do with old age itself:
+
+- *The people who lived in the thin woods knew nothing of the cold.* They began there as if on their first day, one day before winter, and died of it. So nobody was left to marry. Now they have coats, lamps, warm roofs and their wood cut, and there are twelve of them.
+- *No beds, no children.* A tribe came with 19 people and built roofs for 8, because the computer kept all its wood for the fire.
+- *Hunters grow old as well.* In the bare land nobody taught new ones, so there was no fat, and no warmth.
+- *They came in autumn.* Whoever arrives in summer has time for roofs; whoever comes in autumn dies. The page about the way north now says so, and how many of the tribe are old.
 
 Three things had to be changed before it was so. Fat was so good a fuel that 78 degrees was the safest place of all; now a fire of fat burns low and warms little. Tribes without a stick of wood could not
 found a camp at all; now a first fire can be made of bones. And a seal hunt has to be rewarded for patience, or nobody would sit there: seals come sooner to a hole where somebody waits.

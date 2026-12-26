@@ -73,7 +73,10 @@ void World::newcomers() {
     // Bands that small did not last alone. Word of a warm fire travels, and now and then somebody comes to stay; and more often where there are no neighbours left.
     for (uint8_t p = 1; p < kPlayers; ++p) {
         const Player& pl = players_[p];
-        if (!pl.alive || north() >= kOpen || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || pl.pop > (players_[3 - p].alive ? 6 : 14) || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
+        // Beyond the last trees nobody keeps a second fire; but hunters roam there as well, and where the young have no partner one of them stays.
+        const bool open = north() >= kOpen;
+        const std::vector<Id> lonely = open ? unmarried(p) : std::vector<Id>{};
+        if (!pl.alive || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || (open ? lonely.empty() : pl.pop > (players_[3 - p].alive ? 6 : 14)) || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
         const Entity* fire = nullptr;
         for (uint16_t s : before) if (ents_[s].type == Type::Hearth && ents_[s].owner == p && ents_[s].lit()) fire = &ents_[s];
         if (!fire) continue;
@@ -82,7 +85,7 @@ void World::newcomers() {
             const Vec2 at = home + normalize({rng_.between(-1, 1), rng_.between(-1, 1) + 0.01_fx}) * 13;
             if (!Map::inside(tileOf(at)) || !walkable(tileOf(at)) || map_.water(tileOf(at)) || !reachable(at, *fire, peopleOf(p))) continue;
             int women = 0, men = 0;
-            for (uint16_t s : before) if (const Entity& o = ents_[s]; o.owner == p && isHuman(o.type) && !o.old) ++(her(o.name) ? women : men);
+            for (uint16_t s : before) if (const Entity& o = ents_[s]; o.owner == p && isHuman(o.type) && !o.old && (!open || std::find(lonely.begin(), lonely.end(), o.id) != lonely.end())) ++(her(o.name) ? women : men);
             const Id who = person(Type::Gatherer, p, at, women < men ? Sex::Her : women > men ? Sex::Him : Sex::Any);
             Entity& e = *get(who);
             players_[p].lives.back().came = true;

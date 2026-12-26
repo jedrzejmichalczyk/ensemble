@@ -25,6 +25,7 @@ void World::settleValley() {
         if (!far) s.cluster(Type::Hazel, s.around(c, 12), 4);
         s.herd(Type::Deer, s.around(c, 13), 5);
         s.banks(c, 24, 10);
+        if (far && p == 2) natives(*get(fire));
     }
     // Fish gather where the shallows drop off, within a wading spear-fisher's reach.
     for (int y = 6; y < Map::N - 6; ++y)

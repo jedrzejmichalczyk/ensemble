@@ -143,6 +143,9 @@ No garment survives. Cut, fringes, borders of ochre, wolf hair round the hood an
 - **In the game** a tribe begins with two families, and nobody pairs with anybody who shares a grandparent with them. Partners come from the neighbours, at a meeting in spring and in autumn, and
   a son or a daughter moves over. Who moved in the Ice Age is not known, so in the game it may be either. The meeting itself, its two dates and the rule of one for one are our invention; that people of different groups met is what the genomes of Sunghir suggest. How fast children follow each other is a rule of the game and has nothing to do with life then.
 
+- **Even in the far north people were not alone.** Two boys who lost milk teeth at Yana, at 71 degrees north and 31,600 years ago, were not related, and their genomes show no inbreeding. The authors think of about 40 people at the
+  place, in touch with a wider group of about 500 ([Sikora and others 2019](https://doi.org/10.1038/s41586-019-1279-z), [in plain words](https://www.archaeology.org/news/7705-190607-siberia-milk-teeth)).
+  *In the game:* beyond the last trees there is no second camp, but where the young have no partner a hunter from elsewhere may see the fire and stay.
 - **Growing old was possible, how common it was is disputed.** Among hunters and gatherers of our own time whoever has grown up often reaches about seventy
   ([Gurven and Kaplan 2007](https://gurven.anth.ucsb.edu/sites/secure.lsit.ucsb.edu.anth.d7_gurven/files/sitefiles/papers/GurvenKaplan2007pdr.pdf)). Among the bones of the Ice Age, one study of teeth found
   many more older adults than among Neanderthals, two for every young one ([Caspari and Lee 2004](https://pmc.ncbi.nlm.nih.gov/articles/PMC503716)); another found few people over forty in either

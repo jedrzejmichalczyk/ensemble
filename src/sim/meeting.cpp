@@ -1,6 +1,7 @@
 // The meeting. In spring and in autumn the two tribes of a valley sit at one fire halfway between their camps, and whoever has
 // nobody looks around. In a small tribe everybody is soon a cousin of everybody else: a partner has to come from somewhere.
 #include <algorithm>
+#include <cstdlib>
 #include "sim/helpers.h"
 
 namespace sim {

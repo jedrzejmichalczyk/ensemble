@@ -512,6 +512,7 @@ private:
     // kin.cpp
     enum class Sex : uint8_t { Any, Her, Him };
     Id person(Type t, uint8_t owner, Vec2 pos, Sex sex = Sex::Any);  // somebody with a name and a life before them
+    void natives(Entity& hearth);                                   // in the north the others have always lived there
     void family(uint8_t owner, std::span<const Vec2> six, int hunters);  // the first people: two families
     void bear(Entity& child, int mother);
     int evening(int day);                                           // some moment after the meal
