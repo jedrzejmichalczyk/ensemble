@@ -1002,7 +1002,7 @@ void Hud::drawTalk(Ui& ui, const World& w) {
     const bool asked = st.talk == State::Talk::Asked;
     const Entity *ours = w.find(m.one), *theirs = w.find(m.two);
     if (asked && (!ours || !theirs)) return;
-    const vec2 size = vec2(900, asked ? 560 : 450) * s, at = (st.screen - size) * 0.5f;
+    const vec2 size = vec2(900, asked ? 580 : 470) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2, wide = size.x - 120 * s, x = at.x + 60 * s;
     ui.slab(at, size);
     auto choice = [&](const std::string& label, vec2 centre, float width, Act act, uint32_t arg, bool can = true) {
@@ -1022,8 +1022,8 @@ void Hud::drawTalk(Ui& ui, const World& w) {
         for (size_t i = 0; i < all.size() && i < 7; ++i) who += std::string(i ? i + 1 == std::min(all.size(), size_t{7}) ? " and " : ", " : "") + kNames[w.find(all[i])->name];
         float y = paragraph(ui, "In spring and in autumn people sit together at a fire between the camps. The neighbours are on their way.", {x, at.y + 206 * s}, wide, 25 * s, kBone) + 10 * s;
         paragraph(ui, who + (all.size() == 1 ? " has" : " have") + " no partner. Close relatives do not marry, so in time everybody needs somebody from another fire. Whoever goes is away until the evening.", {x, y}, wide, 25 * s, kBone);
-        choice(all.size() == 1 ? "Let " + who + " go" : "Let them go", {mid - 170 * s, at.y + size.y - 62 * s}, 320, Act::ToMeet, 0);
-        choice("Not this time", {mid + 170 * s, at.y + size.y - 62 * s}, 320, Act::Continue, 0);
+        choice(all.size() == 1 ? "Let " + who + " go" : "Let them go", {mid - 170 * s, at.y + size.y - 82 * s}, 320, Act::ToMeet, 0);
+        choice("Not this time", {mid + 170 * s, at.y + size.y - 82 * s}, 320, Act::Continue, 0);
         return;
     }
     const std::string a = kNames[ours->name], b = kNames[theirs->name];
@@ -1039,7 +1039,7 @@ void Hud::drawTalk(Ui& ui, const World& w) {
     const bool come = w.canWed(m.two) == Deny::None, go = w.canWed(m.one) == Deny::None;
     const std::string turn = !come ? reason(w.canWed(m.two), us, {}) : !go ? "We are too few to spare anybody." : us.took < 0 ? "Last time one of ours went to them." : "One tribe wins a pair of hands, the other loses one. Next time it is the other way round.";
     y = paragraph(ui, turn + " As long as somebody lives over there who belongs to us, nobody comes from there to steal.", {x, y}, wide, 25 * s, kDim);
-    const float low = at.y + size.y - 124 * s;
+    const float low = at.y + size.y - 144 * s;
     choice(b + " comes to us", {mid - 200 * s, low}, 380, Act::Wed, 1, come);
     choice(a + " goes to them", {mid + 200 * s, low}, 380, Act::Wed, 2, go);
     choice("Let them decide", {mid - 200 * s, low + 70 * s}, 380, Act::Continue, 0);
