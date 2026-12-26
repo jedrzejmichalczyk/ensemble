@@ -57,7 +57,7 @@ The rules are ahead of everything else. What is missing is not code but people: 
 So each step ends with a question that only people can answer, and the next step waits for the answer.
 
 **1. People play it.** Five to eight people who have never seen the game, an hour each, somebody watching who says nothing. The game already records every order, so an hour can be played
-back afterwards. On the way: how many pictures a second on five ordinary computers. Before that only what would spoil the hour is repaired.
+back afterwards. On the way: how many pictures a second on five ordinary computers. Before that only two things: saved games that outlive an update, and whatever would spoil the hour.
 *Question: after ten minutes, do four of five know that winter is coming and what to do about it? Does more than half of them begin a second game without being asked?*
 
 **2. The first evening.** The player must have something to do and somebody to fear for.
@@ -65,7 +65,7 @@ back afterwards. On the way: how many pictures a second on five ordinary compute
   in winter, and gives fences and night watches a job ([#19](https://github.com/jedrzejmichalczyk/ensemble/issues/19)).
 - People who become somebody ([#32](https://github.com/jedrzejmichalczyk/ensemble/issues/32), [#13](https://github.com/jedrzejmichalczyk/ensemble/issues/13)): one strength and one weakness, and old people who teach.
 - The day it was lost: when a tribe dies, the elders say [on which morning it could still have been saved](TECHNOLOGY.md#6-the-day-it-was-lost). It works already, outside the game.
-- What every bought game has: volumes, keys of one's own, larger letters, a choice between beauty and speed, saved games that outlive an update.
+- What every bought game has: volumes, keys of one's own, larger letters, a choice between beauty and speed.
 
 *Question: does somebody tell a friend about one of their people, by name?*
 
