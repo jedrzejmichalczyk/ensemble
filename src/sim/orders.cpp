@@ -252,7 +252,7 @@ void World::apply(const Command& given) {
         case Command::TakeDown: {
             const Entity* b = find(c.target);
             if (!b || b->owner != c.player || !isBuilding(b->type)) break;
-            if (const Deny why = canTakeDown(*b); why != Deny::None) { deny(why); break; }
+            if (const Deny why = b->undone ? Deny::None : canTakeDown(*b); why != Deny::None) { deny(why); break; }       // to let it stand is always possible
             std::vector<Id> all{b->id};
             if (c.type == b->type && isLine(b->type))
                 for (size_t i = 0; i < all.size(); ++i)
@@ -369,9 +369,9 @@ void World::apply(const Command& given) {
                     const Type habit = e.lastWork;
                     idle(e);
                     e.lastWork = habit;
-                    std::erase(meeting_.guests, e.id);
                     if (const Entity* camp = campOf(e.owner)) { e.task = Task::Move; walkTo(e, camp->pos + Vec2{0, 3}); }
                 }
+            if (c.type == Type::Hearth) std::erase_if(meeting_.guests, [&](Id id) { const Entity* e = find(id); return e && e->owner == c.player; });      // also those who stand against a beast just now
             if (meeting_.on) setOut(c.player, who);
             else meeting_.going.insert(meeting_.going.end(), who.begin(), who.end());
             break;
@@ -453,6 +453,8 @@ void World::apply(const Command& given) {
             }
             break;
     }
+    if (c.kind != Command::Meet)                                    // whoever was called away has left the meeting, and does not go back there after the next beast
+        for (const Entity* e : people) if (e->task != Task::Meet && e->task != Task::Hold) std::erase(meeting_.guests, e->id);
 }
 
 void World::idle(Entity& e) {

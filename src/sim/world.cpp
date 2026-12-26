@@ -242,7 +242,13 @@ void World::tick() {
     if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); watchJourney(); }
     if (now_ % 20 == 0 && storm() > 0 && storm() < 0.18_fx && dayTick() < kDayTicks * 60 / 100) emit({.kind = Event::StormComing, .player = 1, .at = center(map_.start[0])});
     rumours();
-    if (players_[1].leaving != Type::Count) *this = further();
+    if (players_[1].leaving != Type::Count) {
+        if (const Deny why = canGo(1); why == Deny::None) *this = further();
+        else {                                                      // somebody was struck down since they were told: nobody is left behind
+            players_[1].leaving = Type::Count;
+            emit({.kind = Event::Denied, .player = 1, .value = static_cast<int>(why)});
+        }
+    }
     if (journal_ && now_ % Journal::kEvery == 0) journal_->marks.push_back({now_, checksum()});
 }
 

@@ -755,6 +755,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 if (!hud.onTitle() && show.onTitle() && wish == Hud::Wish::None) {     // the valley that waited behind the title
                     if (show.wanted) show.begin(Tableau::Morning);
                     else show.leave();
+                    hud.showElders();       // when the curtain has fallen, as in every new valley
                 }
                 if (show.stays() && !hud.atEnd()) show.leave();
                 if (exhibit.update(show, hud.onTitle(), static_cast<float>(dt))) over = home = true, land = sim::Land::Valley, seed = SDL_GetPerformanceCounter();

@@ -235,10 +235,9 @@ Cost World::salvage(const Entity& b) const {
 
 Deny World::canTakeDown(const Entity& b) const {
     if (b.type == Type::Cave) return Deny::Rock;
-    if (!b.queue.empty()) return Deny::Busy;
     const auto other = [&](uint16_t s) { return ents_[s].type == Type::Hearth && ents_[s].owner == b.owner && ents_[s].id != b.id && ents_[s].built() && !ents_[s].undone; };
     if (b.type == Type::Hearth && b.built() && std::none_of(actors_.begin(), actors_.end(), other)) return Deny::Last;
-    return Deny::None;
+    return b.queue.empty() ? Deny::None : Deny::Busy;
 }
 
 // Whatever is good goes back to where it came from.
@@ -302,7 +301,7 @@ void World::burn(Entity& f) {
     // On the march nobody feeds a fire that was left behind.
     const bool tended = !pl.marching || std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].owner == f.owner && isHuman(ents_[s].type) && distance(ents_[s].pos, f.pos) < 8; });
     if (const int more = std::min({bite, pl.wood, fuelRoom(f.type) - f.fuel}); more > 0 && tended && now_ % 10 == 0) { pl.wood -= more; f.fuel += more; f.burnt = false; }
-    else if (f.fuel < 5 && tended && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; }  // greasy bones burn when the wood is gone
+    else if (f.fuel < 5 && tended && pl.parts.bone > 0 && now_ % 10 == 0) { --pl.parts.bone; f.fuel += 3; f.burnt = false; }  // greasy bones burn when the wood is gone
     else if (f.fuel < 5 && tended && pl.burnsFat() && f.type == Type::Hearth && now_ % 10 == 0) { --pl.parts.fat; f.fuel += kLampWood; f.burnt = true; }
     if (tended && !pl.wood && f.fuel <= half && before > half) emit({.kind = Event::LowFire, .player = f.owner, .at = f.pos, .who = f.id});
     if (wasLit && !f.fuel && f.type == Type::Hearth && tended) pl.dark = day();

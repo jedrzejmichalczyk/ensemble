@@ -818,9 +818,12 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     if (st.wall && (c == SDLK_ESCAPE || c == (st.kin ? SDLK_U : SDLK_Y))) { st.wall = false; paused = st.modal(); return; }
     if (c == SDLK_Y && !st.title && !st.elders && st.talk == State::Talk::None) { showWall(); return; }
     if (c == SDLK_U && !st.title && !st.elders && st.talk == State::Talk::None) {
-        const Entity* who = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
-        showKin(who && who->owner == me_ ? who->life : -1);
-        return;
+        layoutButtons(w);                           // for some of what can be chosen U is an order already
+        if (st.modal() || std::none_of(buttons_.begin(), buttons_.end(), [](const Button& b) { return b.hotkey == SDLK_U; })) {
+            const Entity* who = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
+            showKin(who && who->owner == me_ ? who->life : -1);
+            return;
+        }
     }
     if (st.wall) return;
     if (st.talk != State::Talk::None && c == SDLK_ESCAPE) { st.talk = State::Talk::None; paused = false; return; }      // they will do as they think right
@@ -1252,7 +1255,7 @@ void Hud::layoutButtons(const World& w) {
         b.state = !w.meeting().on && (!next || next > w.day() + 1) ? Deny::Early : w.unmarried(me_).empty() ? Deny::Nobody : Deny::None;
         return;
     }
-    if (e && e->owner == me_ && isBuilding(e->type) && e->type != Type::Cave && !(e->type == Type::Hearth && w.canTakeDown(*e) == Deny::Last)) {
+    if (e && e->owner == me_ && isBuilding(e->type) && e->type != Type::Cave && !(e->type == Type::Hearth && !e->undone && w.canTakeDown(*e) == Deny::Last)) {
         const bool fire = e->type == Type::Campfire, line = isLine(e->type);
         const Cost good = w.salvage(*e);
         const std::string back = backAs(good.wood, good.stone, good.parts);
@@ -1261,7 +1264,7 @@ void Hud::layoutButtons(const World& w) {
             b.command.kind = Command::TakeDown;
             b.command.target = e->id;
             b.command.type = whole;
-            b.state = w.canTakeDown(*e);
+            b.state = e->undone ? Deny::None : w.canTakeDown(*e);
         };
         const std::string comes = back.empty() ? " Nothing of it is worth keeping." : " Comes back: " + back + ".";
         if (e->undone) down(11, "Let it stand", "Thought better of it. What is left of it stays; if something is missing already, somebody has to put it right.", SDLK_D, line ? e->type : Type::None);

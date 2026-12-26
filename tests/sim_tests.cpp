@@ -745,6 +745,9 @@ static void whatWasBuiltComesDown() {
         const Id hearth = first(w, Type::Hearth, 1)->id;
         down(hearth);
         CHECK(!w.find(hearth)->undone && w.events().size() == 1 && w.events()[0].kind == Event::Denied);        // the only one
+        const_cast<Entity*>(w.find(hearth))->queue = {{Type::Gatherer, Tech::Count, 0}};
+        CHECK(w.canTakeDown(*w.find(hearth)) == Deny::Last);        // and that is the reason, whatever is going on there
+        const_cast<Entity*>(w.find(hearth))->queue.clear();
 
         const Id hut = build(Type::Hut, true);
         const Cost cost = w.costOf(1, Type::Hut);
@@ -791,6 +794,16 @@ static void whatWasBuiltComesDown() {
         CHECK(!first(w, Type::Campfire, 1));
 
         calm();
+        const Id other = build(Type::Hearth, true);                 // of two hearths one can go. If the other is lost meanwhile, this one can still be kept
+        down(hearth);
+        CHECK(w.find(hearth)->undone);
+        const_cast<Entity*>(w.find(other))->undone = true;
+        CHECK(w.canTakeDown(*w.find(hearth)) == Deny::Last);
+        down(hearth);
+        CHECK(!w.find(hearth)->undone);
+        const_cast<Entity*>(w.find(other))->undone = false;
+        calm();
+
         const Id plan = build(Type::Lodge, false);
         const int all = w.salvage(*w.find(plan)).wood;
         CHECK(w.find(plan)->progress <= 0 && all == w.costOf(1, Type::Lodge).wood);
@@ -1093,6 +1106,18 @@ static void theTribeGoesNorth() {
             const Life& l = pl.lives[static_cast<size_t>(k.life)];
             CHECK(!l.gone && !l.story.empty() && l.story.back().kind == Moment::North && !told(pl, k.life, l.story.back()).empty());
         }
+        // Whoever is struck down in the very moment of leaving is not left behind.
+        if (record) if (Journal::Replay eve = record->replay(left); eve.world && eve.world->canGo(1) == Deny::None) {
+            World& there = *eve.world;
+            there.record(nullptr);
+            there.apply({.kind = Command::North, .player = 1, .units = {there.campOf(1)->id}, .type = Type::Tree});
+            Entity* lies = const_cast<Entity*>(first(there, Type::Gatherer, 1));
+            lies->task = Task::Down, lies->downedAt = there.now();
+            there.clearEvents();
+            there.tick();
+            CHECK(!there.north() && there.player(1).leaving == Type::Count);
+            CHECK(std::any_of(there.events().begin(), there.events().end(), [](const Event& e) { return e.kind == Event::Denied && e.value == static_cast<int>(Deny::Helpless); }));
+        }
         // Saved in the new land it carries on alike, and the record of the match runs right through the move.
         const std::vector<uint8_t> bytes = w.save();
         std::optional<World> copy = World::load(bytes);
@@ -1194,6 +1219,11 @@ static void lampsBurnFat() {
         std::printf("  lamps %s: %d of 400 fat left, the coldest moment %d\n", lit ? "lit" : "out", pl.parts.fat, least);
         CHECK(shone == lit && (pl.parts.fat < 380) == lit);
         CHECK(lit ? least > 950 : least < 900);
+        if (!lit) continue;                                 // and in the hearth it burns low, until there is something better again
+        const Entity* hearth = first(w, Type::Hearth, 1);
+        CHECK(hearth && hearth->lit() && hearth->burnt);
+        for (int i = 0; hearth && i < 200; ++i) pl.wood = 0, pl.parts.bone = 20, w.tick(), w.clearEvents();
+        CHECK(hearth && hearth->lit() && !hearth->burnt);
     }
 }
 
@@ -1908,6 +1938,15 @@ static void theyMeetAtTheMark() {
             const bool goes = std::find(w.meeting().guests.begin(), w.meeting().guests.end(), id) != w.meeting().guests.end();
             CHECK(id == all.front() || !goes);                      // nobody but who was told
             went += goes && e->task == Task::Meet;
+        }
+        if (Entity* e = const_cast<Entity*>(w.find(all.front())); e && w.wentToMeet(1) && e->task == Task::Meet) {        // called back while they stand against a beast, they stay away
+            e->task = Task::Hold;
+            say({.type = Type::Hearth});
+            CHECK(!w.wentToMeet(1));
+            say({.units = {e->id}});
+            CHECK(w.wentToMeet(1) && e->task == Task::Meet);
+            w.apply({.kind = Command::Move, .player = 1, .units = {e->id}, .at = e->pos});
+            CHECK(!w.wentToMeet(1));
         }
     }
     std::printf("  %zu kinds of places, %d set out by themselves\n", kinds.size(), went);
