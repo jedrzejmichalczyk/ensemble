@@ -178,13 +178,17 @@ So the winter has become easier for whoever thinks of wood, and stays deadly for
 
 | The computer looks after the tribe | Tribes lost | People at the end, on average |
 |---|---|---|
-| once a minute | 0 of 24 | 12.2 |
-| every two and a half minutes | 0 of 24 | 9.8 |
-| only in the first 20 seconds | 11 of 24 | 2.6 |
+| once a minute | 0 of 24 | 12.0 |
+| every two and a half minutes | 0 of 24 | 10.0 |
+| only in the first 20 seconds | 11 of 24 | 2.5 |
 
 A tribe that is told on the first morning who gathers what, and then never again, needs two woodcutters: with one it dies in 12 of 12 valleys, with two in none. In a gentle winter one is enough in 11 of 12.
 
-Two things followed from it: nobody sets out cold for the meeting in the frost of the morning, and on a march people wear everything they have and walk themselves warm, or no group would come over the mountains.
+**For the owner to decide.** The danger has changed its nature: with wood everybody lives, without it everybody dies. That breaks two promises on [the scorecard](BALANCE.md). A careless player loses somebody in 38 of 100 valleys, where 80 or more were wanted, and then loses all of them; and for whoever looks
+after the tribe winter is no longer the most dangerous season. A hungrier fire does not mend it: with 140 or 155 in 100 of the gentle one instead of 125, 12 and 13 of 24 abandoned tribes die instead of 11, but the reserve of the five woodcutters shrinks from a hundred armfuls a day to 60 and 40. If winter is to be more dangerous
+for those who have wood, the danger has to come from somewhere else: from work outside in the frost, from storms, from hungry beasts.
+
+Two things followed from the cold: nobody sets out cold for the meeting in the frost of the morning, and on a march people wear everything they have and walk themselves warm, or no group would come over the mountains.
 
 ## What the crossing should be like
 
@@ -271,8 +275,9 @@ and only two of sixteen had seen the last land after ten years, which is five ho
 Three things had to be changed before it was so. Fat was so good a fuel that 78 degrees was the safest place of all; now a fire of fat burns low and warms little. Tribes without a stick of wood could not
 found a camp at all; now a first fire can be made of bones. And a seal hunt has to be rewarded for patience, or nobody would sit there: seals come sooner to a hole where somebody waits.
 
-**Since the cold kills faster** (see [what the owner found](#what-the-owner-found)) the last two lands are harder. Of eight prepared tribes 8, 8, 8, 6 and 3 came to the five lands, and 8, 8, 8, 6 and 2 lived through the first winter there; just before it had been 8, 8, 8, 8 and 6. Nobody freezes while a fire burns. They die in the last
-hours of the winter, when wood, bones and fat are all used up. With the old rules they sat that night out in the cold. In the bare land four trees stand within reach, and a tribe needs some 120 pieces of fat a day for the fire and the lamps, while the evening meal wants fat as well. Whoever goes there has to think of fuel first.
+**Since the cold kills faster** (see [what the owner found](#what-the-owner-found)) nobody sits out the last night of the winter without a fire any more, and at first only 3 of 8 prepared tribes came to the last land instead of 6. They froze when wood, bones and fat were all used up. Two things mended it: fires eat less,
+and the computer goes north with an axe and never late in the year with few hands. Now all 8 of 8 come to every one of the five lands, and 8, 8, 8, 8 and 6 live through the first winter there. In the bare land four trees stand within reach, and a tribe needs some 120 pieces of fat a day for the fire and the lamps, while
+the evening meal wants fat as well. Whoever goes there has to think of fuel first.
 
 ## What walls and pits are worth
 

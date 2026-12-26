@@ -6,23 +6,23 @@ What the balance should be is written down in [promises.py](../lab/promises.py),
 These are programs playing. A promise kept here says that the rules can keep it, not that a person feels it.
 
 <!-- scores -->
-Version 0.2.0, rules `fb4dfa6d8a8a`, valleys from number 1 on. Written by `lab.py check --write`; do not change it by hand.
+Version 0.2.0, rules `12bc998ab24e`, valleys from number 1 on. Written by `lab.py check --write`; do not change it by hand.
 
 | Promise | Is | Between | Should be | |
 |---|---|---|---|---|
 | A careful player loses none to three people in the first winter | 100 | 86.2 and 100 | 85 to 100 % | kept |
-| A careless player loses somebody in the first winter | 100 | 86.2 and 100 | 80 to 100 % | kept |
-| ... and may lose the tribe | 25.0 | 12.0 and 44.9 | 20 to 80 % | kept, it seems |
-| Without any order a tribe does not live through the first winter | 95.8 | 79.8 and 99.3 | 90 to 100 % | kept, it seems |
-| After a year and a half the tribe of somebody who stopped playing on the first morning is gone | 79.2 | 59.5 and 90.8 | 60 to 100 % | kept, it seems, but #8 is open |
-| Quick hands are not worth more than a plan: three times the attention gives at most a fifth more people | 1.1 | 1.0 and 1.2 | 0.8 to 1.2 times | kept, it seems |
-| Winter is the most dangerous season | 2.1 | 1.2 and 3.3 | 1.2 to 10 times the rest of the year | kept, it seems, but #15 is open |
+| A careless player loses somebody in the first winter | 37.5 | 21.2 and 57.3 | 80 to 100 % | BROKEN |
+| ... and may lose the tribe | 37.5 | 21.2 and 57.3 | 20 to 80 % | kept |
+| Without any order a tribe does not live through the first winter | 100 | 86.2 and 100 | 90 to 100 % | kept, it seems |
+| After a year and a half the tribe of somebody who stopped playing on the first morning is gone | 66.7 | 46.7 and 82.0 | 60 to 100 % | kept, it seems, but #8 is open |
+| Quick hands are not worth more than a plan: three times the attention gives at most a fifth more people | 1.2 | 1.1 and 1.3 | 0.8 to 1.2 times | kept, it seems |
+| Winter is the most dangerous season | 0.5 | 0.2 and 1.2 | 1.2 to 10 times the rest of the year | BROKEN, known: #15 |
 | In the first year the wild and the cold bring people down, not the other tribe | 0.0 | 0.0 and 0.0 | 0 to 20 % | kept |
-| Whoever only follows the day has too little wood when winter comes | 11.4 | 8.6 and 14.7 | 0 to 60 % of what it needs | kept |
-| A looked-after tribe finds work | 13.2 | 11.7 and 14.6 | 0 to 20 % of the day idle | kept |
-| Falling upon the neighbours on the first day, as well as strategies/rush.py can, does not win the game | 8.3 | 2.3 and 25.8 | 0 to 35 % | kept, but #10 is open |
-| ... and costs people | 5.0 | 4.1 and 5.8 | 1 to 20 more dead | kept |
-| Careful groups arrive one time in three | 26.0 | 18.3 and 35.6 | 20 to 50 % | kept, it seems |
-| Who knows the mountain mostly arrives | 75.0 | 63.9 and 83.6 | 60 to 100 % | kept |
-| Neither way over the mountains is best by far | 37.5 | 16.0 and 59.0 | 0 to 25 points between them | broken, it seems, known: #21 |
+| Whoever only follows the day has too little wood when winter comes | 65.0 | 59.2 and 70.4 | 0 to 60 % of what it needs | broken, it seems |
+| A looked-after tribe finds work | 16.2 | 14.9 and 17.5 | 0 to 20 % of the day idle | kept |
+| Falling upon the neighbours on the first day, as well as strategies/rush.py can, does not win the game | 0.0 | 0.0 and 13.8 | 0 to 35 % | kept, but #10 is open |
+| ... and costs people | 5.0 | 4.2 and 5.8 | 1 to 20 more dead | kept |
+| Careful groups arrive one time in three | 21.9 | 14.8 and 31.1 | 20 to 50 % | kept, it seems |
+| Who knows the mountain mostly arrives | 83.3 | 73.1 and 90.2 | 60 to 100 % | kept |
+| Neither way over the mountains is best by far | 50.0 | 29.9 and 68.8 | 0 to 25 points between them | BROKEN, known: #21 |
 <!-- /scores -->
