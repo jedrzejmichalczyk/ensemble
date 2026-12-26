@@ -62,6 +62,9 @@ const char* kOrders = R"(Orders. WHO is a name, #id, several of them with commas
   push WHO [#id]         heave a boulder off its brink: it goes the steepest way and crushes what it meets
   hunt WHO KIND|#id      deer, wolf, lion, bear, mammoth (in sight, nearest to the first of WHO)
   move campfire x,y      the nearest of your campfires (or move #id x,y) is to burn over there. Costs nothing; the old one burns until the new one does
+  put out campfire|#id   whoever is nearest pulls it apart; what has not burnt goes back to the store. A name at the end: that person does it
+  take down WHAT|#id     a building of yours is taken apart, three times as fast as it was built: hides, bones and flint come back, and two
+                         thirds of the wood (less if it is damaged). `take down line #id`: a whole fence or palisade. `leave #id`: it stays after all
   move WHO x,y           march WHO x,y = attack-move
                          hunters who march into the rival camp fight, then fill their arms from its
                          stores (up to 120 each; march on a rack for food, a stockpile for wood and
@@ -85,7 +88,9 @@ const char* kOrders = R"(Orders. WHO is a name, #id, several of them with commas
   pack food|wood|light   in a crossing: break camp and march. Stores are on people's backs then: loads slow and tire them, and
                          only a campfire or a new hearth can be built. Everybody must reach the good land
   rally x,y              where the hearth and the lodge send new people
-  meet                   on the day of a meeting: everybody without a partner goes to the fire between the camps
+  meet all|NAME,NAME|nobody   who of those without a partner goes to the meeting. The tribes meet in the thaw and in autumn (days 3, 6, 9 ...) at the
+                         stone, tree or spring between the camps. You are told the day before; say it then, and they set out by themselves
+                         in the morning, or on the day itself. They are away until the evening
   wed here|there|no      when two want to live together: the other comes to us, ours goes to them, or they may not
   seals WHO [x,y]        wait at a hole in the ice, in the last land
   wait SECONDS           let time pass (20 ticks a second, a day is 300 s). Stops early on an alarm.

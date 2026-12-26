@@ -43,7 +43,7 @@ struct Likeness::Impl {
     uint32_t frame = 0;
 
     Impl(const Models& m, const std::function<void(Entity&)>& d, const float& t) : models(m), disguise(d), turned(t) {
-        parts.push_back(makePeople(m)), parts.push_back(makeBeasts()), parts.push_back(makeNature()), parts.push_back(makeCamp());
+        parts.push_back(makePeople(m)), parts.push_back(makeBeasts()), parts.push_back(makeNature()), parts.push_back(makeCamp()), parts.push_back(makeLandmarks());
         fx.forward = 0;
     }
 

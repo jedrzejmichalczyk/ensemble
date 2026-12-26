@@ -189,7 +189,7 @@ void World::moveOn(Entity& e, Type done, Vec2 at) {
     Fixed best = 14;
     for (uint16_t slot : actors_) {
         Entity& s = ents_[slot];
-        if (s.owner != e.owner || !isBuilding(s.type) || s.built() || distance(s.pos, at) >= 12) continue;
+        if (s.owner != e.owner || !isBuilding(s.type) || (s.built() && !s.undone) || distance(s.pos, at) >= 12) continue;
         Fixed d = distance(s.pos, e.pos);
         for (uint16_t o : actors_) if (ents_[o].task == Task::Build && ents_[o].target == s.id) d += 1.5_fx;    // spread out
         if (d < best) { best = d; site = &s; }

@@ -6,6 +6,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include "../tools/leader.h"
 #include "sim/journal.h"
 #include "sim/setup.h"
@@ -164,8 +165,10 @@ static void buildingCostsAndHouses() {
 
 // Issue #1: losing someone has to matter, and a fallen person can be saved if others come quickly.
 static void theFallenCanBeSavedOrMourned() {
-    for (const bool alone : {false, true}) {
-        World w(6);
+    int buried = 0;
+    for (int round = 0; round < 8; ++round) {       // four valleys: with company somebody is always there in time, alone only luck helps
+        const bool alone = round % 2;
+        World w(static_cast<uint64_t>(6 + round / 2));
         Id victim, beast;
         // March one person into the nearest bear, with or without the others alongside.
         const Entity* bear = closest(w, Type::Bear, center(w.map().start[1]));
@@ -201,14 +204,16 @@ static void theFallenCanBeSavedOrMourned() {
             w.clearEvents();
         }
         CHECK(downed);
-        CHECK(alone ? died : saved);
+        CHECK(alone || saved);
         if (alone && died) {
+            ++buried;
             CHECK(w.player(1).grief > 0);
             CHECK(w.player(1).fallen.size() == 1 && w.player(1).lives[static_cast<size_t>(w.player(1).fallen[0])].name == name);
             const Entity* cairn = first(w, Type::Grave, 1);
             CHECK(cairn && cairn->name == name);
         }
     }
+    CHECK(buried >= 2);
 }
 
 // Issue #2: without wood the fire dies, and without fire the night kills.
@@ -706,6 +711,104 @@ static void firesAreMoved() {
         const Entity* now = first(w, Type::Campfire, 1);
         CHECK(!w.find(old) && fires(true) == 1 && fires(false) == 0);
         CHECK(now && distance(now->pos, move.at) < 1 && now->fuel > 0 && !now->target);
+    }
+}
+
+// What was built comes down again, by hand: hides, bones and flint as good as they were, two thirds of the wood, and what a fire has not burnt.
+static void whatWasBuiltComesDown() {
+    for (uint64_t seed = 1; seed <= 3; ++seed) {
+        World w(seed);
+        Player& pl = const_cast<Player&>(w.player(1));
+        const Id id = first(w, Type::Gatherer, 1)->id;
+        const Vec2 home = first(w, Type::Hearth, 1)->pos;
+        const auto spot = [&](Type t, int from) {
+            for (int r = from; r < 16; ++r)
+                for (int k = -r; k <= r; ++k)
+                    for (const Vec2 d : {Vec2{Fixed(r), Fixed(k)}, Vec2{Fixed(-r), Fixed(k)}, Vec2{Fixed(k), Fixed(r)}}) if (w.canPlace(1, t, World::cornerFor(t, home + d)) && w.reachable(w.find(id)->pos, home + d)) return home + d;
+            return home;
+        };
+        const auto build = [&](Type t, bool wait) {
+            pl.wood = 500, pl.stone = 200, pl.parts = {20, 20, 60, 0, 0};       // nobody gathers here for its own sake
+            Command c = order(1, Command::Build, id);
+            c.type = t, c.at = c.to = spot(t, 4);
+            w.apply(c);
+            const Id site = w.find(id)->target;
+            for (int i = 0; wait && i < 200 * kTicksPerSecond && w.find(site) && !w.find(site)->built(); ++i) w.tick();
+            CHECK(w.find(site) && w.find(site)->type == t && w.find(site)->built() == wait);
+            return site;
+        };
+        const auto down = [&](Id what, int player = 1) { w.clearEvents(), w.apply({.kind = Command::TakeDown, .player = static_cast<uint8_t>(player), .target = what}); };
+        const auto wait = [&](Id what) { int n = 0; for (; n < 200 * kTicksPerSecond && w.find(what); ++n) w.tick(); CHECK(!w.find(what)); return n; };
+        const auto calm = [&] { for (const Entity& e : w.entities()) if (e.owner == 1 && isHuman(e.type)) w.apply({.kind = Command::Stop, .player = 1, .units = {e.id}}); };
+        calm();
+
+        const Id hearth = first(w, Type::Hearth, 1)->id;
+        down(hearth);
+        CHECK(!w.find(hearth)->undone && w.events().size() == 1 && w.events()[0].kind == Event::Denied);        // the only one
+
+        const Id hut = build(Type::Hut, true);
+        const Cost cost = w.costOf(1, Type::Hut);
+        down(hut, 2);
+        CHECK(!w.find(hut)->undone);                                // it is not theirs
+        w.apply({.kind = Command::Rest, .player = 1, .units = {first(w, Type::Hunter, 1) ? first(w, Type::Hunter, 1)->id : id}});
+        Player was = pl;
+        down(hut);
+        CHECK(w.find(hut)->undone && pl.wood == was.wood);          // nothing comes back before it is done
+        if (seed == 2) w = *World::load(w.save());
+        const int took = wait(hut);
+        const Player& now = w.player(1);
+        CHECK(took > def(Type::Hut).makeTicks / 3 - 2 && took < def(Type::Hut).makeTicks * 2);
+        CHECK(now.wood - was.wood <= cost.wood * 2 / 3 + 1 && now.wood - was.wood > cost.wood / 2 && now.parts.hide - was.parts.hide == cost.parts.hide);
+        for (const Entity& e : w.entities()) CHECK(e.type == Type::None || e.within != hut);
+        if (seed == 2) continue;                                    // `pl` belonged to the world before
+
+        const Id rack = build(Type::DryingRack, true);              // thought better of it
+        down(rack);
+        for (int i = 0; i < 100 * kTicksPerSecond && w.find(rack)->progress > def(Type::DryingRack).makeTicks / 2; ++i) w.tick();
+        const int wood = pl.wood, left = w.find(rack)->progress;
+        CHECK(!w.find(rack)->built() && w.salvage(*w.find(rack)).wood == w.costOf(1, Type::DryingRack).wood * 2 / 3);
+        down(rack);
+        CHECK(w.find(rack) && !w.find(rack)->undone && pl.wood == wood);
+        for (int i = 0; i < 100 * kTicksPerSecond && !w.find(rack)->built(); ++i) w.tick();
+        CHECK(w.find(rack)->built() && left > 0);                   // whoever was at it puts it right again
+        down(rack);                                                 // to stop just before the end and begin anew brings no more than to go through with it
+        for (int i = 0; i < 100 * kTicksPerSecond && w.find(rack)->progress > 20; ++i) w.tick();
+        down(rack);
+        CHECK(!w.find(rack)->undone && w.salvage(*w.find(rack)).wood == w.costOf(1, Type::DryingRack).wood * 2 / 3);
+
+        const Id fire = build(Type::Campfire, true);
+        for (int i = 0; i < 10 * kTicksPerSecond; ++i) w.tick();
+        const int laid = w.find(fire)->fuel, before = pl.wood;
+        CHECK(laid > 10 && w.salvage(*w.find(fire)).wood >= laid + 13);
+        down(fire);
+        CHECK(wait(fire) < 60 * kTicksPerSecond && pl.wood >= before + laid && pl.wood <= before + laid + 20);
+
+        const Id near = build(Type::Campfire, true);                // one that was to burn elsewhere is paid back once, and burns nowhere
+        w.apply({.kind = Command::Shift, .player = 1, .target = near, .at = spot(Type::Campfire, 9)});
+        CHECK(std::count_if(w.entities().begin(), w.entities().end(), [](const Entity& e) { return e.type == Type::Campfire && e.owner == 1; }) == 2);
+        down(near);
+        wait(near);
+        CHECK(!first(w, Type::Campfire, 1));
+
+        calm();
+        const Id plan = build(Type::Lodge, false);
+        const int all = w.salvage(*w.find(plan)).wood;
+        CHECK(w.find(plan)->progress <= 0 && all == w.costOf(1, Type::Lodge).wood);
+        const int had = pl.wood;
+        down(plan);
+        CHECK(!w.find(plan) && pl.wood == had + all);               // nobody had begun: all of it, at once
+
+        Command c = order(1, Command::Build, id);                   // a fence comes down in one go
+        c.type = Type::Fence, c.at = spot(Type::Fence, 7), c.to = c.at + Vec2{4, 0};
+        w.apply(c);
+        const auto stakes = [&](bool built) { return std::count_if(w.entities().begin(), w.entities().end(), [&](const Entity& e) { return e.type == Type::Fence && e.owner == 1 && e.built() == built; }); };
+        for (int i = 0; i < 200 * kTicksPerSecond && stakes(false); ++i) w.tick();
+        CHECK(stakes(true) >= 3 && !stakes(false));
+        const auto many = stakes(true);
+        w.apply({.kind = Command::TakeDown, .player = 1, .target = first(w, Type::Fence, 1)->id, .type = Type::Fence});
+        CHECK(std::count_if(w.entities().begin(), w.entities().end(), [](const Entity& e) { return e.type == Type::Fence && e.undone; }) == many);
+        for (int i = 0; i < 200 * kTicksPerSecond && stakes(true) + stakes(false); ++i) w.tick();
+        CHECK(!stakes(true) && !stakes(false));
     }
 }
 
@@ -1740,6 +1843,66 @@ static void theyMarryOut() {
     CHECK(won > 0 && lost > 0);
 }
 
+// The place has always been there: known to both tribes, within reach of both, and nobody builds on it. The day before the meeting everybody is
+// reminded, one says who goes, and in the morning they set out by themselves.
+static void theyMeetAtTheMark() {
+    std::set<Type> kinds;
+    for (uint64_t seed = 1; seed <= 24; ++seed) {
+        const World w(seed);
+        const Entity* mark = w.find(w.meeting().mark);
+        CHECK(mark && isLandmark(mark->type) && !mark->owner && w.nextMeeting() == 3);
+        if (!mark) continue;
+        kinds.insert(mark->type);
+        for (int p = 1; p <= 2; ++p) {
+            CHECK(w.explored(p, tileOf(mark->pos)) && w.reachable(w.meeting().at, *first(w, Type::Hearth, p)));
+            CHECK(!w.canPlace(p, Type::Hut, World::cornerFor(Type::Hut, w.meeting().at)) && !w.canPlace(p, Type::Campfire, World::cornerFor(Type::Campfire, w.meeting().at)));
+        }
+        CHECK(distance(mark->pos, w.meeting().at) < 5);
+    }
+    CHECK(kinds.size() == 3);
+
+    int went = 0;
+    for (uint64_t seed = 1; seed <= 6; ++seed) {
+        World w(seed);
+        Bot one(1, false), two(2, false);
+        one.mingles = false;
+        const Id mark = w.meeting().mark;
+        const Vec2 at = w.meeting().at;
+        std::map<int, int> reminded;                                // on which day, how often
+        int refused = 0;
+        const auto step = [&] {
+            w.clearEvents(), one.think(w), two.think(w), w.tick();
+            for (const Event& e : w.events()) if (e.kind == Event::Eve && e.player == 1) ++reminded[w.day()];
+        };
+        const auto say = [&](Command c) { c.kind = Command::Meet, c.player = 1; w.clearEvents(), w.apply(c); refused += std::count_if(w.events().begin(), w.events().end(), [](const Event& e) { return e.kind == Event::Denied; }) > 0; };
+        say({});
+        CHECK(refused == 1 && w.meeting().going.empty());           // two days before nobody knows yet
+        while (w.day() < 5 || !w.soonMeeting()) step();
+        CHECK(reminded[2] == 1 && reminded[5] == 1 && reminded.size() == 2 && w.soonMeeting() == 6);
+        const std::vector<Id> all = w.unmarried(1);
+        if (all.empty() || !w.willing(2)) continue;
+        say({.units = {first(w, Type::Hearth, 1)->id}});
+        CHECK(refused == 2 && w.meeting().going.empty());           // the hearth stays where it is
+        say({});
+        CHECK(w.meeting().going.size() == all.size() && w.meeting().said[1] == 6);
+        say({.type = Type::Hearth});
+        CHECK(w.meeting().going.empty() && w.meeting().said[1] == 6 && refused == 2);        // thought better of it
+        say({.units = {all.front()}});
+        CHECK(w.meeting().going == std::vector<Id>{all.front()});
+        const std::optional<World> again = World::load(w.save());
+        CHECK(again && again->checksum() == w.checksum() && again->meeting().going == w.meeting().going && again->meeting().mark == mark);
+        while (w.day() < 6 || !w.meeting().on) { step(); if (w.day() > 6) break; }
+        CHECK(w.meeting().on && w.meeting().mark == mark && w.meeting().at == at);
+        for (const Id id : all) if (const Entity* e = w.find(id); e && w.meeting().on) {
+            const bool goes = std::find(w.meeting().guests.begin(), w.meeting().guests.end(), id) != w.meeting().guests.end();
+            CHECK(id == all.front() || !goes);                      // nobody but who was told
+            went += goes && e->task == Task::Meet;
+        }
+    }
+    std::printf("  %zu kinds of places, %d set out by themselves\n", kinds.size(), went);
+    CHECK(went >= 5);                                               // whoever is to go does not find somebody at home the evening before
+}
+
 int main(int argc, char** argv) {
     if (argc > 2) onlySeed = std::strtoull(argv[2], nullptr, 10);
     const std::pair<const char*, void (*)()> tests[] = {
@@ -1758,7 +1921,7 @@ int main(int argc, char** argv) {
         {"ranges", everyRangeCanBeCrossed}, {"packing", aCampIsPackedUp}, {"falling", peopleFallAndFindTheirFeet}, {"journey", aJourneyEndsWell},
         {"replay", recordedMatchesReplay},
         {"silence", nothingHappensInSilence},
-        {"embers", firesAreMoved},
+        {"embers", firesAreMoved}, {"undoing", whatWasBuiltComesDown},
         {"yards", nobodyIsShutIn},
         {"passing", nobodyLeansForEver},
         {"walls", peopleNeverStandInWalls},
@@ -1768,7 +1931,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"age", livesEndByTheFire}, {"cousins", cousinsDoNotMarry}, {"meeting", theyMarryOut}, {"sun", sunFollowsLatitude}, {"north", theNorthIsBare}, {"further", theTribeGoesNorth}, {"seals", sealsAreWaitedFor}, {"lamps", lampsBurnFat}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"age", livesEndByTheFire}, {"cousins", cousinsDoNotMarry}, {"mark", theyMeetAtTheMark}, {"meeting", theyMarryOut}, {"sun", sunFollowsLatitude}, {"north", theNorthIsBare}, {"further", theTribeGoesNorth}, {"seals", sealsAreWaitedFor}, {"lamps", lampsBurnFat}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

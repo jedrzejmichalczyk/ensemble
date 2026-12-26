@@ -5,6 +5,7 @@
 #include "surface.glsl"
 #include "cover.glsl"
 #include "matter.glsl"
+#include "spring.glsl"
 layout(location = 0) in vec3 vWorld;
 layout(location = 1) in vec3 vNormal;
 layout(location = 2) in vec4 vColor;
@@ -23,7 +24,7 @@ void main() {
     vec3 n = dot(vNormal, vNormal) > 1e-6 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0), albedo = mix(dyed.rgb, vTint.rgb, dye) * vParams.w;
     vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.55)) * 0.98;   // weathered: nothing out here is clean or bright
     float px = length(fwidth(vOwn)) * 0.7, odd = hash(floor(vOrigin.xz * 8.0));
-    Stuff s = stuffOf(vKind, matter, vOwn, vGrain, n, px, odd);
+    Stuff s = vKind == WATER ? waterOf(vOwn, vGrain, n) : stuffOf(vKind, matter, vOwn, vGrain, n, px, odd);
     if (vKind == SPRAY && vColor.a == 0.0) s.cover *= step(bare(), s.leaf);
     if (vKind == PAINT) {
         int glyph = int(vGrain.w * 255.0 + 0.5);
@@ -42,6 +43,11 @@ void main() {
     float foot = 1.0 - smoothstep(0.0, 0.55, vWorld.y - vOrigin.y);  // things are darker where they meet the earth
     float under = 0.5 * smoothstep(0.1, -0.8, n.y), shaded = max(foot * (vKind == GRASS ? 0.0 : 0.42), under);
     vec3 c = vKind == PLAIN ? shade(base, n, vWorld, own, shaded, 1.0) : shadeMatter(base, n, vWorld, shaded, s.gloss, s.power, s.through);
+    if (vKind == WATER) {        // the sky lies on it, as on the lakes
+        vec3 eye = toEye(), r = reflect(-eye, n);
+        vec3 above = F.ambient.rgb * mix(vec3(1.60, 1.62, 1.66), vec3(0.42, 0.56, 0.78), smoothstep(0.20, 0.80, r.y)) + F.sunColor.rgb * 0.05;
+        c = mix(c, above * 1.4, (0.06 + 0.94 * pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 4.6)) * (1.0 - 0.85 * s.leaf));
+    }
     if (vParams.y > 0.0) {      // only flames glow: torn by their own draught, white at the root, red where they give out
         float t = F.sunDir.w, lick = fbm(vec2(own.x * 5.5 + vOrigin.x, own.y * 3.2 - t * 2.6));
         float body = clamp(dot(n, toEye()), 0.0, 1.0), up = clamp(own.y * 1.05, 0.0, 1.3);

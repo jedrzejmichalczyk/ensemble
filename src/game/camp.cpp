@@ -359,7 +359,7 @@ private:
                         .drag = 0.4f, .life = Effects::random(0.8f, 2.0f), .grow = -0.008f});
         const float smoky = 1 - hot;
         for (int i = burst((great ? 3.4f : 4.0f) + 2.0f * smoky, c.dt); i > 0; --i)
-            smoke(c.fx, heart + vec3(0, 1.4f * big, 0), 0.22f * scale, 0.42f + 0.35f * smoky, 0.42f - 0.2f * smoky, great ? 0.9f : 0.6f);
+            smoke(c.fx, heart + vec3(0, 1.4f * big, 0), 0.22f * scale, (0.42f + 0.35f * smoky) * (e.owner ? 1.0f : 0.3f), 0.42f - 0.2f * smoky, great ? 0.9f : 0.6f);     // everybody brings their driest wood to the meeting
         if (c.night > 0.05f)
             c.out.decals.push_back({at + vec3(0, 0.07f, 0), (great ? 2.6f : 1.6f) * (0.6f + 0.4f * fuel), {0.85f, 0.36f, 0.08f, 0.45f * c.night}, Shadow, 0, 0, 1});
 

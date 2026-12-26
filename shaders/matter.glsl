@@ -1,7 +1,7 @@
 // What things are made of. Each is grown, split or worn in its own way and drawn from noise: there is not one photograph in the game.
 // The numbers mirror engine::Matter. `q` is a spot on the thing itself, in tiles, so its grain stays with it.
 const int PLAIN = 0, ROCK = 1, BARK = 2, BIRCH = 3, WOOD = 4, HIDE = 5, PELT = 6, BONE = 7, FLINT = 8, EARTH = 9, REED = 10, CORD = 11, FLESH = 12,
-          BERRY = 13, LEAF = 14, SPRAY = 15, NEEDLE = 16, GRASS = 17, PETAL = 18, PAINT = 19;
+          BERRY = 13, LEAF = 14, SPRAY = 15, NEEDLE = 16, GRASS = 17, PETAL = 18, PAINT = 19, WATER = 20;
 
 struct Stuff {
     vec3 albedo;
@@ -58,7 +58,7 @@ float twigEdge(vec2 p, float px) {
 }
 
 Stuff stuffOf(int kind, vec3 albedo, vec3 q, vec4 grain, vec3 n, float px, float odd) {
-    if (kind >= BERRY && kind != PAINT) albedo = mix(albedo, vec3(dot(albedo, vec3(0.35, 0.50, 0.15))), 0.30);       // nothing that grows is as gaudy as paint
+    if (kind >= BERRY && kind < PAINT) albedo = mix(albedo, vec3(dot(albedo, vec3(0.35, 0.50, 0.15))), 0.30);       // nothing that grows is as gaudy as paint
     Stuff s = Stuff(albedo, 0.0, 0.10, 20.0, 0.0, 1.0, 0.0, 1.0);
     float round_ = abs(grain.x * 2.0 - 1.0) * 3.14159 * grain.w * 0.5, along = grain.y * 4.0 + odd * 7.0;
     if (kind == ROCK) {

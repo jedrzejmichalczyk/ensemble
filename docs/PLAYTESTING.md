@@ -137,7 +137,14 @@ And what they had named:
 - The text version tells a call from taking it back, which answers to a marriage are open and why, who goes to learn the spear or carries a gift, when a beast is dead, and which shoals nobody can get to. The nearest deer is now the nearest to the hunters, wood can be fetched from a place one names, and what it builds without being told where leaves a way round.
 - The handbook, in the three places where it was wrong.
 
-Not touched, because these are questions of rules: work at night in winter, putting fires out and taking buildings down, what a new order does to a load, how easy the second year is, and the meeting itself.
+Not touched then, because these are questions of rules: work at night in winter, putting fires out and taking buildings down, what a new order does to a load, how easy the second year is, and the meeting itself. Two of them have been answered since:
+
+- **Fires can be put out and buildings taken down.** Three players had wanted to. It is work, a third of the time that building takes, and the material comes back: hides, bones and flint whole, wood by two thirds, and what a fire has not burnt. Tried with 2,160 orders at random (build, move, take down, stop, again) in six valleys: no wood was ever made
+  out of nothing. The first version could be cheated in three ways, all found by rereading: stopping just before the end and beginning anew, taking down a fire that was being moved, and taking down later what had been cheap on the march.
+- **The meeting has a place.** It was chosen anew each time; now every valley has one, with a landmark, marked on the map from the first day. On the morning of the day before both screens remind you and ask who goes, and the chosen set out by themselves. While measuring that, more than half of the chosen had found a partner at home on the very evening before.
+  Now those who are to go wait (12 of 12 valleys set out, before it was 4).
+
+Still open: night work, loads, the second year, and whether other groups should come to the meeting as well.
 
 ## What the crossing should be like
 

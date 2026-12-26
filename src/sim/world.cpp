@@ -75,7 +75,7 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
     ents_[slot] = std::move(e);
     occupy(ents_[slot], true);
     // Whoever held this place may have gone only a moment ago, and be listed still. Nobody may be listed twice: `separate` would never end.
-    if (const auto s = static_cast<uint16_t>(slot); !isResource(t) && t != Type::Grave && std::find(actors_.begin(), actors_.end(), s) == actors_.end()) actors_.push_back(s);
+    if (const auto s = static_cast<uint16_t>(slot); !isResource(t) && def(t).kind != Kind::Marker && std::find(actors_.begin(), actors_.end(), s) == actors_.end()) actors_.push_back(s);
     return ents_[slot].id;
 }
 
@@ -103,6 +103,7 @@ Tile World::cornerFor(Type b, Vec2 at) {
 // Stakes stand in shallow water too: a wall that stopped at the shore could be waded round.
 bool World::canPlace(int p, Type b, Tile corner) const {
     const int n = def(b).footprint;
+    if (common(Vec2{corner.x, corner.y} + Vec2{Fixed::ratio(n, 2), Fixed::ratio(n, 2)})) return false;
     Fixed lo = 1000, hi = -1000;
     for (int y = 0; y < n; ++y)
         for (int x = 0; x < n; ++x) {

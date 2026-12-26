@@ -82,6 +82,17 @@ struct Game {
         const Entity* e = w.find(id);
         return !e ? "someone" : isHuman(e->type) ? kNames[e->name] : def(e->type).name;
     }
+    // Who has been told to go to the meeting.
+    std::string chosen() const {
+        std::string all;
+        for (const Id id : w.meeting().going) if (const Entity* e = w.find(id); e && e->owner == kMe) all += (all.empty() ? "" : ", ") + nameOf(id);
+        return all;
+    }
+    std::string single() const {    // "Reva (woman, 2 there might suit), ..."
+        std::string all;
+        for (const Id id : w.unmarried(kMe)) if (const Entity* e = w.find(id)) all += (all.empty() ? "" : ", ") + nameOf(id) + (her(e->name) ? " (woman, " : " (man, ") + game::chances(w, *e) + ")";
+        return all;
+    }
     const Entity* mine(Type t) const {
         for (const Entity& e : w.entities()) if (e.owner == kMe && e.type == t && e.built()) return &e;
         return nullptr;
@@ -115,6 +126,11 @@ struct Game {
                 case Event::Unearthed: s = "the roasting pit is opened: " + std::to_string(e.value) + " food"; break;
                 case Event::Breached: s = "! your " + lower(def(e.type).name) + " is broken through at " + at(e.at); bad = e.type != Type::Fence; break;
                 case Event::Death: if (isBarrier(e.type)) break; s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed" + (e.cause == Cause::None ? "" : std::string(" by ") + fate(e.cause)); bad = true; break;
+                case Event::TakenDown: {
+                    const std::string back = game::backAs(e.value, e.flint, e.parts);
+                    s = "your " + lower(def(e.type).name) + (e.type == Type::Campfire && e.who ? " is put out" : e.who ? " is taken down" : " is given up") + (back.empty() ? "" : ", back in the store: " + back);
+                    break;
+                }
                 case Event::Crushed: if (isBarrier(e.type)) break; s = "! your " + lower(def(e.type).name) + " is hit by " + fate(e.cause) + " and needs mending (-" + std::to_string(e.value) + ")"; break;
                 case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: " + (e.who ? nameOf(e.who) + " goes to sit with them" : std::string("send an adult to sit with them by the fire (help WHO NAME)")) : " is ill"); bad |= w.find(e.target) && w.child(*w.find(e.target)); break;
                 case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
@@ -164,10 +180,24 @@ struct Game {
                 case Event::Aged: s = nameOf(e.target) + " is old now: slower on the way, too old for children, the best of tellers"; break;
                 case Event::Fading: s = nameOf(e.target) + " is very old and will hardly see another evening after the next; call everybody to the fire that evening"; break;
                 case Event::Meeting:
+                    if (w.meeting().said[kMe] == w.day() && e.value) {
+                        for (const Id id : w.meeting().going) if (const Entity* o = w.find(id); o && o->owner == kMe) s += (s.empty() ? "" : ", ") + nameOf(id);
+                        s = s.empty() ? "the tribes meet today at " + game::placeOf(w) + "; ours stay at home" : s + ": on the way to " + game::placeOf(w) + ", away until the evening";
+                        break;
+                    }
                     if (w.unmarried(kMe).empty()) break;
-                    s = "! the tribes can meet today at a fire between the camps, " + at(e.at) + ". Without a partner: ";
-                    for (const Id id : w.unmarried(kMe)) s += nameOf(id) + " ";
-                    s += e.value ? "(meet: they go, and are away until the evening)" : "(but the others will not come)";
+                    s = "! today the tribes meet at " + game::placeOf(w) + ", " + at(e.at) + ". Without a partner: " + single() + (e.value ? ". Say who goes: meet all, meet NAME,NAME or meet nobody; they are away until the evening" : ". But the others will not come: they have not forgotten what was done to them");
+                    bad = e.value;
+                    break;
+                case Event::Eve:
+                    s = "tomorrow the tribes meet at " + game::placeOf(w) + ", " + at(e.at) + ", " + std::to_string(distance(home(), e.at).floor()) + " tiles " + bearing(home(), e.at) + " of the hearth";
+                    if (w.unmarried(kMe).empty()) { s += "; everybody here has a partner, or is too young or too old"; break; }
+                    if (const Meeting& m = w.meeting(); m.said[kMe] == w.soonMeeting()) {       // settled before anybody asked
+                        const std::string who = chosen();
+                        s += who.empty() ? ". Yours stay at home, as you said" : ". " + who + " will go, as you said";
+                        break;
+                    }
+                    s = "! " + s + ". Without a partner: " + single() + (e.value ? "" : ". As things stand the others will not come: they have not forgotten what was done to them") + ". Say now or tomorrow who goes: meet all, meet NAME,NAME or meet nobody. They set out by themselves in the morning";
                     bad = e.value;
                     break;
                 case Event::Courting:
@@ -187,8 +217,8 @@ struct Game {
                 case Event::NoFat: if (quietAll(e, 600)) s = "! the last fat is in the lamps"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep: build a hut; but thirty people are the most a tribe can be", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 3", "the ground is frozen, digging takes four times as long unless a campfire burns close by", "no mother for a child now: each has a small one in her arms, or there is no couple", "first live through a winter here", "too late in the year, leave in the thaw or in summer", "somebody cannot walk, or a child is ill", "they have given us somebody already, now it is our turn", "everybody has a partner, or is too young or too old", "a tribe of fewer than ten that is also the smaller one does not have to spare anybody", "it would close the last way out between the houses: leave a gap", "children gather plants and look after the snares, everything else is kept away from them"};
-                    static_assert(std::size(why) == static_cast<size_t>(Deny::Child) + 1);
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep: build a hut; but thirty people are the most a tribe can be", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 3", "the ground is frozen, digging takes four times as long unless a campfire burns close by", "no mother for a child now: each has a small one in her arms, or there is no couple", "first live through a winter here", "too late in the year, leave in the thaw or in summer", "somebody cannot walk, or a child is ill", "they have given us somebody already, now it is our turn", "everybody has a partner, or is too young or too old", "a tribe of fewer than ten that is also the smaller one does not have to spare anybody", "it would close the last way out between the houses: leave a gap", "children gather plants and look after the snares, everything else is kept away from them", "there is no meeting today or tomorrow: they are in the thaw and in autumn, and you are told the day before", "nobody builds where the tribes meet", "it is your only hearth, without it there is no camp", "nobody takes down a mountain"};
+                    static_assert(std::size(why) == static_cast<size_t>(Deny::Rock) + 1);
                     s = std::string(e.value == static_cast<int>(Deny::Far) || e.value == static_cast<int>(Deny::Frozen) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
@@ -401,9 +431,26 @@ struct Game {
             return;
         }
         if (verb == "meet") {
-            give({.kind = Command::Meet, .player = kMe});
+            std::getline(in >> std::ws, what);
+            what = lower(what);
+            const bool none = what == "nobody" || what == "none" || what == "no";
+            Command go{.kind = Command::Meet, .player = kMe, .type = none ? Type::Hearth : Type::None};
+            std::string whom;
+            const std::vector<Id> all = w.unmarried(kMe);
+            if (!none && !what.empty() && what != "all") {
+                std::replace(what.begin(), what.end(), ',', ' ');
+                std::stringstream names(what);
+                for (std::string n; names >> n;) {
+                    const auto one = std::find_if(all.begin(), all.end(), [&](Id id) { return lower(kNames[w.find(id)->name]) == n; });
+                    if (one == all.end()) return fail(n + " is not among those without a partner: " + (all.empty() ? "nobody is" : single()));
+                    go.units.push_back(*one);
+                }
+            }
+            for (const Id id : none ? std::vector<Id>{} : go.units.empty() ? all : go.units) whom += (whom.empty() ? "" : ", ") + nameOf(id);
+            const bool today = w.meeting().on, morning = w.nextMeeting() == w.day();
+            give(go);
             hear();
-            if (news.size() == before) news += "  ok: they set out for the fire between the camps\n";
+            if (news.size() == before) news += none ? "  ok: ours stay at home\n" : "  ok: " + whom + (today ? " set out for " : morning ? " will set out this morning for " : " will set out tomorrow morning for ") + game::placeOf(w) + "\n";
             return;
         }
         if (verb == "wed") {
@@ -506,6 +553,29 @@ struct Game {
                 for (const Entity& e : w.entities()) if (const Entity* site = isHuman(e.type) && e.owner == kMe ? w.find(e.target) : nullptr; site && site->type == Type::Campfire && site->target == c.target) news += "  ok: " + nameOf(e.id) + " lays the fire at " + at(site->pos) + "; when it burns, the old one is taken up\n";
                 return;
             }
+        }
+        // TAKE DOWN what|#ID [WHO], TAKE DOWN LINE #ID [WHO], PUT OUT CAMPFIRE|#ID [WHO], LEAVE #ID
+        if ((verb == "take" && lower(who) == "down") || (verb == "put" && lower(who) == "out") || (verb == "leave" && !who.empty())) {
+            std::string word = verb == "leave" ? who : what, by = verb == "leave" ? "" : where;
+            const bool line = lower(word) == "line";
+            if (line) word = where, by = far;
+            const Entity* b = nullptr;
+            int like = 0;
+            if (word[0] == '#') b = w.find(Id{static_cast<uint32_t>(std::strtoul(word.c_str() + 1, nullptr, 10))});
+            else for (const Entity& e : w.entities()) if (e.owner == kMe && isBuilding(e.type) && !e.undone == (verb != "leave") && e.type == typeNamed(lower(word))) b = &e, ++like;
+            if (like > 1) return fail("you have " + std::to_string(like) + " of these, say which one: #id");
+            if (!b || b->owner != kMe || !isBuilding(b->type)) return fail("which one? A building of yours, #id");
+            if (!b->undone == (verb == "leave")) return fail(b->undone ? "that is being done already; LEAVE #id lets it stand" : "nobody is taking it down");
+            if (!by.empty() && (c.units = people(by)).empty()) return;
+            c.kind = Command::TakeDown;
+            c.target = b->id;
+            if (line || (verb == "leave" && isLine(b->type))) c.type = b->type;
+            const Cost good = w.salvage(*b);
+            const std::string called = lower(def(b->type).name), back = game::backAs(good.wood, good.stone, good.parts);
+            give(c);
+            hear();
+            if (const Entity* now = w.find(c.target); now && news.size() == before) news += "  ok: the " + called + (now->undone ? back.empty() ? " comes down" : " comes down, and back will come " + back : " stays") + "\n";
+            return;
         }
         c.units = people(who);
         if (c.units.empty()) return;
@@ -617,7 +687,14 @@ struct Game {
         }
         o << "known:";
         for (size_t i = 0; i < p.tech.size(); ++i) if (p.tech[i]) o << ' ' << kTechWords[i];
-        if (const Meeting& m = w.meeting(); m.on && !w.unmarried(kMe).empty()) o << "\nMEETING today at " << at(m.at) << (w.wentToMeet(kMe) ? ", your people are there" : w.willing(1) && w.willing(2) ? ", nobody of yours has gone (meet)" : ", but there is bad blood");
+        if (const Meeting& m = w.meeting(); m.on && !w.unmarried(kMe).empty()) o << "\nMEETING today at " << game::placeOf(w) << ", " << at(m.at) << (w.wentToMeet(kMe) ? ", your people are there" : !w.willing(1) || !w.willing(2) ? ", but there is bad blood" : m.said[kMe] == w.day() ? ", yours stay at home" : ", nobody of yours has gone (meet)");
+        else if (const int next = w.nextMeeting(); next && !m.on) {
+            o << "\nMEETING at " << game::placeOf(w) << ", " << at(m.at) << ", " << distance(home(), m.at).floor() << " tiles " << bearing(home(), m.at) << " of the hearth: " << (next == w.day() ? "this morning" : next == w.day() + 1 ? "tomorrow morning" : "on day " + std::to_string(next));
+            if (next <= w.day() + 1) {
+                const std::string ready = chosen();
+                o << (!ready.empty() ? "; " + ready + " will go" : m.said[kMe] == next ? "; ours stay at home" : w.unmarried(kMe).empty() ? "" : "; without a partner: " + single() + " (meet)");
+            }
+        }
         o << "\n\nPEOPLE\n";
         for (const Entity& e : w.entities()) {
             if (e.owner != kMe || !isHuman(e.type)) continue;
@@ -645,7 +722,8 @@ struct Game {
                 continue;
             }
             o << "  #" << e.id.v << ' ' << def(e.type).name << " at " << at(e.pos);
-            if (!e.built()) o << ", " << std::max(e.progress, 0) * 100 / def(e.type).makeTicks << "% built";
+            if (e.undone) o << ", being taken down";
+            else if (!e.built()) o << ", " << std::max(e.progress, 0) * 100 / def(e.type).makeTicks << "% built";
             if (e.type == Type::TrapPit && e.built()) o << (e.amount ? ", OPEN" : ", covered");
             if (e.type == Type::RoastPit && e.built()) o << (e.amount ? ", " + std::to_string(e.amount) + " meat under the earth" : e.fuel ? ", heating its stones" : "");
             if (e.hp < def(e.type).hp) o << ", hp " << e.hp << "/" << def(e.type).hp;
@@ -682,7 +760,7 @@ struct Game {
 
     void chart() {
         // One character is two by two tiles; the most telling thing in it wins.
-        news += "each character is 2x2 tiles; column c, row r is x=2c, y=2r. H hearth, B building, R rival, @ people, # fence, T forest, b berries, f flint, s fish, r cattails, n hazel, A animal, ~ water, . open, blank unknown\n";
+        news += "each character is 2x2 tiles; column c, row r is x=2c, y=2r. H hearth, B building, R rival, @ people, # fence, T forest, b berries, f flint, s fish, r cattails, n hazel, A animal, ~ water, . open, M where the tribes meet, blank unknown\n";
         for (int r = 0; r < Map::N; r += 2) {
             std::string line;
             for (int q = 0; q < Map::N; q += 2) {
@@ -692,9 +770,9 @@ struct Game {
             for (const Entity& e : w.entities()) {
                 if (!knows(w, e) || tileOf(e.pos).y / 2 * 2 != r) continue;
                 char& c = line[static_cast<size_t>(tileOf(e.pos).x / 2)];
-                const char n = e.owner == 2 ? 'R' : isHuman(e.type) ? '@' : e.type == Type::Hearth ? 'H' : isBarrier(e.type) ? '#' : isBuilding(e.type) ? 'B' : isAnimal(e.type) ? 'A' :
+                const char n = e.owner == 2 ? 'R' : isHuman(e.type) ? '@' : e.type == Type::Hearth ? 'H' : isLandmark(e.type) ? 'M' : isBarrier(e.type) ? '#' : isBuilding(e.type) ? 'B' : isAnimal(e.type) ? 'A' :
                                e.type == Type::Tree ? 'T' : e.type == Type::BerryBush ? 'b' : e.type == Type::Flint ? 'f' : e.type == Type::Shoal ? 's' : e.type == Type::Reeds ? 'r' : e.type == Type::Hazel ? 'n' : c;
-                const std::string rank = " .~#TbfsAB@HR";
+                const std::string rank = " .~#TbfsAB@MHR";
                 if (rank.find(n) > rank.find(c)) c = n;
             }
             line.erase(line.find_last_not_of(' ') + 1);

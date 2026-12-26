@@ -16,7 +16,7 @@ using glm::vec2, glm::vec3, glm::vec4;
 inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life, ToMeet, Wed, Elders };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life, ToMeet, Goer, Wed, Elders };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;
@@ -53,6 +53,7 @@ inline int glyphOf(const World& w, const Entity& e) {
         case Type::Tree: return engine::GlWood;
         case Type::BerryBush: return engine::GlFood;
         case Type::Flint: case Type::Boulder: return engine::GlStone;
+        case Type::TallStone: case Type::OldTree: case Type::Spring: return engine::GlHand;
         case Type::Shoal: return engine::GlFish;
         case Type::Reeds: return engine::GlRoot;
         case Type::Hazel: return engine::GlNut;
@@ -161,6 +162,10 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Few: return "They are so few that they cannot spare anybody.";
         case Deny::Shut: return "It would close the last way out between the houses. Leave a gap.";
         case Deny::Child: return "Children gather plants and look after the snares. Everything else is kept away from them.";
+        case Deny::Early: return "There is no meeting yet. Say who goes on the day before, or on the day itself.";
+        case Deny::Last: return "It is our only hearth. Without it there is no camp.";
+        case Deny::Rock: return "Nobody takes down a mountain.";
+        case Deny::Common: return "Nobody builds where the tribes meet.";
         case Deny::Nobody: return "Everybody here has a partner, or is too young or too old.";
         case Deny::None: break;
     }
@@ -239,7 +244,8 @@ struct Hud::State {
     bool buildMenu = false, digMenu = false, wayMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, kin = false, canContinue = false;
     enum class Talk : uint8_t { None, Invited, Asked } talk = Talk::None;       // of the meeting, see drawTalk
     bool invited = false;           // ... and it waits for a quiet moment
-    int meetingOn = 0;              // the day of the last one that was spoken of
+    int meetingOn = 0;              // the last one that was spoken of: twice its day, and one more while it lasts
+    std::vector<Id> goers;          // who may go there
     Id suitor, bride;               // whom they have been asked about
     int chosen = -1;                // whose life is told, a place in Player::lives
     Type placing = Type::None;

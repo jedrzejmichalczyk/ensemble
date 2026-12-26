@@ -33,6 +33,7 @@ template <class A> void io(A& a, Map& v) {
     }
 }
 template <class A> void io(A& a, Parts& v) { SAVED(a, v, v.hide, v.fur, v.bone, v.ivory, v.fat); }
+template <class A> void io(A& a, Cost& v) { SAVED(a, v, v.food, v.wood, v.stone, v.parts); }
 template <class A> void io(A& a, Job& v) { SAVED(a, v, v.unit, v.tech, v.ticks); }
 template <class A> void io(A& a, Hinge& v) { SAVED(a, v, v.lean, v.swing); }
 template <class A> void io(A& a, Body& v) {
@@ -48,13 +49,13 @@ template <class A> void io(A& a, Entity& e) {
         e.within, e.upTill, e.wary, e.nerve, e.broke, e.darts, e.spell, e.rushing, e.heart, e.gift, e.rite, e.goods, e.trapped, e.rounds,
         e.tired, e.harm, e.airborne, e.high, e.rush, e.brink, e.leap,
         e.amount, e.fell, e.fellAt, e.landedAt, e.hinge, e.burnt, e.fallDir, e.log,
-        e.progress, e.queue, e.rally, e.fuel, e.born, e.seed);
+        e.progress, e.stood, e.undone, e.paid, e.queue, e.rally, e.fuel, e.born, e.seed);
     e.step = step;
 }
 template <class A> void io(A& a, Deed& v) { SAVED(a, v, v.kind, v.type, v.day, v.who, v.cause, v.told, v.painted); }
 template <class A> void io(A& a, Moment& v) { SAVED(a, v, v.kind, v.type, v.day, v.who, v.cause, v.times); }
 template <class A> void io(A& a, Life& v) { SAVED(a, v, v.name, v.day, v.gone, v.end, v.mother, v.father, v.mate, v.since, v.came, v.from, v.away, v.born, v.dies, v.story); }
-template <class A> void io(A& a, Meeting& v) { SAVED(a, v, v.day, v.on, v.at, v.fire, v.guests, v.one, v.two, v.until, v.quiet, v.refused, v.couples); }
+template <class A> void io(A& a, Meeting& v) { SAVED(a, v, v.day, v.on, v.mark, v.at, v.fire, v.guests, v.one, v.two, v.until, v.quiet, v.refused, v.couples, v.going, v.said); }
 template <class A> void io(A& a, Player& p) {
     SAVED(a, p, p.lives, p.deeds, p.teller, p.tale, p.taleEnds, p.called, p.beads, p.regard, p.friends, p.met, p.owes, p.giftOn,
         p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.unburied, p.fallen, p.births, p.took, p.owed, by<Tech>(p.tech), p.alive, by<Res>(p.gathered), p.warned, p.warnedAt, p.hungry, p.dark,

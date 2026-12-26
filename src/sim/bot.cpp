@@ -36,7 +36,7 @@ void Bot::think(World& w) {
     if (!hearth) { if (pl.marching) settle(w); return; }
     // Whoever wants to go further makes ready first: coats and lamps before the trees end, people enough to spare, and most of them young. Beyond the trees nobody grows younger by waiting. Early in the year, or winter is there before the roofs are.
     const bool ready = roaming_ == 2 || (pl.has(Tech::Furs) && (w.north() < 1 || (pl.has(Tech::Lamps) && pl.has(Tech::FurCoats) && (w.north() >= kOpen || aged * 3 <= pl.pop))) && pl.pop >= (w.north() < 1 || w.north() >= kOpen ? 9 : 14) && (pl.wood >= kFirstFire + 10 || (w.north() >= kOpen && pl.parts.bone >= 12 && pl.parts.fat >= 150)) && pl.eats() >= w.mealFor(me_) * 2);
-    const bool courting = w.day() % 6 == 0 && w.player(3 - me_).alive && w.player(3 - me_).met && !w.unmarried(me_).empty();       // first to the fire between the camps
+    const bool courting = w.day() % 6 == 0 && w.player(3 - me_).alive && w.player(3 - me_).met && !w.unmarried(me_).empty();       // first to the meeting
     if (roaming_ && ready && !courting && due(w, 100) && w.canGo(me_) == Deny::None && w.day() % 6 < (w.north() && roaming_ == 1 ? 2 : 3) && w.dayTick() < kDayTicks / 2) {
         w.apply({.kind = Command::North, .player = me_, .units = {hearth->id}, .type = pl.eats() < w.mealFor(me_) * 3 ? Type::BerryBush : Type::Tree});
         return;
@@ -313,7 +313,7 @@ void Bot::think(World& w) {
     fresh = false;
 }
 
-// In autumn, when there is no bad blood, the unmarried go to the fire between the camps. The first tribe is asked who moves: what is fair.
+// In autumn, when there is no bad blood, the unmarried go to the meeting. The first tribe is asked who moves: what is fair.
 void Bot::mingle(World& w) {
     const Meeting& m = w.meeting();
     if (!mingles || !m.on || m_.stage || !due(w, 40)) return;

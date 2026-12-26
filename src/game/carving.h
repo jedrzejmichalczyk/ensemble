@@ -45,6 +45,7 @@ void lashing(MeshBuilder& b, glm::vec3 at, glm::vec3 axis, float r);        // c
 void longBone(MeshBuilder& b, glm::vec3 from, glm::vec3 to, float r, uint32_t rgb = 0xcfc3a4);
 void tusk(MeshBuilder& b, const std::vector<glm::vec3>& along, float r);
 void antler(MeshBuilder& b, const glm::mat4& where, float side, float size);
+void leaves(MeshBuilder& b, glm::vec3 at, glm::vec3 r, int n, float size, const uint32_t* tones, uint32_t count, uint32_t seed, float hang = 0.4f);     // on their twigs, filling a ball of air: growth.cpp
 void jaw(MeshBuilder& b, const glm::mat4& where, uint32_t rgb = 0xc9bc9c);     // of a mammoth, chin at the origin, 0.4 tall, opening along +Y
 enum class Head { Reindeer, Bear, Mammoth, Horse };
 void skull(MeshBuilder& b, Head whose, const glm::mat4& where);             // looks along +Z

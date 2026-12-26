@@ -83,6 +83,7 @@ void World::settleValley() {
     blazeTrails(ends);
     freeBeasts();
     layBoulders(14);
+    raiseLandmark();
     if (coast) {
         for (int i = 0; i < 14; ++i) driftwood();
         rollCall();

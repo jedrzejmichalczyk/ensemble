@@ -68,8 +68,10 @@ void boughs(MeshBuilder& b, const std::vector<std::vector<vec3>>& all, float thi
     }
 }
 
+}  // namespace
+
 // Leaves on their twigs, filling a ball of air more densely towards its skin.
-void leaves(MeshBuilder& b, vec3 at, vec3 r, int n, float size, const uint32_t* tones, uint32_t count, uint32_t seed, float hang = 0.4f) {
+void leaves(MeshBuilder& b, vec3 at, vec3 r, int n, float size, const uint32_t* tones, uint32_t count, uint32_t seed, float hang) {
     Dice d{seed};
     b.of(Matter::Spray).around(at - vec3(0, r.y * 0.25f, 0), std::max(r.x, r.y) * 1.15f, 0.78f);
     for (int i = 0; i < n; ++i) {
@@ -85,6 +87,8 @@ void leaves(MeshBuilder& b, vec3 at, vec3 r, int n, float size, const uint32_t* 
     }
     b.around(vec3(0), 0, 0);
 }
+
+namespace {
 
 struct Clump { vec3 at; float r; };
 constexpr Clump kBirch[] = {{{0.04f, 2.18f, 0.00f}, 0.34f}, {{-0.37f, 1.66f, 0.12f}, 0.30f}, {{0.38f, 1.80f, -0.08f}, 0.29f}, {{-0.14f, 1.92f, -0.27f}, 0.27f},

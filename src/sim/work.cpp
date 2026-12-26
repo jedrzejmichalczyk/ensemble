@@ -186,6 +186,7 @@ void World::construct(Entity& e) {
         idle(e);
         return;
     }
+    if (b->undone) { dismantle(e, *b); return; }
     if (b->built() && b->hp >= def(b->type).hp) { moveOn(e, b->type, b->pos); return; }
     if (!approach(e, *b, kBuildReach)) { e.work = Work::None; return; }
     e.work = Work::Swing;
@@ -204,7 +205,7 @@ void World::construct(Entity& e) {
         const Type done = b->type;
         const Vec2 at = b->pos;
         if (Entity* was = get(b->target); done == Type::Campfire && was && was->type == done && was->owner == e.owner) {       // lit from the old one, which is taken up with all that still burns in it
-            b->fuel = was->fuel, b->burnt = was->burnt;
+            b->fuel = was->fuel, b->burnt = was->burnt, b->paid = was->paid;
             remove(*was);
         }
         b->target = {};
@@ -214,6 +215,56 @@ void World::construct(Entity& e) {
     } else if (now_ % 3 == 0) {
         b->hp = std::min(full, b->hp + 1);
     }
+}
+
+// What comes back when a building is taken apart: hides, furs, bones and flint as good as they were, two thirds of the wood - the rest has rotted in the
+// ground or breaks - and what a fire has not burnt yet. Less if it was damaged. Where nobody has begun to build, everything.
+Cost World::salvage(const Entity& b) const {
+    if (b.type == Type::Campfire && b.target.v) return {};          // only moved here, and has cost nothing
+    Cost c = b.paid.wood || b.paid.stone || b.paid.parts.any() ? b.paid : costOf(b.owner, b.type);      // the first ones have always stood here
+    const int make = def(b.type).makeTicks, had = std::max(b.stood, b.progress), full = def(b.type).hp;
+    if (had > 0) {
+        const int sound = full / 10 + (full - full / 10) * had / make, good = std::min(100, b.hp * 100 / std::max(sound, 1));
+        const auto left = [&](int n) { return n * good / 100; };
+        c.wood = left(c.wood - c.wood * had / make / 3), c.stone = left(c.stone);
+        c.parts = {left(c.parts.hide), left(c.parts.fur), left(c.parts.bone), left(c.parts.ivory), left(c.parts.fat)};
+    }
+    if ((b.type == Type::Hearth || b.type == Type::Campfire) && !b.burnt) c.wood += b.fuel;
+    return c;
+}
+
+Deny World::canTakeDown(const Entity& b) const {
+    if (b.type == Type::Cave) return Deny::Rock;
+    if (!b.queue.empty()) return Deny::Busy;
+    const auto other = [&](uint16_t s) { return ents_[s].type == Type::Hearth && ents_[s].owner == b.owner && ents_[s].id != b.id && ents_[s].built() && !ents_[s].undone; };
+    if (b.type == Type::Hearth && b.built() && std::none_of(actors_.begin(), actors_.end(), other)) return Deny::Last;
+    return Deny::None;
+}
+
+// Whatever is good goes back to where it came from.
+void World::reclaim(Entity& b, Id by) {
+    Player& pl = players_[b.owner];
+    const Cost back = salvage(b);
+    pl.wood += back.wood, pl.stone += back.stone;
+    pl.parts.add(back.parts);
+    if (b.type == Type::Snare) pl.raw += b.amount, pl.parts.add(b.parts);      // the hare that hung in it
+    if (b.type == Type::RoastPit) pl.raw += b.amount;
+    emit({.kind = Event::TakenDown, .player = b.owner, .at = b.pos, .who = by, .target = b.id, .type = b.type, .value = back.wood, .parts = back.parts, .flint = back.stone});
+    remove(b);
+}
+
+// Building the other way round, in a third of the time. From the first blow on nobody lives in it, and a fire is out.
+void World::dismantle(Entity& e, Entity& b) {
+    if (!approach(e, b, kBuildReach)) { e.work = Work::None; return; }
+    e.work = Work::Swing;
+    if (++e.workTick >= 24) e.workTick = 0;
+    if (e.workTick == 13) emit({.kind = Event::Strike, .player = e.owner, .at = e.pos + e.facing * 0.5_fx, .who = e.id, .target = b.id, .type = b.type});
+    if (b.built()) for (uint16_t s : actors_) if (ents_[s].within == b.id) ents_[s].within = {};
+    b.progress = std::max(0, std::min(b.progress, def(b.type).makeTicks) - 3);
+    if (b.progress) return;
+    const Vec2 at = b.pos;
+    reclaim(b, e.id);
+    moveOn(e, Type::None, at);
 }
 
 // Faster in the dark and in the cold; out of the wind, wood lasts longer.

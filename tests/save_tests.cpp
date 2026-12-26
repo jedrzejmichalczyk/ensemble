@@ -97,6 +97,11 @@ static void oldGamesLoad() {
         two.remember(s->rival);
         for (int i = 0; i < 1500; ++i) { one.think(w); two.think(w); w.tick(); w.clearEvents(); }
         CHECK(w.player(1).alive && w.player(1).pop >= people - 3);
+        if (w.map().kind == sim::Land::Valley && !w.north()) {             // from before there was a stone, a tree or a spring to meet at: it is found there the next time
+            CHECK(!w.nextMeeting());
+            for (int i = 0; i < 3 * sim::kDayTicks && !w.nextMeeting(); ++i) { one.think(w); two.think(w); w.tick(); w.clearEvents(); }
+            CHECK(w.nextMeeting() && w.soonMeeting() && w.reachable(w.meeting().at, *w.campOf(1)));
+        }
         const std::vector<uint8_t> bytes = w.save();                      // and from now on it is one of ours
         const std::optional<sim::World> again = sim::World::load(bytes);
         CHECK(again && again->checksum() == w.checksum() && again->save() == bytes);

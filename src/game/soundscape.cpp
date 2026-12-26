@@ -131,6 +131,7 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::TreeLands: at(w, cam, e.at, S::Crash, 1.0f, 18, 0.3f); break;
             case Event::Dived: at(w, cam, e.at, S::Splash, 0.7f, 12, 0.08f); break;
             case Event::Meeting: if (mine) { phrase({0, 2, 4, 5, 99, 4, 5, 7}, 0.34f, 0.5f); beats("X.xxX.xxX.xx", 0.22f, 0.45f, 0.3f); } break;
+            case Event::Eve: if (mine) phrase({0, 2, 4, 99, 5}, 0.42f, 0.4f); break;
             case Event::Fading: if (mine) phrase({4, 2, 1, 0}, 0.5f, 0.4f); break;
             case Event::Aged: case Event::Parted: break;
             case Event::NoFat: if (mine) phrase({2, 0, -1}, 0.45f, 0.4f); break;
@@ -155,6 +156,7 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
                 break;
             case Event::Escaped: at(w, cam, e.at, S::Dig0, 0.6f, 10, 0.05f); break;
             case Event::Unearthed: at(w, cam, e.at, S::Hiss, 0.5f, 12, 0.05f); at(w, cam, e.at, S::Dig0, 0.6f, 10, 0.05f); break;
+            case Event::TakenDown: at(w, cam, e.at, e.type == Type::Campfire ? S::Splash : S::Crash, 0.3f, 8, 0.1f, 0.1f); break;
             case Event::Crushed: at(w, cam, e.at, S::Crash, 0.8f, 20, 0.2f, 0.1f); break;
             case Event::Breached: at(w, cam, e.at, S::Crash, 0.8f, 20, 0.2f, 0.1f); if (mine && rest(RHorn, 14)) play(S::Horn, 0.6f, 0, 1, 0.5f, 0.3f); break;
             case Event::Rockfall: at(w, cam, e.at, S::Crash, 0.7f, 30, 0.5f); break;

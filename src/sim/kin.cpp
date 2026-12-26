@@ -321,6 +321,7 @@ void World::pairUp() {
             if (e.owner != p || !isHuman(e.type) || child(e) || e.old || e.downed() || e.life < 0) continue;
             const Life* mate = at(player(p), all[static_cast<size_t>(e.life)].mate);
             if (mate && (!mate->gone || mate->gone + 2 > day())) continue;    // taken, or not over it yet
+            if (std::find(meeting_.going.begin(), meeting_.going.end(), e.id) != meeting_.going.end()) continue;       // tomorrow they will see who else there is
             (her(e.name) ? women : men).push_back(&e);
         }
         const Entity *she = nullptr, *he = nullptr;

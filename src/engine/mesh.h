@@ -10,7 +10,7 @@ namespace engine {
 // What a thing is made of. The shader knows how each of them is grown, split or worn: see matter.glsl.
 enum class Matter : uint8_t { Plain, Rock, Bark, Birch, Wood, Hide, Pelt, Bone, Flint, Earth, Reed, Cord, Flesh,
                               Berry, Leaf, Spray /* a twig with a dozen leaves */, Needle, Grass, Petal,
-                              Paint };                               // a picture from the glyphs, rubbed or blown onto whatever lies behind      // from here on light comes through
+                              Paint /* a picture from the glyphs, rubbed or blown onto whatever lies behind */, Water };      // from Berry to Petal light comes through
 
 struct Vertex {
     glm::vec3 pos;

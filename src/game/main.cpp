@@ -117,7 +117,7 @@ struct Args {
 };
 
 // A player's hands, for pictures of the interface: see --do.
-void play(const std::string& script, Hud& hud, sim::World& world, const Scene& scene, Camera& cam, const std::function<void()>& step) {
+void play(const std::string& script, Hud& hud, sim::World& world, const Scene& scene, Camera& cam, const std::function<void()>& step, const std::function<void()>& look) {
     glm::vec2 mouse(0);
     bool shift = false;
     auto send = [&](SDL_Event e) {
@@ -131,6 +131,7 @@ void play(const std::string& script, Hud& hud, sim::World& world, const Scene& s
     auto button = [&](uint8_t b, bool down) { SDL_Event e{}; e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP; e.button.button = b; e.button.x = mouse.x, e.button.y = mouse.y; send(e); };
     std::istringstream words(script);
     for (std::string word; words >> word;) {
+        look();         // the buttons have to be somewhere before they can be pressed
         if (word == "down" || word == "click") button(SDL_BUTTON_LEFT, true);
         if (word == "up" || word == "click") button(SDL_BUTTON_LEFT, false);
         if (word == "right") button(SDL_BUTTON_RIGHT, true), button(SDL_BUTTON_RIGHT, false);
@@ -348,9 +349,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     if (args.has("--do")) {
         cam.lift = scene.level(world, cam.target);
         scene.build(world, cam, view, 1, 0.05f, list);
-        ui.begin(cam.screen, cam.screen.y / 1080);
-        hud.draw(ui, world, cam);                   // the buttons have to be somewhere before they can be pressed
-        play(args.text("--do"), hud, world, scene, cam, step);
+        play(args.text("--do"), hud, world, scene, cam, step, [&] { ui.begin(cam.screen, cam.screen.y / 1080), hud.draw(ui, world, cam); });
         view = hud.view();
         view.revealAll = args.has("--reveal");
     }

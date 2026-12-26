@@ -1,16 +1,22 @@
-// The meeting. In spring and in autumn the two tribes of a valley sit at one fire halfway between their camps, and whoever has
-// nobody looks around. In a small tribe everybody is soon a cousin of everybody else: a partner has to come from somewhere.
+// The meeting. In spring and in autumn the two tribes of a valley sit at one fire about halfway between their camps, where a stone, a tree
+// or a spring has marked the place for longer than anybody remembers, and whoever has nobody looks around. In a small tribe everybody is
+// soon a cousin of everybody else: a partner has to come from somewhere.
 #include <algorithm>
 #include <cstdlib>
+#include <utility>
 #include "sim/helpers.h"
 
 namespace sim {
 namespace {
 
+constexpr int kReminds = kDayTicks * 40 / 100;                      // the day before
+constexpr int kClears = kDayTicks * 22 / 100;                       // first light
 constexpr int kOpens = kDayTicks * 31 / 100, kCloses = kDayTicks * 68 / 100;
 constexpr uint32_t kAnswer = 40 * kTicksPerSecond;
 constexpr int kFew = 10;                                             // people
 constexpr int kAsk = 3;                                              // couples in one day, the refused ones included
+
+constexpr bool meetingDay(int day) { return day % 3 == 0; }          // the thaw and autumn, of a year of six days
 
 }  // namespace
 
@@ -44,7 +50,13 @@ bool World::inLaws() const {
 
 void World::meetings() {
     Meeting& m = meeting_;
-    if (dayTick() == kOpens && (season() == Season::Spring || season() == Season::Autumn)) openMeeting();
+    if (dayTick() == kOpens && meetingDay(day())) openMeeting();
+    if (dayTick() == kClears && meetingDay(day()) && find(m.mark)) clearPlace();
+    if (dayTick() == kReminds && meetingDay(day() + 1)) {
+        if (!find(m.mark)) raiseLandmark();
+        if (nextMeeting()) for (uint8_t p = 1; p < kPlayers; ++p) emit({.kind = Event::Eve, .player = p, .at = m.at, .value = willing(3 - p)});
+    }
+    if (dayTick() == 0 && find(m.mark)) trample();
     if (!m.on) {
         if (Entity* fire = get(m.fire)) {                           // it burns down in the evening, and by morning the wind has taken the ashes
             if (dayTick() >= kDusk) fire->fuel = 0;
@@ -56,32 +68,135 @@ void World::meetings() {
     else if (now_ % 10 == 0) matchmake();
 }
 
-// On dry, level ground with a way to it from both sides and no beasts about, so that nobody has to walk far.
-void World::openMeeting() {
-    const Entity *a = campOf(1), *b = campOf(2);
-    if (map_.kind != Land::Valley || !a || !b || !player(1).alive || !player(2).alive || !player(1).met || !player(2).met) return;
-    const auto good = [&](Vec2 p) {
-        const Tile c = tileOf(p);
-        for (int y = -2; y <= 2; ++y)
-            for (int x = -2; x <= 2; ++x)
-                if (const Tile t{c.x + x, c.y + y}; !Map::inside(t) || !walkable(t) || map_.water(t) || abs(map_.height(center(t)) - map_.height(p)) > 0.8_fx) return false;
-        return reachable(p, *a) && reachable(p, *b) && std::none_of(actors_.begin(), actors_.end(), [&](uint16_t s) {
-            const Type t = ents_[s].type;
-            return (t == Type::Mammoth || t == Type::Wolf || t == Type::Lion || t == Type::Bear) && distance(ents_[s].pos, p) < 13;
+// It has always been there: on dry, level ground about halfway, where no beast has its den, and something stands there that can be seen from afar.
+// Laid out with the valley. A game from before there was such a place gets one the day before the next meeting.
+void World::raiseLandmark() {
+    if (map_.kind != Land::Valley || map_.north >= kOpen) return;
+    const Vec2 a = homeOf(1), b = homeOf(2);
+    const auto room = [&](Tile c) {                                 // for the fire, those who sit at it, and what stands behind them
+        for (int y = -5; y <= 2; ++y)
+            for (int x = -5; x <= 2; ++x) {
+                const Tile t{c.x + x, c.y + y};
+                if (!Map::inside(t) || !map_.passableGround(t) || map_.height(t) < 0.12_fx || abs(map_.height(t) - map_.height(c)) > 0.8_fx) return false;
+                if (const Entity* o = occupantOf(t); o && o->type != Type::Tree) return false;
+            }
+        return true;
+    };
+    const auto quiet = [&](Vec2 p, Fixed far) {
+        return std::none_of(ents_.begin(), ents_.end(), [&](const Entity& e) {
+            return (e.type == Type::Mammoth || e.type == Type::Wolf || e.type == Type::Lion || e.type == Type::Bear || e.type == Type::Cave || e.type == Type::Boulder) &&
+                   distance(isAnimal(e.type) ? e.home : e.pos, p) < (e.type == Type::Boulder ? 5 : far);
         });
     };
-    std::optional<Vec2> best;
-    Fixed least = 1000;
-    for (int y = 4; y < Map::N - 4; y += 2)
-        for (int x = 4; x < Map::N - 4; x += 2) {
-            const Vec2 p = center(Tile{x, y});
-            const Fixed one = distance(a->pos, p), two = distance(b->pos, p), far = max(one, two);
-            if (min(one, two) > 15 && far < least && good(p)) best = p, least = far;
-        }
+    std::optional<Tile> best;
+    for (const int far : {15, 10, 0}) {
+        Fixed least = 1000;
+        for (int y = 8; y < Map::N - 8; ++y)
+            for (int x = 8; x < Map::N - 8; ++x) {
+                const Vec2 p = center(Tile{x, y});
+                const Fixed one = distance(a, p), two = distance(b, p), way = max(one, two) + abs(one - two) / 4;
+                if (min(one, two) > 15 && way < least && room({x, y}) && quiet(p, far)) best = Tile{x, y}, least = way;
+            }
+        if (best) break;
+    }
     if (!best) return;
+    constexpr Type kinds[] = {Type::TallStone, Type::OldTree, Type::Spring};
+    const Type kind = kinds[(seed_ + static_cast<uint64_t>(map_.north)) % 3];
+    for (int y = -8; y <= 9; ++y)                                   // a glade, open towards the eye
+        for (int x = -8; x <= 9; ++x) {
+            const Tile t{best->x + x, best->y + y};
+            const int ahead = std::max(x + y, 0);
+            if (x * x + y * y > (ahead ? 64 : 42) || !Map::inside(t)) continue;
+            if (const Entity* o = occupantOf(t); o && o->type == Type::Tree) remove(*get(o->id));
+        }
+    meeting_.at = center(*best);
+    meeting_.mark = spawn(kind, 0, meeting_.at - (def(kind).footprint % 2 ? Vec2{3, 3} : Vec2{2.5_fx, 2.5_fx}));
+    blazeTrails({*best});
+    updateRegions();
+    trample();
+    for (size_t p = 1; p < kPlayers; ++p)                           // everybody has been there, if only as a child
+        for (int y = -7; y <= 7; ++y)
+            for (int x = -7; x <= 7; ++x)
+                if (const Tile t{best->x - 1 + x, best->y - 1 + y}; Map::inside(t) && x * x + y * y <= 50) sight_[p][static_cast<size_t>(Map::idx(t))] |= 2;
+}
+
+// The smoke and the voices of two tribes carry far: whatever has come to live here since the last time moves off before anybody arrives.
+void World::clearPlace() {
+    const Vec2 at = meeting_.at;
+    for (uint16_t s : actors_) {
+        Entity& e = ents_[s];
+        if ((e.type != Type::Wolf && e.type != Type::Lion && e.type != Type::Bear && e.type != Type::Mammoth) || e.downed() || e.trapped > now_ || min(distance(e.home, at), distance(e.pos, at)) > 18) continue;
+        std::optional<Vec2> best;
+        for (const int far : {21, 25, 30})
+            for (const Vec2 d : kCompass) {
+                const Vec2 to = at + d * far;
+                if (!Map::inside(tileOf(to)) || !walkable(tileOf(to)) || map_.water(tileOf(to)) || distance(to, homeOf(1)) < 18 || distance(to, homeOf(2)) < 18) continue;
+                if ((!best || distance(e.pos, to) < distance(e.pos, *best)) && connected(e.pos, to, 0, 0, gaitOf(e.type, 0))) best = to;
+            }
+        if (!best) continue;
+        idle(e);
+        e.home = *best;
+        e.task = Task::Flee;
+        walkTo(e, *best);
+    }
+}
+
+// So many feet through so many years: no grass grows round the fire, and none burns there.
+void World::trample() {
+    const Tile c = tileOf(meeting_.at);
+    for (int y = -3; y <= 3; ++y)
+        for (int x = -3; x <= 3; ++x)
+            if (const Tile t{c.x + x, c.y + y}; Map::inside(t) && x * x + y * y <= 10) {
+                uint16_t& worn = ground_.worn[static_cast<size_t>(Map::idx(t))];
+                worn = std::max(worn, static_cast<uint16_t>(kWellWorn * (x * x + y * y <= 2 ? 11 : x * x + y * y <= 5 ? 7 : 4) / 10));
+            }
+}
+
+bool World::common(Vec2 p) const { return find(meeting_.mark) && distance(p, meeting_.at - Vec2{1.2_fx, 1.2_fx}) < 6; }
+
+int World::nextMeeting() const {
+    if (!find(meeting_.mark) || !player(1).alive || !player(2).alive) return 0;
+    return day() > 0 && meetingDay(day()) && dayTick() < kOpens ? day() : day() + 3 - day() % 3;
+}
+
+int World::soonMeeting() const {
+    if (meeting_.on) return day();
+    const int next = nextMeeting();
+    return next == day() || (next == day() + 1 && dayTick() >= kReminds) ? next : 0;
+}
+
+void World::openMeeting() {
+    if (!find(meeting_.mark)) raiseLandmark();
+    if (!find(meeting_.mark) || !campOf(1) || !campOf(2) || !player(1).alive || !player(2).alive || !player(1).met || !player(2).met) { meeting_.going.clear(); return; }
     if (Entity* old = get(meeting_.fire)) remove(*old);
-    meeting_ = {.day = day(), .on = true, .at = *best};
-    for (uint8_t p = 1; p < kPlayers; ++p) emit({.kind = Event::Meeting, .player = p, .at = *best, .value = willing(3 - p)});
+    Meeting next{.day = day(), .on = true, .mark = meeting_.mark, .at = meeting_.at};
+    std::copy(std::begin(meeting_.said), std::end(meeting_.said), next.said);
+    const std::vector<Id> going = std::exchange(meeting_, std::move(next)).going;
+    for (uint8_t p = 1; p < kPlayers; ++p) emit({.kind = Event::Meeting, .player = p, .at = meeting_.at, .value = willing(3 - p)});
+    for (uint8_t p = 1; p < kPlayers; ++p) {                        // nobody sets out for a fire at which nobody will sit
+        std::vector<Id> who = unmarried(p);
+        std::erase_if(who, [&](Id id) { return std::find(going.begin(), going.end(), id) == going.end(); });
+        if (willing(3 - p)) setOut(p, who);
+    }
+}
+
+void World::setOut(int p, const std::vector<Id>& who) {
+    for (const Id id : who) {
+        Entity& e = *get(id);
+        if (e.owner != p || e.task == Task::Meet) continue;
+        if (std::find(meeting_.guests.begin(), meeting_.guests.end(), id) == meeting_.guests.end()) meeting_.guests.push_back(id);
+        const Type habit = e.lastWork;
+        idle(e);
+        e.lastWork = habit;
+        e.pushed = true;
+        e.task = Task::Meet;
+    }
+}
+
+int World::suits(const Entity& e) const {
+    if (e.life < 0) return 0;
+    const std::vector<Id> others = unmarried(3 - e.owner);
+    return static_cast<int>(std::count_if(others.begin(), others.end(), [&](Id id) { const Entity& o = *find(id); return her(o.name) != her(e.name) && !related(e.owner, e.life, o.owner, o.life); }));
 }
 
 void World::closeMeeting() {
