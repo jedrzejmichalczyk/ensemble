@@ -64,7 +64,7 @@ back afterwards. On the way: how many pictures a second on five ordinary compute
 - The wild comes to the fire ([#28](https://github.com/jedrzejmichalczyk/ensemble/issues/28), [#16](https://github.com/jedrzejmichalczyk/ensemble/issues/16)): thieves in the night, wolves around the camp when the fire is low. This makes the sentence at the top true every night, not only
   in winter, and gives fences and night watches a job ([#19](https://github.com/jedrzejmichalczyk/ensemble/issues/19)).
 - People who become somebody ([#32](https://github.com/jedrzejmichalczyk/ensemble/issues/32), [#13](https://github.com/jedrzejmichalczyk/ensemble/issues/13)): one strength and one weakness, and old people who teach.
-- The day it was lost: when a tribe dies, the elders say [on which morning it could still have been saved](TECHNOLOGY.md#6-the-day-it-was-lost). It works already, outside the game.
+- The day it was lost ([#52](https://github.com/jedrzejmichalczyk/ensemble/issues/52)): when a tribe dies, the elders say [on which morning it could still have been saved](TECHNOLOGY.md#6-the-day-it-was-lost). It works already, outside the game.
 - What every bought game has: volumes, keys of one's own, larger letters, a choice between beauty and speed.
 
 *Question: does somebody tell a friend about one of their people, by name?*
@@ -111,18 +111,18 @@ Code is not on the list. All of the game so far was written in four days; steps 
 | [#11](https://github.com/jedrzejmichalczyk/ensemble/issues/11), [#12](https://github.com/jedrzejmichalczyk/ensemble/issues/12), [#17](https://github.com/jedrzejmichalczyk/ensemble/issues/17), [#18](https://github.com/jedrzejmichalczyk/ensemble/issues/18), [#20](https://github.com/jedrzejmichalczyk/ensemble/issues/20), [#22](https://github.com/jedrzejmichalczyk/ensemble/issues/22), [#27](https://github.com/jedrzejmichalczyk/ensemble/issues/27), [#29](https://github.com/jedrzejmichalczyk/ensemble/issues/29), [#30](https://github.com/jedrzejmichalczyk/ensemble/issues/30), [#31](https://github.com/jedrzejmichalczyk/ensemble/issues/31), [#35](https://github.com/jedrzejmichalczyk/ensemble/issues/35), [#36](https://github.com/jedrzejmichalczyk/ensemble/issues/36), [#37](https://github.com/jedrzejmichalczyk/ensemble/issues/37), [#38](https://github.com/jedrzejmichalczyk/ensemble/issues/38) | step 3 |
 | [#21](https://github.com/jedrzejmichalczyk/ensemble/issues/21), [#33](https://github.com/jedrzejmichalczyk/ensemble/issues/33), [#34](https://github.com/jedrzejmichalczyk/ensemble/issues/34), [#41](https://github.com/jedrzejmichalczyk/ensemble/issues/41) crossing, water, the journey, turning the view | later |
 
-**Missing, and in no issue yet:**
+**Missing until now, found after the review:**
 
-1. Nobody has played it. No list of testers, no questions for them, no place where they can send a recorded game.
-2. Every change of the rules makes all saved games worthless, 27 times so far. Players would not forgive that once.
-3. Sound is on or off. No separate volumes for music, voices and work.
-4. Keys cannot be changed, and there is no gamepad, which a Steam Deck needs.
-5. No choice of quality for weak computers, and no idea how weak a computer may be.
-6. Letters cannot be made larger; red and green messages differ by colour alone.
-7. All texts sit in the code, in English.
-8. When the game breaks on somebody's computer, we never hear of it.
-9. No licence, no signature on Windows and Mac, no version number that players see.
-10. The game explains keys, but does not teach: the first wood pile, the first cold night, the first patient.
+1. [#42](https://github.com/jedrzejmichalczyk/ensemble/issues/42): Nobody has played it. No list of testers, no questions for them, no place where they can send a recorded game.
+2. [#43](https://github.com/jedrzejmichalczyk/ensemble/issues/43): Every change of the rules makes all saved games worthless, 27 times so far. Players would not forgive that once.
+3. [#44](https://github.com/jedrzejmichalczyk/ensemble/issues/44): Sound is on or off. No separate volumes for music, voices and work.
+4. [#45](https://github.com/jedrzejmichalczyk/ensemble/issues/45): Keys cannot be changed, and there is no gamepad, which a Steam Deck needs.
+5. [#46](https://github.com/jedrzejmichalczyk/ensemble/issues/46): No choice of quality for weak computers, and no idea how weak a computer may be.
+6. [#47](https://github.com/jedrzejmichalczyk/ensemble/issues/47): Letters cannot be made larger; red and green messages differ by colour alone.
+7. [#48](https://github.com/jedrzejmichalczyk/ensemble/issues/48): All texts sit in the code, in English.
+8. [#49](https://github.com/jedrzejmichalczyk/ensemble/issues/49): When the game breaks on somebody's computer, we never hear of it.
+9. [#50](https://github.com/jedrzejmichalczyk/ensemble/issues/50): No licence, no signature on Windows and Mac, no version number that players see.
+10. [#51](https://github.com/jedrzejmichalczyk/ensemble/issues/51): The game explains keys, but does not teach: the first wood pile, the first cold night, the first patient.
 
 ## Three acts
 
