@@ -50,7 +50,8 @@ To be decided, for these are questions of rules:
 
 - **A campfire cannot be put out.** Both wanted to, before the winter. The planner sent somebody to tear it down.
 - **Winter nights are spent sending the same people back to the trees** every half minute, because they sit down at the fire by themselves. The newcomer counted two waits of two minutes like that, and named it as one of two things that would keep them from playing again.
-- **Rest does not hold.** The planner sent seven freezing people to rest, and after 16 seconds they were at the trees again, colder than before.
+- **Rest is for wounds, not for the cold.** The planner sent seven freezing people to rest, and after 16 seconds they were at the trees again, colder than before: by day, whoever is not hurt or ill gets up at once. The button says "until healed", so it keeps its word, but
+  nobody expects it. It is not enough to let them lie until they are warm, or a tribe whose hearth is out would stay in bed and freeze instead of fetching wood.
 - **Going north comes as a shock**: no word about how little people can carry before it is too late. All the food and two thirds of the wood were gone.
 
 What stayed with both, without having been asked for it, was Horn's last evening, with everybody at the fire. "It is the best moment of the game and the only loss."
