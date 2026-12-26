@@ -252,7 +252,7 @@ Things to know when changing shaders:
   do not show.
 - `Frame` in `shaders/common.glsl` mirrors `FrameUniforms` in `src/game/frame.h`. Change both.
 
-- One pixel that is no number (the root of something below nothing, a normal of no length) turns into a black square in the glow, or darkens the whole picture. So
+- One pixel that is no number (the root of something below nothing, a normal of no length) is spread by the glow and, on some graphics cards, blackens half the screen. So
   use `upright()` for interpolated normals and `max(x, 0.0)` under every `pow` and `sqrt`: with 4x MSAA what is interpolated may lie a little outside its range. Whoever reads a painted
   picture asks `sound()` first, which looks at the bits, because Metal takes it for granted that there are no such numbers.
 
