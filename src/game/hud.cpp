@@ -97,7 +97,11 @@ void Hud::onTick(const World& w) {
         st.talk = State::Talk::Asked;
         paused = true;
     }
-    if (st.invited && (!w.soonMeeting() || w.meeting().said[me_] == w.soonMeeting())) st.invited = false;
+    if ((st.invited || st.talk == State::Talk::Invited) && (!w.soonMeeting() || w.unmarried(me_).empty())) {      // nobody left whom one could send, while the question was waiting
+        st.invited = false;
+        if (st.talk == State::Talk::Invited) st.talk = State::Talk::None, paused = st.modal();
+    }
+    if (st.invited && w.meeting().said[me_] == w.soonMeeting()) st.invited = false;
     if (st.talk == State::Talk::Asked && !w.meeting().asking()) st.talk = State::Talk::None, paused = st.modal();
     if (st.invited && !st.modal() && w.now() >= st.quiet) askWhoGoes(w);
     const sim::Vec2 home = homeOf(w, me_);
