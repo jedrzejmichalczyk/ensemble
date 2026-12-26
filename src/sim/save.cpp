@@ -133,6 +133,8 @@ bool World::mend() {
         if (ents_[s].type != Type::None && ents_[s].id.v != (generation_[s] << 16 | s)) return false;
     for (const Entity& e : ents_)
         if (isHuman(e.type) && (e.owner >= kPlayers || e.life >= static_cast<int>(players_[e.owner].lives.size()))) return false;
+    // Nobody can go on making what has no name any more.
+    for (Entity& e : ents_) std::erase_if(e.queue, [](const Job& j) { return j.unit == Type::None && j.tech == Tech::Count; });
     if (!std::all_of(region_.begin(), region_.end(), covers)) updateRegions();
     return true;
 }
