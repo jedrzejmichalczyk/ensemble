@@ -56,6 +56,46 @@ To be decided, for these are questions of rules:
 
 What stayed with both, without having been asked for it, was Horn's last evening, with everybody at the fire. "It is the best moment of the game and the only loss."
 
+### What the next three said
+
+The same month, valley 11, on the same game. The *impatient* looked up seldom, the *keeper* played for the people, the *sceptic* looked for holes. All three had eleven people alive at the end. Two lost only old Tavi, to age; the sceptic lost nobody.
+How clear the game was: 3, 4 and 4 of 10. Whether they would play again: 7, 8 and 7. Nothing has been changed since; this is what there is to decide from.
+
+**One thing all five players ran into: the winter nights.** An order keeps people up for 45 seconds. Whoever gives it again and again has a second working day, and has to click all night for it. The sceptic called it the trick that carried the whole game. So it became a strategy
+and was played in 24 valleys, seven days, against the same player who lets them sleep (all differences beyond chance unless it says otherwise):
+
+| | simple player sleeps | works at night | strong player sleeps | works at night |
+|---|---|---|---|---|
+| wood when the winter comes, % of what it needs | 17 | 53 | 12 | 31 |
+| times a fire went out | 6.2 | 0 | 7.2 | 0.5 |
+| times somebody was brought down | 15.7 | 2.9 | 6.9 | 4.5 (cannot tell) |
+| people at the end | 10.8 | 10.2 (cannot tell) | 12.0 | 11.8 (cannot tell) |
+
+It does not save more people, but it makes the winter tame, and it is the dullest part of the game. The rule rewards what nobody enjoys.
+
+**The other trick does not hold.** The sceptic robbed the neighbours in the middle of the winter, brought home 716 goods in two raids, and called one of them worth more than three days of berries. The neighbours do have at most one spear among some fourteen people until day 7, in all of 24
+valleys. But when a program does the same, it sets off in 21 of 24 valleys and brings something home in 4 (374 at best); 18 people die by the spear, and a tribe loses 3.5 people instead of 0.9 (1.8 if the hunters are only trained and stay at home). A person who picks the moment will do better than
+the program. It is a gamble all the same, not a hole. One match could not show that.
+
+Faults that were looked up and are real. They can be mended without touching the rules:
+
+- A second *call to the fire* takes the first one back. The button on the screen says so by its name, the text version said "ok: call" both times. It cost the keeper Tavi's last evening.
+- Asked whether two people may live together, one can be offered three answers of which only "no" is open. The screen greys the others out, the text version does not.
+- Told to do what a child cannot do, a child does nothing, and nobody says so.
+- The text version does not say who goes to learn hunting or carries a gift (once it was the oldest, 69 steps through the snow), when a beast in sight has died, or that the first hearth in the north costs only what one has. It says the neighbours are known on day 4; it is day 3.
+- When the hearth of the neighbours falls, nobody says a word. They live on without it, so the game is not won, but it looks like a fault.
+- The handbook: a bear in its cave has to be killed also when it sleeps; fewer than ten people do have to give somebody if it is their turn; after a raid some do come to the meeting, if they have nobody at home.
+
+Questions of rules, besides those above:
+
+- Going north: the impatient was as surprised as the newcomer. The three children the sceptic had paid for were never born; the food is given back, but then there is more of it than they can carry.
+- Those who carry something and are told to do something else drop it, and it is gone.
+- A gift is welcome even while one's own people tear down the hearth of those who get it.
+- Children gather from the hour they are born, at half the speed. To the sceptic that made a child "a trade, not a commitment"; the aim says "a commitment, not a production line". Not measured yet.
+- *Meet* sends everybody who has nobody. One cannot choose, and never hears what became of the one who was not allowed to stay.
+
+Where the players were wrong: loaded thieves *are* slower, by 15 in 100. The lost sleep in summer was no trick, for in the short nights people work on by themselves.
+
 ## What the crossing should be like
 
 The leaders are in `tools/leader.h`. They give the orders a player could give, but know the way perfectly, so people will do worse.

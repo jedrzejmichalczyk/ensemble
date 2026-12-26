@@ -56,8 +56,13 @@ A file in `strategies/` with a function `play(m, ...)`; what comes after `m` can
 | `leads` | the computer's own player, asked for orders every so many seconds |
 | `rush` | hunters into the neighbours' camp on the first day |
 | `guide` | twelve ways to lead a group over the mountains |
+| `sleepless` | nobody sleeps in the winter nights, all cut wood; by day it plays like `plain`, or with `led=true` the computer leads |
+| `robber` | ... and in the middle of the winter three hunters rob the neighbours |
 
 The most useful one is always the next one: the cheap trick that nobody has tried yet. If it beats `plain` by far, the game has a problem.
+
+Give a trick a fair opponent, one that differs in nothing but the trick. `sleepless:led=true` looks twice as good against `leads`, which looks up once a minute, as against `leads:every=10,lead=10`, which looks all day. And if a trick needs preparation,
+play the preparation alone as well: `robber:go=false` trains the hunters and stays at home.
 
 ## Players
 
