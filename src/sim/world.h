@@ -26,7 +26,7 @@ struct Id {
 enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle, Supper, Paint, Beads, Visit,
     Bury, Mourn,               // carry a body to its grave and close it; stand by
     Hold,                      // people: stand together, spears planted
-    Meet,                      // at the fire between the camps, see meeting.cpp
+    Meet,                      // at the old meeting place, see meeting.cpp
     Menace };                  // beasts: circle, creep or warn before they strike;
 enum class Work : uint8_t { None, Swing, Throw, Eat, Brace };  // what the body is doing right now
 
@@ -125,6 +125,9 @@ struct Entity {
 
     // resources
     int amount = 0;            // ... and of a trap pit: 1 while it lies open and catches nothing
+    int stood = 0;             // buildings that are or were being taken down: how far they had come before that
+    bool undone = false;       // ... and it is still wanted
+    Cost paid{};               // what was given for it
     int fell = 0;              // trees: blows taken so far
     uint32_t fellAt = 0;       // trees: tick the trunk gave way, 0 while standing
     uint32_t landedAt = 0;     // ... and hit the ground
@@ -187,11 +190,12 @@ struct Life {                                 // one for everybody who ever sat 
     int born = 0, dies = 0;                   // ticks; `born` can be long before the first day, and `dies` is as old as they can get
     std::vector<Moment> story;
 };
-// The day in autumn when the two tribes of a valley sit at one fire. See meeting.cpp.
+// The days in spring and in autumn when the two tribes of a valley sit at one fire. See meeting.cpp.
 struct Meeting {
-    int day = 0;               // 0: there has not been one yet
+    int day = 0;               // of the last one; 0: there has not been one yet
     bool on = false;
-    Vec2 at;                   // halfway between the camps
+    Id mark;                   // the stone, the tree or the water that everybody knows. It was there before them
+    Vec2 at;                   // where the fire burns, before it
     Id fire;                   // lit by whoever comes first
     std::vector<Id> guests;
     Id one, two;               // of the first tribe and of the second: they ask to live together
@@ -199,6 +203,8 @@ struct Meeting {
     uint32_t quiet = 0;        // nobody asks before that
     std::vector<Id> refused;   // they do not ask again
     int couples = 0;
+    std::vector<Id> going;     // told the day before that they may go: they set out by themselves
+    int said[kPlayers] = {};   // the day of the last meeting for which that tribe has settled who goes
     bool asking() const { return on && one && two; }
 };
 enum class Kin : uint8_t { None, Mate, Parent, Child, Sibling, Grandparent, Grandchild };
@@ -260,7 +266,7 @@ struct Command {
         North,                 // to the next land; the hearth in `units`; type as in Pack
         Seals,                 // wait at the breathing hole nearest to `at`
         Lamps,                 // may the tribe burn its fat? the other way round from now on
-        Meet,                  // everybody without a partner goes to the fire between the camps
+        Meet,                  // to the meeting, today or tomorrow: those in `units` who have no partner, or everybody without one if it is empty; type Hearth: they all stay at home
         Wed,                   // the two who ask may live together, and the one in `units` moves; nobody in it: they may not
         Pack,                  // the hearth in `units`; type: what to take most of, BerryBush, Tree or None for a light load
         Hold,                  // stand together, spears outwards, until told otherwise
@@ -268,7 +274,9 @@ struct Command {
         Paint,                 // the cave or pole in `units`: somebody paints what has happened
         Beads,                 // the knapping floor in `units`: somebody strings a strand of beads
         Lay,                   // the grave in `units`: put something in it; type: None beads, Hunter a spear
-        Give                   // somebody carries a gift to the other tribe; type: None beads, Wolf furs, BerryBush food
+        Give,                  // somebody carries a gift to the other tribe; type: None beads, Wolf furs, BerryBush food
+        Shift,                 // the campfire `target` is to burn at `at` instead; the nearest of `units` sees to it, or of all if there are none
+        TakeDown               // the building `target` is taken apart by `units`, or by whoever is nearest; again: it stays. With its type in `type`: the whole line it stands in
     } kind = Stop;
     uint8_t player = 0;
     std::vector<Id> units;     // who is told
@@ -342,10 +350,13 @@ struct Event {
         Paired,                // `who` and `target` are a couple now
         Aged,                  // `target` is old
         Fading,                // ... and will hardly see another evening
-        Meeting,               // today the tribes meet at `at`; value: the others will come
+        Eve,                   // tomorrow the tribes meet at `at`; value: the others will come, as things stand
+        Meeting,               // today they do
         Courting,                 // `who` of `player` and `target` of the other tribe want to live together
         Moved,                 // `target` of `player` has gone to live with `who` of the other tribe
-        Parted                 // the meeting is over; value: so many couples
+        Parted,                // the meeting is over; value: so many couples
+        Crushed,               // a trunk or a rock (cause) has hit the building `target` and taken `value` of its strength; it still stands
+        TakenDown              // `who` has taken apart a building of `type`, or put out a campfire; value: the wood that came back, `flint`, and in `parts` what else did
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -354,10 +365,11 @@ struct Event {
     Tech tech = Tech::Count;
     int value = 0;
     Parts parts{};
-    Cause cause = Cause::None;  // of Hit, Downed and Death
+    Cause cause = Cause::None;  // of Hit, Downed, Death and Crushed
+    int flint = 0;
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless, Turn, Nobody, Few };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless, Turn, Nobody, Few, Shut, Child, Early, Common, Last, Rock };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -386,7 +398,7 @@ public:
     void record(Journal* into) { journal_ = into; }                 // from now on, until told otherwise
 
     // The whole world as bytes, and back. A loaded world carries on exactly as the saved one would have.
-    // load() refuses anything damaged or written by a different version of the rules.
+    // load() reads what older games have written as well, see save.cpp; it refuses what is damaged.
     std::vector<uint8_t> save() const;
     static std::optional<World> load(std::span<const uint8_t> bytes);
 
@@ -414,6 +426,8 @@ public:
     int packRoom(int p) const { return player(p).bearers * kPack; }
     Fixed laden(int p) const;                                       // on the march: 1 is all they can carry
     Cost costOf(int p, Type building) const;
+    Cost salvage(const Entity& building) const;                             // what comes back when it is taken down
+    Deny canTakeDown(const Entity& building) const;
     Cost firstFire(int p) const;                                    // of a camp that has just been pitched
     Tech needs(Type building) const;                                // what has to be known first; Count: nothing
     bool winter() const;
@@ -439,6 +453,10 @@ public:
     int nextDeed(int p, bool toPaint) const;                        // what is worth telling, or painting; -1: nothing
     Deny canGive(int p, Gift g) const;
     const Meeting& meeting() const { return meeting_; }
+    int soonMeeting() const;                                                // the day of the one that is on everybody's mind: today's, or since this morning tomorrow's. 0 if there is none
+    int nextMeeting() const;                                        // its day, today's until it has begun; 0: nobody meets in this land
+    bool common(Vec2 p) const;                                      // belongs to the place where the tribes meet: nobody builds there
+    int suits(const Entity& e) const;                               // how many of the others without a partner might be one for them
     bool willing(int p) const;                                      // to sit at one fire with the others
     bool inLaws() const;                                            // somebody lives over there who comes from here, or the other way round
     std::vector<Id> unmarried(int p) const;                         // who could go there
@@ -461,6 +479,7 @@ public:
     Sun sun() const { const Country& c = country(); return winter() ? c.winter : season() == Season::Summer ? c.summer : c.between; }     // of this day
     bool dark() const { const int t = dayTick() * 10 / (kDayTicks / 100); return t < sun().dawn || t >= sun().dusk; }
 
+    bool shutsIn(int p, Type building, Tile corner) const;          // whether it would close the last way out for people or houses of this tribe
     // Free of everything. Where fences, gates and pits count, ask whether somebody is let through.
     bool passable(Tile t, Gait as) const {
         if (!map_.passableGround(t)) return false;
@@ -495,7 +514,10 @@ public:
 private:
     friend struct Setup;
     friend struct Surroundings;
+    World(uint64_t seed, Map land);                                 // bare land, and nobody there
     template <class Archive> void archive(Archive& a);              // save.cpp
+    template <class A> friend void io(A& a, World& w);
+    bool mend();
     Entity* get(Id id) { return const_cast<Entity*>(find(id)); }
     Id spawn(Type t, uint8_t owner, Vec2 pos);
     void remove(Entity& e);
@@ -526,7 +548,11 @@ private:
     bool akin(const Entity& a, const Entity& b) const { return a.owner == b.owner && kinship(player(a.owner), a.life, b.life) != Kin::None; }
     // meeting.cpp
     void meetings();
+    void raiseLandmark();
+    void clearPlace();
+    void trample();
     void openMeeting();
+    void setOut(int p, const std::vector<Id>& who);
     void closeMeeting();
     void attend(Entity& e);
     void matchmake();
@@ -561,6 +587,8 @@ private:
     void gather(Entity& e);
     void bringHome(Entity& e);
     void construct(Entity& e);
+    void dismantle(Entity& e, Entity& b);
+    void reclaim(Entity& b, Id by);
     void fight(Entity& e);
     void plunder(Entity& e, Entity& store);
     std::optional<Res> prize(const Entity& thief, const Entity& store) const;
@@ -577,6 +605,7 @@ private:
     void separate();
     void idle(Entity& e);
     void assign(Entity& e, const Entity& target);
+    bool beyond(const Entity& e, const Entity& t) const;            // what children are kept away from
     Entity* nearestResource(const Entity& e, Type like, Vec2 around, int radius);
     Entity* nearestDropoff(const Entity& e, Res r);
     Entity* nearestFoe(const Entity& e, Fixed radius);
@@ -767,12 +796,14 @@ public:
     const Memory& memory() const { return m_; }
     void remember(const Memory& m) { m_ = m; }
     bool mingles = true;                                            // sends the unmarried to the meeting
+    bool fresh = false;                                             // has been away: goes through everything once, also what it otherwise thinks of now and then
 
 private:
     uint8_t me_;
     bool warlike_, generous_;                                       // the generous make the first step
     int roaming_;                                                   // 1: goes north once it is ready for it, 2: after every winter, ready or not
     Memory m_;
+    bool due(const World& w, uint32_t ticks) const { return fresh || w.now() % ticks < 20; }       // time to think of it again?
     void settle(World& w);
     void give(World& w, const Entity& hearth);
     void mingle(World& w);

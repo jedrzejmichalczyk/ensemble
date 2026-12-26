@@ -36,6 +36,53 @@ void World::label(std::vector<uint16_t>& region, Gait as) const {
     }
 }
 
+// Houses set close together leave a yard between them, and one more may close it. Whoever stands in there then stands there until the tribe moves on.
+bool World::shutsIn(int p, Type building, Tile corner) const {
+    if (isBarrier(building) || isEarthwork(building) || building == Type::Level) return false;      // one gets over these
+    constexpr size_t kYard = 150;                                   // tiles; whatever is larger has room enough to live in
+    const Gait as = peopleOf(p);
+    const int n = def(building).footprint;
+    const auto under = [&](Tile t) { return t.x >= corner.x && t.y >= corner.y && t.x < corner.x + n && t.y < corner.y + n; };
+    const auto label = [&](Tile t) { return region_[static_cast<size_t>(as)][static_cast<size_t>(Map::idx(t))]; };
+    std::vector<std::vector<int>> yards;
+    std::vector<int> open;                                          // one tile of each piece of ground that stays open
+    std::vector<int> known;
+    for (int y = -1; y <= n; ++y)
+        for (int x = -1; x <= n; ++x) {
+            const Tile t{corner.x + x, corner.y + y};
+            if ((x < 0 || x == n) == (y < 0 || y == n) || !passable(t, as) || std::find(known.begin(), known.end(), Map::idx(t)) != known.end()) continue;
+            std::vector<int> piece{Map::idx(t)};
+            for (size_t i = 0; i < piece.size() && piece.size() <= kYard; ++i)
+                for (const Tile d : {Tile{1, 0}, Tile{-1, 0}, Tile{0, 1}, Tile{0, -1}}) {
+                    const Tile next{piece[i] % Map::N + d.x, piece[i] / Map::N + d.y};
+                    if (!passable(next, as) || under(next) || std::find(piece.begin(), piece.end(), Map::idx(next)) != piece.end()) continue;
+                    piece.push_back(Map::idx(next));
+                }
+            known.insert(known.end(), piece.begin(), piece.end());
+            if (piece.size() > kYard) open.push_back(piece[0]);
+            else yards.push_back(std::move(piece));
+        }
+    for (const std::vector<int>& yard : yards) {
+        const uint16_t was = label({yard[0] % Map::N, yard[0] / Map::N});
+        if (std::none_of(open.begin(), open.end(), [&](int i) { return label({i % Map::N, i / Map::N}) == was; })) continue;        // it was shut before
+        const auto in = [&](Tile t) { return Map::inside(t) && std::find(yard.begin(), yard.end(), Map::idx(t)) != yard.end(); };
+        for (const uint16_t s : actors_) {
+            const Entity& e = ents_[s];
+            if (e.owner != p) continue;
+            if (isHuman(e.type) && in(tileOf(e.pos))) return true;
+            if (!isBuilding(e.type) || isBarrier(e.type)) continue;
+            bool inside = false, outside = false;                   // from where one gets to it
+            const Tile c = cornerFor(e.type, e.pos);
+            const int m = def(e.type).footprint;
+            for (int y = -1; y <= m; ++y)
+                for (int x = -1; x <= m; ++x)
+                    if (const Tile t{c.x + x, c.y + y}; passable(t, as) && !under(t)) (in(t) ? inside : outside) = true;
+            if (inside && !outside) return true;
+        }
+    }
+    return false;
+}
+
 // The open country is by far the largest piece of ground that hangs together.
 bool World::vast(Tile t, Gait as) const {
     const std::vector<uint16_t>& of = region_[static_cast<size_t>(as)];
@@ -317,6 +364,11 @@ void World::separate() {
         // Nobody is squeezed through the gap where two trees touch: there may be no way back.
         if (walkable(b) && (a.x == b.x || a.y == b.y || (walkable({a.x, b.y}) && walkable({b.x, a.y})))) e.pos = p;
     };
+    // Two at work beside a bush are a wall, and whoever came between them leaned there for ever. Their own people squeeze past: aside as far as there is room, and hardly pushed back.
+    auto squeeze = [](const Entity& e, const Entity& busy, Vec2 by) {
+        const Fixed back = dot(by, e.facing);
+        return e.owner == busy.owner && isHuman(e.type) && isHuman(busy.type) && e.step < e.path.size() && back < 0 ? by - e.facing * (back * 0.75_fx) : by;
+    };
     for (uint16_t i : actors_) {
         Entity& a = ents_[i];
         if (!isMobile(a.type) || a.within) continue;
@@ -343,8 +395,8 @@ void World::separate() {
                         nudge(a, aside);
                         nudge(b, aside * -1);
                     }
-                    if (wa <= wb) nudge(a, dir * -push);
-                    if (wb <= wa) nudge(b, dir * push);
+                    if (wa <= wb) nudge(a, wa < wb ? squeeze(a, b, dir * -push) : dir * -push);
+                    if (wb <= wa) nudge(b, wb < wa ? squeeze(b, a, dir * push) : dir * push);
                 }
     }
 }

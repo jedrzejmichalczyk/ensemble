@@ -62,6 +62,10 @@ enum class M : int {
     EarthHouse,     // 3x3, a low roof of turf over a sunken floor, ~1.0 tall
     FenceA, FenceB, PalisadeA, PalisadeB,   // half a tile of it along +Z, from the origin to z=0.5
     Gate, GateDoor, // 1x1 in a wall along Z; its door hangs at the origin and reaches 0.66 along +Z
+    // --- where the tribes meet, see landmarks.cpp
+    TallStone,      // a menhir ~4.4 tall between smaller ones, hands all over it
+    OldTree,        // ~5.5 tall and as wide, gifts in its branches
+    SpringRock, SpringWater,    // a split crag ~3.4 tall; what falls out of it, and the pool before it
     // --- for tableaux only, see props.cpp
     DomeFrame,      // a shelter begun: hoops of bent saplings, withies and the first skins; 2.4 wide, 1.7 tall
     BareTreeA, BareTreeB,       // ~5 tall, leafless, leaning with the wind
@@ -85,5 +89,6 @@ void sculptNature(Models& m);
 void sculptCamp(Models& m);
 void sculptWorks(Models& m);
 void sculptProps(Models& m);
+void sculptLandmarks(Models& m);
 
 }  // namespace game

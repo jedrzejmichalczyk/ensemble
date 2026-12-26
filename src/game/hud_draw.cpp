@@ -1,6 +1,8 @@
 // Everything the interface paints, and where it can be clicked.
 #include <cmath>
+#include <optional>
 #include "game/hud_state.h"
+#include "game/words.h"
 
 namespace game {
 namespace {
@@ -67,6 +69,7 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Build:
             if (!t) return "Building";
             if (t->type == Type::Cave) return "Moving into the cave";
+            if (t->undone) return (t->type == Type::Campfire ? walking ? "Off to put out the " : "Putting out the " : walking ? "Off to take down the " : "Taking down the ") + lower(def(t->type).name);
             if (!t->built() && (t->type == Type::Level || t->progress < 0)) return walking ? "Off to level the ground" : "Levelling the ground";
             return std::string(t->built() ? "Mending the " : isDug(t->type) ? "Digging the " : "Building the ") + lower(def(t->type).name);
         case Task::Attack: return t && isAnimal(t->type) ? "Hunting a " + lower(def(t->type).name) : t && isBuilding(t->type) ? (e.work == Work::Swing ? "Plundering their stores" : "Tearing down the " + lower(def(t->type).name)) : "Fighting";
@@ -74,7 +77,7 @@ std::string doing(const World& w, const Entity& e) {
         case Task::Bury: return t && t->rite == Rite::Carried ? "Carrying " + std::string(kNames[t->name]) + " to the grave" : t && t->rite == Rite::Open ? "Digging a grave for " + std::string(kNames[t->name]) : "Going to fetch the dead";
         case Task::Mourn: return "Standing by the grave";
         case Task::Beads: return walking ? "Off to string beads" : "Stringing beads";
-        case Task::Meet: return e.path.empty() ? "At the fire between the camps, looking around" : "On the way to the meeting";
+        case Task::Meet: return e.path.empty() ? "At " + placeOf(w) + ", looking around" : "On the way to the meeting";
         case Task::Visit: return walking ? "Carrying a gift to the neighbours" : "Handing over the gift";
         case Task::Paint: return walking ? "Carrying ochre to the wall" : "Painting what has happened";
         case Task::Supper: return w.player(e.owner).teller == e.id ? "Telling a story" : w.player(e.owner).tale >= 0 ? "Listening" : e.path.empty() ? "Eating with the others" : "Coming to the evening meal";
@@ -167,9 +170,9 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
     drawTribe(ui, w);
     drawSelection(ui, w);
     drawMinimap(ui, w, cam);
+    if (st.wayMenu) drawWay(ui, w);                                 // what the buttons say comes on top of it
     drawCommands(ui, w);
-    if (st.wayMenu) drawWay(ui, w);
-    else drawMessages(ui, w);
+    if (!st.wayMenu) drawMessages(ui, w);
     if (st.keys && !st.modal()) {  // the ring that points
         const vec2 mid = cam.screen * 0.5f;
         const vec4 color = attackMove_ ? kRed : view_.hovered ? kOchre : kBone;
@@ -521,6 +524,17 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         return;
     }
     title(d.name);
+    if (isLandmark(e->type)) {
+        line(d.blurb, kDim);
+        const int next = w.nextMeeting(), days = next - w.day();
+        if (w.meeting().on) line("The fire burns: both tribes are here today.", kOchre);
+        else if (next) line(days == 0 ? "Today both tribes meet here." : days == 1 ? "Tomorrow both tribes meet here." : std::string("The next meeting is in ") + (days == 2 ? "two" : "three") + " days, " + (next % 6 ? "in autumn." : "in the thaw."), kOchre);
+        else line("Nobody is left who would come here to meet us.", kDim);
+        std::vector<Id> going = w.meeting().on ? w.meeting().guests : w.meeting().going;
+        std::erase_if(going, [&](Id id) { const Entity* p = w.find(id); return !p || p->owner != me_; });
+        if (!going.empty() && (w.meeting().on || days < 2)) line((w.meeting().on ? "Of ours: " : "They will go: ") + namesOf(w, going) + ".", kMoss);
+        return;
+    }
     if (e->type == Type::Boulder) {
         line("Right click it with grown people: they heave it over the edge.", kOchre);
         line("Many hands are quicker. It asks nobody whose side they are on.", kDim);
@@ -535,6 +549,14 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         if (!mine) {
             line("Another tribe's", kDim);
             if (e->type == Type::Hearth) line(mood(w, me_), w.player(3 - me_).regard < 0 ? kRed : kMoss);
+            return;
+        }
+        if (e->undone) {
+            const int done = 100 - std::max(e->progress, 0) * 100 / std::max(e->stood, 1);
+            meter(e->type == Type::Campfire ? "Put out" : "Taken down", static_cast<float>(done) / 100, kOchre, std::to_string(done) + "%");
+            const Cost good = w.salvage(*e);
+            if (const std::string back = backAs(good.wood, good.stone, good.parts); !back.empty()) line("Comes back: " + back + ".", kMoss);
+            line("Right click it with gatherers to help.", kDim);
             return;
         }
         if (!e->built()) {
@@ -665,17 +687,20 @@ void Hud::drawCommands(Ui& ui, const World& w) {
     const Tech first = hover->place != Type::None ? w.needs(hover->place) : hover->command.kind == Command::Research ? def(hover->command.tech).needs : Tech::Count;
     const std::string why = hover->state == Deny::Know && first != Tech::Count ? std::string("First learn: ") + def(first).name : hover->progress >= 0 ? "Already being worked out" : hover->state == Deny::Cost ? "" : reason(hover->state, pl, hover->cost);
     // Wrap once off screen to learn the height, then paint the panel and the text on it.
-    int lines = 1;
-    float used = 0;
-    for (size_t i = 0; i < hover->body.size();) {
-        size_t end = hover->body.find(' ', i);
-        if (end == std::string::npos) end = hover->body.size();
-        const float word = ui.textWidth(hover->body.substr(i, end - i + 1), px);
-        if (used + word > width - 28 * s && used > 0) { ++lines; used = 0; }
-        used += word;
-        i = end + 1;
-    }
-    const float height = (60 + (costs ? 32 : 0) + (why.empty() ? 0 : 26)) * s + static_cast<float>(lines) * px * 1.1f;
+    const auto linesOf = [&](const std::string& text) {
+        int lines = 1;
+        float used = 0;
+        for (size_t i = 0; i < text.size();) {
+            size_t end = text.find(' ', i);
+            if (end == std::string::npos) end = text.size();
+            const float word = ui.textWidth(text.substr(i, end - i + 1), px);
+            if (used + word > width - 28 * s && used > 0) { ++lines; used = 0; }
+            used += word;
+            i = end + 1;
+        }
+        return static_cast<float>(lines) * px * 1.1f;
+    };
+    const float height = (60 + (costs ? 32 : 0) + (why.empty() ? 0 : 4)) * s + linesOf(hover->body) + (why.empty() ? 0 : linesOf(why));
     const vec2 at(std::min(st.screen.x - width - 8 * s, hover->pos.x), st.screen.y - 258 * s - height);
     ui.slab(at, {width, height});
     write(ui, hover->title, at + vec2(14, 34) * s, 28 * s, kBone, Font::Title);
@@ -699,7 +724,7 @@ void Hud::drawCommands(Ui& ui, const World& w) {
         if (isLine(hover->place)) write(ui, "for every step", {x, y + 8 * s}, px, kDim);
         y += 34 * s;
     }
-    if (!why.empty()) write(ui, why, {at.x + 14 * s, y}, px, kRed);
+    if (!why.empty()) paragraph(ui, why, {at.x + 14 * s, y}, width - 28 * s, px, kRed);
 }
 
 void Hud::drawMinimap(Ui& ui, const World& w, const Camera& cam) {
@@ -722,6 +747,12 @@ void Hud::drawMinimap(Ui& ui, const World& w, const Camera& cam) {
     // Thieves: the store they were at, and every one of them in sight who carries something of ours.
     auto spot = [&](vec2 p) { return c + vec2((p.x - p.y) / n * half, ((p.x + p.y) / n - 1) * half / 2); };
     const float pulse = 0.5f + 0.5f * std::sin(st.time * 7);
+    if (const Entity* mark = w.find(w.meeting().mark)) {        // where the tribes meet; on the day before and on the day itself it calls
+        const float r = (w.soonMeeting() ? 13 + 3 * pulse : 11) * s;
+        const vec2 p = spot(flat(mark->pos));
+        ui.glyph(engine::GlHand, p - r - 1.5f * s, vec2(2 * r + 3 * s).x, {0.05f, 0.03f, 0.02f, 0.9f});
+        ui.glyph(engine::GlHand, p - r, 2 * r, w.soonMeeting() ? glm::mix(kOchre, kBone, pulse) : kBone);
+    }
     if (robbedLately(w)) {
         const float r = (9 + 9 * pulse) * s;
         ui.frame(spot(st.robbedAt) - r, vec2(2 * r), kRed, std::max(2.0f, 3 * s));
@@ -767,6 +798,7 @@ void Hud::drawWay(Ui& ui, const World& w) {
     const int left = 3 - w.day() % 6;                               // days until the winter, once we are there
     const std::string time = left > 1 ? "If we go now, we have " + std::string(left == 3 ? "three days" : "two days") + " for roofs and wood before the winter." : "If we go now, winter comes the day after we arrive. Better go in spring.";
     const std::string age = old * 3 <= all ? "" : " " + std::to_string(old) + " of our " + std::to_string(all) + " are old: who will hunt next year?";
+    paragraph(ui, whatFits(w, me_), {at.x + 94 * s, at.y + size.y - 80 * s}, 680 * s, 20 * s, kBone);
     write(ui, time + age, {at.x + 94 * s, at.y + size.y - 24 * s}, 22 * s, left > 1 && age.empty() ? kMoss : kOchre);
 }
 
@@ -789,16 +821,16 @@ void Hud::drawMessages(Ui& ui, const World& w) {
     }
 
     if (w.now() < 60 * kTicksPerSecond) {
-        float hy = st.screen.y - 270 * s;
-        auto hint = [&](bool known, const char* text) {
-            if (known) return;
-            centred(ui, text, {st.screen.x / 2, hy}, 26 * s, {kBone.r, kBone.g, kBone.b, 0.85f});
-            hy -= 32 * s;
-        };
-        hint(st.knowsBuild, "With gatherers chosen, press B to build");
-        hint(st.knowsOrder, st.keys ? "N points to food, wood and flint in turn. Return sends them there" : "Right click berries, cattails, trees or fish to gather");
-        hint(st.knowsSelect, st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
-        if (!st.knowsOrder) hint(false, "Press / to see all the keys. You can play without a mouse");
+        std::vector<const char*> hints;                             // the first words anybody reads here
+        if (!st.knowsOrder) hints.push_back("Press / to see all the keys. You can play without a mouse");
+        if (!st.knowsSelect) hints.push_back(st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
+        if (!st.knowsOrder) hints.push_back(st.keys ? "N points to food, wood and flint in turn. Return sends them there" : "Right click berries, cattails, trees or fish to gather");
+        if (!st.knowsBuild) hints.push_back("With gatherers chosen, press B to build");
+        const float px = 26 * s, high = 32 * s, low = st.screen.y - 270 * s, top = low - high * static_cast<float>(hints.size()) + 2 * s;
+        float wide = 0;
+        for (const char* h : hints) wide = std::max(wide, ui.textWidth(h, px, Font::Body));
+        if (!hints.empty()) ui.rect({(st.screen.x - wide) / 2 - 20 * s, top - 6 * s}, {wide + 40 * s, low - top + 18 * s}, {0.07f, 0.05f, 0.03f, 0.6f});
+        for (size_t i = 0; i < hints.size(); ++i) centred(ui, hints[i], {st.screen.x / 2, low - high * static_cast<float>(hints.size() - 1 - i)}, px, kBone);
     }
     if (const Ghost& g = view_.ghost; g.type != Type::None) {       // what is drawn: how much of it, and what it takes
         const int n = static_cast<int>(std::count(g.fits.begin(), g.fits.end(), true));
@@ -916,10 +948,13 @@ void Hud::drawKin(Ui& ui, const World& w) {
         std::vector<int>& line = lines[static_cast<size_t>(r - top)];
         for (int i = 0; i < n; ++i) if (row[static_cast<size_t>(i)] == r) line.push_back(i);
         const auto place = [&](int i) {         // under the parents, or beside whoever has some
-            const Life& l = of(i);
-            const int one = l.mother >= 0 ? l.mother : l.father, two = l.father >= 0 ? l.father : l.mother;
-            if (one >= 0) return (across[static_cast<size_t>(one)] + across[static_cast<size_t>(two)]) / 2;
-            if (l.mate >= 0 && of(l.mate).mother >= 0) return (across[static_cast<size_t>(of(l.mate).mother)] + across[static_cast<size_t>(of(l.mate).father)]) / 2 + 0.1f;
+            const auto under = [&](const Life& l) -> std::optional<float> {     // of some only one parent is known
+                const int one = l.mother >= 0 ? l.mother : l.father, two = l.father >= 0 ? l.father : l.mother;
+                if (one < 0) return {};
+                return (across[static_cast<size_t>(one)] + across[static_cast<size_t>(two)]) / 2;
+            };
+            if (const auto own = under(of(i))) return *own;
+            if (of(i).mate >= 0) if (const auto theirs = under(of(of(i).mate))) return *theirs + 0.1f;
             return 500.0f;
         };
         std::stable_sort(line.begin(), line.end(), [&](int a, int b) { return place(a) < place(b); });
@@ -994,15 +1029,62 @@ void Hud::drawKin(Ui& ui, const World& w) {
     }
 }
 
-// The meeting: who goes there, and whether the two who have found each other may stay together, and with whom.
-void Hud::drawTalk(Ui& ui, const World& w) {
+// Who goes to the meeting: everybody who has nobody, each with what waits there for them.
+void Hud::drawGoers(Ui& ui, const World& w) {
     State& st = *state_;
     const float s = st.s;
+    const std::vector<Id> all = w.unmarried(me_);
+    std::erase_if(st.goers, [&](Id id) { return std::find(all.begin(), all.end(), id) == all.end(); });
+    const int n = static_cast<int>(all.size()), across = std::max(1, n <= 6 ? n : (n + 1) / 2), rows = n > 6 ? 2 : 1;
+    const float gap = 20 * s, face = std::min(116 * s, (980 * s - gap * static_cast<float>(across - 1)) / static_cast<float>(across)), high = face + 62 * s;
+    const vec2 size(1100 * s, 396 * s + high * static_cast<float>(rows)), at = (st.screen - size) * 0.5f;
+    const float mid = st.screen.x / 2, wide = size.x - 120 * s, x = at.x + 60 * s;
+    ui.slab(at, size);
+    ui.glyph(engine::GlHand, {mid - 40 * s, at.y + 18 * s}, 80 * s, kOchre);
+    centred(ui, "The meeting", {mid, at.y + 146 * s}, 50 * s, kOchre, Font::Title);
+    const int next = w.meeting().on ? w.day() : w.nextMeeting();
+    float y = paragraph(ui, (next == w.day() ? "Today" : "Tomorrow") + std::string(" both tribes sit at one fire at ") + placeOf(w) + ", as they always have in the thaw and in autumn. Close relatives do not marry, so in time everybody needs somebody from the other fire. Whoever goes is away until the evening.",
+                        {x, at.y + 192 * s}, wide, 24 * s, kBone) + 14 * s;
+    for (int i = 0; i < n; ++i) {
+        const Entity& e = *w.find(all[static_cast<size_t>(i)]);
+        const int row = i / across, here = std::min(across, n - row * across);
+        const vec2 p(mid - (face * static_cast<float>(here) + gap * static_cast<float>(here - 1)) / 2 + static_cast<float>(i - row * across) * (face + gap), y + static_cast<float>(row) * high);
+        const bool goes = std::find(st.goers.begin(), st.goers.end(), e.id) != st.goers.end();
+        const vec2 box(face, face + 48 * s);
+        st.choices.push_back({p, box, Act::Goer, e.id.v});
+        const bool over = st.keys ? st.choices.size() - 1 == st.focus : st.mouseInside && Region{p, box}.has(mouse_);
+        if (over || goes) ui.rect(p - 5 * s, vec2(face + 10 * s), over ? kBone : kOchre, 16 * s);
+        if (!drawFace(ui, w, e, p, face)) { ui.rect(p, vec2(face), {0.10f, 0.075f, 0.055f, 1}, 14 * s); ui.glyph(glyphOf(w, e), p + face * 0.1f, face * 0.8f, kBone); }
+        if (!goes) ui.rect(p, vec2(face), {0.03f, 0.02f, 0.015f, 0.62f}, 14 * s);
+        if (e.type == Type::Hunter) ui.glyph(engine::GlHunter, p + vec2(face - 34 * s, face - 34 * s), 32 * s, goes ? kBone : kDim);
+        const std::string hope = !w.player(me_).met ? "who knows?" : w.suits(e) ? std::to_string(w.suits(e)) + " might suit" : "nobody suits";
+        centred(ui, kNames[e.name], {p.x + face / 2, p.y + face + 25 * s}, 23 * s, goes ? kBone : kDim, Font::Title);
+        centred(ui, hope, {p.x + face / 2, p.y + face + 45 * s}, 18 * s, goes && w.suits(e) ? kMoss : kDim);
+        st.regions.push_back({p, box, Act::Goer, e.id.v});
+    }
+    const auto choice = [&](const std::string& label, float centre, Act act, uint32_t arg, bool can) {
+        const vec2 b = vec2(420, 60) * s, p(centre - b.x / 2, at.y + size.y - 92 * s);
+        if (can) st.choices.push_back({p, b, act, arg});
+        const bool over = can && (st.keys ? st.choices.size() - 1 == st.focus : st.mouseInside && Region{p, b}.has(mouse_));
+        ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
+        ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
+        centred(ui, label, {centre, p.y + 40 * s}, 27 * s, can ? kBone : kDim, Font::Title);
+        if (can) st.regions.push_back({p, b, act, arg});
+    };
+    const size_t go = st.goers.size();
+    choice(go == 0 ? "Click whoever may go" : go < 3 ? "Let " + namesOf(w, st.goers) + " go" : go == all.size() ? "Let them all go" : "Let these " + std::to_string(go) + " go", mid - 225 * s, Act::ToMeet, 0, go > 0);
+    choice("Nobody this time", mid + 225 * s, Act::ToMeet, 1, true);
+}
+
+// The meeting: whether the two who have found each other may stay together, and with whom.
+void Hud::drawTalk(Ui& ui, const World& w) {
+    State& st = *state_;
+    if (st.talk == State::Talk::Invited) { drawGoers(ui, w); return; }
+    const float s = st.s;
     const Meeting& m = w.meeting();
-    const bool asked = st.talk == State::Talk::Asked;
     const Entity *ours = w.find(m.one), *theirs = w.find(m.two);
-    if (asked && (!ours || !theirs)) return;
-    const vec2 size = vec2(900, asked ? 580 : 470) * s, at = (st.screen - size) * 0.5f;
+    if (!ours || !theirs) return;
+    const vec2 size = vec2(900, 580) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2, wide = size.x - 120 * s, x = at.x + 60 * s;
     ui.slab(at, size);
     auto choice = [&](const std::string& label, vec2 centre, float width, Act act, uint32_t arg, bool can = true) {
@@ -1014,18 +1096,6 @@ void Hud::drawTalk(Ui& ui, const World& w) {
         centred(ui, label, {centre.x, p.y + 40 * s}, 27 * s, can ? kBone : kDim, Font::Title);
         st.regions.push_back({p, b, act, arg});
     };
-    if (!asked) {
-        ui.glyph(engine::GlFire, {mid - 45 * s, at.y + 16 * s}, 90 * s, kOchre);
-        centred(ui, "The meeting", {mid, at.y + 156 * s}, 52 * s, kOchre, Font::Title);
-        std::string who;
-        const std::vector<Id> all = w.unmarried(me_);
-        for (size_t i = 0; i < all.size() && i < 7; ++i) who += std::string(i ? i + 1 == std::min(all.size(), size_t{7}) ? " and " : ", " : "") + kNames[w.find(all[i])->name];
-        float y = paragraph(ui, "In spring and in autumn people sit together at a fire between the camps. The neighbours are on their way.", {x, at.y + 206 * s}, wide, 25 * s, kBone) + 10 * s;
-        paragraph(ui, who + (all.size() == 1 ? " has" : " have") + " no partner. Close relatives do not marry, so in time everybody needs somebody from another fire. Whoever goes is away until the evening.", {x, y}, wide, 25 * s, kBone);
-        choice(all.size() == 1 ? "Let " + who + " go" : "Let them go", {mid - 170 * s, at.y + size.y - 82 * s}, 320, Act::ToMeet, 0);
-        choice("Not this time", {mid + 170 * s, at.y + size.y - 82 * s}, 320, Act::Continue, 0);
-        return;
-    }
     const std::string a = kNames[ours->name], b = kNames[theirs->name];
     const float face = 150 * s;
     for (const auto& [e, left] : {std::pair{ours, true}, std::pair{theirs, false}}) {
@@ -1037,7 +1107,7 @@ void Hud::drawTalk(Ui& ui, const World& w) {
     const std::string kin = farewell(us, ours->life);
     float y = paragraph(ui, "They want to live together. " + a + (kin.empty() ? "" : ", " + kin + ",") + " is ours" + (ours->type == Type::Hunter ? " and a hunter" : "") + ". " + b + " is from the neighbours" + (theirs->type == Type::Hunter ? " and a hunter" : "") + ".", {x, at.y + 282 * s}, wide, 25 * s, kBone) + 8 * s;
     const bool come = w.canWed(m.two) == Deny::None, go = w.canWed(m.one) == Deny::None;
-    const std::string turn = !come ? reason(w.canWed(m.two), us, {}) : !go ? "We are too few to spare anybody." : us.took < 0 ? "Last time one of ours went to them." : "One tribe wins a pair of hands, the other loses one. Next time it is the other way round.";
+    const std::string turn = !come ? whyNotWed(w, m.two, me_) : !go ? whyNotWed(w, m.one, me_) : us.took < 0 ? "Last time one of ours went to them." : "One tribe wins a pair of hands, the other loses one. Next time it is the other way round.";
     y = paragraph(ui, turn + " As long as somebody lives over there who belongs to us, nobody comes from there to steal.", {x, y}, wide, 25 * s, kDim);
     const float low = at.y + size.y - 144 * s;
     choice(b + " comes to us", {mid - 200 * s, low}, 380, Act::Wed, 1, come);
@@ -1182,22 +1252,14 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         ui.glyph(engine::GlFire, {mid - 50 * s, at.y + 18 * s}, 100 * s, kOchre);
         centred(ui, "Keep the fire burning", {mid, at.y + 168 * s}, 52 * s, kOchre, Font::Title);
         float y = at.y + 218 * s;
-        for (const std::string& line : {std::string(w.gentle() ? "Winter comes on the fourth day and stays for two. Lay in wood and food that keeps. While the fire burns, your people live."
-                                                               : "Winter comes on the fourth day and stays for two. It eats wood by the armful, so begin in summer. While the fire burns, your people live."),
-                                        std::string("Whoever dies is gone, and somebody will miss them. The young need a partner from the other fire in this valley: the neighbours can be family, friends or enemies."),
-                                        std::string("There are two ways to win. Go north after a winter, from land to land, until you see the sun come back at the end of the world. Or stay, and be the last fire in the valley."),
-                                        std::string("Many tribes die in their first winter. The last mornings are kept, so you can go back to one of them.")})
+        for (const std::string& line : eldersSay(w))
             y = paragraph(ui, line, {at.x + 50 * s, y}, size.x - 100 * s, 25 * s, kBone) + 14 * s;
         button("To the fire", mid, Act::Continue);
     } else if (st.elders) {
         ui.glyph(engine::GlFire, {mid - 50 * s, at.y + 18 * s}, 100 * s, kOchre);
         centred(ui, "This land is dying", {mid, at.y + 168 * s}, 52 * s, kOchre, Font::Title);
         float y = at.y + 218 * s;
-        const std::string to = bearing(sim::center(w.map().start[1]), sim::center(w.map().start[2]));
-        for (const std::string& line : {"The deer are gone and the bushes are nearly bare. Winter is two days off. The elders speak of a good land to the " + to + ", beyond the mountains.",
-                                        std::string("One way goes over the high pass. It is short, but nothing burns up there and nothing grows, and in the afternoon the storms come. Sleep below it. Leave at first light."),
-                                        std::string("The other goes through the gorge by the water. It is warmer and longer, and others live there: wolves, bears, lions."),
-                                        std::string("Click the hearth to pack up when you are ready. Take what you can carry. Everybody must arrive.")})
+        for (const std::string& line : eldersSay(w))
             y = paragraph(ui, line, {at.x + 50 * s, y}, size.x - 100 * s, 25 * s, kBone) + 14 * s;
         button("We go", mid, Act::Continue);
     } else if (st.toolAge) {

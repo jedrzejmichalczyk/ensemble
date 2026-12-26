@@ -1,5 +1,8 @@
 # Playtesting without a mouse
 
+There are two ways to learn something about the game before people play it, and [the laboratory](../lab/README.md) does both. Programs play hundreds of matches, and it says what follows from them: whether the game keeps
+[its promises](BALANCE.md). Agents play one match as somebody in particular, and it puts what they say beside what really happened. Both use the game in text, which is what this page begins with.
+
 `playtest` is the real game in text: the same rules, the same rival, the same fog of war. Each call loads a saved
 game, carries out orders, lets time pass and saves again, so an agent (or a patient person) can play a whole match
 from a shell and say what it was like.
@@ -17,11 +20,12 @@ atlas crossing 3 land.png                      a whole land in one picture, with
 ```
 
 `playtest --help` lists every order. `wait` stops early when something bad happens, so a player can react.
-Everything typed is kept in `game.sav.log`.
+Everything typed, and everything answered, is kept in `game.sav.log`. The match itself is recorded in `game.sav.match`: `playtest facts game.sav.match` tells what happened in numbers, and does the same with `last.match` of the real game.
+A program can play over a pipe with `playtest serve`; `lab/ensemble.py` does it from Python.
 
 ## What a playtest should tell us
 
-Play as a newcomer who has read only the README, never the source. Then report:
+`lab.py arena` lays a table for an agent: the game, what this player may know, who they are, and what to answer. It asks for:
 
 1. **Story.** What happened, day by day, with numbers. Who died, of what, and whether it could have been prevented.
 2. **Decisions.** When was there a real choice? When was there nothing to do but wait?
@@ -29,6 +33,118 @@ Play as a newcomer who has read only the README, never the source. Then report:
 4. **Rules nobody told you.** What had to be guessed?
 5. **Bugs.** With the save, the order and the expected result.
 6. **The three changes** that would improve the game most.
+
+### What the first two said
+
+December 2026, valley 7, hard winter, six days. The *newcomer* knew only what the game says at the beginning, the *planner* had read the handbook. Both brought everybody through the winter and lost only Horn, who died of old age. Two matches prove
+nothing about the balance. But both players tripped over the same things. What they said about faults has been looked up in the recordings and in the rules.
+
+Mended since:
+
+- A falling tree took 390 of the hearth's 700 without a word, and later broke a stockpile. Neither player ever learned what it was. Now both screens say so.
+- A shoal nine steps from the camp lay behind trees. Three times somebody was sent there and came back with "no more fish nearby"; the player even learned to make hooks for it. In 31 of 200 valleys a shoal near the camp is cut off like that. Now they say that they cannot get there.
+- "Campfires are cheap", said the handbook. One campfire raised the wood for a winter day from 642 to 936. Handbook and button now say what it eats.
+- The text version did not say who is old, which the screen does. It called people at the meeting fire "threatening", and said that a winter day burns 0 wood whenever no time had passed.
+
+To be decided, for these are questions of rules:
+
+- **A campfire cannot be put out.** Both wanted to, before the winter. The planner sent somebody to tear it down.
+- **Winter nights are spent sending the same people back to the trees** every half minute, because they sit down at the fire by themselves. The newcomer counted two waits of two minutes like that, and named it as one of two things that would keep them from playing again.
+- **Rest is for wounds, not for the cold.** The planner sent seven freezing people to rest, and after 16 seconds they were at the trees again, colder than before: by day, whoever is not hurt or ill gets up at once. The button says "until healed", so it keeps its word, but
+  nobody expects it. It is not enough to let them lie until they are warm, or a tribe whose hearth is out would stay in bed and freeze instead of fetching wood.
+- **Going north comes as a shock**: no word about how little people can carry before it is too late. All the food and two thirds of the wood were gone.
+
+What stayed with both, without having been asked for it, was Horn's last evening, with everybody at the fire. "It is the best moment of the game and the only loss."
+
+### What the next three said
+
+The same month, valley 11, on the same game. The *impatient* looked up seldom, the *keeper* played for the people, the *sceptic* looked for holes. All three had eleven people alive at the end. Two lost only old Tavi, to age; the sceptic lost nobody.
+How clear the game was: 3, 4 and 4 of 5. Whether they would play again: 7, 8 and 7 of 10. What has been mended since stands [further down](#mended-after-these-five).
+
+**One thing all five players ran into: the winter nights.** An order keeps people up for 45 seconds. Whoever gives it again and again has a second working day, and has to click all night for it. The sceptic called it the trick that carried the whole game. So it became a strategy
+and was played in 24 valleys, seven days, against the same player who lets them sleep (all differences beyond chance unless it says otherwise):
+
+| | simple player sleeps | works at night | strong player sleeps | works at night |
+|---|---|---|---|---|
+| wood when the winter comes, % of what it needs | 17 | 53 | 12 | 31 |
+| times a fire went out | 6.2 | 0 | 7.2 | 0.5 |
+| times somebody was brought down | 15.7 | 2.9 | 6.9 | 4.5 (cannot tell) |
+| people at the end | 10.8 | 10.2 (cannot tell) | 12.0 | 11.8 (cannot tell) |
+
+It does not save more people, but it makes the winter tame, and it is the dullest part of the game. The rule rewards what nobody enjoys.
+
+**The other trick does not hold.** The sceptic robbed the neighbours in the middle of the winter, brought home 716 goods in two raids, and called one of them worth more than three days of berries. The neighbours do have at most one spear among some fourteen people until day 7, in all of 24
+valleys. But when a program does the same, it sets off in 21 of 24 valleys and brings something home in 4 (374 at best); 18 people die by the spear, and a tribe loses 3.5 people instead of 0.9 (1.8 if the hunters are only trained and stay at home). A person who picks the moment will do better than
+the program. It is a gamble all the same, not a hole. One match could not show that.
+
+Faults that were looked up and are real. They can be mended without touching the rules:
+
+- A second *call to the fire* takes the first one back. The button on the screen says so by its name, the text version said "ok: call" both times. It cost the keeper Tavi's last evening.
+- Asked whether two people may live together, one can be offered three answers of which only "no" is open. The screen greys the others out, the text version does not.
+- Told to do what a child cannot do, a child does nothing, and nobody says so.
+- The text version does not say who goes to learn hunting or carries a gift (once it was the oldest, 69 steps through the snow), when a beast in sight has died, or that the first hearth in the north costs only what one has. It says the neighbours are known on day 4; it is day 3.
+- When the hearth of the neighbours falls, nobody says a word. They live on without it, so the game is not won, but it looks like a fault.
+- The handbook: a bear in its cave has to be killed also when it sleeps; fewer than ten people are spared only if they are also the smaller tribe; after a raid some do come to the meeting, if they have many young people without a partner.
+
+Questions of rules, besides those above:
+
+- Going north: the impatient was as surprised as the newcomer. The three children the sceptic had paid for were never born; the food is given back, but then there is more of it than they can carry.
+- Those who carry something and are told to do something else drop it, and it is gone.
+- A gift is welcome even while one's own people tear down the hearth of those who get it.
+- Children gather from the hour they are born, at half the speed. To the sceptic that made a child "a trade, not a commitment"; the aim says "a commitment, not a production line". Not measured yet.
+- *Meet* sends everybody who has nobody. One cannot choose, and never hears what became of the one who was not allowed to stay.
+
+Where the players were wrong: loaded thieves *are* slower, by 15 in 100. The lost sleep in summer was no trick, for in the short nights people work on by themselves.
+
+### The first who played on
+
+Valley 23, twelve days, on the same game: a *planner* with the handbook and a *newcomer* without. Nobody had played beyond day 7 before. The planner ended with 30 people in the valley, the newcomer with 22 in the last trees, 66 degrees north. Each lost only old Esk. Clear: 4 and 3 of 5;
+again: 7 of 10 from both. Both had been started by an agent whose notes mention the marriage meeting, so what they say about discovering it counts for less.
+
+**The second year is easier than the first.** The newcomer "never felt in danger" in the new land, the planner had more than enough from noon of day 10 on: 2071 wood where the first winter had begun with 549. More hands, coats and what is known all add up, and nothing grows against them.
+
+**People can be shut in.** The newcomer's lodge closed the last way out for two people on the morning of day 10, and nobody noticed. After the knapping floor there were four in the afternoon, and seven a day later, until the tribe went north. Nothing checked for it, and nothing that stands can be taken down.
+Where the computer builds it does not happen (24 valleys, nine days, both camps), because it leaves gaps.
+
+**Meetings come to nothing, and nobody says why.** Three of the seven in these two games. Played by the computer on both sides, 24 valleys, twelve days:
+
+| Day | 3 | 6 | 9 | 12 | together |
+|---|---|---|---|---|---|
+| meetings where nobody found anybody | 4 | 4 | 16 | 2 | 26 of 96 |
+
+In 11 of the 26 only daughters or only sons had come from both sides, in 7 one tribe had nobody to send. In the other 8 there were two who would have suited, but they never sat at the fire together: a beast had scared one of them off, or they had got stuck on the way (see below). Two small tribes are too few to find somebody every time, which is what larger gatherings were for. And the place is chosen anew each time: in 8 of 24 valleys it
+moves by more than ten tiles, once by 56. The autumn meeting, the ripe nuts and the herds all fall on the last morning before winter; four players name that among their hardest choices, and the sceptic called it the best in the game.
+
+**Going north is still decided blind.** Both newcomers and the impatient say so. 627 food became 310, 106 flint became 10. The price list says a hearth costs 300 wood and 100 flint, the first one there takes 60 wood; the newcomer stayed three hours to gather flint for it. And one arrives at 7:12 whenever
+one leaves, so leaving just after midnight costs a day.
+
+**Campfires that cannot be put out** cost the planner some 1,200 wood in the first winter. That is the third player who wanted to and could not.
+
+### Mended after these five
+
+Two faults that no player had named were found while looking up what they did say:
+
+- **People leaned against each other for ever.** Whoever works could not be moved, and pushed everybody else back. Two or three at work around a bush were a wall, and who came between them stood there until they gave up. In 24 valleys and six days somebody stood still for two seconds and more 1,386 times on the way to
+  work or home, and 120 times the way home was given up; now it is 254 and 26. It turned up because a guest never arrived at a meeting. Nobody lives better or worse for it that could be measured (24 valleys, nine days). Of the 96 meetings 24 instead of 26 come to nothing, 19 of them because too few had come.
+- **A tribe that the computer led north could freeze beside two hearths.** When a wolf called everybody away from the first one, it paid for a second, until there was no wood for either. Found because it became 2 of 12 when the walking changed; now it goes back to what it has begun, 0 of 36.
+
+And what they had named:
+
+- A building that would close the last way out for people or for a house is refused, on the screen it is drawn in red. Of the 64 building orders in four recorded games it would have refused two, both of the newcomer and both rightly.
+- A campfire can be moved. It costs nothing but the way, and the old one burns until the new one does. It still cannot be put out.
+- When a meeting ends with nobody, everybody reads why. When somebody sees the neighbours' hearth fall, it is told. Children who are told to do what they may not do say so. At thirty people nobody is told to build another hut any more.
+- Before going north, screen and text say how much can be carried, how much there is, when one arrives and what the first hearth takes. On the screen the page about the north also covered the reason why one cannot leave yet.
+- The text version tells a call from taking it back, which answers to a marriage are open and why, who goes to learn the spear or carries a gift, when a beast is dead, and which shoals nobody can get to. The nearest deer is now the nearest to the hunters, wood can be fetched from a place one names, and what it builds without being told where leaves a way round.
+- The handbook, in the three places where it was wrong.
+
+Not touched then, because these are questions of rules: work at night in winter, putting fires out and taking buildings down, what a new order does to a load, how easy the second year is, and the meeting itself. Two of them have been answered since:
+
+- **Fires can be put out and buildings taken down.** Three players had wanted to. It is work, a third of the time that building takes, and the material comes back: hides, bones and flint whole, wood by two thirds, and what a fire has not burnt. Tried with 2,160 orders at random (build, move, take down, stop, again) in six valleys: no wood was ever made
+  out of nothing. The first version could be cheated in three ways, all found by rereading: stopping just before the end and beginning anew, taking down a fire that was being moved, and taking down later what had been cheap on the march.
+- **The meeting has a place.** It was chosen anew each time; now every valley has one, with a landmark, marked on the map from the first day. On the morning of the day before both screens remind you and ask who goes, and the chosen set out by themselves. While measuring that, more than half of the chosen had found a partner at home on the very evening before.
+  Now those who are to go wait (12 of 12 valleys set out, before it was 4).
+
+Still open: night work, loads, the second year, and whether other groups should come to the meeting as well.
 
 ## What the crossing should be like
 
@@ -45,6 +161,9 @@ With 12 worlds each (December 2026):
 The aim was that careful groups arrive one time in three. How far a person falls short of the script has to be seen.
 
 ## What the winter should be like
+
+The tables of this section were measured before there was a laboratory, by a computer player that was asked for orders at fixed intervals. It looked at some things only at certain seconds of the clock, and an interval could hit or miss all of them. So the
+rows say less about the number of orders than they seem to. [What holds today](BALANCE.md) is measured without that mistake.
 
 In hard winters a fire eats three times the wood of a gentle one. Bots played the first seven days, some of them slower than any person (December 2026):
 

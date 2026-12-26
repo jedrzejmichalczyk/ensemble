@@ -27,7 +27,7 @@ int World::carryLimit(const Entity& e) const {
 
 Deny World::canQueue(int p, const Entity& at, Type unit, Tech tech) const {
     const Player& pl = player(p);
-    if (at.owner != p || !isBuilding(at.type) || !at.built() || at.queue.size() >= 5) return Deny::Busy;
+    if (at.owner != p || !isBuilding(at.type) || !at.built() || at.undone || at.queue.size() >= 5) return Deny::Busy;
     if (unit != Type::None) {
         if (unit == Type::Hunter && at.type == Type::Lodge) {
             if (!pl.canPay(def(unit).cost)) return Deny::Cost;
@@ -82,6 +82,21 @@ void World::apply(const Command& given) {
         }
 
     if (shy && people.empty()) { deny(Deny::Afraid); return; }
+    // Of those who were told, or of everybody if nobody was: the one who has the shortest way to some work with their hands. `way` below 0: cannot get there.
+    const auto nearestHand = [&](const auto& way, bool fire) {     // on the march everybody can see to a fire
+        Id who;
+        Fixed least = 0;
+        bool any = false;
+        const auto ask = [&](const Entity& e) {
+            if (e.owner != c.player || !isHuman(e.type) || e.downed() || child(e) || e.scared(now_) || (e.type != Type::Gatherer && !(fire && pl.marching))) return;
+            any = true;
+            if (const Fixed d = way(e); d >= 0 && (!who || d < least)) who = e.id, least = d;
+        };
+        if (people.empty()) for (const uint16_t s : actors_) ask(ents_[s]);
+        else for (const Entity* e : people) ask(*e);
+        if (!who) deny(any ? Deny::Stuck : Deny::People);
+        return who;
+    };
 
     switch (c.kind) {
         case Command::Move:
@@ -136,9 +151,14 @@ void World::apply(const Command& given) {
                 who->task = Task::Bury;
                 who->target = g->id;
             } else if (const Entity* t = find(c.target); t && !ripe(t->type)) deny(Deny::Bare);
-            else if (t)
+            else if (t) {
+                // Behind trees or water: they do what they can, and may find another one close by. But somebody has to say why they come back with nothing.
+                if (isResource(t->type) && t->type != Type::Tree && std::any_of(people.begin(), people.end(), [&](const Entity* e) { return e->type == Type::Gatherer && !reachable(e->pos, *t, peopleOf(c.player)); })) deny(Deny::Stuck);
+                const bool any = std::any_of(people.begin(), people.end(), [&](const Entity* e) { return e->id != c.target && !beyond(*e, *t); });
+                if (!people.empty() && !any) deny(Deny::Child);     // or nobody learns why nothing happens
                 for (Entity* e : people)
                     if (e->id != c.target) assign(*e, *t);
+            }
             break;
         case Command::Kindle: {
             const Tile t = tileOf(c.at);
@@ -164,10 +184,11 @@ void World::apply(const Command& given) {
             const bool drawn = isLine(c.type) || c.type == Type::Level;
             const Tile corner = cornerFor(c.type, c.at);
             std::vector<Tile> sites = drawn ? plan(c.player, c.type, c.at, c.to) : std::vector<Tile>{corner};
-            if (drawn && sites.empty()) { deny(Deny::Place); break; }
-            if (!drawn && !canPlace(c.player, c.type, corner)) { deny(c.type == Type::Snare && !haresCome(center(corner)) ? Deny::Scared : Deny::Place); break; }
+            if (drawn && sites.empty()) { deny(common(c.at) || common(c.to) ? Deny::Common : Deny::Place); break; }
+            if (!drawn && !canPlace(c.player, c.type, corner)) { deny(c.type == Type::Snare && !haresCome(center(corner)) ? Deny::Scared : common(center(corner)) ? Deny::Common : Deny::Place); break; }
             if (c.type == Type::Snare && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Snare && ents_[s].owner == c.player && haresCome(ents_[s].pos); }) >= kSnares) { deny(Deny::Enough); break; }
             if (c.type == Type::TrapPit && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::TrapPit && ents_[s].owner == c.player; }) >= kTrapPits) { deny(Deny::Enough); break; }
+            if (!drawn && shutsIn(c.player, c.type, corner)) { deny(Deny::Shut); break; }
             const Fixed level = levelOf(drawn ? layout(c.type, c.at, c.to) : under(c.type, corner));
             const Fixed half = Fixed::ratio(def(c.type).footprint, 2);
             std::vector<Id> ids;
@@ -177,13 +198,14 @@ void World::apply(const Command& given) {
             for (const Tile t : sites) {
                 if (!pl.canPay(one)) { deny(Deny::Cost); break; }   // as far as it goes
                 if (Entity* old = get(occupantOf(t) ? occupantOf(t)->id : Id{})) {     // it yields
-                    if (old->progress <= 0) pay(costOf(c.player, old->type), -1);
+                    if (old->progress <= 0) pay(salvage(*old), -1);
                     remove(*old);
                 }
                 pay(one, 1);
                 const Id site = spawn(c.type, c.player, {Fixed(t.x) + half, Fixed(t.y) + half});
                 get(site)->hp = std::max(1, def(c.type).hp / 10);
                 get(site)->fallDir = c.to - c.at;
+                get(site)->paid = one;
                 survey(*get(site), level);
                 laid.push_back(site);
             }
@@ -199,6 +221,70 @@ void World::apply(const Command& given) {
                     if (d < best) { best = d; where = get(s); }
                 }
                 assign(e, *where);
+            }
+            break;
+        }
+        // A fire is not carried off: a new one is laid, and when it burns the old one is taken up. So nobody sits in the dark meanwhile, and nothing is lost if whoever does it is called away.
+        case Command::Shift: {
+            const Entity* fire = find(c.target);
+            if (!fire || fire->type != Type::Campfire || fire->owner != c.player || !fire->built()) break;
+            const Tile corner = cornerFor(Type::Campfire, c.at);
+            if (!canPlace(c.player, Type::Campfire, corner)) { deny(common(center(corner)) ? Deny::Common : Deny::Place); break; }
+            if (shutsIn(c.player, Type::Campfire, corner)) { deny(Deny::Shut); break; }
+            const Vec2 there = center(corner);
+            const Id mover = nearestHand([&](const Entity& e) { return reachable(e.pos, there, peopleOf(c.player)) ? distance(e.pos, there) : Fixed(-1); }, true);
+            if (!mover) break;
+            for (const uint16_t s : actors_)                        // thought better of it: the place chosen before is given up
+                if (Entity& o = ents_[s]; o.type == Type::Campfire && o.owner == c.player && !o.built() && o.target == c.target) remove(o);
+            const Fixed level = levelOf(under(Type::Campfire, corner));
+            const Id site = spawn(Type::Campfire, c.player, there);
+            get(site)->hp = std::max(1, def(Type::Campfire).hp / 10);
+            get(site)->target = c.target;
+            get(c.target)->undone = false;
+            survey(*get(site), level);
+            emit({.kind = Event::Placed, .player = c.player, .at = there, .who = site, .type = Type::Campfire, .value = 1});
+            const Type habit = get(mover)->lastWork;                // and then back to work
+            assign(*get(mover), *get(site));
+            get(mover)->lastWork = habit;
+            break;
+        }
+        // What was built is taken apart again, by people and in a third of the time: see dismantle.
+        case Command::TakeDown: {
+            const Entity* b = find(c.target);
+            if (!b || b->owner != c.player || !isBuilding(b->type)) break;
+            if (const Deny why = b->undone ? Deny::None : canTakeDown(*b); why != Deny::None) { deny(why); break; }       // to let it stand is always possible
+            std::vector<Id> all{b->id};
+            if (c.type == b->type && isLine(b->type))
+                for (size_t i = 0; i < all.size(); ++i)
+                    for (const uint16_t s : actors_)
+                        if (const Entity& o = ents_[s]; o.type == c.type && o.owner == c.player && !o.undone == !b->undone && distance(o.pos, find(all[i])->pos) < 1.6_fx && std::find(all.begin(), all.end(), o.id) == all.end()) all.push_back(o.id);
+            if (b->undone) {                                        // thought better of it: what is left of it stands, or can be finished
+                for (const Id id : all) get(id)->undone = false;
+                break;
+            }
+            const auto done = std::stable_partition(all.begin(), all.end(), [&](Id id) { return find(id)->progress > 0; });
+            for (auto it = done; it != all.end(); ++it) reclaim(*get(*it), {});     // nobody has begun there yet
+            all.erase(done, all.end());
+            if (all.empty()) break;
+            const auto way = [&](const Entity& e) {
+                Fixed least = -1;
+                for (const Id id : all) if (const Fixed d = distance(e.pos, find(id)->pos); (least < 0 || d < least) && reachable(e.pos, *find(id))) least = d;
+                return least;
+            };
+            const Id first = nearestHand(way, b->type == Type::Campfire || b->type == Type::Hearth);
+            if (!first) break;
+            for (const Id id : all) get(id)->undone = true, get(id)->stood = std::max(get(id)->stood, get(id)->progress);
+            for (const uint16_t s : actors_)                        // it was to burn elsewhere: not any more
+                if (Entity& o = ents_[s]; o.type == Type::Campfire && o.owner == c.player && o.target == c.target) remove(o);
+            std::vector<Id> hands;
+            for (const Entity* e : people) if (e->type == Type::Gatherer && !child(*e)) hands.push_back(e->id);
+            if (std::find(hands.begin(), hands.end(), first) == hands.end()) hands.push_back(first);
+            for (const Id id : hands) {
+                Entity& e = *get(id);
+                const Id where = *std::min_element(all.begin(), all.end(), [&](Id l, Id r) { return distance(find(l)->pos, e.pos) < distance(find(r)->pos, e.pos); });
+                const Type habit = e.lastWork;                      // and then back to work
+                assign(e, *find(where));
+                e.lastWork = habit;
             }
             break;
         }
@@ -269,18 +355,25 @@ void World::apply(const Command& given) {
             break;
         }
         case Command::Meet: {
-            const std::vector<Id> who = unmarried(c.player);
-            if (!meeting_.on) { deny(Deny::Late); break; }
-            if (who.empty()) { deny(Deny::Nobody); break; }
-            for (const Id id : who) {
-                Entity& e = *get(id);
-                if (std::find(meeting_.guests.begin(), meeting_.guests.end(), id) == meeting_.guests.end()) meeting_.guests.push_back(id);
-                const Type habit = e.lastWork;
-                idle(e);
-                e.lastWork = habit;
-                e.pushed = true;
-                e.task = Task::Meet;
-            }
+            const int next = nextMeeting();
+            if (!meeting_.on && (!next || next > day() + 1)) { deny(Deny::Early); break; }
+            std::vector<Id> who = unmarried(c.player);
+            if (!c.units.empty()) std::erase_if(who, [&](Id id) { return std::find(c.units.begin(), c.units.end(), id) == c.units.end(); });
+            if (c.type == Type::Hearth) who.clear();
+            else if (who.empty()) { deny(Deny::Nobody); break; }
+            meeting_.said[c.player] = meeting_.on ? day() : next;
+            std::erase_if(meeting_.going, [&](Id id) { const Entity* e = find(id); return !e || e->owner == c.player; });
+            if (meeting_.on && c.type == Type::Hearth)              // nobody: whoever is there, or on the way, comes home
+                for (Entity& e : ents_) {
+                    if (e.type == Type::None || e.owner != c.player || e.task != Task::Meet) continue;
+                    const Type habit = e.lastWork;
+                    idle(e);
+                    e.lastWork = habit;
+                    if (const Entity* camp = campOf(e.owner)) { e.task = Task::Move; walkTo(e, camp->pos + Vec2{0, 3}); }
+                }
+            if (c.type == Type::Hearth) std::erase_if(meeting_.guests, [&](Id id) { const Entity* e = find(id); return e && e->owner == c.player; });      // also those who stand against a beast just now
+            if (meeting_.on) setOut(c.player, who);
+            else meeting_.going.insert(meeting_.going.end(), who.begin(), who.end());
             break;
         }
         case Command::Wed: {
@@ -295,6 +388,7 @@ void World::apply(const Command& given) {
             if (!b || b->owner != c.player || b->type != Type::Hearth) break;
             if (const Deny why = canGo(c.player); why != Deny::None) { deny(why); break; }
             for (const Job& j : b->queue) pay(j.unit != Type::None ? def(j.unit).cost : def(j.tech).cost, -1);
+            b->queue.clear();                                       // paid back once, however often they are told
             players_[c.player].leaving = c.type;                    // once this tick is over
             break;
         }
@@ -359,6 +453,8 @@ void World::apply(const Command& given) {
             }
             break;
     }
+    if (c.kind != Command::Meet)                                    // whoever was called away has left the meeting, and does not go back there after the next beast
+        for (const Entity* e : people) if (e->task != Task::Meet && e->task != Task::Hold) std::erase(meeting_.guests, e->id);
 }
 
 void World::idle(Entity& e) {
@@ -377,6 +473,10 @@ void World::idle(Entity& e) {
     e.aggressive = false;
 }
 
+bool World::beyond(const Entity& e, const Entity& t) const {
+    return child(e) && (isAnimal(t.type) || (isResource(t.type) && !isPlant(t.type)) || (isBuilding(t.type) && !t.built()) || t.type == Type::Boulder);
+}
+
 void World::assign(Entity& e, const Entity& t) {
     const bool gatherer = e.type == Type::Gatherer;
     if (isHuman(t.type) && t.owner == e.owner && !child(e) && (t.downed() || (child(t) && t.sick))) {
@@ -386,7 +486,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     // Children gather plants and look after the snares; everything else is kept away from them.
-    if (child(e) && (isAnimal(t.type) || (isResource(t.type) && !isPlant(t.type)) || (isBuilding(t.type) && !t.built()))) return;
+    if (beyond(e, t)) return;
     idle(e);
     e.target = t.id;
     if (t.type == Type::Seal) {                                     // not to walk up to it: to wait where it breathes
@@ -397,8 +497,8 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     if (t.type == Type::Cave && !t.owner) { e.task = Task::Build; return; }  // to move in
+    if (isLandmark(t.type) || (isBuilding(t.type) && !t.owner)) { e.task = Task::Move; e.target = {}; walkTo(e, meeting_.at); return; }
     if (t.type == Type::Boulder) {
-        if (child(e)) return;
         Entity& b = *get(t.id);
         const bool begun = std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].task == Task::Push && ents_[s].target == b.id && ents_[s].id != e.id; });
         if (!begun) {
@@ -418,7 +518,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     if (isBuilding(t.type) && t.owner == e.owner) {
-        if ((gatherer || (player(e.owner).marching && !child(e) && !t.built() && (t.type == Type::Campfire || t.type == Type::Hearth))) && (!t.built() || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
+        if ((gatherer || (player(e.owner).marching && !child(e) && (!t.built() || t.undone) && (t.type == Type::Campfire || t.type == Type::Hearth))) && (!t.built() || t.undone || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
         if (gatherer && e.cargo && (accepts(t.type, e.cargoRes) || chills(t, e))) { e.task = Task::Return; return; }
         if (isRoof(t.type) && t.built()) { e.task = Task::Rest; return; }   // in, and stay there till morning
         e.task = Task::Move;

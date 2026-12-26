@@ -145,7 +145,7 @@ void World::hold(Entity& e) {
     if (!foe && e.spell <= now_) {                                  // over: back to work
         const Type habit = e.lastWork;
         const Entity* site = find(e.target);
-        const Id go = site && site->owner == e.owner && isBuilding(site->type) && !site->built() ? site->id : Id{};
+        const Id go = site && site->owner == e.owner && isBuilding(site->type) && (!site->built() || site->undone) ? site->id : Id{};
         idle(e);
         e.lastWork = habit;
         if (e.gift != Gift::None) e.task = Task::Visit;

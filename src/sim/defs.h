@@ -59,6 +59,7 @@ enum class Type : uint8_t {
     StoragePit, TrapPit, RoastPit, EarthHouse, Fence, Palisade, Gate,
     Ditch, Level,              // only sites: once they are done nothing stands there, but the land has changed
     Boulder,
+    TallStone, OldTree, Spring,        // where the tribes of a valley meet, see meeting.cpp: one of them stands there
     Count
 };
 enum class Res : uint8_t { Food, Wood, Stone, Count };
@@ -142,7 +143,7 @@ inline constexpr auto kDefs = [] {
     at(Type::Lodge) = {.name = "Hunting lodge", .kind = Kind::Building, .hp = 320, .footprint = 3, .sight = 6,
         .cost = {0, 110, 20}, .makeTicks = 600, .blurb = "Grown gatherers learn the spear here."};
     at(Type::Campfire) = {.name = "Campfire", .kind = Kind::Building, .hp = 60, .footprint = 1, .sight = 7,
-        .cost = {0, 20, 0}, .makeTicks = 100, .blurb = "Warmth, light and cooking away from home. Burns wood."};
+        .cost = {0, 20, 0}, .makeTicks = 100, .blurb = "Warmth, light and cooking away from home. As long as it stands it eats nearly half as much wood as the hearth, in winter too."};
     at(Type::HideFrame) = {.name = "Tanning frame", .kind = Kind::Building, .hp = 140, .footprint = 2, .sight = 4,
         .cost = {0, 40, 0, {.bone = 2}}, .makeTicks = 360, .blurb = "Hides are scraped and stretched here. All clothing is sewn at the frame."};
     at(Type::Workshop) = {.name = "Knapping floor", .kind = Kind::Building, .hp = 180, .footprint = 2, .sight = 4,
@@ -177,6 +178,13 @@ inline constexpr auto kDefs = [] {
     at(Type::Level) = {.name = "Level the ground", .kind = Kind::Building, .hp = 60, .footprint = 1,
         .makeTicks = 110, .blurb = "Cut away what is too high and fill what is too low, over a stretch of up to eight steps by eight. Ditches and banks disappear in the same way."};
     at(Type::Boulder) = {.name = "Boulder", .kind = Kind::Loose, .radius = 0.5_fx};
+    // As old as anybody can tell, and nobody would lay a hand on them.
+    at(Type::TallStone) = {.name = "Tall Stone", .kind = Kind::Marker, .radius = 1, .footprint = 2,
+        .blurb = "Nobody knows who raised it. Every hand on it belonged to somebody who found a partner here."};
+    at(Type::OldTree) = {.name = "Old Tree", .kind = Kind::Marker, .radius = 1, .footprint = 2,
+        .blurb = "It stood here before there were people in the valley. Whoever finds a partner under it ties something to a branch."};
+    at(Type::Spring) = {.name = "White Water", .kind = Kind::Marker, .radius = 1.5_fx, .footprint = 3,
+        .blurb = "It springs out of the bare rock and never dries up. Whoever finds a partner here leaves a hand on the stone beside it."};
     // Nobody builds a cave. It is found, and somebody usually lives in it already.
     at(Type::Cave) = {.name = "Cave", .kind = Kind::Building, .hp = 500, .footprint = 3, .sight = 5, .pop = 6,
         .blurb = "Dry and out of the wind. Sleeps six, food spoils half as fast in it, and with a fire at its mouth it is the warmest place in the valley."};
@@ -226,6 +234,7 @@ constexpr bool isMobile(Type t) { return isHuman(t) || isAnimal(t); }
 constexpr bool isRoof(Type t) { return t == Type::Hut || t == Type::Cave || t == Type::BoneHouse || t == Type::EarthHouse; }
 constexpr bool isBuilding(Type t) { return def(t).kind == Kind::Building; }
 constexpr bool isBarrier(Type t) { return t == Type::Fence || t == Type::Palisade || t == Type::Gate; }
+constexpr bool isLandmark(Type t) { return t == Type::TallStone || t == Type::OldTree || t == Type::Spring; }
 constexpr bool isEarthwork(Type t) { return t == Type::Ditch || t == Type::Level; }
 constexpr bool isTrap(Type t) { return t == Type::Snare || t == Type::TrapPit; }
 constexpr bool isLine(Type t) { return t == Type::Fence || t == Type::Palisade || t == Type::Ditch; }       // laid out from here to there

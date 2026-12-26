@@ -56,7 +56,9 @@ All rules live here. No graphics, no libraries, no floating point.
 - **Kin** (`kin.cpp`): `Player::lives` keeps everybody who ever lived in the tribe, with parents, partner and the moments of their life; `Entity::life` is their place in it.
   Couples, births, ages, mourning and who comes first to help are decided here. `Life::born` may lie before the first tick, and `Life::dies` is drawn at birth. `related` finds a shared grandparent, across both tribes. Stories are made from the same events as the deeds: `World::emit` passes each on to `remember`.
 - **The meeting** (`meeting.cpp`): `World::meeting()` is all there is to know about it, so a screen or a loaded game can start from it at any moment. Whoever moves over (`moveOver`) keeps the entity and gets a second `Life` in the other tribe:
-  `Life::from` points back to the first one, which is marked `away`. The fire between the camps belongs to nobody (owner 0) and warms everybody.
+  `Life::from` points back to the first one, which is marked `away`. The place is found once, when the valley is made (`raiseLandmark`; a game from before that gets one when it is loaded): both camps can walk to it, about equally far, with room to sit. `Meeting::mark` is the landmark there, `common()` the ground on which
+  nobody builds. `Meeting::going` are those who were chosen the day before, `soonMeeting()` is the day that everybody has in mind. The fire belongs to nobody (owner 0) and warms everybody. The three landmarks are sculpted in `landmarks.cpp`, the falling water is drawn by `spring.glsl`.
+- **Taking down** (`Command::TakeDown`, `dismantle` and `salvage` in `work.cpp`) is building the other way round: `progress` falls, so the picture shrinks as it grew. `Entity::paid` is what was given for it and `stood` how far it had come, so nobody gets more back by stopping half way and beginning again. A fire that was only moved has cost nothing and brings nothing.
 - **Culture** (`culture.cpp`): every event passes through `World::emit`, and what is worth telling becomes a `Deed` of the tribe. Tales, paintings and the wall are all made from these.
 - **Beasts** (`hunt.cpp`): how wolves, lions and bears threaten before they attack, standing together, planted spears, and when a beast gives up. What animals do otherwise is in `animals.cpp`.
 - **Courage** (`nerve.cpp`): who notices an enemy, who holds, who runs, picking up spears, and fighting hand to hand.
@@ -111,8 +113,23 @@ The same game, compiled by Emscripten into one page (`web/page.html` around it).
 The game keeps the save you asked for, one from when you left, and the last three mornings.
 
 A save is the whole state of the world, not a list of commands, plus what the rival chieftain has in mind. A loaded
-world carries on tick for tick like the one that was saved; a test makes sure of it. Whoever changes a rule or adds
-a field raises `kVersion` in `save.cpp`: old saves are then refused instead of misread.
+world carries on tick for tick like the one that was saved; a test makes sure of it.
+
+**Saves outlive the game that wrote them.** Every file begins with a plain text that names all it holds: each struct with its fields and their
+shapes, each enum with its values (`shapes.h`; try `head -c 3200 valley.save`). The names are those in the code, and the compiler writes them. When a file is read
+(`archive.h`), what today's game does not know is skipped, and what the file does not have keeps the value it has in a new world. So:
+
+- Add, remove and reorder fields and values as you like. Nothing has to be raised.
+- A new field needs a sensible value where it is declared, because that is what it has in every old save.
+- Who gives an old thing a **new name** adds a line to `kRenamed` in `save.cpp`, or it is forgotten.
+- When a field keeps its name but **means something else** (other units, say), give it another name.
+- `World::mend` puts right what no longer fits together after such a reading: beasts without a type, orders to somebody who is gone, a tree on ground that nobody may enter.
+
+The land lies in the save as well, so a change of the land generator leaves old valleys as they were. `tests/saves` keeps at least one game of every version that was released, and `save_tests`
+loads them all and plays on. **With every release add one:** `playtest new tests/saves/0.3.0-valley.save 3`, some days of life, done. (`28-*.save` are from before 0.2.0, when files had no names in them; `shapes28.cpp` says what was in those.)
+
+**Recordings stay strict.** `last.match` holds the beginning of a match and all orders, and leads to the same end only with the same rules. It therefore carries the version and a fingerprint of the rules (`version.h`, worked
+out at every build from the sources that decide how a match goes), and `playtest replay` says so when they are not today's.
 
 ## The picture (`src/game`, `shaders`)
 
@@ -266,6 +283,8 @@ To film something that happens by itself, first ask when and where: `--diary --b
 ## Tests
 
 `ctest --test-dir build -j` plays whole matches: determinism, felling, fishing, hunting, cooking, fire and
-frost, rescue and mourning, forged commands, raids and loot, saves, the five lands of the north, moving from one to the next, and eight maps on which two tribes must live
+frost, rescue and mourning, forged commands, raids and loot, the five lands of the north, moving from one to the next, and eight maps on which two tribes must live
 through their first year. `physics_tests` checks the laws of motion: throws land where they are aimed, nothing gains
-energy or sinks into the ground, two thousand stones thrown about a valley all come to rest. `playtest` lets people and agents play in text; see [PLAYTESTING.md](PLAYTESTING.md).
+energy or sinks into the ground, two thousand stones thrown about a valley all come to rest. `save_tests` loads the saves of all older versions, and takes
+the name of one field after the other out of a save, as if it came from a version that did not have it. `lab_tests.py` checks [the laboratory](../lab/README.md), which plays many
+matches to answer questions about the balance: known answers for its statistics, and that a recording tells the same story as the match. `playtest` lets people, agents and programs play in text; see [PLAYTESTING.md](PLAYTESTING.md).

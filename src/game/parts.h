@@ -84,6 +84,7 @@ std::unique_ptr<Part> makePeople(const Models& m);     // people.cpp: gatherers,
 std::unique_ptr<Part> makeBeasts();     // beasts.cpp: animals and carcasses
 std::unique_ptr<Part> makeNature();     // nature.cpp: trees, bushes, flint, fish, ground cover
 std::unique_ptr<Part> makeLoose();      // loose.cpp: spears thrown, boulders
+std::unique_ptr<Part> makeLandmarks();  // landmarks.cpp: the stone, the tree and the spring where the tribes meet
 std::unique_ptr<Part> makeCamp();       // camp.cpp: buildings, fire, smoke, building sites, snowfall
 
 // --- transforms

@@ -15,6 +15,7 @@ Models buildModels(Fine fine) {
     m.figures = sculptFigures(fine);
     sculptCamp(m);
     sculptWorks(m);
+    sculptLandmarks(m);
     constexpr void (*sculptors[])(Models&) = {sculptGear, sculptNature, sculptProps};
     std::array<Models, std::size(sculptors)> made;
     engine::manyHands(made.size(), [&](size_t i) { sculptors[i](made[i]); });
@@ -123,6 +124,7 @@ Scene::Scene(const World&, const Models& m) : impl_(std::make_unique<Impl>()) {
     impl_->parts.push_back(makeNature());
     impl_->parts.push_back(makeLoose());
     impl_->parts.push_back(makeCamp());
+    impl_->parts.push_back(makeLandmarks());
 }
 Scene::~Scene() = default;
 

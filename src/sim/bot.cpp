@@ -36,8 +36,8 @@ void Bot::think(World& w) {
     if (!hearth) { if (pl.marching) settle(w); return; }
     // Whoever wants to go further makes ready first: coats and lamps before the trees end, people enough to spare, and most of them young. Beyond the trees nobody grows younger by waiting. Early in the year, or winter is there before the roofs are.
     const bool ready = roaming_ == 2 || (pl.has(Tech::Furs) && (w.north() < 1 || (pl.has(Tech::Lamps) && pl.has(Tech::FurCoats) && (w.north() >= kOpen || aged * 3 <= pl.pop))) && pl.pop >= (w.north() < 1 || w.north() >= kOpen ? 9 : 14) && (pl.wood >= kFirstFire + 10 || (w.north() >= kOpen && pl.parts.bone >= 12 && pl.parts.fat >= 150)) && pl.eats() >= w.mealFor(me_) * 2);
-    const bool courting = w.day() % 6 == 0 && w.player(3 - me_).alive && w.player(3 - me_).met && !w.unmarried(me_).empty();       // first to the fire between the camps
-    if (roaming_ && ready && !courting && w.now() % 100 < 20 && w.canGo(me_) == Deny::None && w.day() % 6 < (w.north() && roaming_ == 1 ? 2 : 3) && w.dayTick() < kDayTicks / 2) {
+    const bool courting = w.day() % 6 == 0 && w.player(3 - me_).alive && w.player(3 - me_).met && !w.unmarried(me_).empty();       // first to the meeting
+    if (roaming_ && ready && !courting && due(w, 100) && w.canGo(me_) == Deny::None && w.day() % 6 < (w.north() && roaming_ == 1 ? 2 : 3) && w.dayTick() < kDayTicks / 2) {
         w.apply({.kind = Command::North, .player = me_, .units = {hearth->id}, .type = pl.eats() < w.mealFor(me_) * 3 ? Type::BerryBush : Type::Tree});
         return;
     }
@@ -70,7 +70,7 @@ void Bot::think(World& w) {
                 if (const Entity* b = w.find(id); b && (lodge || t == Tech::Furs) && research(*b, t)) break;      // clothes first, then hunters, then the finer things
     if (gatherers.size() >= 9) research(*hearth, Tech::ToolAge);
     const size_t wantHunters = pl.has(Tech::ToolAge) || (w.north() >= kOpen && gatherers.size() >= 7) ? 8 : gatherers.size() >= 8 ? 4 : w.day() >= 6 && gatherers.size() >= 5 ? 3 : 1;
-    if (lodge && hunters.size() < wantHunters && w.now() % 400 < 20)
+    if (lodge && hunters.size() < wantHunters && due(w, 400))
         if (w.canQueue(me_, *lodge, Type::Hunter, Tech::Count) == Deny::None)
             send({.kind = Command::Train, .units = {lodge->id}, .type = Type::Hunter});
 
@@ -122,7 +122,7 @@ void Bot::think(World& w) {
         return false;
     };
     // Whoever was called away from a building site does not come back by themselves.
-    if (sites && !builders && !abed && w.now() % 100 < 20)
+    if (sites && !builders && !abed && due(w, 100))
         for (const Entity& s : w.entities()) {
             if (s.owner != me_ || !isBuilding(s.type) || s.built()) continue;
             const Entity* who = nullptr;
@@ -178,7 +178,7 @@ void Bot::think(World& w) {
     if (placed) return;
 
     // --- caves: move into the empty ones, and spear the bear in its winter sleep to get the others
-    if (w.now() % 400 < 20 && gatherers.size() >= 6 && !w.night()) {
+    if (due(w, 400) && gatherers.size() >= 6 && !w.night()) {
         const Entity* cave = nullptr;
         Fixed far = 30;
         for (const Entity& e : w.entities())
@@ -195,7 +195,7 @@ void Bot::think(World& w) {
         }
     }
 
-    if (w.now() % 1000 < 20 && !w.night() && !w.winter() && pl.parts.fat > 30 && w.nextDeed(me_, true) >= 0)
+    if (due(w, 1000) && !w.night() && !w.winter() && pl.parts.fat > 30 && w.nextDeed(me_, true) >= 0)
         for (const Entity& e : w.entities())
             if ((e.type == Type::Cave || e.type == Type::SpiritPole) && e.owner == me_ && e.built()) { send({.kind = Command::Paint, .units = {e.id}}); break; }
 
@@ -214,7 +214,7 @@ void Bot::think(World& w) {
     // --- who does what: keep food : wood : flint near 6 : 3 : 1
     const int weight[3] = {pl.eats() > w.mealFor(me_) * 6 ? 3 : 6, pl.wood < winterWood || (roaming_ && w.season() == Season::Spring && pl.wood < 150) ? 9 : pl.wood > 500 && !w.winter() ? 1 : 3, pl.stone < 90 && gatherers.size() > 5 ? 2 : gatherers.size() > 8 && pl.stone < 150 ? 1 : 0};
     const bool cold = pl.wood < 40;  // a fire without wood kills faster than hunger
-    if (!abed && idle.empty() && (gatherers.size() > 6 || cold) && w.now() % 200 < 20) {
+    if (!abed && idle.empty() && (gatherers.size() > 6 || cold) && due(w, 200)) {
         // Nobody is free: call one person off the most crowded job if another is short of hands.
         int share[3];
         for (int r = 0; r < 3; ++r) share[r] = weight[r] ? busy[static_cast<size_t>(r)] * 100 / weight[r] : busy[static_cast<size_t>(r)] * 10000;
@@ -267,7 +267,7 @@ void Bot::think(World& w) {
     }
 
     // By the sea most of the hunters sit at the holes, two to each, until there is oil enough for the dark.
-    if (w.north() == kFarthest && !w.map().holes.empty() && w.now() % 100 < 20 && pl.parts.fat < 260) {
+    if (w.north() == kFarthest && !w.map().holes.empty() && due(w, 100) && pl.parts.fat < 260) {
         size_t n = 0;
         for (const Entity* h : hunters) {
             const size_t post = n++ / 2 % w.map().holes.size();
@@ -280,7 +280,7 @@ void Bot::think(World& w) {
     }
 
     // Where little grows, the great beasts are food, light and walls.
-    if (w.north() >= 2 && !m_.stage && !w.night() && !w.winter() && w.now() % 400 < 20 && hunters.size() >= 4) {
+    if (w.north() >= 2 && !m_.stage && !w.night() && !w.winter() && due(w, 400) && hunters.size() >= 4) {
         Command c{.kind = Command::Target};
         for (const Entity* h : hunters) if (!h->sick && !h->cargo && h->task != Task::Attack && h->hp * 10 > def(h->type).hp * 7) c.units.push_back(h->id);
         if (c.units.size() >= 4)
@@ -288,13 +288,13 @@ void Bot::think(World& w) {
     }
 
     // --- spears that have nothing to guard against bring in hides and meat
-    if (!m_.stage && !w.night() && pl.parts.hide < 40 && w.now() % 100 < 20)
+    if (!m_.stage && !w.night() && pl.parts.hide < 40 && due(w, 100))
         for (const Entity* h : hunters)
             if (h->task == Task::Idle && !h->sick && !h->cargo && h->hp * 10 > def(h->type).hp * 6)
                 if (const Entity* deer = nearest(Type::Deer, home, 26)) send({.kind = Command::Target, .units = {h->id}, .target = deer->id});
 
     // --- scouting: one hunter keeps pushing back the edge of the known world
-    if (w.now() % 300 < 20 && !m_.stage && !w.winter() && !hunters.empty() && hunters[0]->task == Task::Idle) {
+    if (due(w, 300) && !m_.stage && !w.winter() && !hunters.empty() && hunters[0]->task == Task::Idle) {
         Vec2 edge;
         Fixed best = 70;
         for (int y = 6; y < Map::N - 6; y += 2)
@@ -310,12 +310,13 @@ void Bot::think(World& w) {
     mingle(w);
     give(w, *hearth);
     if (warlike_) raid(w, *hearth, hunters);
+    fresh = false;
 }
 
-// In autumn, when there is no bad blood, the unmarried go to the fire between the camps. The first tribe is asked who moves: what is fair.
+// In autumn, when there is no bad blood, the unmarried go to the meeting. The first tribe is asked who moves: what is fair.
 void Bot::mingle(World& w) {
     const Meeting& m = w.meeting();
-    if (!mingles || !m.on || m_.stage || w.now() % 40 >= 20) return;
+    if (!mingles || !m.on || m_.stage || !due(w, 40)) return;
     if (w.willing(me_) && !w.wentToMeet(me_) && !w.unmarried(me_).empty()) w.apply({.kind = Command::Meet, .player = me_});
     if (me_ != 1 || !m.asking()) return;
     const Id mover = w.fairMover();
@@ -325,7 +326,7 @@ void Bot::mingle(World& w) {
 // A gift is returned, sooner or later, and hungry friends are fed.
 void Bot::give(World& w, const Entity& hearth) {
     const Player &pl = w.player(me_), &them = w.player(3 - me_);
-    if (w.now() % 200 >= 20 || m_.stage || w.dayTick() < kDayTicks * 28 / 100 || w.dayTick() > kDayTicks * 55 / 100 || !them.alive) return;
+    if (!due(w, 200) || m_.stage || w.dayTick() < kDayTicks * 28 / 100 || w.dayTick() > kDayTicks * 55 / 100 || !them.alive) return;
     for (const Entity& e : w.entities())
         if (e.type == Type::Grave && e.owner == me_ && e.unburied() && e.was == Type::Hunter && w.player(me_).stone > 150 && w.canLay(me_, e, Type::Hunter) == Deny::None) {
             w.apply({.kind = Command::Lay, .player = me_, .units = {e.id}, .type = Type::Hunter});
@@ -349,13 +350,21 @@ void Bot::give(World& w, const Entity& hearth) {
 void Bot::settle(World& w) {
     Command all{.kind = Command::Move, .player = me_, .at = center(w.map().start[me_]) + Vec2{0, 2}};
     bool there = false, busy = false;
+    const Entity* begun = nullptr;
     for (const Entity& e : w.entities()) {
+        if (e.type == Type::Hearth && e.owner == me_ && !e.built()) begun = &e;
         if (e.type == Type::None || e.owner != me_ || !isHuman(e.type)) continue;
         busy |= e.task == Task::Build;
         there |= distance(e.pos, all.at) < 5 && !w.child(e);
         if (e.task == Task::Idle && !e.downed()) all.units.push_back(e.id);
     }
     if (busy || all.units.empty()) return;
+    // A beast has called them away from it: back to the hearth they have paid for. There is no wood for another.
+    if (begun && w.reachable(w.find(all.units[0])->pos, *begun, peopleOf(me_))) {
+        all.kind = Command::Target, all.target = begun->id;
+        w.apply(all);
+        return;
+    }
     if (there) {
         for (int r = 0; r < 12; ++r)
             for (int k = 0; k < 8 * std::max(r, 1); ++k) {

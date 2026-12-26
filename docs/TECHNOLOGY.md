@@ -10,7 +10,7 @@ easier to understand is worth a lot.
 | Assembly | no |
 | A compiler of our own | no, but a better choice of compiler is free |
 | Numbers and texts in files, read again while the game runs | **yes, first** |
-| Saved games that outlive an update | **yes, before strangers play** |
+| Saved games that outlive an update | **done** |
 | A small language of our own for events | yes, with the first events, not before |
 | Lua | not now; only if players shall write mods |
 | "The day it was lost": the game finds the mistake | **yes, this one is ours** |
@@ -52,8 +52,9 @@ Rules stay in C++. Mods that change numbers and texts come for free with this.
 
 ## 3. Saved games that outlive an update
 
-A saved game is a picture of the memory with a number on it, and every change of the rules has raised the number: 27 times so far, and each time all old games were lost. Each thing should be saved
-with its name, so that a new game can read an old file: what is unknown is skipped, what is missing gets its usual value. The recordings stay strict: they only fit the rules they were made with.
+A saved game was a picture of the memory with a number on it, and every change of the rules raised the number: 27 times, and each time all old games were lost. Now everything is saved
+with its name, so that a new game can read an old file: what is unknown is skipped, what is missing gets its usual value. The recordings stay strict: they only fit the rules they were made with, and say which those were.
+[How it works](ARCHITECTURE.md#saved-games). The names cost 3 KB in a file of 1.5 MB, and nothing in speed: a save takes 7 ms, loading one 30 to 90.
 
 ## 4. A language of our own, but a small one
 

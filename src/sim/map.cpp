@@ -66,6 +66,11 @@ size_t Map::close() {
     return reached;
 }
 
+bool Map::whole() const {
+    const size_t tiles = static_cast<size_t>(N) * N, corners = static_cast<size_t>(N + 1) * (N + 1);
+    return height_.size() == corners && wild_.size() == corners && solid_.size() == tiles && forest.size() == tiles && std::all_of(std::begin(start), std::end(start), inside) && std::all_of(caves.begin(), caves.end(), inside);
+}
+
 uint64_t Map::fingerprint() const {
     uint64_t h = 1469598103934665603ULL;
     for (Fixed v : wild_) h = (h ^ static_cast<uint64_t>(v.raw)) * 1099511628211ULL;

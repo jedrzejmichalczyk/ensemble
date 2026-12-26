@@ -69,7 +69,7 @@ private:
         sim::Command command;               // sent when pressed ...
         sim::Type place = sim::Type::None;  // ... or a building to put down
         SDL_Keycode hotkey = 0;
-        bool wall = false, kin = false;     // ... or the paintings to look at, or the families
+        bool wall = false, kin = false, goers = false;      // ... or the paintings to look at, or the families, or who goes to the meeting
         enum class Opens : uint8_t { Nothing, Plans, Digging, Way, Back } opens = Opens::Nothing;     // ... or another set of buttons
     };
     struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false; };
@@ -79,6 +79,8 @@ private:
     void drawWall(engine::Ui& ui, const sim::World& w);
     void drawKin(engine::Ui& ui, const sim::World& w);
     void drawTalk(engine::Ui& ui, const sim::World& w);
+    void drawGoers(engine::Ui& ui, const sim::World& w);
+    void askWhoGoes(const sim::World& w);
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
     void lay(const sim::World& w, glm::vec2 at);                            // puts down what is being placed

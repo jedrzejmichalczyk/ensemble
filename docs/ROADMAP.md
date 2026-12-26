@@ -113,8 +113,8 @@ Code is not on the list. All of the game so far was written in four days; steps 
 
 **Missing until now, found after the review:**
 
-1. [#42](https://github.com/jedrzejmichalczyk/ensemble/issues/42): Nobody has played it. No list of testers, no questions for them, no place where they can send a recorded game.
-2. [#43](https://github.com/jedrzejmichalczyk/ensemble/issues/43): Every change of the rules makes all saved games worthless, 27 times so far. Players would not forgive that once.
+1. [#42](https://github.com/jedrzejmichalczyk/ensemble/issues/42): Nobody has played it. No list of testers, no questions for them, no place where they can send a recorded game. Agents play it by now and [say what is unclear](PLAYTESTING.md#what-the-first-two-said), which spares the first people the obvious.
+2. ~~[#43](https://github.com/jedrzejmichalczyk/ensemble/issues/43): Every change of the rules makes all saved games worthless.~~ Done: [saves outlive the game that wrote them](ARCHITECTURE.md#saved-games).
 3. [#44](https://github.com/jedrzejmichalczyk/ensemble/issues/44): Sound is on or off. No separate volumes for music, voices and work.
 4. [#45](https://github.com/jedrzejmichalczyk/ensemble/issues/45): Keys cannot be changed, and there is no gamepad, which a Steam Deck needs.
 5. [#46](https://github.com/jedrzejmichalczyk/ensemble/issues/46): No choice of quality for weak computers, and no idea how weak a computer may be.

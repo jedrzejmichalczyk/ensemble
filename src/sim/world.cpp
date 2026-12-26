@@ -6,11 +6,24 @@
 
 namespace sim {
 
-World::World(uint64_t seed, Land land, bool gentle, int north, uint32_t now) : seed_(seed), gentle_(gentle), rng_(seed ^ 0xA5A5A5A5ULL), now_(now), came_(now) {
+static Map grown(uint64_t seed, Land land, int north) {
+    Map m;
+    m.generate(seed, land, north);
+    return m;
+}
+
+World::World(uint64_t seed, Land land, bool gentle, int north, uint32_t now) : World(seed, grown(seed, land, north)) {
+    gentle_ = gentle, now_ = came_ = now;
+    populate();
+    updateRegions();
+    recountPop();
+    updateSight();
+}
+
+World::World(uint64_t seed, Map land) : seed_(seed), map_(std::move(land)), rng_(seed ^ 0xA5A5A5A5ULL) {
     ents_.reserve(kMaxEntities);  // never moves in memory, so a reference outlives a birth; unused room costs nothing
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);
-    map_.generate(seed, land, north);
     const size_t tiles = static_cast<size_t>(Map::N) * Map::N;
     occupant_.assign(tiles, 0);
     high_.resize(tiles);
@@ -20,10 +33,6 @@ World::World(uint64_t seed, Land land, bool gentle, int north, uint32_t now) : s
     cost_.assign(tiles, 0);
     from_.assign(tiles, 0);
     for (auto& s : sight_) s.assign(tiles, 0);
-    populate();
-    updateRegions();
-    recountPop();
-    updateSight();
 }
 
 const Entity* World::find(Id id) const {
@@ -66,7 +75,7 @@ Id World::spawn(Type t, uint8_t owner, Vec2 pos) {
     ents_[slot] = std::move(e);
     occupy(ents_[slot], true);
     // Whoever held this place may have gone only a moment ago, and be listed still. Nobody may be listed twice: `separate` would never end.
-    if (const auto s = static_cast<uint16_t>(slot); !isResource(t) && t != Type::Grave && std::find(actors_.begin(), actors_.end(), s) == actors_.end()) actors_.push_back(s);
+    if (const auto s = static_cast<uint16_t>(slot); !isResource(t) && def(t).kind != Kind::Marker && std::find(actors_.begin(), actors_.end(), s) == actors_.end()) actors_.push_back(s);
     return ents_[slot].id;
 }
 
@@ -94,6 +103,7 @@ Tile World::cornerFor(Type b, Vec2 at) {
 // Stakes stand in shallow water too: a wall that stopped at the shore could be waded round.
 bool World::canPlace(int p, Type b, Tile corner) const {
     const int n = def(b).footprint;
+    if (common(Vec2{corner.x, corner.y} + Vec2{Fixed::ratio(n, 2), Fixed::ratio(n, 2)})) return false;
     Fixed lo = 1000, hi = -1000;
     for (int y = 0; y < n; ++y)
         for (int x = 0; x < n; ++x) {
@@ -232,7 +242,13 @@ void World::tick() {
     if (now_ % 20 == 0) { updateRegions(); watchForStrangers(); watchJourney(); }
     if (now_ % 20 == 0 && storm() > 0 && storm() < 0.18_fx && dayTick() < kDayTicks * 60 / 100) emit({.kind = Event::StormComing, .player = 1, .at = center(map_.start[0])});
     rumours();
-    if (players_[1].leaving != Type::Count) *this = further();
+    if (players_[1].leaving != Type::Count) {
+        if (const Deny why = canGo(1); why == Deny::None) *this = further();
+        else {                                                      // somebody was struck down since they were told: nobody is left behind
+            players_[1].leaving = Type::Count;
+            emit({.kind = Event::Denied, .player = 1, .value = static_cast<int>(why)});
+        }
+    }
     if (journal_ && now_ % Journal::kEvery == 0) journal_->marks.push_back({now_, checksum()});
 }
 

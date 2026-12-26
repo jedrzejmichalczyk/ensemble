@@ -54,7 +54,10 @@ public:
     Tile start[3];                                 // per player; [0] is the middle of the land; in a crossing [2] is the good land
     std::vector<std::vector<Tile>> ways;           // a crossing: the high pass, then the gorge, each as places to walk to
 
+    bool whole() const;                            // every tile is there
+
 private:
+    template <class A> friend void io(A& a, Map& v);   // save.cpp
     bool valley(uint32_t seed, Rng& rng);
     bool crossing(uint32_t seed, Rng& rng);
     size_t close();

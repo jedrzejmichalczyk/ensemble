@@ -1,0 +1,8 @@
+// Written by cmake/Version.cmake.
+#include "sim/version.h"
+
+namespace sim {
+const char* const kVersion = "@VERSION@";
+const char* const kBuild = "@BUILD@";
+const char* const kRules = "@RULES@";
+}  // namespace sim

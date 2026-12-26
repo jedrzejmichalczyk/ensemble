@@ -26,6 +26,7 @@
 #include "game/show.h"
 #include "sim/journal.h"
 #include "sim/savefile.h"
+#include "sim/version.h"
 
 using namespace game;
 
@@ -116,7 +117,7 @@ struct Args {
 };
 
 // A player's hands, for pictures of the interface: see --do.
-void play(const std::string& script, Hud& hud, sim::World& world, const Scene& scene, Camera& cam, const std::function<void()>& step) {
+void play(const std::string& script, Hud& hud, sim::World& world, const Scene& scene, Camera& cam, const std::function<void()>& step, const std::function<void()>& look) {
     glm::vec2 mouse(0);
     bool shift = false;
     auto send = [&](SDL_Event e) {
@@ -130,6 +131,7 @@ void play(const std::string& script, Hud& hud, sim::World& world, const Scene& s
     auto button = [&](uint8_t b, bool down) { SDL_Event e{}; e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP; e.button.button = b; e.button.x = mouse.x, e.button.y = mouse.y; send(e); };
     std::istringstream words(script);
     for (std::string word; words >> word;) {
+        look();         // the buttons have to be somewhere before they can be pressed
         if (word == "down" || word == "click") button(SDL_BUTTON_LEFT, true);
         if (word == "up" || word == "click") button(SDL_BUTTON_LEFT, false);
         if (word == "right") button(SDL_BUTTON_RIGHT, true), button(SDL_BUTTON_RIGHT, false);
@@ -347,9 +349,7 @@ int studio(const Args& args, uint64_t seed, glm::uvec2 size) {
     if (args.has("--do")) {
         cam.lift = scene.level(world, cam.target);
         scene.build(world, cam, view, 1, 0.05f, list);
-        ui.begin(cam.screen, cam.screen.y / 1080);
-        hud.draw(ui, world, cam);                   // the buttons have to be somewhere before they can be pressed
-        play(args.text("--do"), hud, world, scene, cam, step);
+        play(args.text("--do"), hud, world, scene, cam, step, [&] { ui.begin(cam.screen, cam.screen.y / 1080), hud.draw(ui, world, cam); });
         view = hud.view();
         view.revealAll = args.has("--reveal");
     }
@@ -658,7 +658,8 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             sim::Bot rival(2);
             Camera cam;
             cam.target = campOf(world, 1);
-            show.newGame(next && next->extra.size() > 13 ? static_cast<uint16_t>(next->extra[12] | next->extra[13] << 8) : 0, world.north());
+            const auto kept = [&](size_t i) { return next && next->extra.size() > i ? next->extra[i] : 0; };       // older saves have only the first byte
+            show.newGame(static_cast<uint16_t>(kept(12) | kept(13) << 8), world.north());
             if (next) {
                 rival.remember(next->rival);
                 if (!moved) unpackView(next->extra, cam), hud.note(world, "Everything is as you left it");
@@ -754,6 +755,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 if (!hud.onTitle() && show.onTitle() && wish == Hud::Wish::None) {     // the valley that waited behind the title
                     if (show.wanted) show.begin(Tableau::Morning);
                     else show.leave();
+                    hud.showElders();       // when the curtain has fallen, as in every new valley
                 }
                 if (show.stays() && !hud.atEnd()) show.leave();
                 if (exhibit.update(show, hud.onTitle(), static_cast<float>(dt))) over = home = true, land = sim::Land::Valley, seed = SDL_GetPerformanceCounter();
@@ -805,7 +807,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 }
                 if (hud.quit || (stopAfter && world.now() >= stopAfter)) over = leave = true;
             }
-            if (keeps && begun) journal.write(shelf.record);
+            if (keeps && begun) journal.upTo(moved ? next->world : world), journal.write(shelf.record);      // if they have gone on, the world is in `next`
             if (!next) keepLeft();
             sound = hud.sound;
             title = home;
@@ -821,7 +823,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
 int main(int argc, char** argv) {
     const Args args(argc, argv);
     if (args.has("--help")) { SDL_Log("%s", kHelp); return 0; }
-    SDL_SetAppMetadata("Ensemble", "0.1.0", "ensemble.rts");
+    SDL_SetAppMetadata("Ensemble", sim::kVersion, "ensemble.rts");
     const uint64_t seed = args.has("--seed") ? static_cast<uint64_t>(args.number("--seed", 1)) : args.has("--shot") ? 1 : SDL_GetPerformanceCounter();
     const glm::vec2 s = args.pair("--size", 'x', {1600, 900});
     if (args.has("--voices")) return recite(args);
