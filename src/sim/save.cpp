@@ -103,7 +103,7 @@ std::optional<World> World::load(std::span<const uint8_t> bytes) {
     if (number(0, 4) != kNameless || number(4, 4) != kLastNameless || number(end, 8) != hash(bytes.first(end))) return {};
     h = {number(8, 8), static_cast<Land>(number(16, 1)), static_cast<int>(number(17, 4))};
     if (h.kind > Land::Crossing || h.north < 0 || h.north > kFarthest) return {};
-    land.generate(h.seed, h.kind, h.north);
+    land.generate(h.seed, h.kind, h.north, Map::Shape::Before);
     if (land.fingerprint() != number(21, 8)) return {};
     World w(h.seed, std::move(land));
     Reader r(bytes.subspan(29, end - 29), *Shapes::parse(kShapes28), kRenamed);

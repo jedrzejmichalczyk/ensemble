@@ -303,9 +303,9 @@ struct Country {
 };
 inline constexpr Country kNorth[] = {
     {"The valley", 50, 0, 100, {323, 677}, {250, 750}, {177, 823}, "Woods, lakes and neighbours."},
-    {"The thin woods", 58, 4, 45, {351, 649}, {250, 750}, {149, 851}, "Half the trees, no hazel, and a winter day of seven hours."},
-    {"The last trees", 66, 8, 14, {406, 594}, {250, 750}, {94, 906}, "A few trees by the water. In winter the sun hardly clears the hills."},
-    {"The bare land", 72, 14, 2, {0, 0}, {250, 750}, {0, 1000}, "Great herds, mammoths, ivory, and almost nothing that burns. All winter long the sun does not rise."},
+    {"The thin woods", 58, 4, 70, {351, 649}, {250, 750}, {149, 851}, "Half the trees, no hazel, and a winter day of seven hours."},
+    {"The last trees", 66, 8, 36, {406, 594}, {250, 750}, {94, 906}, "A few trees by the water. In winter the sun hardly clears the hills."},
+    {"The bare land", 72, 14, 6, {0, 0}, {250, 750}, {0, 1000}, "Great herds, mammoths, ivory, and almost nothing that burns. All winter long the sun does not rise."},
     {"The end of the land", 78, 20, 0, {0, 0}, {250, 750}, {0, 1000}, "Beyond it is only the sea. Seals come ashore, and one night lasts from autumn to the thaw."},
 };
 constexpr int kFarthest = static_cast<int>(std::size(kNorth)) - 1;

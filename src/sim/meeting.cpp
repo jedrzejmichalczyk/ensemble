@@ -2,6 +2,7 @@
 // or a spring has marked the place for longer than anybody remembers, and whoever has nobody looks around. In a small tribe everybody is
 // soon a cousin of everybody else: a partner has to come from somewhere.
 #include <algorithm>
+#include <climits>
 #include <cstdlib>
 #include <utility>
 #include "sim/helpers.h"
@@ -98,16 +99,38 @@ void World::raiseLandmark() {
                    distance(isAnimal(e.type) ? e.home : e.pos, p) < (e.type == Type::Boulder ? 5 : far);
         });
     };
+    // What counts is how far one has to walk, and round the lake that is much further than it looks. In fifths of a step.
+    const auto walked = [&](Tile from) {
+        std::vector<int> far(static_cast<size_t>(Map::N) * Map::N, INT_MAX);
+        std::vector<std::vector<Tile>> due(8);                      // by when their turn comes, modulo eight
+        far[static_cast<size_t>(Map::idx(from))] = 0, due[0].push_back(from);
+        for (int now = 0, idle = 0; idle < 8; ++now) {
+            const std::vector<Tile> turn = std::exchange(due[static_cast<size_t>(now % 8)], {});
+            idle = turn.empty() ? idle + 1 : 0;
+            for (const Tile t : turn) {
+                if (far[static_cast<size_t>(Map::idx(t))] != now) continue;
+                for (const Vec2 d : kCompass) {
+                    const Tile n{t.x + (d.x > 0.1_fx) - (d.x < -0.1_fx), t.y + (d.y > 0.1_fx) - (d.y < -0.1_fx)};
+                    const int then = now + (n.x != t.x && n.y != t.y ? 7 : 5);
+                    if (!map_.passableGround(n) || far[static_cast<size_t>(Map::idx(n))] <= then) continue;
+                    far[static_cast<size_t>(Map::idx(n))] = then, due[static_cast<size_t>(then % 8)].push_back(n);
+                }
+            }
+        }
+        return far;
+    };
+    const std::vector<int> fromOne = walked(tileOf(a)), fromTwo = walked(tileOf(b));
     std::optional<Tile> best;
     for (const int far : {15, 10, 0}) {
-        Fixed least = 1000;
+        int least = INT_MAX;
         for (int y = 8; y < Map::N - 8; ++y)
             for (int x = 8; x < Map::N - 8; ++x) {
                 const Vec2 p = center(Tile{x, y});
-                const Fixed one = distance(a, p), two = distance(b, p), way = max(one, two) + abs(one - two) / 4;
-                if (min(one, two) > 15 && way < least && room({x, y}) && quiet(p, far)) best = Tile{x, y}, least = way;
+                const int one = fromOne[static_cast<size_t>(Map::idx({x, y}))], two = fromTwo[static_cast<size_t>(Map::idx({x, y}))];
+                if (one == INT_MAX || two == INT_MAX || std::min(one, two) < 75) continue;
+                if (const int way = std::max(one, two) + std::abs(one - two) / 2; way < least && room({x, y}) && quiet(p, far)) best = Tile{x, y}, least = way;
             }
-        if (best) break;
+        if (best && least < 5 * 55) break;                          // rather a beast in the neighbourhood than half a day on the way
     }
     if (!best) return;
     constexpr Type kinds[] = {Type::TallStone, Type::OldTree, Type::Spring};

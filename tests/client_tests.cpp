@@ -234,7 +234,7 @@ static void theMeetingIsTold() {
             for (int k = 0; k < 1300 && !hud.deciding() && w.day() == about; ++k) w.clearEvents(), w.tick(), hud.onTick(w);      // after bad news it waits a little
             if (!all.empty() && !hud.deciding()) std::printf("  nothing is shown: now %u, day %d, at %d, alive %d %d, ends %d\n", w.now(), w.day(), w.dayTick(), w.player(1).alive, w.player(2).alive, hud.atEnd());
             CHECK(all.empty() || hud.deciding());
-            escape();
+            if (hud.paused) escape();                               // nothing is shown when whoever was chosen has been given other work: that was told at once
             CHECK(!hud.paused);
             going.clear();
         }

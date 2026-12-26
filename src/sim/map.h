@@ -29,7 +29,8 @@ class Map {
 public:
     static constexpr int N = 128;
 
-    void generate(uint64_t seed, Land land = Land::Valley, int north = 0);
+    enum class Shape : uint8_t { Now, Before };    // Before: with three round lakes, as in the games of version 28, which do not say how their land looks
+    void generate(uint64_t seed, Land land = Land::Valley, int north = 0, Shape shape = Shape::Now);
     Land kind = Land::Valley;
     int north = 0;                                 // which country of kNorth it lies in
 
@@ -58,7 +59,7 @@ public:
 
 private:
     template <class A> friend void io(A& a, Map& v);   // save.cpp
-    bool valley(uint32_t seed, Rng& rng);
+    bool valley(uint32_t seed, Rng& rng, Shape shape);
     bool crossing(uint32_t seed, Rng& rng);
     size_t close();
     std::vector<Fixed> height_, wild_;

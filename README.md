@@ -68,12 +68,16 @@ turns, then shirts with sleeves and ivory beads, and at last coats with a hood.
 
 Land you have not explored is bare cave wall, covered in paintings. Scouting paints the valley onto the rock.
 
+It is open land with stands of trees in it, and in the middle lies one long lake that winds from camp to camp. Its shore is flat, so you can wade in almost anywhere,
+every camp has fish on its own side, and mostly there is a ford where you can wade across. There is not much of anything: a grove near the camp is your wood for the
+winter, and the rest is a walk away.
+
 | Night | Winter |
 |---|---|
 | ![Night](docs/night.jpg) | ![Winter](docs/winter.jpg) |
 
 Every hour and every season has its own few colours. In autumn the dwarf birch burns red and the birches turn, and in winter ice
-creeps out from the shores of the lakes.
+creeps out from the shores of the lake.
 
 Work is something you watch. A tree is notched, sheds its low boughs, leans, creaks and falls, and only then gives
 wood. A fisher wades in, stands dead still, strikes, and sometimes misses:

@@ -322,6 +322,44 @@ flint, and of 48 tribes 34 instead of 41 got there within 32 minutes.
 - From the choice until the evening the top of the screen says who goes and where they are, and a hand stands beside their faces.
 - When it is over a picture tells what became of every one of them: who moved where, and of whoever comes home alone why ("Only men came from the neighbours").
 
+## The owner plays: the valley is too rich
+
+"The valley looks super rich in resources. We need more space and fewer resources. The lake should be larger, with better access. So far I did not die the first time, so it is easy."
+
+It was. A valley held the wood of 350 winters. Now, on average over 24 valleys:
+
+| | Before | Now |
+|---|---|---|
+| Trees | 2617 | 730 |
+| ... within 25 steps of the camp | 312 | 78 |
+| Berry bushes | 27 | 15 |
+| Outcrops of flint | 72 | 27 |
+| Hazels | 18 | 10 |
+| Deer | 32 | 22 |
+| Water, in tiles | 787 | 1269 |
+| ... where one can wade | 126 | 472 |
+| Shoals within 25 steps of the camp | 2 | 4 |
+
+People arrive with food for one evening and a bit instead of three, and with 115 wood instead of 200. In a gentle game they still have what they had, and more trees by the camp.
+
+**Thinning the land out did nothing by itself.** With a quarter of the trees the computer that looks once a minute lost as few as before: 12 tribes of 12 lived. What counts is how far the wood is and how much of it there is on the first evening. 48 valleys, the first year:
+
+| Player | Alive before | Alive now | People before | People now |
+|---|---|---|---|---|
+| gives orders once a minute | 48 of 48 | 48 of 48 | 11.5 | 9.5 |
+| gives orders every two and a half minutes | 48 of 48 | 42 of 48 | 9.9 | 7.0 |
+| gives everybody work on the first morning, then nothing | 29 of 48 | 7 of 48 | 3.5 | 0.8 |
+
+So the first year is now lost by whoever does not look after the tribe, and whoever does has a smaller one. It is still not dangerous for somebody who pays attention all the time; that would have to come from the winter itself.
+
+- With trees only far away five people with an axe and baskets could no longer feed the fires in winter, which was [the first thing the owner had asked for](#what-the-owner-found). Hence the grove near each camp.
+- The large lake lay between the camps and some meetings became a long walk. The place is now chosen by how far one has to walk, not by how far it is for a bird.
+- The neighbours, led by the computer, live on as they did (none of 80 tribes died in twelve days), but there are 16 of them instead of 21.
+- Whoever gives orders on the first morning only now loses the tribe in 41 of 48 valleys. That is a little more than [promised](BALANCE.md) (20 to 80 %); with five pieces of wood more it is half of them, and then too few of them lose anybody. Such a tribe loses everybody or
+  nobody, so the two promises about it hardly go together. Which of them counts is for the owner to say.
+- For somebody who pays attention winter is even less the most dangerous season than before: people walk further in summer, and there the beasts are.
+- The land is as large as before, 128 by 128 steps. What is new is how much of it is open.
+
 ## What we are aiming for
 
 From the owner's two issues:

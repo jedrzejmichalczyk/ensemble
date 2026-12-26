@@ -312,7 +312,7 @@ static void trapsCatch() {
 
 // Deer and wolves do not get through a fence, people and lions do, and a bear walks right over it.
 static void fencesSort() {
-    World w(6);
+    World w(3);
     calm(w);
     rich(w, 1);
     const Vec2 at = meadow(w, 1, 9, 10);

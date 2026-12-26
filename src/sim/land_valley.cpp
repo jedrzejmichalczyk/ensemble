@@ -1,10 +1,11 @@
-// One wide valley with lakes and single mountains, closed all around. The further north, the fewer mountains, and the last land ends at the sea.
+// One wide valley with a long lake and single mountains, closed all around. The further north, the fewer mountains, and the last land ends at the sea.
 #include <algorithm>
 #include "sim/noise.h"
 
 namespace sim {
 
-bool Map::valley(uint32_t seed, Rng& rng) {
+bool Map::valley(uint32_t seed, Rng& rng, Shape shape) {
+    const bool before = shape == Shape::Before;
     start[0] = {N / 2, N / 2};
     start[1] = {rng.range(27, 33), rng.range(56, 70)};
     start[2] = {N - 1 - start[1].x, N - 1 - start[1].y};
@@ -14,6 +15,28 @@ bool Map::valley(uint32_t seed, Rng& rng) {
     const Vec2 mid = center(start[0]) + Vec2{Fixed(rng.range(-8, 8)), Fixed(rng.range(-16, 16))};
     const Vec2 pond{Fixed(rng.range(10, 13)), Fixed(-rng.range(9, 12))};
     const Lake lakes[] = {{mid, 24}, {center(start[1]) + pond, 11}, {center(start[2]) - pond, 11}};
+    // That was before. Now it is one long lake that winds from a bay below the one camp to a bay below the other, and everybody lives by it. Its shore is
+    // flat, so one can wade in almost anywhere, and at two places one can wade across.
+    const Vec2 out = pond + Vec2{2, -2}, bays[] = {center(start[1]) + out, mid, center(start[2]) - out};
+    struct Where { Fixed off, along; };                             // steps from the middle line, and how far along it: 0 to 2
+    auto onLake = [&](Vec2 p) {
+        Where best{1000, 0};
+        for (int i = 0; i < 2; ++i) {
+            const Vec2 way = bays[i + 1] - bays[i];
+            const Fixed t = clamp(dot(p - bays[i], way) / dot(way, way), 0, 1);
+            if (const Fixed off = distance(p, bays[i] + way * t); off < best.off) best = {off, t + i};
+        }
+        return best;
+    };
+    auto sunk = [&](Vec2 p, Fixed h) {
+        const Where w = onLake(p);
+        const Fixed wide = lerp(17, 30, smooth(clamp(Fixed(1) - abs(w.along - 1), 0, 1)));
+        h -= smooth(clamp(Fixed(1) - w.off / wide, 0, 1)) * 4.6_fx;
+        if (h < 0.4_fx) h = 0.4_fx - (0.4_fx - h) * 0.42_fx;        // a beach, and shallows before it gets deep
+        for (const Fixed ford : {0.5_fx, 1.5_fx})
+            if (const Fixed near = abs(w.along - ford) * 26; near < 3 && h < -0.22_fx) h = lerp(-0.22_fx, h, smooth(clamp((near - 1) / 2, 0, 1)));
+        return h;
+    };
 
     // Mountains are beds of rock tipped up from the earth: a cliff on the side the eye sees, and a long
     // slope falling away behind it. Seen from above at a slant, such a mountain hides nothing.
@@ -28,7 +51,7 @@ bool Map::valley(uint32_t seed, Rng& rng) {
     for (int s = 1; s < 3 && !open; ++s) massifs.push_back({center(start[s]) + behind, wide, tall});  // one looms over each camp
     for (int tries = 0; tries < 300 && massifs.size() < massifCount; ++tries) {
         const Massif m{{rng.range(18, N - 18), rng.range(18, N - 18)}, rng.range(7, 15), Fixed(rng.range(42, 88)) / 10};
-        bool room = distance(m.at, mid) > 24;
+        bool room = distance(m.at, mid) > (before ? 24 : 30) && (before || onLake(m.at).off > 23);
         for (int s = 1; s < 3; ++s) room &= distance(m.at, center(start[s])) > 29 && distance(m.at, lakes[s].at) > 17;
         for (const Massif& o : massifs) room &= distance(m.at, o.at) > 24;
         room &= !coast || m.at.x + m.at.y > kShore + 34;
@@ -79,7 +102,8 @@ bool Map::valley(uint32_t seed, Rng& rng) {
                 if (off < 3.7_fx) h = lerp(h, m.floor, smooth(clamp((3.7_fx - off) / 1.1_fx, 0, 1)));
             }
             const Vec2 warped = p + Vec2{valueNoise(p * 0.16_fx, seed + 7) - 0.5_fx, valueNoise(p * 0.16_fx, seed + 8) - 0.5_fx} * 7;
-            for (const Lake& l : lakes) h -= falloff(warped, l.at, l.radius) * 4.6_fx;
+            if (!before) h = sunk(warped, h);
+            else for (const Lake& l : lakes) h -= falloff(warped, l.at, l.radius) * 4.6_fx;
             // A ring of mountains closes the valley, so the edge of the world has a reason to exist.
             const Fixed edge = min(min(Fixed(x), Fixed(N - x)), min(Fixed(y), Fixed(N - y)));
             const Fixed rim = clamp((8.5_fx - edge + valueNoise(p * 0.2_fx, seed + 9) * 3) / 7, 0, 1);
@@ -97,8 +121,8 @@ bool Map::valley(uint32_t seed, Rng& rng) {
             const Tile t{x, y};
             const Fixed h = height(t);
             if (h <= 0.25_fx || h >= 5) continue;
-            Fixed f = (fbm(Vec2{x, y} * 0.075_fx, seed + 20, 3) - 0.47_fx) * 6;
-            for (int s = 1; s < 3; ++s) f -= falloff(center(t), center(start[s]), 15) * 3;
+            Fixed f = (fbm(Vec2{x, y} * 0.075_fx, seed + 20, 3) - (before ? 0.47_fx : 0.57_fx)) * 6;      // woods, with a lot of open land between them
+            for (int s = 1; s < 3; ++s) f -= falloff(center(t), center(start[s]), before ? 15 : 24) * 3;
             forest[static_cast<size_t>(idx(t))] = static_cast<uint8_t>((clamp(f, 0, 1) * 255 * kNorth[north].trees / 100).floor());
         }
     // Seals have their places along the shore. Each keeps some steps from the next.

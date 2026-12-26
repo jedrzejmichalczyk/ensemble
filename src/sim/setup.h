@@ -22,6 +22,15 @@ struct Setup {
                     --left;
                 }
     }
+    // A small wood, round and with gaps in it.
+    void grove(Vec2 at, int count) const {
+        for (int r = 0; r < 9 && count > 0; ++r)
+            for (int y = -r; y <= r && count > 0; ++y)
+                for (int x = -r; x <= r && count > 0; ++x) {
+                    const int far = x * x + y * y;
+                    if (const Tile c{at.x.floor() + x, at.y.floor() + y}; (!r || far > r * r - r) && far <= r * r + r && free(c) && w.rng_.range(0, 9) < 11 - r * 2) w.spawn(Type::Tree, 0, center(c)), --count;
+                }
+    }
     void clear(Tile t) const { if (const uint16_t s = w.occupant_[static_cast<size_t>(Map::idx(t))]) w.remove(w.ents_[s]); }
     void herd(Type t, Vec2 at, int count, uint8_t owner = 0) const {
         for (int i = 0, tries = 0; i < count && tries < 200; ++tries) {

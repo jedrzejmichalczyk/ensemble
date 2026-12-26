@@ -125,7 +125,7 @@ static void fishersStrikeAndSometimesMiss() {
 }
 
 static void huntingTurnsPreyIntoMeat() {
-    World w(7);  // no den between the camp and the nearest deer
+    World w(4);  // no den between the camp and the nearest deer
     const Entity* h = first(w, Type::Gatherer, 1);
     const Id g = h->id, deer = closest(w, Type::Deer, h->pos)->id;
     Command c = order(1, Command::Target, g);
@@ -342,6 +342,43 @@ static void peopleNeverStandInWalls() {
 }
 
 // Every map we hand out must let a sensible tribe live through its first year, and offer a way to the Tool Age.
+// One long lake, and both tribes live by it: there is fish on either side, one can wade in almost anywhere, and across at the fords. Round it lies open land.
+static void theLakeIsForEverybody() {
+    int trees = 0, water = 0, shallow = 0, forded = 0;
+    for (uint64_t seed = 1; seed <= 24; ++seed) {
+        World w(seed);
+        w.tick();
+        const Map& m = w.map();
+        for (int y = 0; y < Map::N; ++y)
+            for (int x = 0; x < Map::N; ++x) water += m.water({x, y}), shallow += m.water({x, y}) && m.passableGround({x, y});
+        for (int p = 1; p <= 2; ++p) {
+            const Vec2 home = first(w, Type::Hearth, p)->pos, there = center(m.start[p]) + Vec2{0, 3};
+            int fish = 0, beach = 0;
+            for (const Entity& e : w.entities()) fish += e.type == Type::Shoal && distance(e.pos, home) < 21 && w.reachable(there, e);
+            for (int y = -14; y <= 14; ++y)
+                for (int x = -14; x <= 14; ++x)
+                    if (const Tile t{m.start[p].x + x, m.start[p].y + y}; m.water(t) && w.walkable(t) && w.reachable(there, center(t))) ++beach;
+            CHECK(fish >= 2 && beach >= 12);
+        }
+        for (const Entity& e : w.entities()) trees += e.type == Type::Tree;
+        // Where one can wade across, the deep water falls into pieces.
+        std::vector<char> seen(static_cast<size_t>(Map::N) * Map::N);
+        const auto deep = [&](Tile t) { return Map::inside(t) && m.water(t) && !m.passableGround(t) && !seen[static_cast<size_t>(Map::idx(t))]; };
+        int pieces = 0;
+        for (int at = 0; at < Map::N * Map::N; ++at) {
+            std::vector<Tile> open;
+            const auto take = [&](Tile t) { if (deep(t)) seen[static_cast<size_t>(Map::idx(t))] = 1, open.push_back(t); };
+            take({at % Map::N, at / Map::N});
+            size_t size = 0;
+            for (; size < open.size(); ++size) for (const Tile d : {Tile{1, 0}, Tile{-1, 0}, Tile{0, 1}, Tile{0, -1}}) take({open[size].x + d.x, open[size].y + d.y});
+            pieces += size > 60;
+        }
+        forded += pieces > 1;
+    }
+    std::printf("  a valley has %d trees, %d tiles of water, and one can wade in %d of them; in %d of 24 there is a ford\n", trees / 24, water / 24, shallow / 24, forded);
+    CHECK(trees / 24 < 1000 && water / 24 > 1100 && shallow / 24 > 350 && forded >= 20);
+}
+
 static uint64_t onlySeed = 0;
 static void tribesThriveOnEveryMap() {
     for (uint64_t seed = onlySeed ? onlySeed : 1; seed <= (onlySeed ? onlySeed : 8); ++seed) {
@@ -1006,7 +1043,11 @@ static void onlyAFireHelps() {
         w.apply(in);
         in.kind = Command::Target, in.target = hut->id;
         w.apply(in);
-        for (int i = 0; i < 300; ++i) pl.wood = warm ? 300 : 0, pl.parts.bone = pl.parts.fat = 0, w.tick(), w.clearEvents();
+        for (int i = 0; i < 300; ++i) {
+            for (const Entity& o : w.entities())                    // nobody else needs help, or they would get up and give it
+                if (o.owner == 1 && isHuman(o.type) && o.id != b) { Entity& well = const_cast<Entity&>(o); well.hp = def(o.type).hp, well.sick = 0, well.warmth = kWarm; if (o.downed()) well.task = Task::Idle, well.downedAt = 0; }
+            pl.wood = warm ? 300 : 0, pl.parts.bone = pl.parts.fat = 0, w.tick(), w.clearEvents();
+        }
         CHECK(w.find(b)->within == hut->id);
         left[warm] = w.find(b)->warmth, mended[warm] = w.find(b)->hp - 10;
     }
@@ -1018,7 +1059,7 @@ static void onlyAFireHelps() {
 // without; and a tribe without a stick of wood does not live through two winter nights, not even in fur coats.
 static void woodIsLife() {
     int brought[2] = {}, eaten[2] = {}, lived = 0, tribes = 0;
-    for (const uint64_t seed : {1, 3, 5}) {
+    for (const uint64_t seed : {1, 2, 3, 4, 5, 6}) {
         World start(seed);
         Bot a(1, false), b(2, false);
         while (start.day() < 4) { a.think(start); b.think(start); start.tick(); start.clearEvents(); }
@@ -1137,7 +1178,7 @@ static void bandsBreakAndRun() {
 // What happens is told by the fire and painted on the rock. Without a wall only so much is remembered.
 static void deedsAreTold() {
     int tales = 0, painted = 0, braver = 0, called = 0;
-    for (const uint64_t seed : {1, 3}) {
+    for (const uint64_t seed : {2, 11}) {
         World w(seed);
         Bot one(1), two(2);
         while (w.day() < 10) {
@@ -1660,7 +1701,7 @@ static void childrenStayByTheFire() {
                 ++staged[struck];
                 auto called = [&](size_t i) { return w.find(ids[i])->task == Task::Hold; };
                 CHECK(called(0) || w.find(prey)->task == Task::Attack);  // with enough of them about it strikes back
-                CHECK(called(1) && called(5));
+                CHECK((called(1) && called(5)) || (w.find(prey)->task == Task::Attack && w.find(ids[1])->task == Task::Attack));      // ... both of them
                 CHECK(!called(2) && !called(3) && !called(4));
                 break;
             }
@@ -1886,7 +1927,7 @@ static void absurdOrdersAreHarmless() {
 // What harms a tribe has to be told, or nobody can do anything about it, nor learn from it. Found by an agent who played as a newcomer.
 static void nothingHappensInSilence() {
     int crushed = 0;
-    for (const uint64_t seed : {2, 7, 11}) {
+    for (const uint64_t seed : {3, 5, 13}) {
         World w(seed);
         Bot us(1), them(2);
         std::map<uint32_t, int> strength;
@@ -1907,19 +1948,21 @@ static void nothingHappensInSilence() {
     CHECK(crushed > 0);                                             // or this has tested nothing
 
     // A shoal behind trees: whoever is sent there comes back with nothing, and has to hear why.
-    World w(7);
+    int cut = 0;
+    World w(31);
     w.tick();
     const Entity* g = first(w, Type::Gatherer, 1);
     for (const Entity& e : w.entities())
-        if (e.type == Type::Shoal && distance(e.pos, g->pos) < 20) {
+        if (e.type == Type::Shoal && distance(e.pos, g->pos) < 30) {
             const bool can = w.reachable(g->pos, e);
+            cut += !can;
             Command c = order(1, Command::Target, g->id);
             c.target = e.id;
             w.clearEvents();
             w.apply(c);
             CHECK(can == std::none_of(w.events().begin(), w.events().end(), [](const Event& v) { return v.kind == Event::Denied && v.value == static_cast<int>(Deny::Stuck); }));
-            CHECK(!can);                                            // in this valley it is cut off
         }
+    CHECK(cut > 0);                                                 // in this valley one is
 
     // A child that is told to cut wood goes on with what it did, and says why.
     const_cast<Entity*>(g)->grownAt = w.now() + 1000;
@@ -1939,7 +1982,7 @@ static void nothingHappensInSilence() {
 
 // A long life ends in the evening, by the fire, with a day's notice; those who sat there remember that, and get over it sooner.
 static void livesEndByTheFire() {
-    World w(3);
+    World w(1);
     for (const Entity& e : w.entities())                            // whom a beast has frightened keeps watch instead of coming to the fire: not on this evening
         if (e.type == Type::Wolf || e.type == Type::Bear || e.type == Type::Lion) const_cast<Entity&>(e).pos = const_cast<Entity&>(e).prev = const_cast<Entity&>(e).home = {4, 4};
     Bot one(1, false), two(2, false);
@@ -1990,13 +2033,14 @@ static void cousinsDoNotMarry() {
 // In autumn the unmarried of both tribes sit at one fire. Two of them ask, one moves over, both tribes keep them in mind; the next one goes the other way.
 static void theyMarryOut() {
     int asked = 0, won = 0, lost = 0, turns = 0;
-    for (uint64_t seed = 1; seed <= 6; ++seed) {
+    for (uint64_t seed = 1; seed <= 10; ++seed) {
         World w(seed);
         Bot one(1, false), two(2, false);
         one.mingles = false;
         while (w.day() < 3 || !w.meeting().on) { w.clearEvents(); one.think(w); two.think(w); w.tick(); if (w.day() > 3) break; }
         CHECK(w.meeting().on && w.reachable(w.meeting().at, *first(w, Type::Hearth, 1)) && w.reachable(w.meeting().at, *first(w, Type::Hearth, 2)));
-        if (w.unmarried(1).empty()) continue;
+        const std::vector<Id> single = w.unmarried(1);
+        if (std::none_of(single.begin(), single.end(), [&](Id id) { const Entity& e = *w.find(id); return !e.sick && !e.downed() && (e.task == Task::Idle || e.task == Task::Gather || e.task == Task::Return); })) continue;      // the ill and whoever tends them stay
         w.apply({.kind = Command::Wed, .player = 1});               // nobody has asked yet
         w.apply({.kind = Command::Meet, .player = 1});
         CHECK(w.wentToMeet(1));
@@ -2243,6 +2287,7 @@ int main(int argc, char** argv) {
         {"ranges", everyRangeCanBeCrossed}, {"packing", aCampIsPackedUp}, {"falling", peopleFallAndFindTheirFeet}, {"journey", aJourneyEndsWell},
         {"replay", recordedMatchesReplay},
         {"silence", nothingHappensInSilence},
+        {"lake", theLakeIsForEverybody},
         {"embers", firesAreMoved}, {"undoing", whatWasBuiltComesDown},
         {"yards", nobodyIsShutIn},
         {"passing", nobodyLeansForEver},

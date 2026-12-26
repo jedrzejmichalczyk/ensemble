@@ -42,6 +42,9 @@ All rules live here. No graphics, no libraries, no floating point.
 - **Every kind of land is a file.** `map.cpp` has what they share, `land_valley.cpp` and `land_crossing.cpp` shape the ground,
   `valley.cpp` and `crossing.cpp` fill it, `setup.h` helps both. A crossing is only accepted once both of its ways have been walked
   with the other one shut.
+- **A valley is built around its lake.** `land_valley.cpp` draws a line from a bay below the one camp through the middle to a bay below the other and sinks the ground along it; what lies just under the water is flattened, which makes
+  the beaches, and at two places the bottom stays high enough to wade across. Mountains keep away from it. The test *lake* counts trees, water, shallows, fords and the fish within reach of each camp in 24 valleys.
+  Saves of version 28 have only a seed in them, so `Map::Shape::Before` still makes the valley with three round lakes.
 - **The march** (`march.cpp`). Stores stay one number for the whole tribe, but without a hearth they are limited by what people can
   carry and slow everybody. Weariness, slipping, falling, embers and arriving are here too, and count only while a tribe is
   marching, so life in a valley is unchanged.
