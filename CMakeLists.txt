@@ -29,9 +29,9 @@ add_library(sim STATIC
   src/sim/map.cpp src/sim/land_valley.cpp src/sim/land_crossing.cpp src/sim/setup.cpp src/sim/valley.cpp src/sim/crossing.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/larder.cpp src/sim/nerve.cpp src/sim/hunt.cpp src/sim/culture.cpp src/sim/kin.cpp src/sim/neighbours.cpp src/sim/meeting.cpp src/sim/north.cpp src/sim/burial.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
   src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/earth.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/archive.cpp src/sim/shapes28.cpp src/sim/save.cpp src/sim/savefile.cpp src/sim/journal.cpp ${CMAKE_BINARY_DIR}/version.cpp)
 target_include_directories(sim PUBLIC src)
-add_custom_target(version BYPRODUCTS ${CMAKE_BINARY_DIR}/version.cpp
+add_custom_target(sim_version BYPRODUCTS ${CMAKE_BINARY_DIR}/version.cpp
   COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/version.cpp -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/Version.cmake)
-add_dependencies(sim version)
+add_dependencies(sim sim_version)      # not "version": that is a library of Windows, and SDL links to it
 target_link_libraries(sim PRIVATE warnings)
 
 find_package(Threads REQUIRED)
