@@ -88,7 +88,7 @@ If players ask for mods that numbers and events cannot do, Lua can be added besi
 
 ## 6. The day it was lost
 
-This is the invention that only this game can have cheaply. Every match is recorded, every morning is kept, the same orders always lead to the same end, and the computer plays 500 times faster than life.
+This is the invention that only this game can have cheaply. Every match is recorded and the same orders always lead to the same end, so every morning can be brought back, and the computer plays 500 times faster than life.
 
 So when a tribe has died, the game can go back to each of its mornings, let the computer play on from there, and find **the last morning on which the tribe could still have been saved**. The elders then say it:
 
