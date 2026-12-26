@@ -155,7 +155,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         for (const vec2 off : {vec2(1.5f), vec2(0)}) centred(ui, comes ? "!!" : "!", p + off * st.s, 72 * st.s, off.x > 0 ? kShade : comes ? kRed : kOchre, Font::Title);
     }
     for (const Entity& e : w.entities()) {                          // who sleeps where
-        if (e.owner != me_ || !(isRoof(e.type) || e.type == Type::Hearth)) continue;
+        if (e.owner != me_ || !isRoof(e.type)) continue;
         const int n = w.inside(e);
         if (!n) continue;
         const vec2 p = cam.toScreen({e.pos.x.toFloat(), std::max(w.map().height(e.pos).toFloat(), 0.0f) + 2.6f, e.pos.y.toFloat()});
@@ -574,7 +574,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
         if (e->type == Type::Hearth && w.player(me_).owes) line("The neighbours gave us something. They wait for a gift in return.", kOchre);
         if (e->amount && (e->type == Type::Hearth || e->type == Type::DryingRack)) line("Winter store " + std::to_string(e->amount) + ". You leave it alone, raiders will not.", kDim);
         if (d.pop) {
-            line("Beds for " + std::to_string(d.pop) + (isRoof(e->type) ? ". Right click it to send people in till morning." : "."), kDim);
+            line(isRoof(e->type) ? "Beds for " + std::to_string(d.pop) + ". Right click it to send people in till morning." : "Room for " + std::to_string(d.pop) + " of the tribe. Whoever finds no bed sleeps round the fire.", kDim);
             std::string who;
             for (const Entity& p : w.entities()) if (p.type != Type::None && p.within == e->id) who += (who.empty() ? "" : ", ") + std::string(kNames[p.name]);
             if (!who.empty()) line("Inside: " + who, kBlue);

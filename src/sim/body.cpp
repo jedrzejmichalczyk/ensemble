@@ -9,7 +9,7 @@ void World::tickHuman(Entity& e) {
     const Gait me = peopleOf(e.owner);
     if (e.within) {
         const Entity *roof = get(e.within), *ward = e.task == Task::Tend ? get(e.target) : nullptr;
-        if (!roof || (e.task != Task::Rest && e.task != Task::Warm && !(ward && ward->within == e.within))) e.within = {};
+        if (!roof || !isRoof(roof->type) || (e.task != Task::Rest && e.task != Task::Warm && !(ward && ward->within == e.within))) e.within = {};
     }
     if (e.cooldown > 0) --e.cooldown;
     feel(e);
@@ -97,15 +97,7 @@ void World::tickHuman(Entity& e) {
                 if (!longNight() || !night()) { if (habit != Type::None) e.task = Task::Gather; }
                 break;
             }
-            const Vec2 seat = seatBy(*fire, e);
-            const bool free = walkable(tileOf(seat)) && reachable(e.pos, seat, me);
-            if (e.path.empty() && (distance(e.pos, seat) < 1 || (gap(e.pos, *fire) < 2.2_fx && (e.stuck > 20 || !free)))) turnTo(e, fire->pos);
-            else if (!free) { if (approach(e, *fire, 0.8_fx)) halt(e); }
-            else {
-                if (e.path.empty() || distance(e.goal, seat) > 0.5_fx) walkTo(e, seat);
-                if (follow(e)) halt(e);
-                else if (e.stuck > 30 && gap(e.pos, *fire) < 2.2_fx) { halt(e); e.stuck = 25; }
-            }
+            settleBy(e, *fire, seatBy(*fire, e), 1);
             break;
         }
         case Task::Hold: hold(e); break;
@@ -125,6 +117,41 @@ Vec2 World::seatBy(const Entity& fire, const Entity& e) const {
     return fire.pos + Vec2{sin(angle), cos(angle)} * (child(e) ? 2.3_fx : 2.8_fx + Fixed::ratio(static_cast<int>(e.seed / 23 % 3), 3));
 }
 
+// To a place by the fire. Where the way there is barred, near enough will do. True once they are there.
+bool World::settleBy(Entity& e, const Entity& fire, Vec2 place, Fixed close) {
+    const bool free = walkable(tileOf(place)) && reachable(e.pos, place, peopleOf(e.owner));
+    if (e.path.empty() && (distance(e.pos, place) < close || (gap(e.pos, fire) < 2.2_fx && (e.stuck > 20 || !free)))) { turnTo(e, fire.pos); return true; }
+    if (!free) { if (approach(e, fire, 0.8_fx)) halt(e); return false; }
+    if (e.path.empty() || distance(e.goal, place) > 0.5_fx) walkTo(e, place);
+    if (follow(e)) halt(e);
+    else if (e.stuck > 30 && gap(e.pos, fire) < 2.2_fx) { halt(e); e.stuck = 25; }
+    return false;
+}
+
+// Where they lie round the hearth, their faces to the fire: ten close to it, fourteen behind them, and nobody at the back of the stone, where it does not
+// warm. The nearest place that nobody has, and that one is theirs till they get up.
+Vec2 World::bedBy(const Entity& fire, const Entity& e) const {
+    constexpr int near = 10, all = 24;
+    const auto place = [&](int k) {
+        const Fixed turn = 2.45_fx * (k < near ? Fixed::ratio(2 * k, near - 1) - 1 : Fixed::ratio(2 * (k - near), all - near - 1) - 1);     // 0: right in front of it
+        return fire.pos + (Vec2{cos(turn), cos(turn)} + Vec2{sin(turn), -sin(turn)}) * (k < near ? 1.9_fx : 2.75_fx);
+    };
+    const auto taken = [&](Vec2 at) {
+        return std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) {
+            const Entity& o = ents_[s];
+            return isHuman(o.type) && o.id != e.id && !o.within && ((o.task == Task::Rest && o.goal == at) || (o.path.empty() && distance(o.pos, at) < 0.6_fx));
+        });
+    };
+    Vec2 best = fire.pos;
+    Fixed bestD = 1000;
+    for (int k = 0; k < all && (k != near || best == fire.pos); ++k) {
+        const Vec2 at = place(k);
+        if (at == e.goal && ((e.path.empty() && distance(e.pos, at) < 1) || !taken(at))) return at;
+        if (const Fixed d = distance(e.pos, at); d < bestD && !taken(at) && walkable(tileOf(at)) && reachable(e.pos, at, peopleOf(e.owner))) best = at, bestD = d;
+    }
+    return best;
+}
+
 bool World::firelit(Vec2 p) const {
     for (uint16_t slot : actors_)
         if (const Entity& e = ents_[slot]; (e.type == Type::Hearth || e.type == Type::Campfire) && e.lit() &&
@@ -140,7 +167,7 @@ Entity* World::nearestShelter(const Entity& e, bool fireOnly) {
         const bool fire = (b.type == Type::Hearth || b.type == Type::Campfire) && b.lit();
         const bool hut = isRoof(b.type) && b.built() && !fireOnly && (warmRoof(b) || (e.task == Task::Rest && e.warmth > 500));
         if (b.owner != e.owner || (!fire && !hut) || (hut && !room(b, e))) continue;
-        const bool bare = !fireOnly && (e.task == Task::Rest || e.task == Task::Warm) && (b.type == Type::Campfire || !room(b, e));
+        const bool bare = fire && !fireOnly && (e.task == Task::Rest || (e.task == Task::Warm && b.type == Type::Campfire));
         if (const Fixed d = gap(e.pos, b) + (bare ? 15 : 0); d < bestD && reachable(e.pos, b, peopleOf(e.owner))) { best = &b; bestD = d; }   // better a bed than the bare ground
     }
     return best;
@@ -158,7 +185,6 @@ int World::inside(const Entity& roof) const {
     return static_cast<int>(std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].within == roof.id; }));
 }
 
-// The hearth has a tent of its own.
 bool World::room(const Entity& roof, const Entity& e) const { return e.within == roof.id || inside(roof) < def(roof.type).pop; }
 
 bool World::longNight() const {
@@ -252,8 +278,9 @@ void World::feel(Entity& e) {
         hurt(e, 1, Cause::Hunger);
         if (e.downed()) return;
     }
-    const bool indoors = static_cast<bool>(e.within);
     const bool resting = e.task == Task::Rest && (fire || (child(e) ? cosy : roof)) && e.path.empty();
+    // In a warm house people mend twice as fast as beside a fire under the open sky. A roof without a fire keeps the wind off, and that is all.
+    const int rest = !resting ? 0 : e.within && cosy ? 3 : fire ? 2 : 1;
     if (e.sick && child(e)) {
         // A child gets through a fever by the fire with a grown-up at its side, and hardly ever alone. Anybody will do.
         const Entity* carer = nullptr;
@@ -273,12 +300,13 @@ void World::feel(Entity& e) {
             if (e.downed()) return;
         }
     } else if (e.sick) {
-        e.sick = std::max(0, e.sick - (resting ? indoors ? 45 : 25 : 10));
+        constexpr int sooner[] = {10, 14, 25, 45};
+        e.sick = std::max(0, e.sick - sooner[rest]);
         if (!resting && beat % 12 == 0) {
             hurt(e, 1, Cause::Illness);
             if (e.downed()) return;
         }
-    } else if (e.hp < d.hp && !pl.owed && e.warmth > 300 && beat % (resting ? indoors ? 1 : 3 : 24) == 0) {
+    } else if (e.hp < d.hp && !pl.owed && e.warmth > 300 && beat % (rest == 3 ? 1 : rest == 2 ? 2 : rest ? 6 : 24) == 0) {
         ++e.hp;
         if (e.hp * 10 >= d.hp * 9) e.falls = 0;
     }
@@ -336,7 +364,8 @@ void World::recover(Entity& e) {
     }
     const Entity* s = e.target && fit(get(e.target)) ? get(e.target) : nearestShelter(e, false);
     if (!s) { if (warming) idle(e); return; }  // no fire, no roof: rest where you are
-    const bool bed = s->type != Type::Campfire && room(*s, e);
+    if (s->type == Type::Hearth && !warming) { settleBy(e, *s, bedBy(*s, e), 0.35_fx); return; }     // under the open sky, where everybody sees them
+    const bool bed = isRoof(s->type) && room(*s, e);
     const Fixed close = bed ? 0.5_fx : 1.3_fx;
     if (gap(e.pos, *s) <= close + (bed ? 0.1_fx : 0.6_fx) && e.path.empty()) {
         turnTo(e, s->pos);

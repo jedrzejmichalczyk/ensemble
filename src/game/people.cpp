@@ -718,6 +718,13 @@ private:
             body = body * glm::translate(mat4(1), vec3(0.45f * side * k, (she || child ? 0.155f : 0.185f) * k, 0)) * glm::rotate(mat4(1), side * 1.50f * k, vec3(0, 0, 1));
         }
         else m.fell = -9;
+        if (act == Act::Rest && posing_ < 0 && !dead_ && at.y > 0) {         // on a hide, and under another; who has just lain down pulls it up
+            const float k = smooth01(m.lie), shade = 0.80f + 0.35f * engine::hash01(e.seed + 41);
+            const mat4 bed = place(at, m.yaw, scale);
+            const vec4 of(shade * 1.04f, shade, shade * (0.90f + 0.12f * engine::hash01(e.seed + 42)), 1);
+            c.out.add(M::SleepFur, instance(bed, of));
+            c.out.add(e.seed & 1 ? M::SleepCoverR : M::SleepCoverL, instance(bed * glm::scale(mat4(1), vec3(0.4f + 0.6f * k, k * (she || child ? 0.86f : 1.0f), 0.7f + 0.3f * k)), of, {0, -1, 1e6f, 1}));
+        }
         who.tall = glm::mix(who.tall, 1.0f, smooth01(m.lie));
         const mat4 stand = glm::translate(body, q.root);
         const Hung hung = hang(q, who);

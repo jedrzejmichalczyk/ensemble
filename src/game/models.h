@@ -55,6 +55,8 @@ enum class M : int {
     BoneHouse,      // 3x3, dome of mammoth jaws, skulls and tusks, ~2.0 tall
     SpiritPole,     // 1x1, carved pole with a bear skull, furs and feathers, ~2.2 tall
     Scaffold,       // 1x1x1 of lashed poles, scaled to the building under construction
+    SleepFur,       // a hide to lie on, along X
+    SleepCoverR, SleepCoverL,       // a fur over whoever lies on it with the face towards +Z, up to the neck: the head towards -X, and towards +X
     // --- works in the earth, see works.cpp
     PitLid, PitCover, PitBroken,    // 1x1: poles, hides and stones over a storage pit; twigs and grass over a trap; what is left of them once something has fallen in
     RoastPit, RoastStones, RoastMound,      // 1x1: a pit lined with stones and small ones for boiling round it; the stones at its bottom, tinted when hot; earth over it all

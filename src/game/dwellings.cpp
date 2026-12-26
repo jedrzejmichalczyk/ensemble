@@ -170,6 +170,21 @@ void leanTo(MeshBuilder& b) {
     pelt(b, lying(c + vec3(0, 0.02f, 0.0f), 0.1f), {{0, 0}, {0.40f, 0.26f}, 0, 0.03f, furTone(4), 8, 0, true});         // a sleeping fur under it
 }
 
+// Where people sleep in the open: a hide with the hair up, and another over them.
+void sleepFur(MeshBuilder& b) {
+    pelt(b, [](vec2 p) { return vec3(p.y, 0.015f, p.x); }, {{0.02f, -0.02f}, {0.36f, 0.64f}, 0.06f, 0.012f, furTone(3), 311, 0, true});
+}
+void sleepCover(MeshBuilder& b, float side) {                // high over the shoulder, lower at the feet, and drawn up over the bent knees, which are towards +Z
+    const Chart over = [=](vec2 p) {
+        const float along = p.y, z = side * p.x + 0.07f, high = glm::mix(0.42f, 0.28f, glm::smoothstep(-0.15f, 0.55f, along)) + 0.02f * std::sin(along * 17 + z * 6);
+        const float s = z < 0 ? -z / 0.31f : z / (0.44f - 0.10f * glm::smoothstep(0.30f, 0.60f, std::abs(along - 0.12f)));
+        return vec3(side * along, 0.03f + high * (1 - glm::smoothstep(z < 0 ? 0.45f : 0.62f, 1.0f, s)), z);
+    };
+    pelt(b, over, {{0, 0.15f}, {0.40f, 0.44f}, -0.05f, 0.012f, furTone(9), 317, 0, true, 16});
+}
+void sleepCoverR(MeshBuilder& b) { sleepCover(b, 1); }
+void sleepCoverL(MeshBuilder& b) { sleepCover(b, -1); }
+
 // --- the shelters --------------------------------------------------------------------------------
 
 struct Dome { float wide, tall, squat, length; int ribs; };        // length: from the ground to the crown along the skin
@@ -696,7 +711,7 @@ void sculptCamp(Models& m) {
         {M::Rack, rack}, {M::RackFood, rackFood}, {M::Stockpile, stockpile}, {M::PileWood, pileWood}, {M::PileStone, pileStone}, {M::Lodge, lodge},
         {M::CampStones, campStones}, {M::Flame, flame}, {M::Cave, cave}, {M::CavePaint, cavePaint}, {M::HideFrame, hideFrame},
         {M::Workshop, workshop}, {M::Smokehouse, smokehouse}, {M::BoneHouse, boneHouse}, {M::SpiritPole, spiritPole}, {M::SnareFrame, snareFrame},
-        {M::Hare, hare}, {M::Scaffold, scaffold}};
+        {M::Hare, hare}, {M::Scaffold, scaffold}, {M::SleepFur, sleepFur}, {M::SleepCoverR, sleepCoverR}, {M::SleepCoverL, sleepCoverL}};
     std::array<MeshBuilder, std::size(shapes)> made;
     std::array<engine::MeshRange, std::size(shapes)> range;
     engine::manyHands(made.size(), [&](size_t i) { shapes[i].sculpt(made[i]), range[i] = made[i].finish(); });

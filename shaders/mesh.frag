@@ -39,7 +39,7 @@ void main() {
     thin(vTint.a * s.cover);
     if (vWorld.y > vParams.z) discard;
     vec2 own = plane(vWorld - vOrigin);
-    vec3 base = settleSnow(s.albedo, n.y, (vWorld - vOrigin).xz + vWorld.y, vKind == GRASS ? 0.35 : 0.85);
+    vec3 base = settleSnow(s.albedo, n.y, (vWorld - vOrigin).xz + vWorld.y, vParams.y < 0.0 ? 0.20 : vKind == GRASS ? 0.35 : 0.85);     // where somebody warm lies under it, most of it melts
     float foot = 1.0 - smoothstep(0.0, 0.55, vWorld.y - vOrigin.y);  // things are darker where they meet the earth
     float under = 0.5 * smoothstep(0.1, -0.8, n.y), shaded = max(foot * (vKind == GRASS ? 0.0 : 0.42), under);
     vec3 c = vKind == PLAIN ? shade(base, n, vWorld, own, shaded, 1.0) : shadeMatter(base, n, vWorld, shaded, s.gloss, s.power, s.through);

@@ -570,6 +570,8 @@ private:
     // neighbours.cpp
     void neighbours();
     Vec2 seatBy(const Entity& fire, const Entity& e) const;
+    Vec2 bedBy(const Entity& fire, const Entity& e) const;
+    bool settleBy(Entity& e, const Entity& fire, Vec2 place, Fixed close);
     void stringBeads(Entity& e);
     void visit(Entity& e);
     void receive(Entity& e, const Entity& camp);
