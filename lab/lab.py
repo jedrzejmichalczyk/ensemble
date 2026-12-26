@@ -5,7 +5,8 @@
   lab.py compare leads leads:every=150           two of them, valley by valley
   lab.py compare leads --rules HEAD              one of them, under the rules of a commit and under those in the working folder
   lab.py check                                   does the game keep its promises? (promises.py)
-  lab.py arena newcomer 7                        a table for an agent who plays as a person; then: lab.py review FOLDER
+  lab.py arena newcomer 7                        a table for an agent who plays as a person (lab/players); then: lab.py review FOLDER
+  lab.py agents newcomer:7 planner:7             the same with `claude -p`, all by itself
   lab.py facts last.match                        what happened in a recorded match, of anybody
 
 A strategy is a file in lab/strategies with play(m, ...); NAME:key=value,key=value sets what it takes.
@@ -15,9 +16,12 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -274,6 +278,157 @@ def check(args):
     sys.exit(1 if broken else 0)
 
 
+# --- agents who play as people
+
+PLAY = """#!/usr/bin/env python3
+# The table at which one agent plays. It keeps everything that is said on both sides, with the hour in the game and on the wall.
+import json, pathlib, subprocess, sys, time
+table = pathlib.Path(__file__).resolve().parent / ".table"
+words = " ".join(sys.argv[1:]).strip()
+if words in ("help", "--help", "-h"):
+    sys.exit(subprocess.run([table / "PROGRAM", "orders"]).returncode)
+note = words.split(" ", 1)[1] if words.lower().startswith("note ") else None
+if note is None:
+    done = subprocess.run([table / "PROGRAM", table / "game", words or "look"], capture_output=True, text=True, encoding="utf-8")
+    said = done.stdout + done.stderr
+    print(said)
+else:
+    said = ""
+    print("noted")
+with open(table / "transcript.jsonl", "a", encoding="utf-8") as f:
+    f.write(json.dumps({"wall": round(time.time()), "note": note} if note is not None else {"wall": round(time.time()), "orders": words or "look", "said": said}) + "\\n")
+"""
+
+
+def persona(name):
+    file = LAB / "players" / f"{name}.md"
+    if name.startswith("_") or not file.exists():
+        sys.exit(f"there is no player {name}. There are: {', '.join(sorted(f.stem for f in file.parent.glob('[a-z]*.md')))}")
+    head, text = file.read_text(encoding="utf-8").split("\n\n", 1)
+    return dict(line.split(": ", 1) for line in head.splitlines()), text.strip()
+
+
+def handbook():
+    """The part of the README for players, without the keys of the keyboard."""
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    parts = ["## " + p for p in text.split("\n## ") if p.startswith(("The crossing", "How to survive"))]
+    if len(parts) != 2:
+        sys.exit("the README has no parts 'The crossing' and 'How to survive' any more: handbook() in lab.py takes the handbook from there")
+    lines = [line for line in "\n".join(parts).split("\n### Without a mouse")[0].splitlines() if not line.startswith(("|", "![", "  ![", "Touch an arrow"))]
+    return "# Handbook\n\nIt is written for people with a mouse and a keyboard. `./play help` says how to give the same orders in words.\n\n" + "\n".join(lines).strip() + "\n"
+
+
+def lay(name, seed, days, crossing, gentle, game, into=None):
+    """A folder with a table for one agent. Outside of the repository, or the answers would lie within reach."""
+    about, text = persona(name)
+    folder = Path(into) if into else Path(tempfile.gettempdir()) / "ensemble-tables" / time.strftime("%m%d-%H%M%S") / f"{name}-{seed}"
+    table_ = folder / ".table"
+    table_.mkdir(parents=True)
+    program = Path(game[0])
+    shutil.copy(program, table_ / program.name)
+    full = about["handbook"] == "full"
+    if full:
+        (folder / "HANDBOOK.md").write_text(handbook(), encoding="utf-8")
+    brief = (LAB / "players/_brief.md").read_text(encoding="utf-8")
+    (folder / "BRIEF.md").write_text(brief.replace("{persona}", text).replace("{days}", str(days)).replace("{handbook}", "; read `HANDBOOK.md` first" if full else ""), encoding="utf-8")
+    (folder / "play").write_text(PLAY.replace("PROGRAM", program.name), encoding="utf-8")
+    (folder / "play").chmod(0o755)
+    words = [str(seed)] + (["crossing"] if crossing else []) + (["gentle"] if gentle else []) + ["until", str(days)]
+    began = subprocess.run([table_ / program.name, "new", table_ / "game", *words], capture_output=True, text=True, encoding="utf-8")
+    (table_ / "test.json").write_text(json.dumps({"player": name, "seed": seed, "days": days, "land": "crossing" if crossing else "valley", "gentle": gentle, "seeks": about["seeks"], "sources": game[1]}))
+    (folder / "BEGIN.txt").write_text(began.stdout, encoding="utf-8")
+    return folder
+
+
+FIRST = "Read BRIEF.md in this folder" + ", then BEGIN.txt, which is what the game says when it begins, and play the test it describes to the end. Then write answers.json."
+
+
+def arena(args):
+    folder = lay(args.player, args.seed, args.days, args.crossing, args.gentle, build(args.rules), args.into)
+    print(folder)
+    say(f"Tell an agent that may work in there and nowhere else:\n  {FIRST}\nafterwards: lab.py review {folder}")
+
+
+def agents(args):
+    """Lets the command-line agent play, some tables at a time. It may run ./play, read the folder and write its answers, nothing else."""
+    if not shutil.which("claude"):
+        sys.exit("there is no `claude` here. Use `lab.py arena` and tell an agent of your own to play")
+    game = build(args.rules)
+    tables = []
+    for spec in args.players:
+        name, _, seed = spec.partition(":")
+        tables.append(lay(name, int(seed or 1), args.days, args.crossing, args.gentle, game))
+
+    def one(folder):
+        command = ["claude", "-p", FIRST, "--allowedTools", "Bash(./play:*)", "Read(./**)", "Write(./answers.json)"] + (["--model", args.model] if args.model else [])
+        with open(folder / ".table/agent.txt", "w") as out:
+            subprocess.run(command, cwd=folder, stdout=out, stderr=subprocess.STDOUT, timeout=args.minutes * 60)
+        say(f"{folder.name} has finished")
+
+    with ThreadPoolExecutor(args.at_once) as crew:
+        for hand in [crew.submit(one, t) for t in tables]:
+            try:
+                hand.result()
+            except subprocess.TimeoutExpired:
+                say(f"one of them took longer than {args.minutes} minutes and was stopped")
+    review(argparse.Namespace(folders=[str(t) for t in tables], full=False))
+
+
+def sat_at(folder):
+    """What happened at one table: the test, the facts, the transcript, the answers."""
+    table_ = Path(folder) / ".table"
+    test = json.loads((table_ / "test.json").read_text())
+    program = next(p for p in (table_ / "playtest", table_ / "playtest.exe") if p.exists())
+    facts_ = json.loads(subprocess.run([program, "facts", table_ / "game.match"], capture_output=True, text=True).stdout)
+    file = table_ / "transcript.jsonl"
+    lines = [json.loads(x) for x in file.read_text(encoding="utf-8").splitlines()] if file.exists() else []
+    answers = Path(folder) / "answers.json"
+    try:
+        said = json.loads(answers.read_text(encoding="utf-8")) if answers.exists() else {}
+    except ValueError as e:
+        said = {"story": f"(answers.json cannot be read: {e})"}
+    return test, facts_, lines, said
+
+
+REFUSED = re.compile(r"^\s*(?:\[[^\]]*\]\s*)?(?:\?\s|refused:)")
+HOUR = re.compile(r"day \d+ \d\d:\d\d")
+
+
+def review(args):
+    """What one or more tests have to say: first what is certain, then what the players think."""
+    rows = [["", "valley", "alive", "people", "lost", "first winter", "orders", "not obeyed", "calls", "notes", "clear", "again"]]
+    pages = []
+    for folder in args.folders:
+        test, f, lines, said = sat_at(folder)
+        calls = [x for x in lines if "orders" in x]
+        no = [line.strip() for x in calls for line in x["said"].splitlines() if REFUSED.match(line)]
+        rows.append([test["player"], str(test["seed"]), "yes" if f["alive"] else f"no, day {f['day']}", str(f["people"]), str(measure.measure(f, "lost")), str(measure.measure(f, "lost_first")), str(f["orders"]), str(len(no)), str(len(calls)),
+                     str(sum(x.get("note") is not None for x in lines)), str(said.get("clear", "-")), str(said.get("again", "-"))])
+        page = [f"\n=== {test['player']}, valley {test['seed']} ({test['seeks']})", str(folder), "", story(f), ""]
+        why = {}
+        for line in no:
+            reason = re.sub(r"^\s*(\[[^\]]*\]\s*)?(\? .*?: |refused: |\? )", "", line)
+            why[reason] = why.get(reason, 0) + 1
+        if why:
+            page.append("not obeyed: " + "; ".join(f"{k} ({n})" for k, n in sorted(why.items(), key=lambda x: -x[1])[:8]))
+        hour = "at the start"
+        page.append("\nthinking aloud:")
+        for x in lines:
+            if x.get("note") is not None:
+                page.append(f"  {hour}: {x['note']}")
+            elif found := HOUR.findall(x["said"]):
+                hour = found[-1]
+        page.append("\nanswers:")
+        for k, v in said.items():
+            page.append(f"  {k}: " + (v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)) if not isinstance(v, list) else f"  {k}:" + "".join("\n    - " + (x if isinstance(x, str) else "; ".join(f"{a}: {b}" for a, b in x.items())) for x in v))
+        if args.full:
+            page += ["\neverything that was said:"] + [f"\n> {x['orders']}\n{x['said']}" for x in calls]
+        pages.append("\n".join(page))
+    print("\n".join(pages) + "\n")
+    table(rows)
+    print("\nThe numbers are from the recording, not from the players. `playtest replay TABLE/.table/game.match TICK FILE` brings back any moment, and `ensemble --load FILE` shows it.")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="what", required=True)
@@ -290,6 +445,14 @@ def main():
     q = sub.add_parser("run"); q.add_argument("strategies", nargs="+"); common(q); q.add_argument("--show", help="only these measures, with commas"); q.add_argument("--rules", metavar="COMMIT"); q.set_defaults(do=run)
     q = sub.add_parser("compare"); q.add_argument("strategies", nargs="+"); common(q); q.add_argument("--rules", metavar="COMMIT"); q.add_argument("--json", metavar="FILE"); q.set_defaults(do=compare)
     q = sub.add_parser("check"); q.add_argument("--long", action="store_true", help="also what takes many years"); q.add_argument("--only", help="names, with commas"); q.add_argument("--seeds", type=int, default=0); q.add_argument("--first", type=int, default=1); q.add_argument("--workers", type=int); q.add_argument("--rules", metavar="COMMIT"); q.add_argument("--write", action="store_true", help="into docs/BALANCE.md"); q.set_defaults(do=check)
+    for name, do in (("arena", arena), ("agents", agents)):
+        q = sub.add_parser(name)
+        if do is arena:
+            q.add_argument("player"); q.add_argument("seed", type=int, nargs="?", default=1); q.add_argument("--into", metavar="FOLDER")
+        else:
+            q.add_argument("players", nargs="+", metavar="PLAYER:VALLEY"); q.add_argument("--at-once", type=int, default=2); q.add_argument("--minutes", type=int, default=60); q.add_argument("--model")
+        q.add_argument("--days", type=int, default=6); q.add_argument("--crossing", action="store_true"); q.add_argument("--gentle", action="store_true"); q.add_argument("--rules", metavar="COMMIT"); q.set_defaults(do=do)
+    q = sub.add_parser("review"); q.add_argument("folders", nargs="+"); q.add_argument("--full", action="store_true", help="also every word that was said"); q.set_defaults(do=review)
     q = sub.add_parser("facts"); q.add_argument("match"); q.add_argument("--json", action="store_true"); q.set_defaults(do=facts)
     args = p.parse_args()
     if hasattr(signal, "SIGPIPE"):
