@@ -345,7 +345,8 @@ struct Event {
         Meeting,               // today the tribes meet at `at`; value: the others will come
         Courting,                 // `who` of `player` and `target` of the other tribe want to live together
         Moved,                 // `target` of `player` has gone to live with `who` of the other tribe
-        Parted                 // the meeting is over; value: so many couples
+        Parted,                // the meeting is over; value: so many couples
+        Crushed                // a trunk or a rock (cause) has hit the building `target` and taken `value` of its strength; it still stands
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -354,7 +355,7 @@ struct Event {
     Tech tech = Tech::Count;
     int value = 0;
     Parts parts{};
-    Cause cause = Cause::None;  // of Hit, Downed and Death
+    Cause cause = Cause::None;  // of Hit, Downed, Death and Crushed
 };
 
 enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless, Turn, Nobody, Few };

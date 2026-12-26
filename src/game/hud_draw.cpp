@@ -1,6 +1,7 @@
 // Everything the interface paints, and where it can be clicked.
 #include <cmath>
 #include "game/hud_state.h"
+#include "game/words.h"
 
 namespace game {
 namespace {
@@ -1182,22 +1183,14 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         ui.glyph(engine::GlFire, {mid - 50 * s, at.y + 18 * s}, 100 * s, kOchre);
         centred(ui, "Keep the fire burning", {mid, at.y + 168 * s}, 52 * s, kOchre, Font::Title);
         float y = at.y + 218 * s;
-        for (const std::string& line : {std::string(w.gentle() ? "Winter comes on the fourth day and stays for two. Lay in wood and food that keeps. While the fire burns, your people live."
-                                                               : "Winter comes on the fourth day and stays for two. It eats wood by the armful, so begin in summer. While the fire burns, your people live."),
-                                        std::string("Whoever dies is gone, and somebody will miss them. The young need a partner from the other fire in this valley: the neighbours can be family, friends or enemies."),
-                                        std::string("There are two ways to win. Go north after a winter, from land to land, until you see the sun come back at the end of the world. Or stay, and be the last fire in the valley."),
-                                        std::string("Many tribes die in their first winter. The last mornings are kept, so you can go back to one of them.")})
+        for (const std::string& line : eldersSay(w))
             y = paragraph(ui, line, {at.x + 50 * s, y}, size.x - 100 * s, 25 * s, kBone) + 14 * s;
         button("To the fire", mid, Act::Continue);
     } else if (st.elders) {
         ui.glyph(engine::GlFire, {mid - 50 * s, at.y + 18 * s}, 100 * s, kOchre);
         centred(ui, "This land is dying", {mid, at.y + 168 * s}, 52 * s, kOchre, Font::Title);
         float y = at.y + 218 * s;
-        const std::string to = bearing(sim::center(w.map().start[1]), sim::center(w.map().start[2]));
-        for (const std::string& line : {"The deer are gone and the bushes are nearly bare. Winter is two days off. The elders speak of a good land to the " + to + ", beyond the mountains.",
-                                        std::string("One way goes over the high pass. It is short, but nothing burns up there and nothing grows, and in the afternoon the storms come. Sleep below it. Leave at first light."),
-                                        std::string("The other goes through the gorge by the water. It is warmer and longer, and others live there: wolves, bears, lions."),
-                                        std::string("Click the hearth to pack up when you are ready. Take what you can carry. Everybody must arrive.")})
+        for (const std::string& line : eldersSay(w))
             y = paragraph(ui, line, {at.x + 50 * s, y}, size.x - 100 * s, 25 * s, kBone) + 14 * s;
         button("We go", mid, Act::Continue);
     } else if (st.toolAge) {

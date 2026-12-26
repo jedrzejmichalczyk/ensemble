@@ -137,8 +137,11 @@ void Hud::onTick(const World& w) {
                     say(w, std::string(kNames[e.value]) + " is dead" + (known.empty() ? "" : ", " + known) + (e.cause == Cause::Age ? ", after a long life" : "") + (us.marching ? ". We pile stones over them." : ". Click them to choose what goes into the grave."), kBone, &e.at, true);
                 } else if (isBuilding(e.type) && !isBarrier(e.type)) {     // see Breached
                     alarm(e);
-                    say(w, "The " + lower(def(e.type).name) + (e.type == Type::Cave ? " is lost" : " is destroyed"), kRed, &e.at);
+                    say(w, "The " + lower(def(e.type).name) + (e.type == Type::Cave ? " is lost" : e.cause == Cause::Trunk || e.cause == Cause::Rock ? std::string(" is crushed by ") + sim::fate(e.cause) : " is destroyed"), kRed, &e.at);
                 }
+                break;
+            case Event::Crushed:
+                if (!isBarrier(e.type) && fresh(e.kind, e.target.v, 5)) { alarm(e); say(w, "The " + lower(def(e.type).name) + " is hit by " + sim::fate(e.cause) + ". Somebody should mend it.", kOchre, &e.at); }
                 break;
             case Event::Sick: if (fresh(e.kind, e.target.v, 40)) { alarm(e); say(w, name + (w.find(e.target) && w.child(*w.find(e.target)) ? ", a child, has a fever. " + (e.who ? nameOf(w, e.who) + " goes to sit with " + (her(w.find(e.target)->name) ? "her." : "him.") : "Send a grown-up to sit with them.") : " is ill"), kMoss, &e.at); } break;
             case Event::Freezing:

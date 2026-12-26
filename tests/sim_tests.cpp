@@ -1476,6 +1476,49 @@ static void absurdOrdersAreHarmless() {
     CHECK(Map::inside(tileOf(w.find(g)->pos)));
 }
 
+// What harms a tribe has to be told, or nobody can do anything about it, nor learn from it. Found by an agent who played as a newcomer.
+static void nothingHappensInSilence() {
+    int crushed = 0;
+    for (const uint64_t seed : {2, 7, 11}) {
+        World w(seed);
+        Bot us(1), them(2);
+        std::map<uint32_t, int> strength;
+        while (w.day() < 4) {
+            us.think(w), them.think(w);
+            w.tick();
+            for (const Entity& e : w.entities()) {
+                if (!e.owner || !isBuilding(e.type) || !e.built()) continue;
+                int& was = strength[e.id.v];
+                const bool told = std::any_of(w.events().begin(), w.events().end(), [&](const Event& v) { return v.target == e.id && (v.kind == Event::Hit || v.kind == Event::Crushed); });
+                if (e.hp < was && !told) { std::printf("  valley %d, tick %d: a %s goes from %d to %d and nobody says why\n", static_cast<int>(seed), static_cast<int>(w.now()), def(e.type).name, was, e.hp); CHECK(false); }
+                crushed += e.hp < was;
+                was = e.hp;
+            }
+            w.clearEvents();
+        }
+    }
+    CHECK(crushed > 0);                                             // or this has tested nothing
+
+    // A shoal behind trees: whoever is sent there comes back with nothing, and has to hear why.
+    World w(7);
+    w.tick();
+    const Entity* g = first(w, Type::Gatherer, 1);
+    for (const Entity& e : w.entities())
+        if (e.type == Type::Shoal && distance(e.pos, g->pos) < 20) {
+            const bool can = w.reachable(g->pos, e);
+            Command c = order(1, Command::Target, g->id);
+            c.target = e.id;
+            w.clearEvents();
+            w.apply(c);
+            CHECK(can == std::none_of(w.events().begin(), w.events().end(), [](const Event& v) { return v.kind == Event::Denied && v.value == static_cast<int>(Deny::Stuck); }));
+            CHECK(!can);                                            // in this valley it is cut off
+        }
+
+    // A world just loaded knows its fires before the first tick.
+    const std::optional<World> again = World::load(w.save());
+    CHECK(again && w.burns(1) > 0 && again->burns(1) == w.burns(1));
+}
+
 // A long life ends in the evening, by the fire, with a day's notice; those who sat there remember that, and get over it sooner.
 static void livesEndByTheFire() {
     World w(3);
@@ -1592,6 +1635,7 @@ int main(int argc, char** argv) {
         {"orders", [] { ordersFromTheWrongPlayerAreIgnored(); absurdOrdersAreHarmless(); }},
         {"ranges", everyRangeCanBeCrossed}, {"packing", aCampIsPackedUp}, {"falling", peopleFallAndFindTheirFeet}, {"journey", aJourneyEndsWell},
         {"replay", recordedMatchesReplay},
+        {"silence", nothingHappensInSilence},
         {"walls", peopleNeverStandInWalls},
         {"thrive", tribesThriveOnEveryMap},
         {"loot", raidersCarryOffLoot},

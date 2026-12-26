@@ -49,7 +49,8 @@ inline std::string hour(const World& w) {
     return b;
 }
 inline const char* taskName(Task t) {
-    constexpr const char* names[] = {"idle", "walking", "gathering", "carrying home", "building", "attacking", "fleeing", "warming up", "resting", "tending", "learning", "DOWN, bleeding", "heaving a boulder", "setting a fire", "at the evening meal", "painting", "stringing beads", "carrying a gift to the rivals", "burying the dead", "standing by a grave", "standing together", "threatening"};
+    constexpr const char* names[] = {"idle", "walking", "gathering", "carrying home", "building", "attacking", "fleeing", "warming up", "resting", "tending", "learning", "DOWN, bleeding", "heaving a boulder", "setting a fire", "at the evening meal", "painting", "stringing beads", "carrying a gift to the rivals", "burying the dead", "standing by a grave", "standing together", "at the meeting fire", "threatening"};
+    static_assert(std::size(names) == static_cast<size_t>(Task::Menace) + 1);
     return names[static_cast<size_t>(t)];
 }
 inline bool knows(const World& w, const Entity& e) {   // what the screen would show
@@ -110,7 +111,8 @@ struct Game {
                 case Event::Escaped: s = "the " + (isHuman(e.type) ? "rival" : lower(def(e.type).name)) + " has got out of the pit at " + at(e.at); break;
                 case Event::Unearthed: s = "the roasting pit is opened: " + std::to_string(e.value) + " food"; break;
                 case Event::Breached: s = "! your " + lower(def(e.type).name) + " is broken through at " + at(e.at); bad = e.type != Type::Fence; break;
-                case Event::Death: if (isBarrier(e.type)) break; s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed"; bad = true; break;
+                case Event::Death: if (isBarrier(e.type)) break; s = isHuman(e.type) ? "! " + std::string(kNames[e.value]) + " is dead" : "! " + std::string(def(e.type).name) + " destroyed" + (e.cause == Cause::None ? "" : std::string(" by ") + fate(e.cause)); bad = true; break;
+                case Event::Crushed: if (isBarrier(e.type)) break; s = "! your " + lower(def(e.type).name) + " is hit by " + fate(e.cause) + " and needs mending (-" + std::to_string(e.value) + ")"; break;
                 case Event::Sick: s = nameOf(e.target) + (w.find(e.target) && w.child(*w.find(e.target)) ? " (child) has a fever: " + (e.who ? nameOf(e.who) + " goes to sit with them" : std::string("send an adult to sit with them by the fire (help WHO NAME)")) : " is ill"); bad |= w.find(e.target) && w.child(*w.find(e.target)); break;
                 case Event::Freezing: if (quiet(e, 600)) s = "! " + nameOf(e.target) + " is freezing", bad = true; break;
                 case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
@@ -272,8 +274,15 @@ struct Game {
         const Type t = typeNamed(s);
         if (t == Type::None || isAnimal(t) != hunted) return nullptr;
         const Entity* best = nullptr;
+        const Entity* walker = nullptr;
+        for (const Entity& e : w.entities()) if (!walker && e.owner == kMe && isHuman(e.type) && !e.downed()) walker = &e;
+        bool open = false;                                                  // the nearest one that somebody can walk to; or, if there is none, the nearest
         for (const Entity& e : w.entities())
-            if ((isTrap(t) ? isTrap(e.type) && e.owner == kMe && e.built() : e.type == t) && knows(w, e) && (e.amount > 0 || isTrap(t) || isAnimal(t) || t == Type::Cave || t == Type::Boulder) && (!best || distance(e.pos, home()) < distance(best->pos, home()))) best = &e;
+            if ((isTrap(t) ? isTrap(e.type) && e.owner == kMe && e.built() : e.type == t) && knows(w, e) && (e.amount > 0 || isTrap(t) || isAnimal(t) || t == Type::Cave || t == Type::Boulder)) {
+                const bool can = !walker || w.reachable(walker->pos, e, peopleOf(kMe));
+                if (best && (open != can ? open : distance(e.pos, home()) >= distance(best->pos, home()))) continue;
+                best = &e, open = can;
+            }
         return best;
     }
 
@@ -446,7 +455,8 @@ struct Game {
             if (what.empty() && verb == "push") what = "boulder";
             if (what.empty() && verb == "settle") what = "cave";
             const Entity* t = thing(what, verb == "hunt");
-            if (!t) return fail("you know of no such thing");
+            if (!t) return fail(verb == "hunt" ? "none is in sight" : "you know of no such thing");
+            if (verb == "hunt" && t->owner == kMe) return fail("that is your own");
             c.kind = Command::Target;
             c.target = t->id;
             if (verb == "settle" && t->owner == kMe) { c.kind = Command::Move; c.at = t->pos + Vec2{2, 2}; news += "  the cave is yours already, they go to it\n"; }

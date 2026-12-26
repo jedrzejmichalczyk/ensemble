@@ -136,6 +136,7 @@ bool World::mend() {
     // Nobody can go on making what has no name any more.
     for (Entity& e : ents_) std::erase_if(e.queue, [](const Job& j) { return j.unit == Type::None && j.tech == Tech::Count; });
     if (!std::all_of(region_.begin(), region_.end(), covers)) updateRegions();
+    rollCall();                                                     // or whoever asks before the next tick hears that there is nobody
     return true;
 }
 

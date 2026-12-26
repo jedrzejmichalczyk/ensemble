@@ -142,7 +142,7 @@ inline constexpr auto kDefs = [] {
     at(Type::Lodge) = {.name = "Hunting lodge", .kind = Kind::Building, .hp = 320, .footprint = 3, .sight = 6,
         .cost = {0, 110, 20}, .makeTicks = 600, .blurb = "Grown gatherers learn the spear here."};
     at(Type::Campfire) = {.name = "Campfire", .kind = Kind::Building, .hp = 60, .footprint = 1, .sight = 7,
-        .cost = {0, 20, 0}, .makeTicks = 100, .blurb = "Warmth, light and cooking away from home. Burns wood."};
+        .cost = {0, 20, 0}, .makeTicks = 100, .blurb = "Warmth, light and cooking away from home. As long as it stands it eats nearly half as much wood as the hearth, in winter too."};
     at(Type::HideFrame) = {.name = "Tanning frame", .kind = Kind::Building, .hp = 140, .footprint = 2, .sight = 4,
         .cost = {0, 40, 0, {.bone = 2}}, .makeTicks = 360, .blurb = "Hides are scraped and stretched here. All clothing is sewn at the frame."};
     at(Type::Workshop) = {.name = "Knapping floor", .kind = Kind::Building, .hp = 180, .footprint = 2, .sight = 4,

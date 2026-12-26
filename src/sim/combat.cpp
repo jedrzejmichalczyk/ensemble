@@ -190,6 +190,7 @@ void World::hurt(Entity& v, int damage, Cause cause, Id by) {
     if (v.owner && a && a->owner != v.owner)
         emit({.kind = Event::UnderAttack, .player = v.owner, .at = v.pos, .target = v.id});
     if (a && a->owner && v.owner && a->owner != v.owner) rouse(v.owner, v.pos);
+    if (!a && v.owner && v.hp > 0 && isBuilding(v.type) && (cause == Cause::Trunk || cause == Cause::Rock)) emit({.kind = Event::Crushed, .player = v.owner, .at = v.pos, .target = v.id, .type = v.type, .value = damage, .cause = cause});
     if (v.hp <= 0) {
         if (isHuman(v.type)) collapse(v, cause, by);
         else perish(v, cause, by);

@@ -15,6 +15,7 @@
 #include "leader.h"
 #include "serve.h"
 #include "text.h"
+#include "game/words.h"
 #include "sim/journal.h"
 #include "sim/savefile.h"
 #include "sim/version.h"
@@ -30,6 +31,7 @@ const char* kHelp = R"(Ensemble playtest
   playtest new GAME seed north 1..4 [gentle]    start further north: 58, 66, 72 or 78 degrees
                                     gentle: winter fires eat a third of the wood. until 6: a test that ends with day 6
   playtest GAME "order; order; ..." carry out orders, then report
+  playtest orders                   only the orders and what things cost, without a word about how to survive
   playtest serve                    the same game over a pipe, for programs: see tools/serve.h and lab/
   playtest facts MATCH              what happened in a recorded match, in numbers (JSON): last.match of the game, or GAME.match of a playtest
   playtest replay MATCH [tick GAME] play back a recorded match (the game keeps last.match beside its saves) and check
@@ -38,8 +40,9 @@ const char* kHelp = R"(Ensemble playtest
                                     comes. rash: after every winter, ready or not
   playtest balance [seeds] [days] [peaceful|generous]   computer against computer, many matches, statistics
   playtest cross [seeds] [each]     groups led well and badly over the mountains: who arrives, who dies, of what
+)";
 
-Orders. WHO is a name, #id, several of them with commas, or: all, idle, gatherers, hunters, kids, grown.
+const char* kOrders = R"(Orders. WHO is a name, #id, several of them with commas, or: all, idle, gatherers, hunters, kids, grown.
   (hunters can also: gather WHO meat, gather WHO wood at half speed, and they carry home what they hunt)
   gather WHO KIND        berries, roots, nuts, snares, wood, flint, fish, meat (nearest you know of), or #id
   build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth, frame, workshop, smokehouse,
@@ -83,20 +86,26 @@ Orders. WHO is a name, #id, several of them with commas, or: all, idle, gatherer
   meet                   on the day of a meeting: everybody without a partner goes to the fire between the camps
   wed here|there|no      when two want to live together: the other comes to us, ours goes to them, or they may not
   seals WHO [x,y]        wait at a hole in the ice, in the last land
-  lead SECONDS [calm|generous|north|rash]   the computer leads your tribe for so long. For experiments, not for playing
   wait SECONDS           let time pass (20 ticks a second, a day is 300 s). Stops early on an alarm.
   wait! SECONDS          the same, but do not stop for alarms
   look                   everything you know (also printed after the last order)
   map                    the valley as characters
+)";
 
+const char* kFood = R"(
 Food: a year is six days: thaw, 2 summer, autumn, 2 winter. Berries in summer and autumn, hazelnuts in autumn only, cattail
   roots always but in winter, fish best in the thaw, fat herds pass in autumn. Fires cook only what the evening takes; raw meat
   rots by the hour unless racks (by day, not in winter) or a smokehouse (needs a little wood) make it last. Half of the cooked
   meat and a quarter of the berries are stale by morning. A third of every meal has to be plants, nuts or fat, or bones are
   cracked for marrow; two evenings without and people fall ill.
-Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood 4 hides | rack 60 wood | stockpile 60 wood | campfire 20 wood
+)";
+
+const char* kCosts = R"(
+Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood 4 hides | rack 60 wood | stockpile 60 wood | campfire 20 wood,
+  and then nearly half of what the hearth burns, as long as it stands
   lodge 110 wood 20 flint | hearth 300 wood 100 flint
-  techs (food/wood/flint): axe 60/40/20, baskets 80/60/0 (stockpile) | hooks 40/20/0 + 4 bones (rack)
+  techs (food/wood/flint), after each group the building that teaches them, which has to stand first:
+    axe 60/40/20, baskets 80/60/0 (stockpile) | hooks 40/20/0 + 4 bones (rack)
     atlatl 60/50/20 + 8 bones, shields 40/50/0 + 18 hides (lodge) | toolage 250/100/60 + 10 hides 15 bones, after furs (hearth)
     furs 40/0/0 + 10 hides 3 bones, coats 40/0/0 + 16 furs 6 hides 3 bones, boots 40/0/0 + 14 hides 2 bones, boiling 30/30/0 + 6 hides (frame; the last two after furs)
     picks 40/30/0 + 8 bones, harpoons 60/30/0 + 12 bones after hooks, flute 40/0/0 + 6 bones, grindstone 30/0/40, figures 80/0/20 + 6 ivory after toolage (workshop)
@@ -106,7 +115,10 @@ Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood 4 hides | rack 60 
     palisades 80/100/40 after toolage (lodge)
 Hides, furs, bones and ivory come home with the meat: skins first, then bones, then the ivory of mammoths. Deer give hides, beasts give furs.
 An alarm ends the waiting and drops the orders after it, so that you can react.
+)";
 
+const char* kPictures = R"(
+For experiments, not for playing: lead SECONDS [calm|generous|north|rash]   the computer leads your tribe for so long
 Pictures: ensemble --load GAME --shot picture.png [--look x,y] [--zoom 17]
 )";
 
@@ -368,7 +380,8 @@ Game begin(const std::vector<std::string>& words) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 2 || std::string(argv[1]) == "--help") { std::fputs(kHelp, stdout); return argc < 2; }
+    if (argc < 2 || std::string(argv[1]) == "--help") { for (const char* part : {kHelp, kOrders, kFood, kCosts, kPictures}) std::fputs(part, stdout); return argc < 2; }
+    if (std::string(argv[1]) == "orders") { std::fputs(kOrders, stdout), std::fputs(kCosts, stdout); return 0; }
     const std::string first = argv[1];
     if (first == "serve") return serve(begin);
     if (first == "facts" && argc > 2) return facts(argv[2]);
@@ -394,6 +407,7 @@ int main(int argc, char** argv) {
     g->journal = &*journal;
     g->w.record(&*journal);
     const std::string orders = fresh ? "" : argv[2];
+    if (fresh) for (const std::string& line : game::eldersSay(g->w)) g->news += "  " + line + "\n";
     g->orders(orders);
     std::string said = std::exchange(g->news, "");
     if (orders.find("look") == std::string::npos && orders.find("map") == std::string::npos) {

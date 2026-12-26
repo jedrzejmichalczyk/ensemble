@@ -136,9 +136,12 @@ void World::apply(const Command& given) {
                 who->task = Task::Bury;
                 who->target = g->id;
             } else if (const Entity* t = find(c.target); t && !ripe(t->type)) deny(Deny::Bare);
-            else if (t)
+            else if (t) {
+                // Behind trees or water: they do what they can, and may find another one close by. But somebody has to say why they come back with nothing.
+                if (isResource(t->type) && t->type != Type::Tree && std::any_of(people.begin(), people.end(), [&](const Entity* e) { return e->type == Type::Gatherer && !reachable(e->pos, *t, peopleOf(c.player)); })) deny(Deny::Stuck);
                 for (Entity* e : people)
                     if (e->id != c.target) assign(*e, *t);
+            }
             break;
         case Command::Kindle: {
             const Tile t = tileOf(c.at);

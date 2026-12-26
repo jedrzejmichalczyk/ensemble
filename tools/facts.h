@@ -56,7 +56,7 @@ public:
         const Player& p = w.player(1);
         if (days_.empty()) from_ = w.now() - 1;
         now_ = minute(w);
-        if (days_.empty() || days_.back().day != w.day()) days_.push_back({.day = w.day(), .season = seasonName(w.season()), .people = p.pop, .food = p.eats(), .wood = p.wood});
+        if (days_.empty() || days_.back().day != w.day()) days_.push_back({.day = w.day(), .season = seasonName(w.season()), .people = p.pop, .food = p.eats(), .wood = p.wood, .orders = days_.empty() ? orders_ : 0, .led = days_.empty() ? led_ : 0});       // the first orders come before the first tick
         Day& d = days_.back();
         if (w.winter() && !cold_) winters_.push_back({.day = w.day(), .people = p.pop, .wood = p.wood, .food = p.eats(), .need = w.burns(1) * w.winterDays()});
         cold_ = w.winter();

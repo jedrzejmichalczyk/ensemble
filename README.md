@@ -193,7 +193,8 @@ live must reach it. Most groups do not.
 - **Tread your paths.** Deep snow and steep slopes slow everybody, most of all with a load. Ways that many feet have trodden are
   quicker, in winter as well.
 - **Cold kills.** A person far from any fire in deep winter has about a minute and a half. A hut is only warm with a
-  fire burning not far off. Campfires are cheap: put one where you work.
+  fire burning not far off. A campfire where you work is quickly built, but as long as it stands it eats nearly half as much
+  wood as the hearth. In winter that is a lot.
 - **Stay in the light.** Wolves, cave lions and bears avoid fires. One hunter is no match for a lion; go in threes.
 - **Go to the fallen.** Someone at zero health has collapsed, not died. Reach them within 45 seconds. A person who
   falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
