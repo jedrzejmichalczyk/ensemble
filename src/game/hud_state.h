@@ -241,6 +241,7 @@ struct Hud::State {
     Id suitor, bride;               // whom they have been asked about
     int chosen = -1;                // whose life is told, a place in Player::lives
     Type placing = Type::None;
+    Id carried;                                         // ... if it is not new: the campfire that is to burn there
     bool drawing = false, held = false;                 // a line or an area, the button still down; it begins at ...
     vec2 drawnFrom{0};
     void putAway() { placing = Type::None; drawing = buildMenu = digMenu = wayMenu = false; }

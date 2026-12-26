@@ -659,11 +659,14 @@ void Hud::lay(const World& w, vec2 at) {
     const Type type = st.placing;
     const vec2 from = st.drawing ? st.drawnFrom : at;
     const Player& pl = w.player(me_);
-    const Cost cost = w.costOf(me_, type);
+    const Cost cost = st.carried.v ? Cost{} : w.costOf(me_, type);
     st.drawing = false;
     if (!pl.canPay(cost)) say(w, reason(Deny::Cost, pl, cost), kRed);
     else if (isDrawn(type) ? w.plan(me_, type, exact(from), exact(at)).empty() : !w.canPlace(me_, type, World::cornerFor(type, exact(at)))) {
         say(w, type == Type::Level ? "It is level enough there, or it is rock." : reason(type == Type::Snare && !w.haresCome(center(World::cornerFor(type, exact(at)))) ? Deny::Scared : Deny::Place, pl, cost), kRed);
+    } else if (st.carried.v) {
+        order(Command::Shift, std::move(builders), at, st.carried);
+        st.placing = Type::None;
     } else if (!builders.empty()) {
         order(Command::Build, builders, from);
         commands_.back().type = type;
@@ -678,7 +681,7 @@ void Hud::lay(const World& w, vec2 at) {
 Ghost Hud::ghost(const World& w, vec2 at) const {
     const State& st = *state_;
     const Player& pl = w.player(me_);
-    const Cost one = w.costOf(me_, st.placing);
+    const Cost one = st.carried.v ? Cost{} : w.costOf(me_, st.placing);
     Ghost g;
     g.type = st.placing;
     g.corner = World::cornerFor(st.placing, exact(at));
@@ -713,6 +716,7 @@ void Hud::press(const World& w, const Button& b) {
     if (b.place != Type::None) {
         st.putAway();
         st.placing = b.place;
+        st.carried = b.command.kind == Command::Shift ? b.command.target : Id{};
     } else if (b.opens != Button::Opens::Nothing) {
         st.buildMenu = b.opens == Button::Opens::Plans;
         st.digMenu = b.opens == Button::Opens::Digging;
@@ -1247,6 +1251,12 @@ void Hud::layoutButtons(const World& w) {
         gift(Gift::Beads, engine::GlBeads, "Give beads", ("Somebody walks over to the neighbours with a strand of beads. Nothing pleases them more. Friends do not raid, and they feed us when we starve. Friendship fades without new gifts, and they give something back." + how).c_str(), SDLK_Z);
         gift(Gift::Furs, engine::GlFur, "Give furs", ("Somebody carries furs over to the neighbours. A good gift." + how).c_str(), SDLK_U);
         gift(Gift::Food, engine::GlFood, "Give food", ("Somebody carries food over to the neighbours. A small thing when they have enough, never forgotten when they are hungry." + how).c_str(), SDLK_I);
+    }
+    if (e->type == Type::Campfire && e->built()) {
+        Button& b = add(slot++, engine::GlCampfire, "Move the fire", "Choose a place. Whoever is nearest lays the fire there, and when it burns, this one is taken up. It costs nothing but the way. A fire warms those who work beside it, and it eats the same wherever it burns.", SDLK_C);
+        b.place = Type::Campfire;
+        b.command.kind = Command::Shift;
+        b.command.target = e->id;
     }
     if (e->type == Type::Workshop) {
         Button& b = add(slot++, engine::GlBeads, "String beads", "Somebody sits down by the fire, pierces bone and shells and strings a strand of beads. In winter, when little else calls, it goes faster. Strands we keep are worn; as a gift nothing pleases the neighbours more.", SDLK_Z);

@@ -268,7 +268,8 @@ struct Command {
         Paint,                 // the cave or pole in `units`: somebody paints what has happened
         Beads,                 // the knapping floor in `units`: somebody strings a strand of beads
         Lay,                   // the grave in `units`: put something in it; type: None beads, Hunter a spear
-        Give                   // somebody carries a gift to the other tribe; type: None beads, Wolf furs, BerryBush food
+        Give,                  // somebody carries a gift to the other tribe; type: None beads, Wolf furs, BerryBush food
+        Shift                  // the campfire `target` is to burn at `at` instead; the nearest of `units` sees to it, or of all if there are none
     } kind = Stop;
     uint8_t player = 0;
     std::vector<Id> units;     // who is told

@@ -203,6 +203,11 @@ void World::construct(Entity& e) {
         if (!b->built()) return;
         const Type done = b->type;
         const Vec2 at = b->pos;
+        if (Entity* was = get(b->target); done == Type::Campfire && was && was->type == done && was->owner == e.owner) {       // lit from the old one, which is taken up with all that still burns in it
+            b->fuel = was->fuel, b->burnt = was->burnt;
+            remove(*was);
+        }
+        b->target = {};
         const bool more = (isLine(done) || done == Type::Level) && std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == done && ents_[s].owner == e.owner && !ents_[s].built() && distance(ents_[s].pos, at) < 12; });
         if (!more) emit({.kind = Event::Built, .player = e.owner, .at = at, .who = b->id, .type = done});     // of a fence, once
         if (isEarthwork(done)) { remove(*b); moveOn(e, done, at); }

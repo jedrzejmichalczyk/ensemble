@@ -180,7 +180,7 @@ void World::apply(const Command& given) {
             for (const Tile t : sites) {
                 if (!pl.canPay(one)) { deny(Deny::Cost); break; }   // as far as it goes
                 if (Entity* old = get(occupantOf(t) ? occupantOf(t)->id : Id{})) {     // it yields
-                    if (old->progress <= 0) pay(costOf(c.player, old->type), -1);
+                    if (old->progress <= 0 && !old->target.v) pay(costOf(c.player, old->type), -1);     // what was only moved here has cost nothing
                     remove(*old);
                 }
                 pay(one, 1);
@@ -203,6 +203,38 @@ void World::apply(const Command& given) {
                 }
                 assign(e, *where);
             }
+            break;
+        }
+        // A fire is not carried off: a new one is laid, and when it burns the old one is taken up. So nobody sits in the dark meanwhile, and nothing is lost if whoever does it is called away.
+        case Command::Shift: {
+            const Entity* fire = find(c.target);
+            if (!fire || fire->type != Type::Campfire || fire->owner != c.player || !fire->built()) break;
+            const Tile corner = cornerFor(Type::Campfire, c.at);
+            const auto can = [&](const Entity& e) { return e.owner == c.player && isHuman(e.type) && !e.downed() && !child(e) && !e.scared(now_) && (e.type == Type::Gatherer || pl.marching); };
+            if (!canPlace(c.player, Type::Campfire, corner)) { deny(Deny::Place); break; }
+            const Vec2 there = center(corner);
+            const Entity* who = nullptr;
+            bool any = false;
+            const auto ask = [&](const Entity& e) {
+                if (!can(e)) return;
+                any = true;
+                if ((!who || distance(e.pos, there) < distance(who->pos, there)) && reachable(e.pos, there, peopleOf(c.player))) who = &e;
+            };
+            if (people.empty()) for (const uint16_t s : actors_) ask(ents_[s]);
+            else for (const Entity* e : people) ask(*e);
+            if (!who) { deny(any ? Deny::Stuck : Deny::People); break; }
+            const Id mover = who->id;
+            for (const uint16_t s : actors_)                        // thought better of it: the place chosen before is given up
+                if (Entity& o = ents_[s]; o.type == Type::Campfire && o.owner == c.player && !o.built() && o.target == c.target) remove(o);
+            const Fixed level = levelOf(under(Type::Campfire, corner));
+            const Id site = spawn(Type::Campfire, c.player, there);
+            get(site)->hp = std::max(1, def(Type::Campfire).hp / 10);
+            get(site)->target = c.target;
+            survey(*get(site), level);
+            emit({.kind = Event::Placed, .player = c.player, .at = there, .who = site, .type = Type::Campfire, .value = 1});
+            const Type habit = get(mover)->lastWork;                // and then back to work
+            assign(*get(mover), *get(site));
+            get(mover)->lastWork = habit;
             break;
         }
         case Command::Call: {
