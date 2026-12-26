@@ -51,6 +51,10 @@ class Facts {
 public:
     void order(bool led = false) { ++(led ? led_ : orders_); if (!days_.empty()) ++(led ? days_.back().led : days_.back().orders); }
 
+    void answer(const sim::World& w) {      // after an order: what comes of it at once is told and cleared before the next tick
+        Day none;
+        for (const sim::Event& e : w.events()) hear(w, e, days_.empty() ? none : days_.back());
+    }
     void see(const sim::World& w) {         // after every tick, before the events are cleared
         using namespace sim;
         const Player& p = w.player(1);

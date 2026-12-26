@@ -76,7 +76,7 @@ struct Game {
     bool dropped = false;           // an alarm cut the list of orders short
 
     bool over() const { return !w.player(kMe).alive || w.player(kMe).arrived || (until && w.day() > until); }
-    void give(const Command& c) { w.apply(c); facts.order(); }
+    void give(const Command& c) { w.apply(c); facts.order(); facts.answer(w); }
 
     std::string nameOf(Id id) const {
         const Entity* e = w.find(id);
@@ -181,7 +181,7 @@ struct Game {
                 case Event::Fading: s = nameOf(e.target) + " is very old and will hardly see another evening after the next; call everybody to the fire that evening"; break;
                 case Event::Meeting:
                     if (w.meeting().said[kMe] == w.day() && e.value) {
-                        for (const Id id : w.meeting().going) if (const Entity* o = w.find(id); o && o->owner == kMe) s += (s.empty() ? "" : ", ") + nameOf(id);
+                        for (const Id id : w.meeting().guests) if (const Entity* o = w.find(id); o && o->owner == kMe) s += (s.empty() ? "" : ", ") + nameOf(id);
                         s = s.empty() ? "the tribes meet today at " + game::placeOf(w) + "; ours stay at home" : s + ": on the way to " + game::placeOf(w) + ", away until the evening";
                         break;
                     }
@@ -214,7 +214,7 @@ struct Game {
                 case Event::ColdEmbers: s = "! the embers have died, a new fire takes five times as long"; bad = true; break;
                 case Event::North: s = "*** you have walked to " + landName(e.value) + ", " + std::to_string(kNorth[e.value].latitude) + " degrees north. Build a hearth: the elders point to " + at(e.at); bad = true; break;
                 case Event::Endured: s = "*** THE SUN IS BACK OVER THE END OF THE LAND. " + std::to_string(e.value) + " PEOPLE HAVE LIVED THROUGH THE LONG NIGHT ***"; bad = true; break;
-                case Event::NoFat: if (quietAll(e, 600)) s = "! the last fat is in the lamps"; bad = true; break;
+                case Event::NoFat: if (quietAll(e, 600)) s = "! the last fat is in the lamps", bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
                     constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep: build a hut; but thirty people are the most a tribe can be", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 3", "the ground is frozen, digging takes four times as long unless a campfire burns close by", "no mother for a child now: each has a small one in her arms, or there is no couple", "first live through a winter here", "too late in the year, leave in the thaw or in summer", "somebody cannot walk, or a child is ill", "they have given us somebody already, now it is our turn", "everybody has a partner, or is too young or too old", "a tribe of fewer than ten that is also the smaller one does not have to spare anybody", "it would close the last way out between the houses: leave a gap", "children gather plants and look after the snares, everything else is kept away from them", "there is no meeting today or tomorrow: they are in the thaw and in autumn, and you are told the day before", "nobody builds where the tribes meet", "it is your only hearth, without it there is no camp", "nobody takes down a mountain"};
@@ -291,7 +291,9 @@ struct Game {
     void pass() {
         count();
         rival.think(w);
+        const int north = w.north();
         w.tick();
+        if (w.north() != north) rival = Bot(2);         // other people live there, as in the game
         for (const Entity& e : w.entities()) {
             if (e.type == Type::None || e.owner != kMe || !isHuman(e.type)) continue;
             const bool now = e.task == Task::Learn, before = pupils.contains(e.id.v);

@@ -278,6 +278,7 @@ void World::matchmake() {
 Deny World::canWed(Id mover) const {
     const Entity* e = find(mover);
     if (!e) return Deny::Busy;
+    for (const Id id : {meeting_.one, meeting_.two}) if (const Entity* x = find(id); !x || x->task != Task::Meet) return Deny::Busy;      // struck down, scared off or called away a moment ago
     const Player &from = player(e->owner), &to = player(3 - e->owner);
     if (from.pop < kFew && from.pop < to.pop) return Deny::Few;
     return to.took >= (from.friends ? 2 : 1) ? Deny::Turn : Deny::None;     // there is room for one more, even where no child would find any

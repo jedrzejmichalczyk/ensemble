@@ -83,12 +83,12 @@ void World::apply(const Command& given) {
 
     if (shy && people.empty()) { deny(Deny::Afraid); return; }
     // Of those who were told, or of everybody if nobody was: the one who has the shortest way to some work with their hands. `way` below 0: cannot get there.
-    const auto nearestHand = [&](const auto& way) {
+    const auto nearestHand = [&](const auto& way, bool fire) {     // on the march everybody can see to a fire
         Id who;
         Fixed least = 0;
         bool any = false;
         const auto ask = [&](const Entity& e) {
-            if (e.owner != c.player || !isHuman(e.type) || e.downed() || child(e) || e.scared(now_) || (e.type != Type::Gatherer && !pl.marching)) return;
+            if (e.owner != c.player || !isHuman(e.type) || e.downed() || child(e) || e.scared(now_) || (e.type != Type::Gatherer && !(fire && pl.marching))) return;
             any = true;
             if (const Fixed d = way(e); d >= 0 && (!who || d < least)) who = e.id, least = d;
         };
@@ -232,7 +232,7 @@ void World::apply(const Command& given) {
             if (!canPlace(c.player, Type::Campfire, corner)) { deny(common(center(corner)) ? Deny::Common : Deny::Place); break; }
             if (shutsIn(c.player, Type::Campfire, corner)) { deny(Deny::Shut); break; }
             const Vec2 there = center(corner);
-            const Id mover = nearestHand([&](const Entity& e) { return reachable(e.pos, there, peopleOf(c.player)) ? distance(e.pos, there) : Fixed(-1); });
+            const Id mover = nearestHand([&](const Entity& e) { return reachable(e.pos, there, peopleOf(c.player)) ? distance(e.pos, there) : Fixed(-1); }, true);
             if (!mover) break;
             for (const uint16_t s : actors_)                        // thought better of it: the place chosen before is given up
                 if (Entity& o = ents_[s]; o.type == Type::Campfire && o.owner == c.player && !o.built() && o.target == c.target) remove(o);
@@ -271,7 +271,7 @@ void World::apply(const Command& given) {
                 for (const Id id : all) if (const Fixed d = distance(e.pos, find(id)->pos); (least < 0 || d < least) && reachable(e.pos, *find(id))) least = d;
                 return least;
             };
-            const Id first = nearestHand(way);
+            const Id first = nearestHand(way, b->type == Type::Campfire || b->type == Type::Hearth);
             if (!first) break;
             for (const Id id : all) get(id)->undone = true, get(id)->stood = std::max(get(id)->stood, get(id)->progress);
             for (const uint16_t s : actors_)                        // it was to burn elsewhere: not any more
@@ -363,6 +363,15 @@ void World::apply(const Command& given) {
             else if (who.empty()) { deny(Deny::Nobody); break; }
             meeting_.said[c.player] = meeting_.on ? day() : next;
             std::erase_if(meeting_.going, [&](Id id) { const Entity* e = find(id); return !e || e->owner == c.player; });
+            if (meeting_.on && c.type == Type::Hearth)              // nobody: whoever is there, or on the way, comes home
+                for (Entity& e : ents_) {
+                    if (e.type == Type::None || e.owner != c.player || e.task != Task::Meet) continue;
+                    const Type habit = e.lastWork;
+                    idle(e);
+                    e.lastWork = habit;
+                    std::erase(meeting_.guests, e.id);
+                    if (const Entity* camp = campOf(e.owner)) { e.task = Task::Move; walkTo(e, camp->pos + Vec2{0, 3}); }
+                }
             if (meeting_.on) setOut(c.player, who);
             else meeting_.going.insert(meeting_.going.end(), who.begin(), who.end());
             break;
@@ -379,6 +388,7 @@ void World::apply(const Command& given) {
             if (!b || b->owner != c.player || b->type != Type::Hearth) break;
             if (const Deny why = canGo(c.player); why != Deny::None) { deny(why); break; }
             for (const Job& j : b->queue) pay(j.unit != Type::None ? def(j.unit).cost : def(j.tech).cost, -1);
+            b->queue.clear();                                       // paid back once, however often they are told
             players_[c.player].leaving = c.type;                    // once this tick is over
             break;
         }
@@ -485,7 +495,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     if (t.type == Type::Cave && !t.owner) { e.task = Task::Build; return; }  // to move in
-    if (isLandmark(t.type)) { e.task = Task::Move; e.target = {}; walkTo(e, meeting_.at); return; }
+    if (isLandmark(t.type) || (isBuilding(t.type) && !t.owner)) { e.task = Task::Move; e.target = {}; walkTo(e, meeting_.at); return; }
     if (t.type == Type::Boulder) {
         Entity& b = *get(t.id);
         const bool begun = std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].task == Task::Push && ents_[s].target == b.id && ents_[s].id != e.id; });
@@ -506,7 +516,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     if (isBuilding(t.type) && t.owner == e.owner) {
-        if ((gatherer || (player(e.owner).marching && !child(e) && !t.built() && (t.type == Type::Campfire || t.type == Type::Hearth))) && (!t.built() || t.undone || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
+        if ((gatherer || (player(e.owner).marching && !child(e) && (!t.built() || t.undone) && (t.type == Type::Campfire || t.type == Type::Hearth))) && (!t.built() || t.undone || t.hp < def(t.type).hp)) { e.task = Task::Build; return; }
         if (gatherer && e.cargo && (accepts(t.type, e.cargoRes) || chills(t, e))) { e.task = Task::Return; return; }
         if (isRoof(t.type) && t.built()) { e.task = Task::Rest; return; }   // in, and stay there till morning
         e.task = Task::Move;

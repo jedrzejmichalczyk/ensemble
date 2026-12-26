@@ -6,7 +6,7 @@ What the balance should be is written down in [promises.py](../lab/promises.py),
 These are programs playing. A promise kept here says that the rules can keep it, not that a person feels it.
 
 <!-- scores -->
-Version 0.2.0, rules `e036f4dd238a`, valleys from number 1 on. Written by `lab.py check --write`; do not change it by hand.
+Version 0.2.0, rules `21753e677832`, valleys from number 1 on. Written by `lab.py check --write`; do not change it by hand.
 
 | Promise | Is | Between | Should be | |
 |---|---|---|---|---|

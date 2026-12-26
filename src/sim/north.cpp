@@ -37,9 +37,11 @@ World World::further() {
             if (pl.marching) { remove(e); continue; }               // a second fire
             packUp(e, pl.leaving, std::min(pl.wood, kFirstFire));
         }
-    const int meal = pl.pop * kMeal, had = pl.eat(meal);            // the evening on the way
-    pl.owed = meal - had;
-    pl.hungry = pl.owed ? pl.hungry + 1 : 0;
+    if (dayTick() < kMealtime) {                                    // the evening on the way, unless they have eaten already
+        const int meal = pl.pop * kMeal, had = pl.eat(meal);
+        pl.owed = meal - had;
+        pl.hungry = pl.owed ? pl.hungry + 1 : 0;
+    }
 
     const auto dawn = static_cast<uint32_t>(day()) * static_cast<uint32_t>(kDayTicks);
     World next(seed_ * 6364136223846793005ULL + 1442695040888963407ULL, Land::Valley, gentle_, north() + 1, dawn);

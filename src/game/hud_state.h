@@ -172,6 +172,15 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
     return "";
 }
 
+// Of the two who ask to live together, why this one cannot be the one who moves. It sounds different when it is one of ours.
+inline std::string whyNotWed(const World& w, Id mover, int me) {
+    const Deny why = w.canWed(mover);
+    const Entity* who = w.find(mover);
+    if (who && who->owner == me && why == Deny::Few) return "We are too few to spare anybody.";
+    if (who && who->owner == me && why == Deny::Turn) return "One of ours has gone to them already. Now it is their turn.";
+    return reason(why, w.player(me), {});
+}
+
 // How the other tribe thinks of us.
 inline const char* mood(const World& w, int me) {
     const Player& them = w.player(3 - me);
@@ -246,7 +255,7 @@ struct Hud::State {
     bool invited = false;           // ... and it waits for a quiet moment
     int meetingOn = 0;              // the last one that was spoken of: twice its day, and one more while it lasts
     std::vector<Id> goers;          // who may go there
-    Id suitor, bride;               // whom they have been asked about
+    uint32_t asked = 0;             // about which two they have been asked: Meeting::until
     int chosen = -1;                // whose life is told, a place in Player::lives
     Type placing = Type::None;
     Id carried;                                         // ... if it is not new: the campfire that is to burn there

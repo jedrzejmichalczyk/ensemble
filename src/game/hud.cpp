@@ -92,8 +92,8 @@ void Hud::onTick(const World& w) {
         else if (w.unmarried(me_).empty()) say(w, when + " We have nobody to send.", kDim, &m.at);
         else st.invited = true;
     }
-    if (const Meeting& m = w.meeting(); m.asking() && (st.suitor != m.one || st.bride != m.two)) {
-        st.suitor = m.one, st.bride = m.two;
+    if (const Meeting& m = w.meeting(); m.asking() && st.asked != m.until) {        // by when they want to know: the same two may ask again half a year later
+        st.asked = m.until;
         st.talk = State::Talk::Asked;
         paused = true;
     }
@@ -182,7 +182,8 @@ void Hud::onTick(const World& w) {
                 break;
             case Event::Deposit:
                 if (e.value > 0) st.gains.push_back({e.at, "+" + std::to_string(e.value), glyphOfGoods(e.type)});
-                if ((e.type == Type::Carcass || e.type == Type::Shoal) && !w.winter() && w.player(me_).raw > w.mealFor(me_) && st.first(State::Raw))
+                if ((e.type == Type::Carcass || e.type == Type::Shoal) && !w.winter() && w.player(me_).raw > w.mealFor(me_) &&
+                    std::none_of(w.entities().begin(), w.entities().end(), [&](const Entity& r) { return r.owner == me_ && r.type == Type::DryingRack; }) && st.first(State::Raw))
                     say(w, "More meat than one evening takes, and raw meat rots. A drying rack makes it last.", kOchre, &e.at, true);
                 break;
             case Event::Meal: say(w, "Evening meal for " + std::to_string(w.player(me_).pop) + ": " + supper(w) + ".", kOchre); break;
@@ -633,7 +634,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                 const Meeting& m = w.meeting();
                 Command c{.kind = r->act == Act::Wed ? Command::Wed : Command::Meet, .player = static_cast<uint8_t>(me_)};
                 if (const Id mover = r->arg == 1 ? m.two : m.one; r->act == Act::Wed && r->arg) {
-                    if (const Deny why = w.canWed(mover); why != Deny::None) { say(w, reason(why, w.player(me_), {}), kRed); break; }
+                    if (const Deny why = w.canWed(mover); why != Deny::None) { say(w, whyNotWed(w, mover, me_), kRed); break; }
                     c.units = {mover};
                 }
                 if (r->act == Act::ToMeet) {        // 1: nobody

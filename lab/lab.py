@@ -92,7 +92,9 @@ class Strategy:
                 self.settings[key] = json.loads(value)
             except ValueError:
                 self.settings[key] = value
-        self.code = hashlib.sha256(self.file.read_bytes() + (LAB / "ensemble.py").read_bytes()).hexdigest()[:16]
+        text = self.file.read_bytes()
+        borrowed = [f.read_bytes() for f in sorted(self.file.parent.glob("*.py")) if f != self.file and f'"{f.name}"'.encode() in text]       # sleepless plays like plain by day
+        self.code = hashlib.sha256(b"".join([text, *borrowed, (LAB / "ensemble.py").read_bytes()])).hexdigest()[:16]
         module = importlib.util.spec_from_file_location(name, self.file)
         self.module = importlib.util.module_from_spec(module)
         module.loader.exec_module(self.module)

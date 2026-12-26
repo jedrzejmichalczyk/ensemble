@@ -658,7 +658,8 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
             sim::Bot rival(2);
             Camera cam;
             cam.target = campOf(world, 1);
-            show.newGame(next && next->extra.size() > 13 ? static_cast<uint16_t>(next->extra[12] | next->extra[13] << 8) : 0, world.north());
+            const auto kept = [&](size_t i) { return next && next->extra.size() > i ? next->extra[i] : 0; };       // older saves have only the first byte
+            show.newGame(static_cast<uint16_t>(kept(12) | kept(13) << 8), world.north());
             if (next) {
                 rival.remember(next->rival);
                 if (!moved) unpackView(next->extra, cam), hud.note(world, "Everything is as you left it");
@@ -805,7 +806,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 }
                 if (hud.quit || (stopAfter && world.now() >= stopAfter)) over = leave = true;
             }
-            if (keeps && begun) journal.upTo(world), journal.write(shelf.record);
+            if (keeps && begun) journal.upTo(moved ? next->world : world), journal.write(shelf.record);      // if they have gone on, the world is in `next`
             if (!next) keepLeft();
             sound = hud.sound;
             title = home;

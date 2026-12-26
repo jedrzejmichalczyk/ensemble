@@ -59,7 +59,7 @@ def matches():
             whole, first = m.facts(), m.facts(day)
             m.record(str(Path(folder) / "a.match"))
             again = json.loads(subprocess.run([PROGRAM, "facts", str(Path(folder) / "a.match")], capture_output=True, text=True, check=True).stdout)
-            check(plain(whole["days"]) == plain(again["days"]) and whole["died"] == again["died"], f"{file.stem}: a recording tells the same facts as the match")
+            check(plain(whole["days"]) == plain(again["days"]) and all(whole[k] == again[k] for k in ("died", "refused", "couples")), f"{file.stem}: a recording tells the same facts as the match")
             check(len(first["days"]) <= len(whole["days"]), f"{file.stem}: the first day is no longer than two")
         with Match(3, day, land, program=PROGRAM) as m:
             strategy.module.play(m, **strategy.settings)

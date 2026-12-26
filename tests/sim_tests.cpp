@@ -1827,6 +1827,17 @@ static void theyMarryOut() {
             }
             w.apply({.kind = Command::Wed, .player = 1, .units = {first(w, Type::Hearth, 1)->id}});
             CHECK(w.meeting().asking());
+            World away = std::move(*World::load(w.save()));                                    // called away a moment before the answer: nobody moves who does not sit there
+            away.apply({.kind = Command::Move, .player = static_cast<uint8_t>(from), .units = {mover}, .at = away.homeOf(from)});
+            CHECK(away.canWed(mover) == Deny::Busy);
+            away.apply({.kind = Command::Wed, .player = 1, .units = {mover}});
+            CHECK(away.find(mover)->owner == from);
+            World home = std::move(*World::load(w.save()));         // nobody: whoever sits there comes home
+            home.apply({.kind = Command::Meet, .player = 1, .type = Type::Hearth});
+            CHECK(!home.wentToMeet(1));
+            for (const Entity& e : home.entities()) CHECK(e.type == Type::None || e.owner != 1 || e.task != Task::Meet);
+            for (int i = 0; i < 20; ++i) home.tick();
+            CHECK(!home.meeting().asking());
             w.apply({.kind = Command::Wed, .player = 1, .units = {mover}});
             const Entity &e = *w.find(mover), &mate = *w.find(stays);
             const Life &here = w.lifeOf(e), &there = w.player(from).lives[static_cast<size_t>(was)];
@@ -1903,6 +1914,91 @@ static void theyMeetAtTheMark() {
     CHECK(went >= 5);                                               // whoever is to go does not find somebody at home the evening before
 }
 
+// Orders at the edges of the rules: on the march, after an alarm, at the common fire, and twice in one breath.
+static void ordersDoWhatTheySay() {
+    {   // On the march a hunter puts out a fire as well as anybody.
+        World w(2, Land::Crossing);
+        Command c = order(1, Command::Pack, first(w, Type::Hearth, 1)->id);
+        c.type = Type::Tree;
+        w.apply(c);
+        const Entity *g = first(w, Type::Gatherer, 1), *h = first(w, Type::Hunter, 1);
+        CHECK(g && h);
+        if (!g || !h) return;
+        const Id hunter = h->id;
+        c = order(1, Command::Build, g->id);
+        c.type = Type::Campfire;
+        for (int r = 2; r < 9 && !first(w, Type::Campfire, 1); ++r) c.at = c.to = g->pos + Vec2{Fixed(r), 0}, w.apply(c);
+        for (int i = 0; i < 6000 && !(first(w, Type::Campfire, 1) && first(w, Type::Campfire, 1)->built()); ++i) { w.tick(); w.clearEvents(); }
+        const Entity* fire = first(w, Type::Campfire, 1);
+        CHECK(fire && fire->built());
+        if (!fire) return;
+        const Id was = fire->id;
+        w.apply({.kind = Command::TakeDown, .player = 1, .units = {hunter}, .target = was});
+        CHECK(w.find(hunter)->task == Task::Build && w.find(hunter)->target == was);
+        for (int i = 0; i < 60 * kTicksPerSecond && w.find(was); ++i) { w.tick(); w.clearEvents(); }
+        CHECK(!w.find(was));
+    }
+    {   // An alarm on the way: afterwards they go on to take it down.
+        World w(3);
+        const Id id = first(w, Type::Gatherer, 1)->id;
+        const_cast<Player&>(w.player(1)).wood = 500, const_cast<Player&>(w.player(1)).stone = 500, const_cast<Player&>(w.player(1)).parts.hide = 50;
+        Command c = order(1, Command::Build, id);
+        c.type = Type::Stockpile;
+        const Vec2 home = first(w, Type::Hearth, 1)->pos;
+        Id site;
+        for (int r = 4; r < 12 && !site; ++r) for (const Vec2 d : {Vec2{Fixed(r), 0}, Vec2{Fixed(-r), 0}, Vec2{0, Fixed(r)}}) if (!site) { c.at = c.to = home + d; w.apply(c); if (const Entity* b = w.find(w.find(id)->target); b && b->type == c.type) site = b->id; }
+        for (int i = 0; i < 6000 && w.find(site) && !w.find(site)->built(); ++i) { w.tick(); w.clearEvents(); }
+        CHECK(w.find(site) && w.find(site)->built());
+        if (!w.find(site)) return;
+        w.apply({.kind = Command::TakeDown, .player = 1, .units = {id}, .target = site});
+        Entity& e = const_cast<Entity&>(*w.find(id));
+        e.path.clear(), e.step = 0, e.task = Task::Hold, e.spell = w.now(), e.target = site;
+        for (int i = 0; i < 20; ++i) { w.tick(); w.clearEvents(); }
+        CHECK(w.find(id)->task == Task::Build && w.find(id)->target == site);
+    }
+    {   // Nobody attacks the fire at which the tribes meet.
+        int tried = 0;
+        for (uint64_t seed = 1; seed <= 6 && !tried; ++seed) {
+            World w(seed);
+            Bot one(1, false), two(2, false);
+            while (w.day() < 4 && !w.find(w.meeting().fire)) { one.think(w), two.think(w), w.tick(), w.clearEvents(); }
+            const Entity* fire = w.find(w.meeting().fire);
+            const Entity* who = first(w, Type::Gatherer, 1, [&](const Entity& e) { return !e.downed() && !w.child(e) && !e.scared(w.now()); });
+            if (!fire || !who) continue;
+            ++tried;
+            w.apply({.kind = Command::Target, .player = 1, .units = {who->id}, .target = fire->id});
+            CHECK(who->task == Task::Move);
+        }
+        CHECK(tried > 0);
+    }
+    {   // Who leaves for the north is paid back once for what was begun, and does not eat two suppers.
+        int left = 0;
+        for (uint64_t seed = 1; seed <= 6 && !left; ++seed) {
+            World w(seed, Land::Valley, true);
+            Bot one(1, false), two(2, false);
+            while (w.player(1).alive && (w.day() < 7 || w.dayTick() < kDayTicks * 78 / 100)) { one.think(w), two.think(w), w.tick(), w.clearEvents(); }
+            Player& p = const_cast<Player&>(w.player(1));
+            for (const Entity& e : w.entities()) if (e.owner == 1 && isHuman(e.type)) const_cast<Entity&>(e).sick = 0;
+            p.wood += 200;
+            if (w.canGo(1) != Deny::None) continue;
+            ++left;
+            Entity& hearth = const_cast<Entity&>(*w.campOf(1));
+            hearth.queue = {{Type::Gatherer, Tech::Count, 0}};
+            Command go = order(1, Command::North, hearth.id);
+            go.type = Type::BerryBush;
+            const int had = p.eats(), cost = def(Type::Gatherer).cost.food;
+            w.apply(go);
+            w.apply(go);
+            CHECK(p.eats() == had + cost && hearth.queue.empty());
+            p.food = p.berries = p.roots = p.nuts = p.dried = p.raw = p.parts.fat = 0;
+            const int owed = p.owed, hungry = p.hungry;
+            w.tick();
+            CHECK(w.north() == 1 && w.player(1).owed == owed && w.player(1).hungry == hungry);
+        }
+        CHECK(left > 0);
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc > 2) onlySeed = std::strtoull(argv[2], nullptr, 10);
     const std::pair<const char*, void (*)()> tests[] = {
@@ -1917,7 +2013,7 @@ int main(int argc, char** argv) {
         {"cooking", meatMustBeCooked}, {"snow", snowRemembersFeet}, {"wildfire", fireRunsThroughDryGrass},
         {"children", childrenGrowUpAndGrownUpsLearn},
         {"crowds", idlePeopleMakeWay},
-        {"orders", [] { ordersFromTheWrongPlayerAreIgnored(); absurdOrdersAreHarmless(); }},
+        {"orders", [] { ordersFromTheWrongPlayerAreIgnored(); absurdOrdersAreHarmless(); ordersDoWhatTheySay(); }},
         {"ranges", everyRangeCanBeCrossed}, {"packing", aCampIsPackedUp}, {"falling", peopleFallAndFindTheirFeet}, {"journey", aJourneyEndsWell},
         {"replay", recordedMatchesReplay},
         {"silence", nothingHappensInSilence},

@@ -1,5 +1,6 @@
 // Everything the interface paints, and where it can be clicked.
 #include <cmath>
+#include <optional>
 #include "game/hud_state.h"
 #include "game/words.h"
 
@@ -820,16 +821,16 @@ void Hud::drawMessages(Ui& ui, const World& w) {
     }
 
     if (w.now() < 60 * kTicksPerSecond) {
-        float hy = st.screen.y - 270 * s;
-        auto hint = [&](bool known, const char* text) {
-            if (known) return;
-            centred(ui, text, {st.screen.x / 2, hy}, 26 * s, {kBone.r, kBone.g, kBone.b, 0.85f});
-            hy -= 32 * s;
-        };
-        hint(st.knowsBuild, "With gatherers chosen, press B to build");
-        hint(st.knowsOrder, st.keys ? "N points to food, wood and flint in turn. Return sends them there" : "Right click berries, cattails, trees or fish to gather");
-        hint(st.knowsSelect, st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
-        if (!st.knowsOrder) hint(false, "Press / to see all the keys. You can play without a mouse");
+        std::vector<const char*> hints;                             // the first words anybody reads here
+        if (!st.knowsOrder) hints.push_back("Press / to see all the keys. You can play without a mouse");
+        if (!st.knowsSelect) hints.push_back(st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
+        if (!st.knowsOrder) hints.push_back(st.keys ? "N points to food, wood and flint in turn. Return sends them there" : "Right click berries, cattails, trees or fish to gather");
+        if (!st.knowsBuild) hints.push_back("With gatherers chosen, press B to build");
+        const float px = 26 * s, high = 32 * s, low = st.screen.y - 270 * s, top = low - high * static_cast<float>(hints.size()) + 2 * s;
+        float wide = 0;
+        for (const char* h : hints) wide = std::max(wide, ui.textWidth(h, px, Font::Body));
+        if (!hints.empty()) ui.rect({(st.screen.x - wide) / 2 - 20 * s, top - 6 * s}, {wide + 40 * s, low - top + 18 * s}, {0.07f, 0.05f, 0.03f, 0.6f});
+        for (size_t i = 0; i < hints.size(); ++i) centred(ui, hints[i], {st.screen.x / 2, low - high * static_cast<float>(hints.size() - 1 - i)}, px, kBone);
     }
     if (const Ghost& g = view_.ghost; g.type != Type::None) {       // what is drawn: how much of it, and what it takes
         const int n = static_cast<int>(std::count(g.fits.begin(), g.fits.end(), true));
@@ -947,10 +948,13 @@ void Hud::drawKin(Ui& ui, const World& w) {
         std::vector<int>& line = lines[static_cast<size_t>(r - top)];
         for (int i = 0; i < n; ++i) if (row[static_cast<size_t>(i)] == r) line.push_back(i);
         const auto place = [&](int i) {         // under the parents, or beside whoever has some
-            const Life& l = of(i);
-            const int one = l.mother >= 0 ? l.mother : l.father, two = l.father >= 0 ? l.father : l.mother;
-            if (one >= 0) return (across[static_cast<size_t>(one)] + across[static_cast<size_t>(two)]) / 2;
-            if (l.mate >= 0 && of(l.mate).mother >= 0) return (across[static_cast<size_t>(of(l.mate).mother)] + across[static_cast<size_t>(of(l.mate).father)]) / 2 + 0.1f;
+            const auto under = [&](const Life& l) -> std::optional<float> {     // of some only one parent is known
+                const int one = l.mother >= 0 ? l.mother : l.father, two = l.father >= 0 ? l.father : l.mother;
+                if (one < 0) return {};
+                return (across[static_cast<size_t>(one)] + across[static_cast<size_t>(two)]) / 2;
+            };
+            if (const auto own = under(of(i))) return *own;
+            if (of(i).mate >= 0) if (const auto theirs = under(of(of(i).mate))) return *theirs + 0.1f;
             return 500.0f;
         };
         std::stable_sort(line.begin(), line.end(), [&](int a, int b) { return place(a) < place(b); });
@@ -1103,7 +1107,7 @@ void Hud::drawTalk(Ui& ui, const World& w) {
     const std::string kin = farewell(us, ours->life);
     float y = paragraph(ui, "They want to live together. " + a + (kin.empty() ? "" : ", " + kin + ",") + " is ours" + (ours->type == Type::Hunter ? " and a hunter" : "") + ". " + b + " is from the neighbours" + (theirs->type == Type::Hunter ? " and a hunter" : "") + ".", {x, at.y + 282 * s}, wide, 25 * s, kBone) + 8 * s;
     const bool come = w.canWed(m.two) == Deny::None, go = w.canWed(m.one) == Deny::None;
-    const std::string turn = !come ? reason(w.canWed(m.two), us, {}) : !go ? "We are too few to spare anybody." : us.took < 0 ? "Last time one of ours went to them." : "One tribe wins a pair of hands, the other loses one. Next time it is the other way round.";
+    const std::string turn = !come ? whyNotWed(w, m.two, me_) : !go ? whyNotWed(w, m.one, me_) : us.took < 0 ? "Last time one of ours went to them." : "One tribe wins a pair of hands, the other loses one. Next time it is the other way round.";
     y = paragraph(ui, turn + " As long as somebody lives over there who belongs to us, nobody comes from there to steal.", {x, y}, wide, 25 * s, kDim);
     const float low = at.y + size.y - 144 * s;
     choice(b + " comes to us", {mid - 200 * s, low}, 380, Act::Wed, 1, come);

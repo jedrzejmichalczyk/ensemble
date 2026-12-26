@@ -81,7 +81,8 @@ const char* kOrders = R"(Orders. WHO is a name, #id, several of them with commas
   call                   everybody to the fire this evening, to eat and hear stories (in autumn and winter they come anyway); again: take it back
   paint                  somebody paints the greatest deed not painted yet, in your cave or on the spirit pole (5 fat)
   hunter                 teach a gatherer the spear at the lodge: whoever is nearest goes. Any other order calls them away from it
-  learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling, palisades
+  learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling, palisades,
+                         lamps
   north food|wood        leave for the next land, colder and barer: after a winter lived through here, in the thaw or in summer.
                          All come along with what they can carry. Then: build all hearth x,y. "north" alone says what fits and what it costs
   lamps                  whether the stone lamps may burn the fat, or it is kept for eating; again: the other way round
@@ -115,7 +116,7 @@ Costs: child 100 food | hunter 20 wood 10 flint | hut 40 wood 4 hides | rack 60 
     axe 60/40/20, baskets 80/60/0 (stockpile) | hooks 40/20/0 + 4 bones (rack)
     atlatl 60/50/20 + 8 bones, shields 40/50/0 + 18 hides (lodge) | toolage 250/100/60 + 10 hides 15 bones, after furs (hearth)
     furs 40/0/0 + 10 hides 3 bones, coats 40/0/0 + 16 furs 6 hides 3 bones, boots 40/0/0 + 14 hides 2 bones, boiling 30/30/0 + 6 hides (frame; the last two after furs)
-    picks 40/30/0 + 8 bones, harpoons 60/30/0 + 12 bones after hooks, flute 40/0/0 + 6 bones, grindstone 30/0/40, figures 80/0/20 + 6 ivory after toolage (workshop)
+    picks 40/30/0 + 8 bones, harpoons 60/30/0 + 12 bones after hooks, flute 40/0/0 + 6 bones, grindstone 30/0/40, figures 80/0/20 + 6 ivory after toolage, lamps 40/0/30 + 6 fat (workshop)
   tanning frame 40 wood 2 bones | workshop 50 wood 20 flint | smokehouse 70 wood 8 hides: smokes 1 raw a second, day and night
   bonehouse 60 wood 40 bones 16 hides after toolage: sleeps 10, warm as a cave | snare 8 wood | pole 40 wood 6 bones 3 furs: mourning is half as long
   storage pit 20 wood | trap pit 8 wood | roasting pit 20 wood 10 flint | fence 3 wood a tile | earthhouse 70 wood 8 hides 6 bones, ditch 0: both after picks | palisade 8 wood a tile, gate 20 wood: after palisades
