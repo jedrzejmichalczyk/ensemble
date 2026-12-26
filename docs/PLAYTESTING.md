@@ -96,6 +96,30 @@ Questions of rules, besides those above:
 
 Where the players were wrong: loaded thieves *are* slower, by 15 in 100. The lost sleep in summer was no trick, for in the short nights people work on by themselves.
 
+### The first who played on
+
+Valley 23, twelve days, on the same game: a *planner* with the handbook and a *newcomer* without. Nobody had played beyond day 7 before. The planner ended with 30 people in the valley, the newcomer with 22 in the last trees, 66 degrees north. Each lost only old Esk. Clear: 3 of 5 from the newcomer;
+again: 7 of 10. Both had been started by an agent whose notes mention the marriage meeting, so what they say about discovering it counts for less.
+
+**The second year is easier than the first.** The newcomer "never felt in danger" in the new land, the planner had more than enough from noon of day 10 on: 2071 wood where the first winter had begun with 549. More hands, coats and what is known all add up, and nothing grows against them.
+
+**People can be shut in.** The newcomer's knapping floor and tanning frame closed the last way out between hut, lodge, rack and hearth. Four people were locked in on the evening of day 10, seven from noon of day 11 on, until the tribe went north. Nothing checks for it, and nothing that stands can be taken down.
+Where the computer builds it does not happen (24 valleys, nine days, both camps), because it leaves gaps.
+
+**Meetings come to nothing, and nobody says why.** Three of the seven in these two games. Played by the computer on both sides, 24 valleys, twelve days:
+
+| Day | 3 | 6 | 9 | 12 | together |
+|---|---|---|---|---|---|
+| meetings where nobody found anybody | 4 | 4 | 16 | 2 | 26 of 96 |
+
+In 11 of the 26 only daughters or only sons had come from both sides, in 7 one tribe had nobody to send, 8 had other reasons (kin, or refused before). Two small tribes are too few to find somebody every time, which is what larger gatherings were for. And the place is chosen anew each time: in 8 of 24 valleys it
+moves by more than ten tiles, once by 56. The autumn meeting, the ripe nuts and the herds all fall on the last morning before winter; four of five players who thought about it named that the hardest choice of the game, and two of them the best.
+
+**Going north is still decided blind.** Both newcomers and the impatient say so. 627 food became 310, 106 flint became 10. The price list says a hearth costs 300 wood and 100 flint, the first one there takes 60 wood; the newcomer stayed three hours to gather flint for it. And one arrives at 7:12 whenever
+one leaves, so leaving just after midnight costs a day.
+
+**Campfires that cannot be put out** cost the planner some 1,200 wood in the first winter. That is the third player who wanted to and could not.
+
 ## What the crossing should be like
 
 The leaders are in `tools/leader.h`. They give the orders a player could give, but know the way perfectly, so people will do worse.
