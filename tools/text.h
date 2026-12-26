@@ -562,6 +562,7 @@ struct Game {
             if (const Entity* t = w.find(e.target)) o << " -> " << nameOf(t->id);
             o << ", hp " << e.hp << "/" << def(e.type).hp;
             if (const std::string kin = kinOf(p, e.life); !kin.empty()) o << ", " << kin;
+            if (e.old) o << (w.fading(e) ? ", VERY OLD and tired" : ", old");
             if (e.missing > w.now()) o << ", MOURNS, works half as fast";
             if (e.warmth < 700) o << ", warmth " << e.warmth / 10 << "%";
             if (e.tired > 250) o << (e.tired > 850 ? ", SPENT" : e.tired > 550 ? ", weary" : ", tired");

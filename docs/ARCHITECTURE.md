@@ -284,4 +284,5 @@ To film something that happens by itself, first ask when and where: `--diary --b
 frost, rescue and mourning, forged commands, raids and loot, the five lands of the north, moving from one to the next, and eight maps on which two tribes must live
 through their first year. `physics_tests` checks the laws of motion: throws land where they are aimed, nothing gains
 energy or sinks into the ground, two thousand stones thrown about a valley all come to rest. `save_tests` loads the saves of all older versions, and takes
-the name of one field after the other out of a save, as if it came from a version that did not have it. `playtest` lets people and agents play in text; see [PLAYTESTING.md](PLAYTESTING.md).
+the name of one field after the other out of a save, as if it came from a version that did not have it. `lab_tests.py` checks [the laboratory](../lab/README.md), which plays many
+matches to answer questions about the balance: known answers for its statistics, and that a recording tells the same story as the match. `playtest` lets people, agents and programs play in text; see [PLAYTESTING.md](PLAYTESTING.md).

@@ -311,6 +311,6 @@ So `Q`, `N`, `Return` sends all gatherers to the nearest berries.
 
 ## Under the hood
 
-[Architecture](docs/ARCHITECTURE.md) · [Playtesting](docs/PLAYTESTING.md) · [History behind the rules](docs/HISTORY.md) · [Roadmap](docs/ROADMAP.md) · [What to build it with](docs/TECHNOLOGY.md)
+[Architecture](docs/ARCHITECTURE.md) · [Playtesting](docs/PLAYTESTING.md) · [Balance](docs/BALANCE.md) · [Laboratory](lab/README.md) · [History behind the rules](docs/HISTORY.md) · [Roadmap](docs/ROADMAP.md) · [What to build it with](docs/TECHNOLOGY.md)
 
 Fonts: Alegreya and Almendra, SIL Open Font License (`assets/fonts`).

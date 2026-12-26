@@ -119,6 +119,7 @@ template <class Begin> int serve(Begin&& begin) {        // begin(words) makes a
             in >> std::ws;
             std::getline(in, file);
             Json j;
+            journal->upTo(g->w);
             out = j.open('{').add("written", verb == "save" ? writeSave(file, g->w, g->rival.memory()) : journal->write(file)).close('}').s;
         } else {
             g->dropped = false;

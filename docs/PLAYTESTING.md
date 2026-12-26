@@ -1,5 +1,8 @@
 # Playtesting without a mouse
 
+There are two ways to learn something about the game before people play it, and [the laboratory](../lab/README.md) does both. Programs play hundreds of matches, and it says what follows from them: whether the game keeps
+[its promises](BALANCE.md). Agents play one match as somebody in particular, and it puts what they say beside what really happened. Both use the game in text, which is what this page begins with.
+
 `playtest` is the real game in text: the same rules, the same rival, the same fog of war. Each call loads a saved
 game, carries out orders, lets time pass and saves again, so an agent (or a patient person) can play a whole match
 from a shell and say what it was like.
@@ -17,11 +20,12 @@ atlas crossing 3 land.png                      a whole land in one picture, with
 ```
 
 `playtest --help` lists every order. `wait` stops early when something bad happens, so a player can react.
-Everything typed is kept in `game.sav.log`.
+Everything typed, and everything answered, is kept in `game.sav.log`. The match itself is recorded in `game.sav.match`: `playtest facts game.sav.match` tells what happened in numbers, and does the same with `last.match` of the real game.
+A program can play over a pipe with `playtest serve`; `lab/ensemble.py` does it from Python.
 
 ## What a playtest should tell us
 
-Play as a newcomer who has read only the README, never the source. Then report:
+`lab.py arena` lays a table for an agent: the game, what this player may know, who they are, and what to answer. It asks for:
 
 1. **Story.** What happened, day by day, with numbers. Who died, of what, and whether it could have been prevented.
 2. **Decisions.** When was there a real choice? When was there nothing to do but wait?
@@ -29,6 +33,27 @@ Play as a newcomer who has read only the README, never the source. Then report:
 4. **Rules nobody told you.** What had to be guessed?
 5. **Bugs.** With the save, the order and the expected result.
 6. **The three changes** that would improve the game most.
+
+### What the first two said
+
+December 2026, valley 7, hard winter, six days. The *newcomer* knew only what the game says at the beginning, the *planner* had read the handbook. Both brought everybody through the winter and lost only Horn, who died of old age. Two matches prove
+nothing about the balance. But both players tripped over the same things. What they said about faults has been looked up in the recordings and in the rules.
+
+Mended since:
+
+- A falling tree took 390 of the hearth's 700 without a word, and later broke a stockpile. Neither player ever learned what it was. Now both screens say so.
+- A shoal nine steps from the camp lay behind trees. Three times somebody was sent there and came back with "no more fish nearby"; the player even learned to make hooks for it. In 31 of 200 valleys a shoal near the camp is cut off like that. Now they say that they cannot get there.
+- "Campfires are cheap", said the handbook. One campfire raised the wood for a winter day from 642 to 936. Handbook and button now say what it eats.
+- The text version did not say who is old, which the screen does. It called people at the meeting fire "threatening", and said that a winter day burns 0 wood whenever no time had passed.
+
+To be decided, for these are questions of rules:
+
+- **A campfire cannot be put out.** Both wanted to, before the winter. The planner sent somebody to tear it down.
+- **Winter nights are spent sending the same people back to the trees** every half minute, because they sit down at the fire by themselves. The newcomer counted two waits of two minutes like that, and named it as one of two things that would keep them from playing again.
+- **Rest does not hold.** The planner sent seven freezing people to rest, and after 16 seconds they were at the trees again, colder than before.
+- **Going north comes as a shock**: no word about how little people can carry before it is too late. All the food and two thirds of the wood were gone.
+
+What stayed with both, without having been asked for it, was Horn's last evening, with everybody at the fire. "It is the best moment of the game and the only loss."
 
 ## What the crossing should be like
 
@@ -45,6 +70,9 @@ With 12 worlds each (December 2026):
 The aim was that careful groups arrive one time in three. How far a person falls short of the script has to be seen.
 
 ## What the winter should be like
+
+The tables of this section were measured before there was a laboratory, by a computer player that was asked for orders at fixed intervals. It looked at some things only at certain seconds of the clock, and an interval could hit or miss all of them. So the
+rows say less about the number of orders than they seem to. [What holds today](BALANCE.md) is measured without that mistake.
 
 In hard winters a fire eats three times the wood of a gentle one. Bots played the first seven days, some of them slower than any person (December 2026):
 

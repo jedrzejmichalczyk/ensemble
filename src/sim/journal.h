@@ -24,6 +24,7 @@ struct Journal {
     Journal() = default;
     bool mine() const;                                      // recorded with the rules of this game: it has to come out the same
 
+    void upTo(const World& w);                              // the record goes as far as this. Say so before writing, or it ends with the last order
     bool write(const std::filesystem::path& path) const;
     static std::optional<Journal> read(const std::filesystem::path& path);
 

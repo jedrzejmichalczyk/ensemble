@@ -806,7 +806,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 }
                 if (hud.quit || (stopAfter && world.now() >= stopAfter)) over = leave = true;
             }
-            if (keeps && begun) journal.write(shelf.record);
+            if (keeps && begun) journal.upTo(world), journal.write(shelf.record);
             if (!next) keepLeft();
             sound = hud.sound;
             title = home;

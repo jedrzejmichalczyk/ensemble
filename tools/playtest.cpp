@@ -416,6 +416,7 @@ int main(int argc, char** argv) {
     }
     std::fputs(said.c_str(), stdout);
     std::ofstream(file + ".log", std::ios::app) << "> " << orders << '\n' << said << '\n';
+    journal->upTo(g->w);
     if (!writeSave(file, g->w, g->rival.memory(), packTable(*g)) || !journal->write(record)) { std::printf("cannot write %s\n", file.c_str()); return 1; }
     return 0;
 }

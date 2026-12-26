@@ -17,6 +17,11 @@ template <class A> void io(A& a, Journal& j) { SAVED(a, j, j.version, j.rules, j
 Journal::Journal(const World& w) : version(kVersion), rules(kRules), start(w.save()) {}
 bool Journal::mine() const { return rules == kRules; }
 
+void Journal::upTo(const World& w) {
+    if (!orders.empty() && orders.back().tick >= w.now()) return;   // given, but no time has passed since: it goes one tick further than this already
+    if (marks.empty() || marks.back().tick < w.now()) marks.push_back({w.now(), w.checksum()});
+}
+
 bool Journal::write(const std::filesystem::path& path) const {
     Writer w;
     io(w, const_cast<Journal&>(*this));  // a Writer only looks

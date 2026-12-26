@@ -1452,6 +1452,15 @@ static void recordedMatchesReplay() {
     const Journal::Replay same = read->replay();
     CHECK(same.world && !same.strayed);
     CHECK(same.world->now() >= 5600);
+    // It ends where the match ended, not with the last order; and an order that no time has passed after does it no harm.
+    for (int i = 0; i < 37; ++i) { w.tick(); w.clearEvents(); }
+    j.upTo(w);
+    CHECK(j.replay().world->now() == w.now() && !j.replay().strayed);
+    w.apply(order(1, Command::Stop, first(w, Type::Gatherer, 1)->id));
+    j.upTo(w);
+    for (int i = 0; i < 37; ++i) { w.tick(); w.clearEvents(); }
+    j.upTo(w);
+    CHECK(j.replay().world->now() == w.now() && !j.replay().strayed);
     std::erase_if(read->orders, [](const Journal::Order& o) { return o.command.player == 1; });
     CHECK(read->replay().strayed != 0);
 }
