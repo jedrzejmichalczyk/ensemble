@@ -26,6 +26,7 @@
 #include "game/show.h"
 #include "sim/journal.h"
 #include "sim/savefile.h"
+#include "sim/version.h"
 
 using namespace game;
 
@@ -821,7 +822,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
 int main(int argc, char** argv) {
     const Args args(argc, argv);
     if (args.has("--help")) { SDL_Log("%s", kHelp); return 0; }
-    SDL_SetAppMetadata("Ensemble", "0.1.0", "ensemble.rts");
+    SDL_SetAppMetadata("Ensemble", sim::kVersion, "ensemble.rts");
     const uint64_t seed = args.has("--seed") ? static_cast<uint64_t>(args.number("--seed", 1)) : args.has("--shot") ? 1 : SDL_GetPerformanceCounter();
     const glm::vec2 s = args.pair("--size", 'x', {1600, 900});
     if (args.has("--voices")) return recite(args);

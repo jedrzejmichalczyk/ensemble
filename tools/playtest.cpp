@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
@@ -14,6 +15,7 @@
 #include "leader.h"
 #include "sim/journal.h"
 #include "sim/savefile.h"
+#include "sim/version.h"
 
 using namespace sim;
 
@@ -819,9 +821,11 @@ int north(int seeds, int from, bool rash) {
 
 int replay(const char* file, uint32_t until, const char* to) {
     const std::optional<Journal> j = Journal::read(file);
-    if (!j) { std::printf("cannot read %s\n", file); return 1; }
+    if (!j) { std::printf("cannot read %s: it is damaged, or older than version 0.2.0\n", file); return 1; }
     const Journal::Replay r = j->replay(until);
-    if (!r.world) { std::printf("%s was recorded by a different version of the rules\n", file); return 1; }
+    if (!r.world) { std::printf("cannot read how %s begins\n", file); return 1; }
+    std::printf("recorded with version %s, rules %s\n", j->version.c_str(), j->rules.c_str());
+    if (!j->mine()) std::printf("! The rules have changed since: here they are %s. It may go another way. For the very same match build the version that recorded it.\n", kRules);
     std::printf("%zu orders, up to tick %u, day %d: %s\n", j->orders.size(), r.world->now(), r.world->day(),
                 r.strayed ? ("went another way before tick " + std::to_string(r.strayed)).c_str() : "the same match again");
     if (to && !writeSave(to, *r.world, {})) { std::printf("cannot write %s\n", to); return 1; }

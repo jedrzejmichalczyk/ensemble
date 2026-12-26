@@ -6,11 +6,24 @@
 
 namespace sim {
 
-World::World(uint64_t seed, Land land, bool gentle, int north, uint32_t now) : seed_(seed), gentle_(gentle), rng_(seed ^ 0xA5A5A5A5ULL), now_(now), came_(now) {
+static Map grown(uint64_t seed, Land land, int north) {
+    Map m;
+    m.generate(seed, land, north);
+    return m;
+}
+
+World::World(uint64_t seed, Land land, bool gentle, int north, uint32_t now) : World(seed, grown(seed, land, north)) {
+    gentle_ = gentle, now_ = came_ = now;
+    populate();
+    updateRegions();
+    recountPop();
+    updateSight();
+}
+
+World::World(uint64_t seed, Map land) : seed_(seed), map_(std::move(land)), rng_(seed ^ 0xA5A5A5A5ULL) {
     ents_.reserve(kMaxEntities);  // never moves in memory, so a reference outlives a birth; unused room costs nothing
     ents_.emplace_back();  // slot 0 is never used
     generation_.push_back(0);
-    map_.generate(seed, land, north);
     const size_t tiles = static_cast<size_t>(Map::N) * Map::N;
     occupant_.assign(tiles, 0);
     high_.resize(tiles);
@@ -20,10 +33,6 @@ World::World(uint64_t seed, Land land, bool gentle, int north, uint32_t now) : s
     cost_.assign(tiles, 0);
     from_.assign(tiles, 0);
     for (auto& s : sight_) s.assign(tiles, 0);
-    populate();
-    updateRegions();
-    recountPop();
-    updateSight();
 }
 
 const Entity* World::find(Id id) const {

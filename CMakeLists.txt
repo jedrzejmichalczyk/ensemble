@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(ensemble VERSION 0.1.0 LANGUAGES C CXX)
+project(ensemble VERSION 0.2.0 LANGUAGES C CXX)      # raise it with every release: players see it, and saved games know it
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,8 +27,11 @@ endif()
 # --- Simulation: deterministic game rules. No graphics, no floats, no dependencies.
 add_library(sim STATIC
   src/sim/map.cpp src/sim/land_valley.cpp src/sim/land_crossing.cpp src/sim/setup.cpp src/sim/valley.cpp src/sim/crossing.cpp src/sim/world.cpp src/sim/seasons.cpp src/sim/larder.cpp src/sim/nerve.cpp src/sim/hunt.cpp src/sim/culture.cpp src/sim/kin.cpp src/sim/neighbours.cpp src/sim/meeting.cpp src/sim/north.cpp src/sim/burial.cpp src/sim/orders.cpp src/sim/walk.cpp src/sim/body.cpp
-  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/earth.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/save.cpp src/sim/journal.cpp)
+  src/sim/work.cpp src/sim/combat.cpp src/sim/animals.cpp src/sim/physics.cpp src/sim/loose.cpp src/sim/ground.cpp src/sim/earth.cpp src/sim/march.cpp src/sim/bot.cpp src/sim/archive.cpp src/sim/shapes28.cpp src/sim/save.cpp src/sim/savefile.cpp src/sim/journal.cpp ${CMAKE_BINARY_DIR}/version.cpp)
 target_include_directories(sim PUBLIC src)
+add_custom_target(version BYPRODUCTS ${CMAKE_BINARY_DIR}/version.cpp
+  COMMAND ${CMAKE_COMMAND} -DSOURCE=${CMAKE_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/version.cpp -DVERSION=${PROJECT_VERSION} -P ${CMAKE_SOURCE_DIR}/cmake/Version.cmake)
+add_dependencies(sim version)
 target_link_libraries(sim PRIVATE warnings)
 
 find_package(Threads REQUIRED)
@@ -64,6 +67,13 @@ foreach(case terraces ditches frost pits roasting traps fences palisades loading
   add_test(NAME earth.${case} COMMAND earth_tests ${case})
 endforeach()
 set_tests_properties(earth.listing earth.nonsense PROPERTIES TIMEOUT 300)      # the world once hung
+add_executable(save_tests tests/save_tests.cpp)
+target_link_libraries(save_tests PRIVATE sim warnings)
+target_link_options(save_tests PRIVATE ${ENSEMBLE_NODE})
+target_compile_definitions(save_tests PRIVATE TESTS_DIR="${CMAKE_SOURCE_DIR}/tests")
+foreach(case names old unknown version)
+  add_test(NAME save.${case} COMMAND save_tests ${case})
+endforeach()
 foreach(seed RANGE 1 8)
   add_test(NAME sim.thrive.${seed} COMMAND sim_tests thrive ${seed})
 endforeach()

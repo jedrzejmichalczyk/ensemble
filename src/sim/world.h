@@ -386,7 +386,7 @@ public:
     void record(Journal* into) { journal_ = into; }                 // from now on, until told otherwise
 
     // The whole world as bytes, and back. A loaded world carries on exactly as the saved one would have.
-    // load() refuses anything damaged or written by a different version of the rules.
+    // load() reads what older games have written as well, see save.cpp; it refuses what is damaged.
     std::vector<uint8_t> save() const;
     static std::optional<World> load(std::span<const uint8_t> bytes);
 
@@ -495,7 +495,10 @@ public:
 private:
     friend struct Setup;
     friend struct Surroundings;
+    World(uint64_t seed, Map land);                                 // bare land, and nobody there
     template <class Archive> void archive(Archive& a);              // save.cpp
+    template <class A> friend void io(A& a, World& w);
+    bool mend();
     Entity* get(Id id) { return const_cast<Entity*>(find(id)); }
     Id spawn(Type t, uint8_t owner, Vec2 pos);
     void remove(Entity& e);
