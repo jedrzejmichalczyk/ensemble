@@ -13,10 +13,24 @@ constexpr int kReminds = kDayTicks * 40 / 100;                      // the day b
 constexpr int kClears = kDayTicks * 22 / 100;                       // first light
 constexpr int kOpens = kDayTicks * 31 / 100, kCloses = kDayTicks * 68 / 100;
 constexpr uint32_t kAnswer = 40 * kTicksPerSecond;
+constexpr int kTooLate = kDayTicks * 57 / 100;                      // whoever sets out now finds nobody there any more
 constexpr int kFew = 10;                                             // people
 constexpr int kAsk = 3;                                              // couples in one day, the refused ones included
 
 constexpr bool meetingDay(int day) { return day % 3 == 0; }          // the thaw and autumn, of a year of six days
+
+// Grown, and without anybody.
+bool single(const World& w, const Entity& e) {
+    if (!isHuman(e.type) || w.child(e) || e.old || e.life < 0) return false;
+    const std::vector<Life>& lives = w.player(e.owner).lives;
+    const int mate = lives[static_cast<size_t>(e.life)].mate;
+    return mate < 0 || (lives[static_cast<size_t>(mate)].gone && lives[static_cast<size_t>(mate)].gone + 2 <= w.day());      // or they are over it
+}
+
+// Not from a sickbed, and not from beside somebody who needs them just now.
+bool canLeave(const Entity& e) {
+    return !e.sick && !e.downed() && !e.airborne && e.task != Task::Attack && e.task != Task::Tend && e.task != Task::Bury && e.task != Task::Learn;
+}
 
 }  // namespace
 
@@ -26,13 +40,9 @@ bool World::wentToMeet(int p) const {
 
 std::vector<Id> World::unmarried(int p) const {
     std::vector<Id> all;
-    const std::vector<Life>& lives = player(p).lives;
     for (uint16_t s : actors_) {
         const Entity& e = ents_[s];
-        if (e.owner != p || !isHuman(e.type) || child(e) || e.old || e.sick || e.downed() || e.airborne || e.life < 0) continue;
-        if (e.task == Task::Attack || e.task == Task::Tend || e.task == Task::Bury || e.task == Task::Learn) continue;
-        const int mate = lives[static_cast<size_t>(e.life)].mate;
-        if (mate >= 0 && (!lives[static_cast<size_t>(mate)].gone || lives[static_cast<size_t>(mate)].gone + 2 > day())) continue;    // taken, or not over it yet
+        if (e.owner != p || !single(*this, e)) continue;
         if (!meeting_.on || reachable(e.pos, meeting_.at, peopleOf(p))) all.push_back(e.id);
     }
     return all;
@@ -65,7 +75,7 @@ void World::meetings() {
         return;
     }
     if (dayTick() >= kCloses) closeMeeting();
-    else if (now_ % 10 == 0) matchmake();
+    else if (now_ % 10 == 0) matchmake(), followUp();
 }
 
 // It has always been there: on dry, level ground about halfway, where no beast has its den, and something stands there that can be seen from afar.
@@ -173,17 +183,43 @@ void World::openMeeting() {
     std::copy(std::begin(meeting_.said), std::end(meeting_.said), next.said);
     const std::vector<Id> going = std::exchange(meeting_, std::move(next)).going;
     for (uint8_t p = 1; p < kPlayers; ++p) emit({.kind = Event::Meeting, .player = p, .at = meeting_.at, .value = willing(3 - p)});
-    for (uint8_t p = 1; p < kPlayers; ++p) {                        // nobody sets out for a fire at which nobody will sit
+    for (uint8_t p = 1; p < kPlayers; ++p) {
         std::vector<Id> who = unmarried(p);
         std::erase_if(who, [&](Id id) { return std::find(going.begin(), going.end(), id) == going.end(); });
-        if (willing(3 - p)) setOut(p, who);
+        setOut(p, who);
+    }
+}
+
+// Whoever was told that they may go does go, and nobody has to think of it: if they were ill in the morning, or beside somebody who was hurt, then later.
+// And whoever ran from a wolf on the way takes heart again.
+void World::followUp() {
+    Meeting& m = meeting_;
+    std::vector<Id> ready[kPlayers];
+    for (Goer& g : m.goers) {
+        const Entity* e = find(g.who);
+        if (!e || e->owner != g.owner) continue;
+        if (atMeeting(*e)) g.how = Goer::Sat;
+        const bool own = e->task == Task::Idle || e->task == Task::Gather || e->task == Task::Return || e->task == Task::Build || e->task == Task::Warm || e->task == Task::Rest || e->task == Task::Mourn;
+        if (g.how != Goer::Turned && own && e->hp * 2 >= def(e->type).hp && dayTick() < kTooLate) ready[g.owner].push_back(g.who);
+    }
+    for (uint8_t p = 1; p < kPlayers; ++p) {
+        if (ready[p].empty()) continue;
+        std::vector<Id> who = unmarried(p);
+        std::erase_if(who, [&](Id id) { return std::find(ready[p].begin(), ready[p].end(), id) == ready[p].end(); });
+        if (willing(3 - p)) for (const Id id : who) if (std::find(m.guests.begin(), m.guests.end(), id) == m.guests.end()) emit({.kind = Event::SetOut, .player = p, .at = find(id)->pos, .who = id});
+        setOut(p, who);
     }
 }
 
 void World::setOut(int p, const std::vector<Id>& who) {
+    const bool will = willing(3 - p);                               // nobody sets out for a fire at which nobody will sit
     for (const Id id : who) {
         Entity& e = *get(id);
-        if (e.owner != p || e.task == Task::Meet) continue;
+        if (e.owner != p) continue;
+        auto goer = std::find_if(meeting_.goers.begin(), meeting_.goers.end(), [&](const Goer& g) { return g.who == id; });
+        if (goer == meeting_.goers.end()) goer = meeting_.goers.insert(goer, {id, e.owner, e.life});
+        if (!will || !canLeave(e) || e.task == Task::Meet) continue;
+        if (goer->how != Goer::Sat) goer->how = Goer::Went;
         if (std::find(meeting_.guests.begin(), meeting_.guests.end(), id) == meeting_.guests.end()) meeting_.guests.push_back(id);
         const Type habit = e.lastWork;
         idle(e);
@@ -212,6 +248,7 @@ void World::attend(Entity& e) {
     const Gait as = peopleOf(e.owner);
     if (!m.on || e.stuck > 100) {
         const Type habit = e.lastWork;
+        if (m.on) for (Goer& g : m.goers) if (g.who == e.id && g.how != Goer::Sat) g.how = Goer::Turned;
         idle(e);
         e.lastWork = habit;
         if (const Entity* mine = campOf(e.owner)) { e.task = Task::Move; walkTo(e, mine->pos + Vec2{0, 3}); }
@@ -316,6 +353,7 @@ void World::wed(Id mover) {
         all[static_cast<size_t>(a->life)].since = static_cast<uint16_t>(day());
     }
     std::erase_if(m.guests, [&](Id id) { return id == e->id || id == stays->id; });
+    m.pairs.push_back(stays->id), m.pairs.push_back(e->id);
     emit({.kind = Event::Paired, .player = stays->owner, .at = stays->pos, .who = stays->id, .target = e->id});
     keep(stays->owner, {.kind = Deed::Joined, .who = e->name}, 3);
     for (int p = 1; p < kPlayers; ++p) esteem(p, 25);               // it binds both sides, see also neighbours()

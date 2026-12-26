@@ -10,6 +10,7 @@
 #include "game/likeness.h"
 #include "game/models.h"
 #include "game/show.h"
+#include "game/words.h"
 #include "sim/world.h"
 
 using namespace game;
@@ -190,8 +191,59 @@ static void everyButtonAnswers() {
     CHECK(pressed > 60 && silent == 0);
 }
 
+// Whoever is lit when the question about the meeting is closed does go, also when it is closed with Escape; until the evening it can be seen at the top who
+// goes; and when it is over it is told what became of every one of them.
+static void theMeetingIsTold() {
+    int sent = 0, told = 0, ends = 0;
+    for (const uint64_t seed : {1u, 4u, 7u}) {
+        World w(seed);
+        Bot a(1), b(2);
+        a.mingles = false;                                          // that is up to the player
+        const Models models = buildModels(Fine::None);
+        Scene scene(w, models);
+        Camera cam;
+        cam.screen = {1600, 900};
+        Hud hud(1);
+        hud.scenes = false;
+        const auto escape = [&] {
+            SDL_Event e{};
+            e.type = SDL_EVENT_KEY_DOWN, e.key.key = SDLK_ESCAPE, e.key.down = true;
+            hud.onEvent(e, w, scene, cam);
+            for (const Command& c : hud.takeCommands()) { const size_t since = w.events().size(); w.apply(c), hud.answer(w, c, since); }
+        };
+        std::vector<Id> going;
+        int about = 0;
+        for (int i = 0; i < 6 * sim::kDayTicks; ++i) {
+            w.clearEvents(), a.think(w), b.think(w), w.tick();
+            const bool over = std::any_of(w.events().begin(), w.events().end(), [](const Event& e) { return e.kind == Event::Parted && e.player == 1; });
+            hud.onTick(w);
+            if (hud.paused && w.soonMeeting() && !w.meeting().on && about != w.soonMeeting()) {
+                about = w.soonMeeting();
+                escape();
+                going = w.meeting().going;
+                sent += !going.empty();
+                CHECK(!hud.paused && w.meeting().said[1] == about && partyOf(w, 1).all() == going.size() && !hud.lastWords().empty());
+                CHECK(!going.empty() || std::none_of(w.entities().begin(), w.entities().end(), [&](const Entity& e) { return e.owner == 1 && w.suits(e) && !e.sick && sim::isHuman(e.type) && std::count(w.unmarried(1).begin(), w.unmarried(1).end(), e.id); }));
+            } else if (hud.paused && !over) escape();
+            if (!over || going.empty()) continue;
+            ++ends;
+            const std::vector<Outcome> all = outcomeOf(w, 1);
+            std::string text;
+            for (const Outcome& o : all) text += " " + o.text, told += static_cast<int>(o.who.size());
+            std::printf("  day %d: %s.%s\n", w.day(), outcomeTitle(all).c_str(), text.c_str());
+            for (int k = 0; k < 1300 && !hud.deciding() && w.day() == about; ++k) w.clearEvents(), w.tick(), hud.onTick(w);      // after bad news it waits a little
+            if (!all.empty() && !hud.deciding()) std::printf("  nothing is shown: now %u, day %d, at %d, alive %d %d, ends %d\n", w.now(), w.day(), w.dayTick(), w.player(1).alive, w.player(2).alive, hud.atEnd());
+            CHECK(all.empty() || hud.deciding());
+            escape();
+            CHECK(!hud.paused);
+            going.clear();
+        }
+    }
+    CHECK(sent >= 4 && ends >= 4 && told >= 6);
+}
+
 int main(int argc, char** argv) {
-    const std::vector<std::pair<std::string, std::function<void()>>> tests = {{"portraits", portraitsSitStill}, {"dark", nobodySitsInTheDark}, {"answers", everyButtonAnswers}};
+    const std::vector<std::pair<std::string, std::function<void()>>> tests = {{"portraits", portraitsSitStill}, {"dark", nobodySitsInTheDark}, {"answers", everyButtonAnswers}, {"meeting", theMeetingIsTold}};
     for (const auto& [name, fn] : tests) {
         if (argc > 1 && argv[1] != name) continue;
         std::printf("%s\n", name.c_str());

@@ -1,6 +1,8 @@
 // What the elders say at the beginning. The screen shows it, and the text version prints it, so that whoever tests one tests the other.
 #pragma once
+#include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 #include "sim/world.h"
 
@@ -45,17 +47,94 @@ inline std::vector<std::string> eldersSay(const sim::World& w) {
             "Click the hearth to pack up when you are ready. Take what you can carry. Everybody must arrive."};
 }
 
-// Why nobody has found anybody at the meeting that is over: whoever sat there for a day wants to know. Empty if there is nothing to say.
-inline std::string whyNobody(const sim::World& w, int me) {
-    int ours[2] = {}, theirs[2] = {};
-    bool suited = false;                                            // two of them could have: whoever sits there together finds each other
-    std::vector<const sim::Entity*> us, them;
-    for (const sim::Id id : w.meeting().guests)
-        if (const sim::Entity* e = w.find(id); e && sim::isHuman(e->type)) ++(e->owner == me ? ours : theirs)[sim::her(e->name)], (e->owner == me ? us : them).push_back(e);
-    if (them.empty()) return "Nobody came from the neighbours.";
-    for (int she = 0; she < 2; ++she) if (!ours[!she] && !theirs[!she]) return she ? "There were only young women at the fire." : "There were only young men at the fire.";
-    for (const sim::Entity* a : us) for (const sim::Entity* b : them) suited |= sim::her(a->name) != sim::her(b->name) && !w.related(a->owner, a->life, b->owner, b->life);
-    return !w.meeting().refused.empty() ? "" : suited ? "Those who might have suited never sat at the fire together." : "They are all too closely related.";
+// Who of ours goes to the meeting, or is there. Whoever moved over or found somebody today is not among them any more.
+struct Party {
+    std::vector<sim::Id> home, way, there;                          // not gone yet, on the way, at the fire
+    size_t all() const { return home.size() + way.size() + there.size(); }
+};
+inline Party partyOf(const sim::World& w, int me) {
+    Party p;
+    const sim::Meeting& m = w.meeting();
+    if (!m.on) {
+        if (const int next = w.soonMeeting(); next && m.said[me] == next)
+            for (const sim::Id id : m.going) if (const sim::Entity* e = w.find(id); e && e->owner == me) p.home.push_back(id);
+        return p;
+    }
+    for (const sim::Goer& g : m.goers) {
+        const sim::Entity* e = w.find(g.who);
+        if (!e || g.owner != me || e->owner != me || g.how == sim::Goer::Turned || std::find(m.pairs.begin(), m.pairs.end(), g.who) != m.pairs.end()) continue;
+        (w.atMeeting(*e) ? p.there : e->task == sim::Task::Meet ? p.way : p.home).push_back(g.who);
+    }
+    return p;
+}
+
+// What became of everybody who was to go, when the meeting is over: the couples first, then those who found nobody and why, then those who never got there and why.
+// Those with the same story are told of together.
+struct Outcome {
+    enum Kind { Came, Left, Alone, Missed } kind;                   // somebody lives with us now, one of ours lives over there, found nobody, was not there
+    std::vector<sim::Id> who;                                       // of a couple first the one whose home it is
+    std::string text;
+};
+inline std::vector<Outcome> outcomeOf(const sim::World& w, int me) {
+    using sim::Goer;
+    const sim::Meeting& m = w.meeting();
+    std::vector<Outcome> all;
+    for (size_t i = 0; i + 1 < m.pairs.size(); i += 2) {
+        const sim::Entity *host = w.find(m.pairs[i]), *guest = w.find(m.pairs[i + 1]);
+        if (!host || !guest) continue;
+        const std::string a = sim::kNames[host->name], b = sim::kNames[guest->name];
+        if (host->owner == me) all.push_back({Outcome::Came, {host->id, guest->id}, b + " comes to live with " + a + " at our fire."});
+        else all.push_back({Outcome::Left, {host->id, guest->id}, b + " goes to live with " + a + " at the neighbours' fire."});
+    }
+    std::stable_sort(all.begin(), all.end(), [](const Outcome& a, const Outcome& b) { return a.kind < b.kind; });
+    const auto lifeOf = [&](const Goer& g) -> const sim::Life& { return w.player(g.owner).lives[static_cast<size_t>(g.life)]; };
+    const auto paired = [&](sim::Id id) { return std::find(m.pairs.begin(), m.pairs.end(), id) != m.pairs.end(); };
+    std::vector<Goer> theirs;
+    for (const Goer& g : m.goers) if (g.owner != me && g.how == Goer::Sat) theirs.push_back(g);
+    std::vector<std::pair<std::string, std::vector<Goer>>> told[2];     // why, and whom that goes for: found nobody, was not there
+    for (const Goer& g : m.goers) {
+        if (g.owner != me || paired(g.who)) continue;
+        const sim::Entity* e = w.find(g.who);
+        if (!e && g.how == Goer::Sat) continue;                     // that has been told already, and matters more
+        std::string why;
+        if (g.how == Goer::Sat) {
+            int other = 0, fits = 0, free = 0;
+            for (const Goer& t : theirs) {
+                if (sim::her(lifeOf(t).name) == sim::her(lifeOf(g).name)) continue;
+                ++other;
+                if (w.related(g.owner, g.life, t.owner, t.life)) continue;
+                ++fits, free += !paired(t.who);
+            }
+            bool asked = false;
+            for (const sim::Id id : m.refused) asked |= id == g.who;
+            why = theirs.empty() ? "Nobody came from the neighbours." : !other ? sim::her(lifeOf(g).name) ? "Only women came from the neighbours." : "Only men came from the neighbours." : !fits ? "Those who came are close relatives." :
+                  asked ? "The answer was no." : !free ? "Whoever might have suited has found somebody else." : "The day was too short to get to know each other.";
+        } else if (!e) why = g.how == Goer::Waits ? "Dead before they could set out." : "Died on the way.";
+        else if (g.how == Goer::Turned || !w.reachable(e->pos, m.at)) why = "There was no way through.";
+        else if (!w.willing(3 - me) && g.how == Goer::Waits) why = "The neighbours did not come: they have not forgotten what was done to them.";
+        else if (e->downed()) why = g.how == Goer::Waits ? "Was hurt, and could not go." : "Was struck down on the way.";
+        else if (e->sick) why = g.how == Goer::Waits ? "Was ill, and stayed by the fire." : "Fell ill on the way.";
+        else if (e->hp * 2 < sim::def(e->type).hp) why = g.how == Goer::Waits ? "Was hurt, and stayed by the fire." : "Was hurt on the way and turned back.";
+        else why = g.how == Goer::Waits ? "Was needed at home until it was too late." : "Was held up on the way, and came too late.";
+        auto& list = told[g.how == Goer::Sat ? 0 : 1];
+        const auto same = std::find_if(list.begin(), list.end(), [&](const auto& t) { return t.first == why; });
+        if (same != list.end()) same->second.push_back(g);
+        else list.push_back({why, {g}});
+    }
+    for (int i = 0; i < 2; ++i)
+        for (const auto& [why, whom] : told[i]) {
+            Outcome o{i ? Outcome::Missed : Outcome::Alone, {}, ""};
+            for (size_t k = 0; k < whom.size(); ++k) o.who.push_back(whom[k].who), o.text += (k ? k + 1 == whom.size() ? " and " : ", " : "") + std::string(sim::kNames[lifeOf(whom[k]).name]);
+            o.text += (i ? whom.size() == 1 ? " was not there. " : " were not there. " : whom.size() == 1 ? " has found nobody. " : " have found nobody. ") + why;
+            all.push_back(std::move(o));
+        }
+    return all;
+}
+// "One couple has found each other": the heading over all that.
+inline std::string outcomeTitle(const std::vector<Outcome>& all) {
+    const auto couples = std::count_if(all.begin(), all.end(), [](const Outcome& o) { return o.kind == Outcome::Came || o.kind == Outcome::Left; });
+    const bool there = std::any_of(all.begin(), all.end(), [](const Outcome& o) { return o.kind != Outcome::Missed; });
+    return couples == 1 ? "A couple has found each other" : couples == 2 ? "Two couples have found each other" : couples ? "Three couples have found each other" : there ? "Nobody has found anybody" : "None of ours was there";
 }
 
 // Before the tribe goes further north: what fits, what there is, and what the first evening asks for.

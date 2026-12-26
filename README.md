@@ -170,7 +170,7 @@ live must reach it. Most groups do not.
   a fire near by keeps the wind off and little more. Who gets cold goes home by themselves while they still can, if there is a fire to go to.
 - **Every evening the tribe eats:** 10 food a head, 14 in winter. The counter at the top shows how many evenings your food lasts.
   If there is not enough, people are weak; from the second hungry evening on they waste away.
-- **The year has six days, and each has its food.** Thaw: fish run up the shallows, cattail roots can be dug, everything else is
+- **The year has six days, and each has its food.** The strip at the top shows where in the year you are, how long it is until winter, and with a hand on which days the tribes meet. Thaw: fish run up the shallows, cattail roots can be dug, everything else is
   thin. Summer, two days: berries. Autumn, one day: hazelnuts, and great herds of fat deer pass by. Winter, two days: only the
   hunt, fishing through the ice, and what you have put by.
 - **Food goes bad.** Raw meat rots by the hour, half of the cooked meat and a quarter of the berries are stale by morning. Roots,
@@ -252,8 +252,9 @@ live must reach it. Most groups do not.
   nineteen to twenty-three days they die, in the evening. You hear of it a day before: call everybody to the fire that evening (`J`). Whoever sat with them gets over it three times as fast.
 - **The meeting.** Close relatives do not marry, cousins included, so your young people need somebody from another fire. In every valley there is a place for that, half way between the camps, and everybody has always known it: a tall
   stone with old paintings, a great old tree hung with gifts, or a spring that falls white over the rocks. A hand marks it on the small map, and nobody may build there. In spring and in autumn both tribes sit there at one fire, from
-  morning until the afternoon. On the morning of the day before you are reminded, and choose who goes: everybody without a partner, some of them, or nobody. The faces show how many over there would suit each of them. They set out by themselves in the
-  morning; until the meeting begins you can change your mind (select the place, `G`). When two have found each other you say where they will live: with you, over there, or not at all. One for one: whoever has taken somebody gives
+  morning until the afternoon. On the morning of the day before you are reminded, and choose who goes: everybody without a partner, some of them, or nobody. The faces show how many over there would suit each of them. Whoever is lit goes, and there is nothing
+  more to do: they set out by themselves in the morning, and whoever is ill then, or beside somebody who is hurt, follows when they can. At the top it says who goes and where they are; a click there lets you change your mind, or takes you to them. An order for
+  something else calls them back. When it is over you are told who has found whom, and of the others why they come home alone. When two have found each other you say where they will live: with you, over there, or not at all. One for one: whoever has taken somebody gives
   somebody next, friends count less closely, and a tribe of fewer than ten does not have to spare anybody if it is also the smaller of the two. As long as one of theirs lives with you, or one of yours with them, nobody comes to steal. After a raid they stay away from the fire
   until the anger has cooled, unless many of their young people have nobody. A tribe that stays alone has nobody left who can have children after three years.
 - **Leave a way between the houses.** A building that would close the last way out for somebody, or for a house, is refused.

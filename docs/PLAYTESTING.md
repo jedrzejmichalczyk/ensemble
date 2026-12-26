@@ -311,6 +311,17 @@ The bots dig pits as well, but build no walls. In nine days a tribe digs 1.3 sto
 deaths and births per tribe (2.5 and 19.1) are what they were before there was any digging. They dig a roasting pit only after the Tool Age: earlier it ties up meat and
 flint, and of 48 tribes 34 instead of 41 got there within 32 minutes.
 
+## The owner plays: who goes to the meeting?
+
+"When I mark that somebody may go to the meeting it is not clear whether I have to do anything else. They should go by themselves. Afterwards there should be a notice of what happened." And: a mark for the season is missing.
+
+- The question could be closed with Escape, and then **nobody went**, whatever was lit, and nothing said so. Now whoever is lit goes, however it is closed.
+- Of 190 people who had been told to go in 24 valleys, 6 never set out: at the very moment of leaving they were tending somebody, or ill, and were struck off for the whole day. Now they follow when they can. All 6 of 6 who had a fever that morning did so in the test. Whoever ran from a
+  wolf on the way goes on.
+- People who were hunting at the moment of the question were not even among the faces. Now everybody without a partner is there.
+- From the choice until the evening the top of the screen says who goes and where they are, and a hand stands beside their faces.
+- When it is over a picture tells what became of every one of them: who moved where, and of whoever comes home alone why ("Only men came from the neighbours").
+
 ## What we are aiming for
 
 From the owner's two issues:

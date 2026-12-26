@@ -89,7 +89,10 @@ private:
     void drawKin(engine::Ui& ui, const sim::World& w);
     void drawTalk(engine::Ui& ui, const sim::World& w);
     void drawGoers(engine::Ui& ui, const sim::World& w);
+    void drawOutcome(engine::Ui& ui, const sim::World& w);
+    float drawSeason(engine::Ui& ui, const sim::World& w, float x);
     void askWhoGoes(const sim::World& w);
+    void settleWhoGoes(const sim::World& w);                                // whoever is lit goes, however the question was closed
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
     void lay(const sim::World& w, glm::vec2 at);                            // puts down what is being placed

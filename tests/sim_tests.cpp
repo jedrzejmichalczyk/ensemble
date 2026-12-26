@@ -2067,7 +2067,7 @@ static void theyMeetAtTheMark() {
     }
     CHECK(kinds.size() == 3);
 
-    int went = 0;
+    int went = 0, later = 0;
     for (uint64_t seed = 1; seed <= 6; ++seed) {
         World w(seed);
         Bot one(1, false), two(2, false);
@@ -2097,7 +2097,24 @@ static void theyMeetAtTheMark() {
         CHECK(w.meeting().going == std::vector<Id>{all.front()});
         const std::optional<World> again = World::load(w.save());
         CHECK(again && again->checksum() == w.checksum() && again->meeting().going == w.meeting().going && again->meeting().mark == mark);
-        while (w.day() < 6 || !w.meeting().on) { step(); if (w.day() > 6) break; }
+        while (w.day() < 6 || !w.meeting().on) {
+            step();
+            if (w.day() > 6) break;
+            if (w.day() < 6 || w.dayTick() != kDayTicks * 30 / 100) continue;
+            std::optional<World> sick = World::load(w.save());
+            World& ill = *sick;                                     // the same morning, but they lie by the fire with a fever: nobody strikes them off, they go when it is over
+            Entity* e = const_cast<Entity*>(ill.find(all.front()));
+            if (!e || e->downed() || e->hp * 2 < def(e->type).hp) continue;
+            e->sick = 700, e->task = Task::Rest;
+            bool waited = false, late = false;
+            for (int i = 0; i < 1500 && !late; ++i) {
+                ill.clearEvents(), two.think(ill), ill.tick();
+                for (const Goer& g : ill.meeting().goers) waited |= g.who == all.front() && g.how == Goer::Waits;
+                late = std::any_of(ill.events().begin(), ill.events().end(), [&](const Event& v) { return v.kind == Event::SetOut && v.who == all.front(); });
+            }
+            CHECK(waited);
+            later += late;
+        }
         CHECK(w.meeting().on && w.meeting().mark == mark && w.meeting().at == at);
         for (const Id id : all) if (const Entity* e = w.find(id); e && w.meeting().on) {
             const bool goes = std::find(w.meeting().guests.begin(), w.meeting().guests.end(), id) != w.meeting().guests.end();
@@ -2110,11 +2127,16 @@ static void theyMeetAtTheMark() {
             CHECK(!w.wentToMeet(1));
             say({.units = {e->id}});
             CHECK(w.wentToMeet(1) && e->task == Task::Meet);
+            for (int i = 0; i < 40; ++i) step();
+            w.clearEvents();
             w.apply({.kind = Command::Move, .player = 1, .units = {e->id}, .at = e->pos});
-            CHECK(!w.wentToMeet(1));
+            CHECK(!w.wentToMeet(1) && std::any_of(w.events().begin(), w.events().end(), [&](const Event& v) { return v.kind == Event::CalledOff && v.who == e->id; }));
+            for (int i = 0; i < 100; ++i) step();
+            CHECK(!w.wentToMeet(1));                                // an order counts: they do not slip away again
         }
     }
-    std::printf("  %zu kinds of places, %d set out by themselves\n", kinds.size(), went);
+    std::printf("  %zu kinds of places, %d set out by themselves, %d of the ill as soon as they were well\n", kinds.size(), went, later);
+    CHECK(later >= 3);
     CHECK(went >= 5);                                               // whoever is to go does not find somebody at home the evening before
 }
 

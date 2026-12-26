@@ -205,6 +205,7 @@ std::vector<Id> Hud::faces(const World& w) const {
     if (state_->title || onStage) return all;
     if (view_.selected.size() > 1) for (Id id : view_.selected) if (const Entity* e = w.find(id); e && isHuman(e->type)) all.push_back(id);
     if (const Meeting& m = w.meeting(); m.asking()) all.push_back(m.one), all.push_back(m.two);
+    if (state_->talk == State::Talk::Over) for (const Outcome& o : outcomeOf(w, me_)) for (const Id id : o.who) if (const Entity* e = w.find(id); e && e->owner != me_) all.push_back(id);      // whoever has left us
     for (const Entity& e : w.entities()) if (e.owner == me_ && isHuman(e.type)) all.push_back(e.id);
     return all;
 }
@@ -292,7 +293,7 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     part(engine::GlBone, pl.parts.bone, "bones");
     part(engine::GlTusk, pl.parts.ivory, "ivory");
     if (pl.beads) part(engine::GlBeads, pl.beads, "beads");
-    constexpr const char* seasons[] = {"Thaw: fish, cattails", "Summer: berries, cattails", "Autumn: nuts, berries, fat deer", "Winter: only the hunt"};
+    constexpr const char* seasons[] = {"Now: fish, cattails", "Now: berries, cattails", "Now: nuts, berries, fat deer", "Now: only the hunt"};
     write(ui, seasons[static_cast<int>(w.season())], {x + 6 * s, 91 * s + row}, 20 * s, w.winter() ? kBlue : kMoss);
 
     // On the march: how heavy, how tired, how long the embers live, how far.
@@ -338,22 +339,79 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
         ui.glyph(engine::GlSnow, {rx, 13 * s}, 32 * s, kBlue);
         rx += 36 * s;
     }
-    write(ui, std::to_string(t) + "°", {rx, 39 * s}, 30 * s, t < 0 ? kBlue : kBone);
-    if (w.north()) write(ui, std::string(kNorth[w.north()].name) + ", " + std::to_string(kNorth[w.north()].latitude) + "\u00b0 N", {rx + 70 * s, 38 * s}, 20 * s, kDim);
+    const bool far = w.north() > 0;
+    write(ui, std::to_string(t) + "°", {rx, (far ? 34 : 39) * s}, 30 * s, t < 0 ? kBlue : kBone);
+    if (far) write(ui, std::string(kNorth[w.north()].name) + ", " + std::to_string(kNorth[w.north()].latitude) + "\u00b0 N", {width / 2 + 90 * s, 54 * s}, 16 * s, kDim);
+    const float after = drawSeason(ui, w, width / 2 + (far ? 236 : 202) * s);         // it stays where it is, whatever the weather
 
-    float right = width - 16 * s;
-    auto badge = [&](int glyph, const std::string& text, vec4 color) {
-        right -= ui.textWidth(text, 24 * s) + 44 * s;
-        ui.glyph(glyph, {right, 11 * s}, 36 * s, color);
-        write(ui, text, {right + 40 * s, 37 * s}, 24 * s, color);
+
+    // What else there is to know lies against the right edge; what finds no room there hangs below it.
+    float right = width - 16 * s, low = 0;
+    auto badge = [&](int glyph, const std::string& text, vec4 color, Act act = Act::Panel) {
+        const float wide = ui.textWidth(text, 24 * s) + 44 * s;
+        if (!low && right - wide < after + 12 * s) right = width - 16 * s, low = (pl.marching ? 104 : 64) * s;
+        right -= wide;
+        const Region r{{right - 8 * s, low + 6 * s}, {wide + 12 * s, 46 * s}, act};
+        if (low) ui.rect({r.pos.x, low + 4 * s}, r.size, {0.07f, 0.05f, 0.03f, 0.76f});
+        if (act != Act::Panel) {
+            st.regions.push_back(r);
+            if (st.mouseInside && r.has(mouse_)) color = kBone;
+        }
+        ui.glyph(glyph, {right, low + 11 * s}, 36 * s, color);
+        write(ui, text, {right + 40 * s, low + 37 * s}, 24 * s, color);
         right -= 16 * s;
     };
     if (pace() != speed) badge(engine::GlMoon, "All asleep, x" + std::to_string(pace()), kBlue);
     else if (speed > 1) badge(engine::GlSpiral, "x" + std::to_string(speed), kBone);
     if (robbedLately(w)) badge(engine::GlAttack, "Thieves!", glm::mix(kRed, kBone, 0.5f + 0.5f * std::sin(st.time * 7)));
+    // Who goes to the meeting, or is there: from the moment it is settled until they are on their way home nobody has to wonder whether that went through.
+    if (const Party p = partyOf(w, me_); p.all()) {
+        const auto some = [&](const std::vector<Id>& who) { return who.size() < 3 ? namesOf(w, who) : std::to_string(who.size()) + " of us"; };
+        const bool one = p.all() == 1;
+        badge(engine::GlDance, !w.meeting().on ? some(p.home) + (one ? " goes" : " go") + " to the meeting" + (w.soonMeeting() == w.day() ? " this morning" : " tomorrow") :
+              !p.way.empty() ? some(p.way) + ": on the way to the meeting" : !p.there.empty() ? some(p.there) + ": at the meeting" : some(p.home) + ": not at the meeting yet", p.way.empty() && p.there.empty() && w.meeting().on ? kOchre : kMoss, Act::Party);
+    } else if (const int next = w.soonMeeting(); next && !w.meeting().on && w.willing(3 - me_) && !w.unmarried(me_).empty())
+        badge(engine::GlDance, std::string("Meeting ") + (next == w.day() ? "this morning" : "tomorrow") + (w.meeting().said[me_] == next ? ": nobody goes" : ": who goes?"), w.meeting().said[me_] == next ? kDim : kOchre, Act::Party);
     if (pl.grief > 0) badge(engine::GlGrief, "Mourning", kDim);
     if (pl.owed > 0) badge(engine::GlFood, pl.hungry > 1 ? "Starving" : "Hungry", kRed);
     if (paused && !st.modal()) centred(ui, "Paused", {width / 2, st.screen.y * 0.36f}, 54 * s, kBone, Font::Title);
+}
+
+// The year, six days of it: which season it is, how far it has gone, when the cold comes, and on which days the tribes meet. Returns where it ends.
+float Hud::drawSeason(Ui& ui, const World& w, float x) {
+    State& st = *state_;
+    const float s = st.s;
+    constexpr const char* names[] = {"Thaw", "Summer", "Autumn", "Winter"};
+    constexpr int glyphs[] = {engine::GlRoot, engine::GlSun, engine::GlNut, engine::GlSnow};
+    const vec4 inks[] = {kMoss, {0.93f, 0.78f, 0.36f, 1}, kOchre, kBlue};
+    const int of = static_cast<int>(w.season()), today = w.day() % 6, left = w.winter() ? 6 - today : 4 - today;
+    const std::string next = std::string(w.winter() ? "thaw " : "winter ") + (left == 1 ? "tomorrow" : "in " + std::to_string(left) + " days");
+    ui.glyph(glyphs[of], {x, 10 * s}, 42 * s, inks[of]);
+    const float text = x + 48 * s, bar = text + 124 * s, cell = 30 * s, gap = 4 * s, top = 25 * s, high = 14 * s;
+    write(ui, names[of], {text, 33 * s}, 27 * s, inks[of], Font::Title);
+    write(ui, next, {text, 53 * s}, 17 * s, left == 1 ? w.winter() ? kMoss : kOchre : kDim);
+    constexpr int season[] = {0, 1, 1, 2, 3, 3};
+    for (int i = 0; i < 6; ++i) {
+        const vec2 p(bar + static_cast<float>(i) * (cell + gap), top);
+        const vec4 ink = inks[season[i]];
+        ui.rect(p, {cell, high}, {ink.r, ink.g, ink.b, i == today ? 1.0f : i < today ? 0.22f : 0.5f}, 3 * s);
+        if (i == today) ui.frame(p - 3 * s, vec2(cell, high) + 6 * s, kBone, std::max(1.0f, 2 * s));
+        if (i % 3 == 0 && w.find(w.meeting().mark)) ui.glyph(engine::GlHand, {p.x + cell / 2 - 8 * s, top + high + 5 * s}, 16 * s, i < today ? vec4(kDim.r, kDim.g, kDim.b, 0.5f) : kBone);       // the tribes meet
+    }
+    const float now = bar + static_cast<float>(today) * (cell + gap) + cell * static_cast<float>(w.dayTick()) / kDayTicks;
+    ui.stroke({now, top - 9 * s}, {now, top + high + 3 * s}, 1.6f * s, 1.6f * s, kBone);
+    const float end = bar + 6 * cell + 5 * gap;
+    const Region all{{x, 4 * s}, {end - x, 56 * s}};
+    st.regions.push_back(all);
+    if (st.mouseInside && all.has(mouse_)) {
+        constexpr const char* what[] = {"The thaw: fish run up the shallows and cattails sprout. Everything else is lean.", "Summer: berries and cattails, and everything dries fast. Lay in wood.",
+                                        "Autumn: nuts for one day only, the last berries, and the deer are fat. Winter comes tomorrow.", "Winter: nothing grows, only the hunt feeds you, and the fires eat wood."};
+        const std::string more = std::string(what[of]) + " A year has six days: thaw, two of summer, autumn, two of winter." + (w.find(w.meeting().mark) ? " A hand marks the days when the tribes meet." : "");
+        const float wide = 520 * s, left_ = std::min(x, st.screen.x - wide - 12 * s);
+        ui.slab({left_, 66 * s}, {wide, 128 * s});
+        paragraph(ui, more, {left_ + 22 * s, 96 * s}, wide - 44 * s, 21 * s, kBone);
+    }
+    return end;
 }
 
 void Hud::drawTribe(Ui& ui, const World& w) {
@@ -366,6 +424,7 @@ void Hud::drawTribe(Ui& ui, const World& w) {
         ++i;
         return p;
     };
+    const Party party = partyOf(w, me_);
     for (const Entity& e : w.entities()) {
         if (e.owner != me_ || !isHuman(e.type)) continue;
         const vec2 p = spot();
@@ -376,6 +435,8 @@ void Hud::drawTribe(Ui& ui, const World& w) {
             ui.glyph(glyphOf(w, e), p + 1.5f + (cell - size) / 2, size, kShade);
             ui.glyph(glyphOf(w, e), p + (cell - size) / 2, size, stateTint(e, st.time));
         }
+        for (const auto* some : {&party.home, &party.way, &party.there})        // a hand beside whoever goes to the meeting
+            if (std::find(some->begin(), some->end(), e.id) != some->end()) ui.glyph(engine::GlHand, p + vec2(cell - 15 * s, -3 * s), 18 * s, kShade), ui.glyph(engine::GlHand, p + vec2(cell - 16 * s, -4 * s), 18 * s, some == &party.home ? kBone : kMoss);
         st.regions.push_back({p, vec2(cell), Act::Person, e.id.v});
         if (st.mouseInside && st.regions.back().has(mouse_)) write(ui, std::string(kNames[e.name]) + (w.child(e) ? ", child" : e.type == Type::Hunter ? ", hunter" : ", gatherer") + (kinOf(w.player(me_), e.life).empty() ? "" : ", " + kinOf(w.player(me_), e.life)), p + vec2(cell + 6 * s, cell * 0.75f), 22 * s, kBone);
     }
@@ -478,6 +539,8 @@ void Hud::drawSelection(Ui& ui, const World& w) {
             std::string now = doing(w, *e);
             if (e->downed()) now += " (" + clock(std::max(0, static_cast<int>(e->diesAt()) - static_cast<int>(w.now()))) + ")";
             line(now, e->downed() ? kRed : kBone);
+            if (const Party p = partyOf(w, me_); std::find(p.home.begin(), p.home.end(), e->id) != p.home.end())
+                line(w.meeting().on ? "Follows to the meeting as soon as they can." : w.soonMeeting() == w.day() ? "Sets out for the meeting this morning, by themselves." : "Sets out for the meeting tomorrow morning, by themselves.", kMoss);
         }
         y += 4 * s;
         if (!mine) return;
@@ -1050,13 +1113,13 @@ void Hud::drawGoers(Ui& ui, const World& w) {
     std::erase_if(st.goers, [&](Id id) { return std::find(all.begin(), all.end(), id) == all.end(); });
     const int n = static_cast<int>(all.size()), across = std::max(1, n <= 6 ? n : (n + 1) / 2), rows = n > 6 ? 2 : 1;
     const float gap = 20 * s, face = std::min(116 * s, (980 * s - gap * static_cast<float>(across - 1)) / static_cast<float>(across)), high = face + 62 * s;
-    const vec2 size(1100 * s, 396 * s + high * static_cast<float>(rows)), at = (st.screen - size) * 0.5f;
+    const vec2 size(1100 * s, 430 * s + high * static_cast<float>(rows)), at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2, wide = size.x - 120 * s, x = at.x + 60 * s;
     ui.slab(at, size);
     ui.glyph(engine::GlHand, {mid - 40 * s, at.y + 18 * s}, 80 * s, kOchre);
-    centred(ui, "The meeting", {mid, at.y + 146 * s}, 50 * s, kOchre, Font::Title);
+    centred(ui, "Who goes to the meeting?", {mid, at.y + 146 * s}, 50 * s, kOchre, Font::Title);
     const int next = w.meeting().on ? w.day() : w.nextMeeting();
-    float y = paragraph(ui, (next == w.day() ? "Today" : "Tomorrow") + std::string(" both tribes sit at one fire at ") + placeOf(w) + ", as they always have in the thaw and in autumn. Close relatives do not marry, so in time everybody needs somebody from the other fire. Whoever goes is away until the evening.",
+    float y = paragraph(ui, (next == w.day() ? "Today" : "Tomorrow") + std::string(" both tribes sit at one fire at ") + placeOf(w) + ", as they always have in the thaw and in autumn. Whoever goes may find a partner there. Close relatives do not marry, so in time everybody needs somebody from the other fire. Click a face to change your mind about them.",
                         {x, at.y + 192 * s}, wide, 24 * s, kBone) + 14 * s;
     for (int i = 0; i < n; ++i) {
         const Entity& e = *w.find(all[static_cast<size_t>(i)]);
@@ -1069,8 +1132,9 @@ void Hud::drawGoers(Ui& ui, const World& w) {
         if (over || goes) ui.rect(p - 5 * s, vec2(face + 10 * s), over ? kBone : kOchre, 16 * s);
         if (!drawFace(ui, w, e, p, face)) { ui.rect(p, vec2(face), {0.10f, 0.075f, 0.055f, 1}, 14 * s); ui.glyph(glyphOf(w, e), p + face * 0.1f, face * 0.8f, kBone); }
         if (!goes) ui.rect(p, vec2(face), {0.03f, 0.02f, 0.015f, 0.62f}, 14 * s);
+        if (goes) ui.glyph(engine::GlHand, p + vec2(face - 30 * s, -10 * s), 42 * s, kShade), ui.glyph(engine::GlHand, p + vec2(face - 32 * s, -12 * s), 42 * s, kMoss);
         if (e.type == Type::Hunter) ui.glyph(engine::GlHunter, p + vec2(face - 34 * s, face - 34 * s), 32 * s, goes ? kBone : kDim);
-        const std::string hope = !w.player(me_).met ? "who knows?" : w.suits(e) ? std::to_string(w.suits(e)) + " might suit" : "nobody suits";
+        const std::string hope = e.sick ? "ill now" : e.downed() ? "badly hurt" : !w.player(me_).met ? "who knows?" : w.suits(e) ? std::to_string(w.suits(e)) + " might suit" : "nobody suits";
         centred(ui, kNames[e.name], {p.x + face / 2, p.y + face + 25 * s}, 23 * s, goes ? kBone : kDim, Font::Title);
         centred(ui, hope, {p.x + face / 2, p.y + face + 45 * s}, 18 * s, goes && w.suits(e) ? kMoss : kDim);
         st.regions.push_back({p, box, Act::Goer, e.id.v});
@@ -1084,15 +1148,59 @@ void Hud::drawGoers(Ui& ui, const World& w) {
         centred(ui, label, {centre, p.y + 40 * s}, 27 * s, can ? kBone : kDim, Font::Title);
         if (can) st.regions.push_back({p, b, act, arg});
     };
+    // What will happen, whichever way this is closed: nothing else has to be done.
     const size_t go = st.goers.size();
-    choice(go == 0 ? "Click whoever may go" : go < 3 ? "Let " + namesOf(w, st.goers) + " go" : go == all.size() ? "Let them all go" : "Let these " + std::to_string(go) + " go", mid - 225 * s, Act::ToMeet, 0, go > 0);
-    choice("Nobody this time", mid + 225 * s, Act::ToMeet, 1, true);
+    const std::string who = go < 4 ? namesOf(w, st.goers) : go == all.size() ? "All " + std::to_string(go) : "These " + std::to_string(go);
+    const char* when = w.meeting().on ? "at once" : next == w.day() ? "this morning" : "tomorrow morning";
+    centred(ui, go ? who + (go == 1 ? " sets out " : " set out ") + when + ", all by themselves, and come" + (go == 1 ? "s" : "") + " home in the evening." : "Nobody goes this time.", {mid, at.y + size.y - 118 * s}, 26 * s, go ? kMoss : kDim);
+    if (!go) { choice("So be it", mid, Act::ToMeet, 1, true); return; }
+    choice(go < 3 ? "Send " + namesOf(w, st.goers) : go == all.size() ? "Send them all" : "Send these " + std::to_string(go), mid - 225 * s, Act::ToMeet, 0, true);
+    choice("Send nobody", mid + 225 * s, Act::ToMeet, 1, true);
+}
+
+// The meeting is over: who has found whom and where they live now, and of everybody else who was to go why they come home alone.
+void Hud::drawOutcome(Ui& ui, const World& w) {
+    State& st = *state_;
+    const float s = st.s, face = 84 * s, row = 104 * s;
+    const std::vector<Outcome> all = outcomeOf(w, me_);
+    const vec2 size(1060 * s, 340 * s + row * static_cast<float>(all.size())), at = (st.screen - size) * 0.5f;
+    const float mid = st.screen.x / 2, wide = size.x - 120 * s, x = at.x + 60 * s;
+    ui.slab(at, size);
+    ui.glyph(engine::GlDance, {mid - 36 * s, at.y + 20 * s}, 72 * s, kOchre);
+    centred(ui, "The meeting is over", {mid, at.y + 124 * s}, 27 * s, kDim, Font::Title);
+    centred(ui, outcomeTitle(all), {mid, at.y + 170 * s}, 46 * s, kOchre, Font::Title);
+    float y = at.y + 196 * s;
+    for (const Outcome& o : all) {
+        const bool couple = o.kind == Outcome::Came || o.kind == Outcome::Left;
+        const size_t shown = std::min<size_t>(o.who.size(), 4);
+        float px = x;
+        for (size_t i = 0; i < shown; ++i) {
+            const Entity* e = w.find(o.who[i]);
+            if (!e) ui.glyph(engine::GlHandPrint2, {px, y}, face, {0.55f, 0.55f, 0.55f, 0.9f});
+            else if (!drawFace(ui, w, *e, {px, y}, face)) ui.rect({px, y}, vec2(face), {0.10f, 0.075f, 0.055f, 1}, 12 * s), ui.glyph(glyphOf(w, *e), vec2(px, y) + face * 0.1f, face * 0.8f, kBone);
+            px += face + (couple ? 4 : 10) * s;
+        }
+        const float from = std::max(px + 14 * s, x + 2 * face + 18 * s), room = x + wide - from;
+        const bool two = ui.textWidth(o.text, 26 * s) > room;
+        paragraph(ui, o.text, {from, y + (two ? 38 : 52) * s}, room, 26 * s, o.kind == Outcome::Came ? kMoss : o.kind == Outcome::Left ? kOchre : kBone);
+        y += row;
+    }
+    const int next = w.nextMeeting();
+    centred(ui, "Everybody walks home by themselves and is back in the evening." + (next ? std::string(" The next meeting is ") + (next % 6 ? "in autumn." : "in the thaw.") : ""), {mid, y + 26 * s}, 23 * s, kDim);
+    const vec2 b = vec2(300, 60) * s, p(mid - b.x / 2, at.y + size.y - 88 * s);
+    st.choices.push_back({p, b, Act::Continue});
+    const bool over = st.keys ? st.choices.size() - 1 == st.focus : st.mouseInside && Region{p, b}.has(mouse_);
+    ui.rect(p, b, over ? vec4(0.45f, 0.30f, 0.14f, 0.95f) : vec4(0.02f, 0.01f, 0, 0.55f));
+    ui.frame(p, b, kDim, std::max(1.0f, 2 * s));
+    centred(ui, std::any_of(all.begin(), all.end(), [](const Outcome& o) { return o.kind == Outcome::Came || o.kind == Outcome::Left; }) ? "Good" : "So be it", {mid, p.y + 40 * s}, 27 * s, kBone, Font::Title);
+    st.regions.push_back({p, b, Act::Continue});
 }
 
 // The meeting: whether the two who have found each other may stay together, and with whom.
 void Hud::drawTalk(Ui& ui, const World& w) {
     State& st = *state_;
     if (st.talk == State::Talk::Invited) { drawGoers(ui, w); return; }
+    if (st.talk == State::Talk::Over) { drawOutcome(ui, w); return; }
     const float s = st.s;
     const Meeting& m = w.meeting();
     const Entity *ours = w.find(m.one), *theirs = w.find(m.two);

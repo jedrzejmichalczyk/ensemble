@@ -372,15 +372,18 @@ void World::apply(const Command& given) {
             else if (who.empty()) { deny(Deny::Nobody); break; }
             meeting_.said[c.player] = meeting_.on ? day() : next;
             std::erase_if(meeting_.going, [&](Id id) { const Entity* e = find(id); return !e || e->owner == c.player; });
-            if (meeting_.on && c.type == Type::Hearth)              // nobody: whoever is there, or on the way, comes home
+            if (meeting_.on) {                                      // whoever is there, or on the way, and is not named, comes home; also those who stand against a beast just now
+                const auto stays = [&](Id id) { const Entity* e = find(id); return e && e->owner == c.player && std::find(who.begin(), who.end(), id) == who.end(); };
                 for (Entity& e : ents_) {
-                    if (e.type == Type::None || e.owner != c.player || e.task != Task::Meet) continue;
+                    if (e.type == Type::None || e.task != Task::Meet || !stays(e.id)) continue;
                     const Type habit = e.lastWork;
                     idle(e);
                     e.lastWork = habit;
                     if (const Entity* camp = campOf(e.owner)) { e.task = Task::Move; walkTo(e, camp->pos + Vec2{0, 3}); }
                 }
-            if (c.type == Type::Hearth) std::erase_if(meeting_.guests, [&](Id id) { const Entity* e = find(id); return e && e->owner == c.player; });      // also those who stand against a beast just now
+                std::erase_if(meeting_.guests, stays);
+                std::erase_if(meeting_.goers, [&](const Goer& g) { return stays(g.who) && std::find(meeting_.pairs.begin(), meeting_.pairs.end(), g.who) == meeting_.pairs.end(); });
+            }
             if (meeting_.on) setOut(c.player, who);
             else meeting_.going.insert(meeting_.going.end(), who.begin(), who.end());
             break;
@@ -464,7 +467,12 @@ void World::apply(const Command& given) {
             break;
     }
     if (c.kind != Command::Meet)                                    // whoever was called away has left the meeting, and does not go back there after the next beast
-        for (const Entity* e : people) if (e->task != Task::Meet && e->task != Task::Hold) std::erase(meeting_.guests, e->id);
+        for (const Entity* e : people) {
+            if (!meeting_.on || e->task == Task::Meet || e->task == Task::Hold) continue;
+            std::erase(meeting_.guests, e->id);
+            if (std::find(meeting_.pairs.begin(), meeting_.pairs.end(), e->id) != meeting_.pairs.end()) continue;       // they are home again, or on the way there
+            if (std::erase_if(meeting_.goers, [&](const Goer& g) { return g.who == e->id && g.owner == e->owner; })) emit({.kind = Event::CalledOff, .player = c.player, .at = e->pos, .who = e->id});
+        }
 }
 
 void World::idle(Entity& e) {

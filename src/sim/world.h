@@ -192,6 +192,14 @@ struct Life {                                 // one for everybody who ever sat 
     std::vector<Moment> story;
 };
 // The days in spring and in autumn when the two tribes of a valley sit at one fire. See meeting.cpp.
+// Somebody who was to go to the meeting, and how far they have come. By their place in Player::lives they are still known when they have died or moved over.
+struct Goer {
+    enum How : uint8_t { Waits, Went, Sat, Turned };    // still at home, on the way, has sat at the fire, found no way through
+    Id who;
+    uint8_t owner = 0;
+    int life = -1;
+    How how = Waits;
+};
 struct Meeting {
     int day = 0;               // of the last one; 0: there has not been one yet
     bool on = false;
@@ -206,6 +214,8 @@ struct Meeting {
     int couples = 0;
     std::vector<Id> going;     // told the day before that they may go: they set out by themselves
     int said[kPlayers] = {};   // the day of the last meeting for which that tribe has settled who goes
+    std::vector<Goer> goers;   // of the last meeting, or of this one. Whoever is held up goes when they can
+    std::vector<Id> pairs;     // who have found each other there: the one who stays at home, the one who moves over, and so on
     bool asking() const { return on && one && two; }
 };
 enum class Kin : uint8_t { None, Mate, Parent, Child, Sibling, Grandparent, Grandchild };
@@ -358,7 +368,9 @@ struct Event {
         Parted,                // the meeting is over; value: so many couples
         Crushed,               // a trunk or a rock (cause) has hit the building `target` and taken `value` of its strength; it still stands
         TakenDown,             // `who` has taken apart a building of `type`, or put out a campfire; value: the wood that came back, `flint`, and in `parts` what else did
-        Willing                // `who` has been found for an order that named nobody and goes about it; value: which Command::Kind, type and target as there
+        Willing,               // `who` has been found for an order that named nobody and goes about it; value: which Command::Kind, type and target as there
+        SetOut,                // `who` was held up in the morning and goes to the meeting now
+        CalledOff              // `who` was to go to the meeting, or was there, and has been given something else to do
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -555,6 +567,7 @@ private:
     void trample();
     void openMeeting();
     void setOut(int p, const std::vector<Id>& who);
+    void followUp();
     void closeMeeting();
     void attend(Entity& e);
     void matchmake();

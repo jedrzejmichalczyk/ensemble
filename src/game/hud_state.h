@@ -16,7 +16,7 @@ using glm::vec2, glm::vec3, glm::vec4;
 inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life, ToMeet, Goer, Wed, Elders };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life, ToMeet, Goer, Wed, Elders, Party };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;
@@ -252,8 +252,10 @@ struct Hud::State {
     float s = 1;                    // UI scale
     float time = 0;
     bool buildMenu = false, digMenu = false, wayMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, kin = false, canContinue = false;
-    enum class Talk : uint8_t { None, Invited, Asked } talk = Talk::None;       // of the meeting, see drawTalk
+    enum class Talk : uint8_t { None, Invited, Asked, Over } talk = Talk::None;     // of the meeting, see drawTalk
     bool invited = false;           // ... and it waits for a quiet moment
+    bool over = false;              // ... and so does what became of it, but not beyond `overBy`
+    uint32_t overBy = 0;
     int meetingOn = 0;              // the last one that was spoken of: twice its day, and one more while it lasts
     std::vector<Id> goers;          // who may go there
     uint32_t asked = 0;             // about which two they have been asked: Meeting::until

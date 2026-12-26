@@ -105,6 +105,7 @@ void Hud::answer(const World& w, const Command& c, size_t since) {
     State& st = *state_;
     const Entity* who = nullptr, *site = nullptr;
     Id placed;
+    std::vector<Id> off;                                            // who does not go to the meeting now
     int laid = 0;
     bool refused = false;
     const std::vector<Event>& events = w.events();
@@ -112,6 +113,7 @@ void Hud::answer(const World& w, const Command& c, size_t since) {
         const Event& e = events[i];
         if (e.player != me_) continue;
         if (e.kind == Event::Willing) who = w.find(e.who);
+        if (e.kind == Event::CalledOff) off.push_back(e.who);
         if (e.kind == Event::Placed) site = w.find(placed = e.who), laid = e.value;
         if (e.kind != Event::Denied) continue;
         const Deny why = static_cast<Deny>(e.value);
@@ -120,6 +122,7 @@ void Hud::answer(const World& w, const Command& c, size_t since) {
         say(w, reason(why, w.player(me_), {}), advice ? kDim : kRed);
     }
     st.heard = events.size();
+    if (!off.empty()) say(w, namesOf(w, off) + (off.size() == 1 ? " does" : " do") + " as you say, and will not go to the meeting any more", kOchre);
     if (refused) { tap_ = Tap::Refused; return; }
     const Id house = c.units.empty() ? Id{} : c.units[0];
     const Entity* b = w.find(house);
@@ -225,6 +228,8 @@ void Hud::onTick(const World& w) {
     if (st.invited && w.meeting().said[me_] == w.soonMeeting()) st.invited = false;
     if (st.talk == State::Talk::Asked && !w.meeting().asking()) st.talk = State::Talk::None, paused = st.modal();
     if (st.invited && !st.modal() && w.now() >= st.quiet) askWhoGoes(w);
+    if (st.over && (w.meeting().on || w.meeting().day != w.day())) st.over = false;      // yesterday's news
+    if (st.over && !st.modal() && (w.now() >= st.quiet || w.now() >= st.overBy)) st.over = false, st.talk = State::Talk::Over, st.focus = 0, paused = true;
     const sim::Vec2 home = homeOf(w, me_);
     size_t old = std::exchange(st.heard, 0);
     for (const Event& e : w.events()) {
@@ -248,16 +253,17 @@ void Hud::onTick(const World& w) {
             case Event::Fading: say(w, name + " is very old and tired. They will not see another evening after the next. Let them sit by the fire, with their own people near.", kBone, &e.at, true); break;
             case Event::Moved: say(w, name + " has gone to live with " + nameOf(w, e.who) + " at the neighbours' fire. That is not forgotten there.", kOchre, &e.at, true); break;
             case Event::Meeting: {
-                std::vector<Id> ours = w.meeting().guests;
-                std::erase_if(ours, [&](Id id) { const Entity* p = w.find(id); return !p || p->owner != me_; });
-                if (!ours.empty()) say(w, namesOf(w, ours) + (ours.size() == 1 ? " has" : " have") + " set out for " + placeOf(w), kMoss, &e.at);
-                else if (w.meeting().said[me_] == w.day() && !st.goers.empty())
-                    say(w, e.value ? "Nobody has set out for " + placeOf(w) + ": whoever was to go is ill, hurt or needed elsewhere" : "Nobody sets out for " + placeOf(w) + ". The neighbours do not come: they have not forgotten what was done to them.", kOchre, &e.at);
+                const Party p = partyOf(w, me_);
+                if (!p.way.empty()) say(w, namesOf(w, p.way) + (p.way.size() == 1 ? " has" : " have") + " set out for " + placeOf(w) + ", back in the evening", kMoss, &e.at);
+                if (p.home.empty()) break;
+                if (e.value) say(w, namesOf(w, p.home) + (p.home.size() == 1 ? " is" : " are") + " held up, and will follow as soon as they can", kOchre);
+                else say(w, "Nobody sets out for " + placeOf(w) + ". The neighbours do not come: they have not forgotten what was done to them.", kOchre, &e.at, true);
                 break;
             }
+            case Event::SetOut: say(w, nameOf(w, e.who) + " has set out for " + placeOf(w) + " now", kMoss, &e.at); break;
+            case Event::CalledOff: if (!answered) say(w, nameOf(w, e.who) + " does not go to the meeting", kOchre, &e.at); break;
             case Event::Parted:
-                if (e.value == 0) { const std::string why = whyNobody(w, me_); say(w, "The meeting is over, and nobody has found anybody." + (why.empty() ? "" : " " + why), kDim, &e.at); }
-                else if (e.value > 0) say(w, "The meeting is over. The fire at " + placeOf(w) + " burns down.", kDim, &e.at);
+                if (!outcomeOf(w, me_).empty()) st.over = true, st.overBy = w.now() + 60 * kTicksPerSecond;     // told in full, see drawOutcome
                 break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
             case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : e.cause == Cause::Fall ? " lies broken after a fall! Hurry." : e.cause == Cause::Cold ? " collapses from the cold! Carry them to a fire, nothing else helps." : " has fallen! Hurry."), kRed, &e.at); break;
@@ -719,6 +725,11 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                 }
                 break;
             }
+            case Act::Party:                        // the mark at the top: who goes, or how they are getting on
+                if (!w.meeting().on) { askWhoGoes(w); break; }
+                cam.target = flat(w.meeting().at);
+                view_.selected = {w.meeting().mark};
+                break;
             case Act::CancelJob: order(Command::CancelJob, {Id{r->arg}}); break;
             case Act::Resume: st.pauseMenu = paused = false; break;
             case Act::Quit: quit = true; break;
@@ -767,10 +778,9 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                     c.units = {mover};
                 }
                 if (r->act == Act::ToMeet) {        // 1: nobody
-                    if (r->arg) c.type = Type::Hearth, st.goers.clear();
-                    c.units = st.goers;
-                    const std::string who = namesOf(w, st.goers);
-                    say(w, r->arg ? "Nobody goes to the meeting this time" : who + (w.meeting().on ? st.goers.size() == 1 ? " has set out for " : " have set out for " : w.soonMeeting() == w.day() ? " will set out this morning for " : " will set out in the morning for ") + placeOf(w), r->arg ? kDim : kMoss);
+                    if (r->arg) st.goers.clear();
+                    settleWhoGoes(w);
+                    break;
                 }
                 commands_.push_back(std::move(c));
                 st.talk = State::Talk::None;
@@ -878,12 +888,27 @@ void Hud::askWhoGoes(const World& w) {
     const bool settled = m.said[me_] && m.said[me_] == (m.on ? w.day() : next);
     const std::vector<Id> all = w.unmarried(me_);
     st.goers.clear();
+    const Party p = partyOf(w, me_);
+    const auto goes = [&](Id id) { for (const auto* some : {&p.home, &p.way, &p.there}) if (std::find(some->begin(), some->end(), id) != some->end()) return true; return false; };
     for (const Id id : all)
-        if (settled ? std::find(m.going.begin(), m.going.end(), id) != m.going.end() : !w.player(me_).met || w.suits(*w.find(id))) st.goers.push_back(id);
+        if (settled ? goes(id) : !w.player(me_).met || w.suits(*w.find(id))) st.goers.push_back(id);
     st.invited = false;
     st.talk = State::Talk::Invited;
     st.focus = st.goers.empty() ? 0 : all.size();       // on the first button after the faces
     paused = true;
+}
+
+void Hud::settleWhoGoes(const World& w) {
+    State& st = *state_;
+    Command c{.kind = Command::Meet, .player = static_cast<uint8_t>(me_)};
+    c.units = st.goers;
+    if (st.goers.empty()) c.type = Type::Hearth;
+    const std::string who = namesOf(w, st.goers), when = w.meeting().on ? st.goers.size() == 1 ? " sets out" : " set out" : w.soonMeeting() == w.day() ? " will set out this morning" : " will set out tomorrow morning";
+    say(w, st.goers.empty() ? "Nobody goes to the meeting this time" : who + when + " for " + placeOf(w) + ", all by themselves. There is nothing more to do.", st.goers.empty() ? kDim : kMoss, st.goers.empty() ? nullptr : &w.meeting().at);
+    commands_.push_back(std::move(c));
+    st.talk = State::Talk::None;
+    paused = false;
+    tap_ = Tap::Light;
 }
 
 void Hud::press(const World& w, const Button& b) {
@@ -956,7 +981,8 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
         }
     }
     if (st.wall) return;
-    if (st.talk != State::Talk::None && c == SDLK_ESCAPE) { st.talk = State::Talk::None; paused = false; return; }      // they will do as they think right
+    if (st.talk == State::Talk::Invited && c == SDLK_ESCAPE) { settleWhoGoes(w); return; }
+    if (st.talk != State::Talk::None && c == SDLK_ESCAPE) { st.talk = State::Talk::None; paused = false; tap_ = Tap::Light; return; }       // the two who ask will do as they think right
     if (st.title || st.elders || st.talk != State::Talk::None || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
     if (c == SDLK_ESCAPE || c == SDLK_F10) {        // in full screen some browsers keep Escape for themselves
         if (st.pauseMenu) st.pauseMenu = paused = false;

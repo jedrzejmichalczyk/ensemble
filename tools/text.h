@@ -182,8 +182,10 @@ struct Game {
                 case Event::Fading: s = nameOf(e.target) + " is very old and will hardly see another evening after the next; call everybody to the fire that evening"; break;
                 case Event::Meeting:
                     if (w.meeting().said[kMe] == w.day() && e.value) {
-                        for (const Id id : w.meeting().guests) if (const Entity* o = w.find(id); o && o->owner == kMe) s += (s.empty() ? "" : ", ") + nameOf(id);
-                        s = s.empty() ? "the tribes meet today at " + game::placeOf(w) + "; ours stay at home" : s + ": on the way to " + game::placeOf(w) + ", away until the evening";
+                        const game::Party p = game::partyOf(w, kMe);
+                        const auto list = [&](const std::vector<Id>& who) { std::string all; for (const Id id : who) all += (all.empty() ? "" : ", ") + nameOf(id); return all; };
+                        s = !p.all() ? "the tribes meet today at " + game::placeOf(w) + "; ours stay at home" : p.way.empty() ? "" : list(p.way) + ": on the way to " + game::placeOf(w) + ", away until the evening";
+                        if (!p.home.empty()) s += (s.empty() ? "" : "; ") + list(p.home) + ": held up (ill, hurt or needed), will follow by themselves as soon as they can";
                         break;
                     }
                     if (w.unmarried(kMe).empty()) break;
@@ -206,7 +208,15 @@ struct Game {
                     bad = true;
                     break;
                 case Event::Moved: s = nameOf(e.target) + " has gone to live with " + nameOf(e.who) + " at the neighbours' fire"; break;
-                case Event::Parted: s = "the meeting is over" + (e.value ? "" : ", nobody has found anybody. " + game::whyNobody(w, kMe)); break;
+                case Event::SetOut: s = nameOf(e.who) + " has set out for the meeting now"; break;
+                case Event::CalledOff: s = nameOf(e.who) + " does as you say and will not go to the meeting any more"; break;
+                case Event::Parted: {
+                    const std::vector<game::Outcome> all = game::outcomeOf(w, kMe);
+                    s = "the meeting is over";
+                    if (!all.empty()) s += ". " + game::outcomeTitle(all) + ".";
+                    for (const game::Outcome& o : all) s += " " + o.text;
+                    break;
+                }
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Packed: s = "the camp is packed, " + std::to_string(e.value) + " goods stay behind"; break;
                 case Event::Slipped: s = "! " + nameOf(e.target) + " slips at " + at(e.at); break;
