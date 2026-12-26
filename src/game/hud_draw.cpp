@@ -257,12 +257,13 @@ void Hud::drawTopBar(Ui& ui, const World& w) {
     const int greasy = burns && pl.burnsFat() ? pl.parts.fat / std::max(w.fatPerDay(me_), 1) : 0;      // nights the lamps would see them through
     stock(engine::GlWood, std::to_string(pl.wood), !burns ? "wood" : nights == 1 ? "1 winter night" : std::to_string(nights) + " winter nights",
           !burns || nights + greasy >= w.winterDays() || (!w.winter() && w.season() != Season::Autumn) ? kBone : w.winter() && !nights && !greasy ? kRed : kOchre);
-    stock(engine::GlStone, std::to_string(pl.stone), "stone", kBone);
+    stock(engine::GlStone, std::to_string(pl.stone), "flint", kBone);
     stock(engine::GlPeople, std::to_string(pl.pop) + (pl.marching ? "" : "/" + std::to_string(pl.popCap)), "people", !pl.marching && pl.pop >= pl.popCap ? kOchre : kBone);
 
     // The larder: what there is to eat, the perishable first. Below it what else the hunt leaves.
     const float larder = (pl.beads ? 860 : burns && pl.burnsFat() ? 800 : 742) * s;
     ui.slab({0, 64 * s}, {larder, 76 * s});
+    st.shelf = larder;
     st.regions.push_back({{0, 64 * s}, {larder, 76 * s}});
     x = 12 * s;
     float row = 0;
@@ -626,7 +627,7 @@ void Hud::drawSelection(Ui& ui, const World& w) {
                                                                                               : "A hunter of people. It fears fire.", kDim);
         return;
     }
-    const char* what = e->type == Type::Tree ? "wood" : e->type == Type::Flint ? "stone" : e->type == Type::Carcass ? "meat" : wordFor(e->type);
+    const char* what = e->type == Type::Tree ? "wood" : e->type == Type::Flint ? "flint" : e->type == Type::Carcass ? "meat" : wordFor(e->type);
     line(std::to_string(e->amount) + " " + what + " left", kOchre);
     if (e->type == Type::Tree) line(e->drifted() ? "Driftwood. The sea has brought it from where trees grow." : e->burnt ? "Burnt. Some of the wood is still good." : e->felled() ? "Felled. The trunk is being cut up." : "Standing", kDim);
     if (e->type == Type::Carcass) line(std::string("What was a ") + lower(def(e->was).name) + ". It does not keep.", kDim);
@@ -735,7 +736,7 @@ bool Hud::robbedLately(const World& w) const { return state_->robbed && w.now() 
 void Hud::drawWay(Ui& ui, const World& w) {
     State& st = *state_;
     const float s = st.s, high = 98 * s;
-    const vec2 size(1010 * s, 118 * s + high * static_cast<float>(kFarthest + 1)), at((st.screen.x - size.x) / 2, st.screen.y - (kBar + 24) * s - size.y);
+    const vec2 size(1010 * s, 158 * s + high * static_cast<float>(kFarthest + 1)), at((st.screen.x - size.x) / 2, st.screen.y - (kBar + 24) * s - size.y);
     ui.slab(at, size);
     st.regions.push_back({at, size});
     ui.glyph(engine::GlNorth, at + vec2(26, 18) * s, 54 * s, kOchre);
@@ -761,6 +762,12 @@ void Hud::drawWay(Ui& ui, const World& w) {
         write(ui, c.colder ? std::to_string(c.colder) + "\u00b0" : "-", {cold, y + 38 * s}, 25 * s, c.colder > 10 ? kBlue : ink);
         bar(ui, {wood, y + 22 * s}, {96 * s, 14 * s}, static_cast<float>(c.trees) / 100, kMoss);
     }
+    // What decides most: whether there is time for roofs over there, and who will hunt in a year.
+    const int all = w.player(me_).pop, old = static_cast<int>(std::count_if(w.entities().begin(), w.entities().end(), [&](const Entity& e) { return e.type != Type::None && e.owner == me_ && isHuman(e.type) && e.old; }));
+    const int left = 3 - w.day() % 6;                               // days until the winter, once we are there
+    const std::string time = left > 1 ? "If we go now, we have " + std::string(left == 3 ? "three days" : "two days") + " for roofs and wood before the winter." : "If we go now, winter comes the day after we arrive. Better go in spring.";
+    const std::string age = old * 3 <= all ? "" : " " + std::to_string(old) + " of our " + std::to_string(all) + " are old: who will hunt next year?";
+    write(ui, time + age, {at.x + 94 * s, at.y + size.y - 24 * s}, 22 * s, left > 1 && age.empty() ? kMoss : kOchre);
 }
 
 void Hud::drawMessages(Ui& ui, const World& w) {
@@ -773,7 +780,8 @@ void Hud::drawMessages(Ui& ui, const World& w) {
         const float fade = std::clamp((life - m.age) / 1.5f, 0.0f, 1.0f);
         const Font f = m.grave ? Font::Title : Font::Body;
         const float width = ui.textWidth(m.text, px, f) + 32 * s;
-        const vec2 at((st.screen.x - width) / 2, y - px);
+        if (y - px < 140 * s && st.shelf + width > st.screen.x) y = 146 * s + px;                 // too long to stand beside the stores: below them
+        const vec2 at(y - px < 140 * s ? std::max((st.screen.x - width) / 2, st.shelf + 8 * s) : (st.screen.x - width) / 2, y - px);
         ui.rect(at, {width, px * 1.45f}, {0.07f, 0.05f, 0.03f, (m.grave ? 0.88f : 0.6f) * fade});
         write(ui, m.text, {at.x + 16 * s, y + px * 0.05f}, px, {m.color.r, m.color.g, m.color.b, fade}, f);
         if (m.hasPlace) st.regions.push_back({at, {width, px * 1.45f}, Act::Message, static_cast<uint32_t>(i)});
@@ -788,7 +796,7 @@ void Hud::drawMessages(Ui& ui, const World& w) {
             hy -= 32 * s;
         };
         hint(st.knowsBuild, "With gatherers chosen, press B to build");
-        hint(st.knowsOrder, st.keys ? "N points to food, wood and stone in turn. Return sends them there" : "Right click berries, cattails, trees or fish to gather");
+        hint(st.knowsOrder, st.keys ? "N points to food, wood and flint in turn. Return sends them there" : "Right click berries, cattails, trees or fish to gather");
         hint(st.knowsSelect, st.keys ? "Q chooses all gatherers, Tab one after another" : "Click a person, or drag a box around several");
         if (!st.knowsOrder) hint(false, "Press / to see all the keys. You can play without a mouse");
     }
@@ -819,7 +827,7 @@ void Hud::drawKeys(Ui& ui) {
         {"Return", "go, gather, hunt, help, attack"}, {"Tab", "next person"}, {"Q  W  E", "all gatherers, all hunters, everyone"},
         {".   ,", "next idle person, next idle hunter"}, {"V   H", "next building, the hearth"}, {"Esc, F10", "cancel, menu"}};
     const std::pair<const char*, const char*> right[] = {
-        {"N", "point to plants, snares, wood, stone, fish, game"}, {"Shift + N", "the next one of that kind"},
+        {"N", "point to plants, snares, wood, flint, fish, game"}, {"Shift + N", "the next one of that kind"},
         {"B   D", "build, dig and fence; then the letter on the plan"}, {"Return", "put it down there; a fence: here it begins, there it ends"}, {"A  F  G  S  R", "attack, set fire, stand together, stop, rest"},
         {"Shift + letter", "read what a command does and costs"}, {"Backspace", "go to the last alarm"}, {group, "make a group, choose it"},
         {"Y   U", "what the tribe remembers, and who its people are"}, {"P   +  -", "pause, faster, slower"}, {save, "save, load"}, {full, "full screen"}};
@@ -1130,7 +1138,7 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         return;
     }
     if (st.talk != State::Talk::None) { drawTalk(ui, w); return; }
-    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 614) * s, at = (st.screen - size) * 0.5f;
+    const vec2 size = vec2(st.elders ? 900 : ended ? 860 : 520, st.elders ? 640 : ended ? 760 : st.toolAge ? 340 : 686) * s, at = (st.screen - size) * 0.5f;
     const float mid = st.screen.x / 2;
     ui.slab(at, size);
     auto button = [&](const char* label, float cx, Act act) {
@@ -1170,6 +1178,17 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
             button("Our story", mid, Act::Wall);
             button("Quit", mid + 250 * s, Act::Quit);
         }
+    } else if (st.elders && w.map().kind == Land::Valley) {         // what it is all about, once and for all
+        ui.glyph(engine::GlFire, {mid - 50 * s, at.y + 18 * s}, 100 * s, kOchre);
+        centred(ui, "Keep the fire burning", {mid, at.y + 168 * s}, 52 * s, kOchre, Font::Title);
+        float y = at.y + 218 * s;
+        for (const std::string& line : {std::string(w.gentle() ? "Winter comes on the fourth day and stays for two. Lay in wood and food that keeps. While the fire burns, your people live."
+                                                               : "Winter comes on the fourth day and stays for two. It eats wood by the armful, so begin in summer. While the fire burns, your people live."),
+                                        std::string("Whoever dies is gone, and somebody will miss them. The young need a partner from the other fire in this valley: the neighbours can be family, friends or enemies."),
+                                        std::string("There are two ways to win. Go north after a winter, from land to land, until you see the sun come back at the end of the world. Or stay, and be the last fire in the valley."),
+                                        std::string("Many tribes die in their first winter. The last mornings are kept, so you can go back to one of them.")})
+            y = paragraph(ui, line, {at.x + 50 * s, y}, size.x - 100 * s, 25 * s, kBone) + 14 * s;
+        button("To the fire", mid, Act::Continue);
     } else if (st.elders) {
         ui.glyph(engine::GlFire, {mid - 50 * s, at.y + 18 * s}, 100 * s, kOchre);
         centred(ui, "This land is dying", {mid, at.y + 168 * s}, 52 * s, kOchre, Font::Title);
@@ -1195,10 +1214,11 @@ void Hud::drawOverlay(Ui& ui, const World& w) {
         choice(wheel == Wheel::Guess ? "Wheel zooms, touchpad slides" : wheel == Wheel::Slide ? "Scrolling always slides" : "Scrolling always zooms",
                {mid, at.y + 356 * s}, 440, Act::Wheel);
         choice(scenes ? "Great moments are shown" : "Great moments are not shown", {mid, at.y + 428 * s}, 440, Act::Scenes);
-        choice("Begin again", {mid - 113 * s, at.y + 500 * s}, 214, Act::Again);
-        choice("Quit", {mid + 113 * s, at.y + 500 * s}, 214, Act::Quit);
+        choice("What the elders say", {mid, at.y + 500 * s}, 440, Act::Elders);
+        choice("Begin again", {mid - 113 * s, at.y + 572 * s}, 214, Act::Again);
+        choice("Quit", {mid + 113 * s, at.y + 572 * s}, 214, Act::Quit);
         centred(ui, engine::kBrowser ? "Saved every minute, in this browser.  / shows the keys" : "Saved every morning and when you quit.  / shows the keys",
-                {mid, at.y + 572 * s}, 21 * s, kDim);
+                {mid, at.y + 644 * s}, 21 * s, kDim);
     }
 }
 

@@ -223,7 +223,7 @@ void Hud::onTick(const World& w) {
                 if (!fresh(e.kind, static_cast<uint32_t>(e.type), 12)) break;
                 alarm(e);
                 speed = 1;
-                say(w, e.type == Type::Bear ? "A cave bear rears up at " + name + "! Back away and it lets go, or stand together (G)."
+                if (fresh(e.kind, static_cast<uint32_t>(e.type) | 256, 75)) say(w, e.type == Type::Bear ? "A cave bear rears up at " + name + "! Back away and it lets go, or stand together (G)."
                        : e.type == Type::Lion ? "A cave lion creeps up on " + name + "! Stand together (G)."
                                               : "Wolves circle " + name + ". Do not run: stand together (G).", kRed, &e.at, true);
                 break;
@@ -594,6 +594,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Morning: wish_ = Wish::Morning; morning = r->arg; break;
             case Act::Wall: showWall(); break;
             case Act::Kin: showKin(); break;
+            case Act::Elders: st.pauseMenu = false; showElders(); break;
             case Act::Life: showKin(static_cast<int>(r->arg)); break;
             case Act::ToMeet:
             case Act::Wed: {

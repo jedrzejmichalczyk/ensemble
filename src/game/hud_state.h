@@ -16,7 +16,7 @@ using glm::vec2, glm::vec3, glm::vec4;
 inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life, ToMeet, Wed };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life, ToMeet, Wed, Elders };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;
@@ -128,7 +128,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
             };
             need(p.eats(), c.food, "food");
             need(p.wood, c.wood, "wood");
-            need(p.stone, c.stone, "stone");
+            need(p.stone, c.stone, "flint");
             need(p.parts.hide, c.parts.hide, "hides");
             need(p.parts.fur, c.parts.fur, "furs");
             need(p.parts.bone, c.parts.bone, "bones");
@@ -230,6 +230,7 @@ inline sim::Vec2 middleOf(const World& w, int player) {
 
 struct Hud::State {
     std::vector<Region> regions;    // what was drawn last, topmost last
+    float shelf = 0;                // how far the list of stores reaches to the right
     vec2 screen{1600, 900};
     float s = 1;                    // UI scale
     float time = 0;

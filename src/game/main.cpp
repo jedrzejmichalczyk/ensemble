@@ -671,8 +671,10 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 if (hud.scenes && scenes) show.begin(Tableau::North, false, true);
             }
             if (title) hud.showTitle(!shelf.order(true).empty());
-            else if (introduce && land == sim::Land::Valley && hud.scenes && scenes) show.begin(Tableau::Morning, false, true);
-            else if (!resumed && land == sim::Land::Crossing && !stopAfter) hud.showElders();
+            else if (!resumed && !moved && !stopAfter && (introduce || land == sim::Land::Crossing)) {
+                if (land == sim::Land::Valley && hud.scenes && scenes) show.begin(Tableau::Morning, false, true);
+                hud.showElders();                           // when the curtain has fallen
+            }
             introduce = moved = false;
             bool begun = !title, over = false, home = false;
             Hud::Wish wish = Hud::Wish::None;
