@@ -199,6 +199,9 @@ After the second evening it was not about the rules but about what one sees. Eac
 | "Sometimes there is a black screen" | Two things, both in the pictures of the great moments, and we do not know yet which of them it was. Clicked away before it was lit, such a picture was nothing but black. And the fires in them could give a pixel that is no number, which the glow then spreads: broken on purpose, on a graphics card that lets it through | 2 seconds of black; 44 % of the picture black | it waits for a quiet moment, and cannot be skipped unseen; 0 % |
 | "The gift for 60 food says nothing, every button should" | Only the arrival of a gift was told. More than a dozen kinds of order were carried out without a word | | every button lights up, is heard and is answered at once |
 
+Only the first of them touches the rules, and it did not move the balance. On [the scorecard](BALANCE.md) the promise about quick hands went from *kept* to *broken, it seems*, so it was measured again in 96 valleys instead of 24: 1.2 times as many people, between 1.2 and 1.3, under
+the old rules as well as under the new. It had always stood right on the limit.
+
 ## What the crossing should be like
 
 The leaders are in `tools/leader.h`. They give the orders a player could give, but know the way perfectly, so people will do worse.
