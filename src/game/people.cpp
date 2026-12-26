@@ -64,6 +64,10 @@ struct Memory {
     vec2 plantedAt{};
     vec2 cape[3]{};                                 // each a spring: where it is and how fast it moves
     vec2 last{0};
+    vec2 way{0, 1};                                 // where they are going, seen from the body: x to the left, y ahead
+    bool back = false;                              // ... and that is backwards
+    float pushed = 0;                               // how far they have been moved without going anywhere themselves
+    float pace = 0;                                 // how fast they have been lately: whoever leans against somebody in the way does not walk
     bool fresh = true, picked = false;
 };
 
@@ -356,7 +360,8 @@ private:
             m = {};
             m.yaw = yaw, m.last = here, m.phase = engine::hash01(e.seed);
         }
-        const float moved = std::min(glm::distance(here, m.last), 1.0f);
+        const vec2 went = here - m.last;
+        const float moved = std::min(glm::length(went), 1.0f);
         m.last = here;
         m.seenAt = c.time;
 
@@ -364,7 +369,11 @@ private:
         const Def& d = def(e.type);
         const float scale = kBigness * (child ? 0.66f : (she ? 0.965f : 1.0f) * (old ? 0.955f : 1.0f) + 0.07f * (engine::hash01(e.seed + 3) - 0.5f));
         const float speed = glm::distance(flat2(e.pos), flat2(e.prev)) * kTicksPerSecond;
-        const bool moving = speed > 0.1f, wading = at.y < -0.06f;
+        // Whoever is only jostled does not walk: the feet follow with a step or two, see stand(). Whoever gives ground does, though nobody sent them.
+        const bool goes = e.step < e.path.size();
+        m.pushed = goes ? 0.0f : speed > 0.1f ? m.pushed + moved : std::max(0.0f, m.pushed - 1.5f * c.dt);
+        m.pace = m.fresh ? speed : m.pace + (speed - m.pace) * std::min(1.0f, c.dt * 12);
+        const bool moving = speed > 0.1f && (goes ? m.pace > 0.30f : m.pushed > 0.32f * scale), wading = at.y < -0.06f;
         const float hurt = e.task == Task::Down ? 0.0f : std::clamp(1.25f - 2.5f * static_cast<float>(e.hp) / static_cast<float>(d.hp), 0.0f, 1.0f);       // from half their strength down
         const bool cold = e.warmth < 300, sick = e.sick > 0;
         const bool grieving = c.w.player(e.owner).grief > 0;
@@ -428,11 +437,19 @@ private:
         const float turn = std::remainder(want - m.yaw, kTau) * (1 - std::exp(-c.dt * (moving ? 11.0f : 7.5f)));
         m.yaw += turn;
         if (c.dt > 0) m.turning += (std::clamp(turn / c.dt, -5.0f, 5.0f) - m.turning) * std::min(1.0f, c.dt * 8);
-        const bool runs = (moving && speed / scale > 1.45f && hurt < 0.3f && !sick) || (e.task == Task::Flee && moving);
+        if (moving && moved > 1e-5f && c.dt > 0) {       // ahead, aside or backwards
+            const vec2 ahead(std::sin(m.yaw), std::cos(m.yaw)), now = vec2(went.x * ahead.y - went.y * ahead.x, glm::dot(went, ahead)) / glm::length(went);
+            const vec2 mean = m.still > 0.2f ? now : glm::mix(m.way, now, 1 - std::exp(-c.dt * 12));
+            if (glm::length(mean) > 0.05f) m.way = glm::normalize(mean);
+            m.back = m.way.y < (m.back ? 0.05f : -0.30f);
+        } else if (posing_ >= 0) m.way = {0, 1}, m.back = false;
+        const float aside = std::abs(m.way.x);
+        const Heading steps{m.back ? -m.way : m.way, m.back ? glm::mix(0.62f, 0.50f, aside) : glm::mix(1.0f, 0.52f, aside * aside), m.back};
+        const bool runs = m.way.y > 0.6f && ((moving && speed / scale > 1.45f && hurt < 0.3f && !sick) || (e.task == Task::Flee && moving));
         m.run = m.fresh ? (runs ? 1.0f : 0.0f) : m.run + ((runs ? 1.0f : 0.0f) - m.run) * std::min(1.0f, c.dt * 6);
-        if (posing_ < 0 && moving && m.still > 0.2f) m.phase = m.foot[L].down && glm::dot(m.foot[L].at - m.foot[R].at, vec2(std::sin(m.yaw), std::cos(m.yaw))) < 0 ? 0.20f : 0.70f;     // whichever foot is behind goes first
+        if (posing_ < 0 && moving && m.still > 0.2f) m.phase = m.foot[L].down && glm::dot(m.foot[L].at - m.foot[R].at, went) < 0 ? 0.20f : 0.70f;     // whichever foot is behind goes first
         m.still = moving ? 0.0f : m.still + c.dt;
-        if (posing_ < 0) m.phase = glm::fract(m.phase + moved / scale / glm::mix(kStride, kLope, m.run));
+        if (posing_ < 0) m.phase = glm::fract(m.phase + (moving ? moved : 0.0f) / scale / glm::mix(kStride, kLope, m.run) / steps.part * (m.back ? -1.0f : 1.0f));
         else m.run = running_ ? 1.0f : 0.0f, m.phase = glm::fract(walked_ / scale / glm::mix(kStride, kLope, m.run));
         const bool sage = old && !hunter && posing_ < 0;         // goes with a staff
         const Manner manner = mannerOf(e.seed, build, old, hunter);
@@ -539,11 +556,11 @@ private:
             case Act::Warm: p = warm(c.time + static_cast<float>(e.seed % 50), cold); break;
             case Act::Rest:
             case Act::Down: p = lying(act == Act::Rest ? breathe : breathe * 0.3f); break;
-            case Act::Walk: gait(p, who, m.phase, m.run, hurt, child && m.run > 0.5f && engine::hash01(e.seed + 7) < 0.7f, manner); break;
+            case Act::Walk: gait(p, who, m.phase, m.run, hurt, child && m.run > 0.5f && engine::hash01(e.seed + 7) < 0.7f, manner, steps); break;
             case Act::Wade: {
                 Manner high = manner;
                 high.lift *= 1.9f, high.sway *= 1.5f;
-                gait(p, who, m.phase, 0, hurt, false, high);
+                gait(p, who, m.phase, 0, hurt, false, high, steps);
                 p.lean += 0.10f, p.nod += 0.10f;
                 for (int h = 0; h < 2; ++h) p.hand[h] = dangle(p, who, h, 0.15f, 0.85f + 0.12f * std::sin(m.phase * kTau + static_cast<float>(h)), 0.55f), p.curl[h] = -0.3f, p.shrug[h] = 0.12f;
                 break;
@@ -681,7 +698,7 @@ private:
             q.jaw = std::max(q.jaw, 0.04f + 0.95f * mouth.open), q.smile = glm::mix(q.smile, mouth.wide, 0.6f), q.nod -= 0.07f * mouth.open;
         }
         if (shiver > 0) q.hips.x += std::sin(c.time * 41) * 0.005f, q.tilt += std::sin(c.time * 37) * 0.03f, q.jaw += 0.10f + 0.10f * std::sin(c.time * 53);
-        if (!dead_ && c.dt > 0) for (float& eye : q.shut) eye = std::max(eye, blink(c.time, e.seed));
+        if (!dead_ && c.dt > 0) for (float& eye : q.shut) eye = std::max(eye, blink(c.time, e.seed) * c.view.awake);
         q.gaze[0] += 0.45f * noise1(c.time * 1.4f, e.seed + 21), q.gaze[1] += 0.25f * noise1(c.time * 1.1f, e.seed + 22);
 
         // A blow goes through the whole body: away from it, head and shoulders drawn in, and back within half a second.

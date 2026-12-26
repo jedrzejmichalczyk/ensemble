@@ -68,7 +68,7 @@ vec3 firelight(vec3 p, vec3 n) {    // as pointLights, but modelling the form mo
 
 void main() {
 
-    vec3 n = normalize(vNormal), view = normalize(cross(F.right.xyz, F.up.xyz)), r = vRest;
+    vec3 n = upright(vNormal), view = normalize(cross(F.right.xyz, F.up.xyz)), r = vRest;
     float close = smoothstep(120.0, 420.0, F.right.w);       // fine detail only where there are pixels for it
     vec4 dyed = clamp(vColor, 0.0, 1.0);      // the middle of a pixel may lie beside a sliver of fur, and what is guessed there can be anything
     float open = dyed.a, night = F.sunColor.w;
@@ -97,7 +97,7 @@ void main() {
         float lips = 0.0;
         if (onFace && front && f.z > 0.035) {
             float across = face.x / (P.params.z < 0.0 ? 0.78 : 1.0);          // a child has a smaller mouth: kSmallMouth in figure.cpp
-            float u = min(across / 0.0272, 1.0), arch = sqrt(1.0 - u * u), between = 0.0404 + 0.0013 * u * u;
+            float u = min(across / 0.0272, 1.0), arch = sqrt(max(1.0 - u * u, 0.0)), between = 0.0404 + 0.0013 * u * u;
             float top = between + 0.0080 * pow(arch, 1.25) - 0.0017 * smoothstep(0.0055, 0.0, across), bottom = between - 0.0096 * arch;
             open = mix(open, max(open, 0.86), smoothstep(0.034, 0.016, length((f.xy - vec2(0.0, 0.041)) * vec2(0.80, 1.35))));       // lips are no cave
             lips = smoothstep(-0.0005, 0.0010, min(top - f.y, f.y - bottom)) * smoothstep(0.0285, 0.0255, across);

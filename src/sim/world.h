@@ -357,7 +357,8 @@ struct Event {
         Moved,                 // `target` of `player` has gone to live with `who` of the other tribe
         Parted,                // the meeting is over; value: so many couples
         Crushed,               // a trunk or a rock (cause) has hit the building `target` and taken `value` of its strength; it still stands
-        TakenDown              // `who` has taken apart a building of `type`, or put out a campfire; value: the wood that came back, `flint`, and in `parts` what else did
+        TakenDown,             // `who` has taken apart a building of `type`, or put out a campfire; value: the wood that came back, `flint`, and in `parts` what else did
+        Willing                // `who` has been found for an order that named nobody and goes about it; value: which Command::Kind, type and target as there
     } kind;
     uint8_t player = 0;
     Vec2 at;

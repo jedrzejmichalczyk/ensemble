@@ -25,6 +25,9 @@ public:
     void draw(engine::Ui& ui, const sim::World& w, const Camera& cam);
 
     std::vector<sim::Command> takeCommands() { return std::exchange(commands_, {}); }
+    void answer(const sim::World& w, const sim::Command& c, size_t since);  // right after the order was carried out: who goes and what it cost, or why not. since: the first of w.events() that came of it
+    enum class Tap : uint8_t { None, Light, Refused };
+    Tap takeTap() { return std::exchange(tap_, Tap::None); }                // something was pressed, and that has to be heard
     bool takeWords() { return std::exchange(spoke_, false); }               // somebody has just begun to say view().words
     const ViewState& view() const { return view_; }
     Pointing pointing(const sim::World& w) const;                           // what a click would do where the mouse is
@@ -48,9 +51,11 @@ public:
     void showElders();                                                      // what the elders know, before a crossing
     void showTitle(bool canContinue);                                       // the opening screen, over a sleeping valley
     bool onTitle() const;
+    bool deciding() const;                                                  // a menu is open, or a place is being chosen
     bool atEnd() const;                                                     // the last word on this game is being said
     glm::vec3 onRock{0, 0, 1};                                              // what is painted on the wall of the cave moves with it: pixels aside and down, and scale
     void note(const sim::World& w, const char* text);
+    std::string lastWords() const { return messages_.empty() ? "" : messages_.back().text; }
 
     // Portraits: who sits for the large one and how many pixels it has, and everybody whose small face is on the screen. See likeness.h.
     struct Sitter { sim::Id who; glm::ivec2 size{0}; };
@@ -72,9 +77,13 @@ private:
         bool wall = false, kin = false, goers = false;      // ... or the paintings to look at, or the families, or who goes to the meeting
         enum class Opens : uint8_t { Nothing, Plans, Digging, Way, Back } opens = Opens::Nothing;     // ... or another set of buttons
     };
-    struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false; };
+    struct Message { std::string text; float age = 0; glm::vec4 color; bool hasPlace = false; glm::vec2 place; uint32_t tick = 0; bool grave = false, reply = false; };
 
     void say(const sim::World& w, std::string text, glm::vec4 color, const sim::Vec2* at = nullptr, bool grave = false);
+    void reply(const sim::World& w, std::string text);                      // to a key that changes something nobody can see; the next reply takes its place
+    void touch(glm::vec2 at, glm::vec2 size, bool refused = false);         // this was pressed: it lights up
+    void drawTouches(engine::Ui& ui);
+    void spend(const sim::World& w, const sim::Cost& c, sim::Id where, int times = 1);   // rises from the place it is paid for; below 0 it comes back
     std::string supper(const sim::World& w);
     void drawWall(engine::Ui& ui, const sim::World& w);
     void drawKin(engine::Ui& ui, const sim::World& w);
@@ -124,6 +133,7 @@ private:
     bool dragging_ = false, attackMove_ = false, torch_ = false;   // choosing where to march, or where to lay the fire
     void speak(const sim::World& w, float dt);                              // the chosen answer
     bool spoke_ = false;
+    Tap tap_ = Tap::None;
     struct State;                           // free for hud.cpp to use as it likes
     std::shared_ptr<State> state_;
 };

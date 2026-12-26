@@ -35,7 +35,7 @@ void blown(inout vec3 rock, vec2 w, vec2 at, float size, int glyph, vec3 pigment
 
 // The inside of a cave: limestone in beds, iron and soot, and what its people left on it.
 vec3 caveIn() {
-    vec3 n = normalize(vNormal);
+    vec3 n = upright(vNormal);
     vec2 w = vec2(dot(vWorld.xz - vec2(100.0), vec2(0.70710678, -0.70710678)), vWorld.y - 3.6);
     float ahead = -dot(vWorld.xz - vec2(100.0), vec2(0.70710678));
     vec3 big = noised(w * vec2(0.55, 1.1) + 3.0), mid = noised(w * vec2(1.9, 3.4) + 31.0), fine = noised(w * 8.5 + 7.0), grit = noised(w * 31.0);
@@ -105,7 +105,7 @@ void main() {
     ray /= far;
     float dot_ = far * F.lens.x * 2.0 / F.screen.y;     // how much land one pixel covers
     vec2 xz = vWorld.xz;
-    vec3 flatN = normalize(vNormal);
+    vec3 flatN = upright(vNormal);
     float t = F.sunDir.w, night = F.sunColor.w;
 
     // roughness at every scale that can still be seen

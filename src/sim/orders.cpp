@@ -82,6 +82,7 @@ void World::apply(const Command& given) {
         }
 
     if (shy && people.empty()) { deny(Deny::Afraid); return; }
+    const auto willing = [&](Id who) { emit({.kind = Event::Willing, .player = c.player, .at = find(who)->pos, .who = who, .target = c.target, .type = c.type, .value = static_cast<int>(c.kind)}); };
     // Of those who were told, or of everybody if nobody was: the one who has the shortest way to some work with their hands. `way` below 0: cannot get there.
     const auto nearestHand = [&](const auto& way, bool fire) {     // on the march everybody can see to a fire
         Id who;
@@ -173,6 +174,7 @@ void World::apply(const Command& given) {
             who->task = Task::Kindle;
             who->home = center(t);
             walkTo(*who, center(t));
+            willing(who->id);
             break;
         }
         case Command::Build: {
@@ -247,6 +249,7 @@ void World::apply(const Command& given) {
             const Type habit = get(mover)->lastWork;                // and then back to work
             assign(*get(mover), *get(site));
             get(mover)->lastWork = habit;
+            willing(mover);
             break;
         }
         // What was built is taken apart again, by people and in a third of the time: see dismantle.
@@ -287,6 +290,7 @@ void World::apply(const Command& given) {
                 assign(e, *find(where));
                 e.lastWork = habit;
             }
+            willing(first);
             break;
         }
         case Command::Call: {
@@ -304,14 +308,15 @@ void World::apply(const Command& given) {
             constexpr Cost grease{0, 0, 0, {.fat = 5}};             // to bind the ochre
             if (!pl.canPay(grease)) { deny(Deny::Cost); break; }
             Entity* who = nullptr;
+            bool painting = false;                                  // one at a time
             for (uint16_t s : actors_) {
                 Entity& e = ents_[s];
                 if (e.owner != c.player || !isHuman(e.type) || child(e) || e.sick || e.downed() || e.within || e.scared(now_)) continue;
-                if (e.task == Task::Paint) { who = nullptr; break; }                // one at a time
+                if (e.task == Task::Paint) { painting = true; break; }
                 if (e.task != Task::Idle && !(e.task == Task::Gather && !e.cargo)) continue;
                 if (reachable(e.pos, *b, peopleOf(c.player)) && (!who || distance(e.pos, b->pos) < distance(who->pos, b->pos))) who = &e;
             }
-            if (!who) { deny(Deny::People); break; }
+            if (painting || !who) { deny(painting ? Deny::Busy : Deny::People); break; }
             pay(grease, 1);
             const Type habit = who->lastWork;
             const Vec2 home = who->home;
@@ -320,6 +325,7 @@ void World::apply(const Command& given) {
             who->home = home;
             who->task = Task::Paint;
             who->target = b->id;
+            willing(who->id);
             break;
         }
         case Command::Beads: {
@@ -332,6 +338,7 @@ void World::apply(const Command& given) {
             pay(kBeadCost, 1);
             who->task = Task::Beads;
             who->target = fire->id;
+            willing(who->id);
             break;
         }
         case Command::Lay: {
@@ -353,6 +360,7 @@ void World::apply(const Command& given) {
             else pay(giftCost(g), 1);
             who->gift = g;
             who->task = Task::Visit;
+            willing(who->id);
             break;
         }
         case Command::Meet: {
@@ -425,6 +433,7 @@ void World::apply(const Command& given) {
                 idle(*who);
                 who->task = Task::Learn;
                 who->target = b->id;
+                willing(who->id);
                 break;
             }
             b->queue.push_back({unit, tech, 0});

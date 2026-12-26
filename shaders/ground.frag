@@ -46,7 +46,7 @@ void main() {
     vec4 paint = texture(AT(paintMap), (xz + warp * 0.9) / F.screen.z);
     float h = vWorld.y + (noise(xz * 1.7) - 0.5) * 0.22;
     float tuft = noise(pl * vec2(11.0, 4.5)) * 0.65 + noise(pl * vec2(23.0, 10.0)) * 0.35 - 0.5;
-    vec3 flatN = normalize(vNormal);
+    vec3 flatN = upright(vNormal);
     // At the foot of a cliff the tiles would show as teeth. There rock and meadow, or rock and drifted snow, meet along a ragged line of their own.
     float foot = vFoot + (noise(xz * 0.9 + 2.0) - 0.5) * 0.22 + (noise(xz * 2.9) - 0.5) * 0.14 + (noise(xz * 8.0) - 0.5) * 0.06;
     float level = mix(flatN.y, mix(0.96, 0.52, smoothstep(0.46, 0.54, foot)), smoothstep(0.05, 0.22, vFoot) * smoothstep(0.86, 0.66, vFoot));

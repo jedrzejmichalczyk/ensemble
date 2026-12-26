@@ -8,6 +8,6 @@ layout(location = 0) out vec4 oColor;
 void main() {
     const float w[5] = float[](0.227, 0.194, 0.121, 0.054, 0.016);
     vec3 c = vec3(0.0);
-    for (int i = -4; i <= 4; ++i) c += clamp(texture(AT(source), vUv + B.step.xy * float(i)).rgb - B.step.z, 0.0, 24.0) * w[abs(i)];
+    for (int i = -4; i <= 4; ++i) c += clamp(sound3(texture(AT(source), vUv + B.step.xy * float(i)).rgb) - B.step.z, 0.0, 24.0) * w[abs(i)];
     oColor = vec4(c, 1.0);
 }

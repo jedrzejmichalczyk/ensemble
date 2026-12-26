@@ -190,6 +190,15 @@ for those who have wood, the danger has to come from somewhere else: from work o
 
 Two things followed from the cold: nobody sets out cold for the meeting in the frost of the morning, and on a march people wear everything they have and walk themselves warm, or no group would come over the mountains.
 
+After the second evening it was not about the rules but about what one sees. Each time there was something to measure:
+
+| The owner said | What it was | Before | Now |
+|---|---|---|---|
+| "Walking backwards sometimes looks strange" | Whoever had to go right about did not turn: looking one way and going the other cancelled out. Whoever had somebody in the way was shoved backwards. And the legs always went forward | 3.9 % of all steps, up to 3.6 seconds on end | 0.5 %, under a second. Who really gives ground has steps for it, and for going aside |
+| "The small portraits sometimes shake" | A portrait was painted where the person was just then, and the picture ran after them. The small ones were painted by turns, a few times a second | the head jerks by 10 pixels, 45 % of the time it is out of the picture | by 0.003 pixels; never |
+| "Sometimes there is a black screen" | Most likely the picture of a great moment, clicked away before it was lit. Perhaps also a pixel that was no number, spread by the glow | 2 seconds of black | it waits for a quiet moment, and cannot be skipped unseen. Broken pixels are caught |
+| "The gift for 60 food says nothing, every button should" | Only the arrival of a gift was told. More than a dozen kinds of order were carried out without a word | | every button lights up, is heard and is answered at once |
+
 ## What the crossing should be like
 
 The leaders are in `tools/leader.h`. They give the orders a player could give, but know the way perfectly, so people will do worse.

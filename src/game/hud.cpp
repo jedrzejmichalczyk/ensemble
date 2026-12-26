@@ -27,18 +27,50 @@ void Hud::showKin(int life) { state_->wall = state_->kin = paused = true; if (li
 void Hud::showElders() { state_->elders = paused = true; }
 int Hud::pace() const { return state_->dream > kTicksPerSecond ? 12 : speed; }
 bool Hud::onTitle() const { return state_->title; }
+bool Hud::deciding() const { return paused || state_->modal() || state_->placing != Type::None || attackMove_ || dragging_ || state_->buildMenu || state_->digMenu || state_->wayMenu; }
 bool Hud::atEnd() const { return state_->ending != Ending::None && !state_->endingDismissed; }
 void Hud::note(const World& w, const char* text) { say(w, text, kDim); }
 
 // --- news -------------------------------------------------------------------------------------
 
 void Hud::say(const World& w, std::string text, vec4 color, const sim::Vec2* at, bool grave) {
+    if (!messages_.empty() && !grave)
+        if (Message& last = messages_.back(); last.text == text && last.age < 2.5f && !last.grave) {        // said again: not a second line
+            last.age = 0, last.tick = w.now(), last.hasPlace = at != nullptr, last.place = at ? flat(*at) : vec2(0);
+            return;
+        }
     Message m{std::move(text), 0, color, at != nullptr, at ? flat(*at) : vec2(0), w.now(), grave};
     messages_.push_back(std::move(m));
     while (messages_.size() > 5) {
         const auto it = std::find_if(messages_.begin(), messages_.end(), [](const Message& x) { return !x.grave; });
         messages_.erase(it == messages_.end() ? messages_.begin() : it);
     }
+}
+
+void Hud::reply(const World& w, std::string text) {
+    std::erase_if(messages_, [](const Message& m) { return m.reply; });
+    say(w, std::move(text), kBone);
+    messages_.back().reply = true;
+    tap_ = Tap::Light;
+}
+
+void Hud::touch(vec2 at, vec2 size, bool refused) {
+    state_->touches.push_back({at, size, refused});
+    tap_ = refused ? Tap::Refused : Tap::Light;
+}
+
+void Hud::spend(const World& w, const Cost& c, Id where, int times) {
+    const Entity* at = w.find(where);
+    if (!at) at = w.campOf(me_);
+    if (!at || !times) return;
+    float wait = 0;
+    const auto one = [&](int n, int glyph) {
+        if (!n) return;
+        state_->gains.push_back({at->pos, (times > 0 ? "-" : "+") + std::to_string(n * std::abs(times)), glyph, wait});
+        wait -= 0.45f;
+    };
+    one(c.food, engine::GlFood), one(c.wood, engine::GlWood), one(c.stone, engine::GlStone), one(c.parts.hide, engine::GlHides), one(c.parts.fur, engine::GlFur);
+    one(c.parts.bone, engine::GlBone), one(c.parts.ivory, engine::GlTusk), one(c.parts.fat, engine::GlFat);
 }
 
 // What the meal took out of the stores: in words, and rising one after the other from the fire.
@@ -65,6 +97,95 @@ std::string Hud::supper(const World& w) {
 static std::string present(Type sign) {
     const Gift g = giftOf(sign);
     return g == Gift::Beads ? "a strand of beads" : g == Gift::Furs ? "furs" : "food";
+}
+
+// A gift leaves with somebody who has a long way to go, a child takes days, a painter first looks for ochre: whoever has pressed a button must not have to
+// wait for the outcome to learn that they were understood. So every order is answered at once, even while the game stands still.
+void Hud::answer(const World& w, const Command& c, size_t since) {
+    State& st = *state_;
+    const Entity* who = nullptr, *site = nullptr;
+    Id placed;
+    int laid = 0;
+    bool refused = false;
+    const std::vector<Event>& events = w.events();
+    for (size_t i = since; i < events.size(); ++i) {
+        const Event& e = events[i];
+        if (e.player != me_) continue;
+        if (e.kind == Event::Willing) who = w.find(e.who);
+        if (e.kind == Event::Placed) site = w.find(placed = e.who), laid = e.value;
+        if (e.kind != Event::Denied) continue;
+        const Deny why = static_cast<Deny>(e.value);
+        const bool advice = why == Deny::Far || why == Deny::Frozen || c.kind == Command::Target || laid;        // they do it all the same
+        refused |= !advice;
+        say(w, reason(why, w.player(me_), {}), advice ? kDim : kRed);
+    }
+    st.heard = events.size();
+    if (refused) { tap_ = Tap::Refused; return; }
+    const Id house = c.units.empty() ? Id{} : c.units[0];
+    const Entity* b = w.find(house);
+    const Player& us = w.player(me_);
+    const sim::Vec2* where = who ? &who->pos : nullptr;
+    const std::string name = who ? nameOf(w, who->id) : "Somebody";
+    const auto them = [&](auto&& wanted, const char* one, const char* many) {      // "Ull goes", "3 people go"
+        std::vector<Id> all;
+        for (const Id id : c.units) if (const Entity* e = w.find(id); e && isHuman(e->type) && !e->downed() && wanted(*e)) all.push_back(id);
+        return all.empty() ? std::string() : all.size() == 1 ? nameOf(w, all[0]) + one : std::to_string(all.size()) + " people" + many;
+    };
+    const auto all = [](const Entity&) { return true; };
+    switch (c.kind) {
+        case Command::Give: {
+            const Gift g = giftOf(c.type);
+            const Cost cost = giftCost(g);
+            say(w, name + " sets out for the neighbours with " + (g == Gift::Beads ? "a strand of beads" : g == Gift::Furs ? std::to_string(cost.parts.fur) + " furs" : std::to_string(cost.food) + " food"), kMoss, where);
+            if (g == Gift::Beads) { if (b) st.gains.push_back({b->pos, "-1", engine::GlBeads}); }
+            else spend(w, cost, house);
+            break;
+        }
+        case Command::Beads: say(w, name + " sits down by the fire to string beads", kMoss, where), spend(w, kBeadCost, house); break;
+        case Command::Paint: say(w, name + " mixes ochre with fat and goes to paint", kMoss, where), spend(w, {0, 0, 0, {.fat = 5}}, house); break;
+        case Command::Kindle: say(w, name + " goes to set the grass alight", kOchre, where); break;
+        case Command::Shift: say(w, name + " goes to lay the fire at its new place", kMoss, where); break;
+        case Command::Train:
+            if (!b) break;
+            spend(w, def(c.type).cost, house);
+            if (c.type == Type::Hunter) say(w, name + " goes to learn the spear", kMoss, where);
+            else say(w, b->queue.size() < 2 ? "A child is on the way" : "Another child is on the way, after those before it: " + std::to_string(b->queue.size()) + " are awaited", kMoss, &b->pos);
+            break;
+        case Command::Research:
+            if (!b) break;
+            spend(w, def(c.tech).cost, house);
+            say(w, std::string(b->queue.size() < 2 ? "They begin to work it out: " : "They will work it out next: ") + def(c.tech).name, kMoss, &b->pos);
+            break;
+        case Command::CancelJob: say(w, "Given up. What it has cost is back in the stores.", kBone, b ? &b->pos : nullptr); break;
+        case Command::Call: say(w, us.called == w.day() ? "This evening everybody comes to the fire" : "They need not come. The work goes on.", kMoss, b ? &b->pos : nullptr); break;
+        case Command::Lamps: say(w, us.saveFat ? "The fat is kept for eating. The lamps stay dark." : "The lamps may burn fat again", kMoss); break;
+        case Command::Lay:
+            if (b) say(w, (c.type == Type::Hunter ? "A spear goes into the grave of " : "A strand of beads goes into the grave of ") + std::string(kNames[b->name]), kMoss, &b->pos);
+            if (c.type == Type::Hunter) spend(w, kGraveSpear, house);
+            break;
+        case Command::TakeDown: {
+            const Entity* old = w.find(c.target);
+            const std::string what = old ? "the " + lower(def(old->type).name) : "";
+            if (!old || old->type == Type::None) say(w, "Given up. All that was meant for it is free again.", kBone);
+            else if (!old->undone) say(w, upper(what) + " stays", kMoss, &old->pos);
+            else say(w, name + (old->type == Type::Campfire ? " goes to put out the fire" : c.type != Type::None ? " goes to take the whole line down" : " goes to take down " + what), kMoss, where);
+            break;
+        }
+        case Command::Build: {
+            if (!site) break;
+            const Type t = site->type;
+            const std::string what = t == Type::Snare ? "set a snare" : t == Type::Level ? "level the ground" : t == Type::Ditch ? "dig the ditch" : t == Type::Campfire ? "light a campfire" : isDug(t) ? "dig the " + lower(def(t).name) : "build the " + lower(def(t).name);
+            const std::string go = them([](const Entity& e) { return e.task == Task::Build; }, " goes to ", " go to ");
+            say(w, go.empty() ? "The place is marked. Nobody has gone there yet." : go + what, kMoss, &site->pos);
+            spend(w, site->paid, placed, laid);
+            break;
+        }
+        case Command::Stop: if (const std::string go = them(all, " stops", " stop"); !go.empty()) say(w, go, kBone); break;
+        case Command::Rest: if (const std::string go = them(all, " goes to rest", " go to rest"); !go.empty()) say(w, go, kBone); break;
+        case Command::Hold: if (const std::string go = them(all, " stands fast, spear planted", " stand together, spears planted"); !go.empty()) say(w, go, kBone); break;
+        case Command::Wed: if (c.units.empty()) say(w, "They go home, each to their own fire", kBone); break;
+        default: break;             // Move, Target, AttackMove, Seals and Rally: they answer themselves, and a mark lies where they go. Meet has been said by the picture that asked.
+    }
 }
 
 void Hud::onTick(const World& w) {
@@ -105,7 +226,10 @@ void Hud::onTick(const World& w) {
     if (st.talk == State::Talk::Asked && !w.meeting().asking()) st.talk = State::Talk::None, paused = st.modal();
     if (st.invited && !st.modal() && w.now() >= st.quiet) askWhoGoes(w);
     const sim::Vec2 home = homeOf(w, me_);
+    size_t old = std::exchange(st.heard, 0);
     for (const Event& e : w.events()) {
+        const bool answered = old > 0 && old--;
+        if (answered && e.kind == Event::Denied) continue;
         if (e.kind == Event::PlayerFallen) {
             if (st.ending == Ending::None) st.ending = e.player == me_ ? Ending::Defeat : Ending::Victory;
             continue;
@@ -565,6 +689,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
     State& st = *state_;
     if (st.help) { st.help = false; paused = st.pauseMenu || st.title; return; }
     if (const Region* r = st.at(mouse_)) {
+        if (r->act != Act::Panel && r->act != Act::Button && r->act != Act::Minimap) touch(r->pos, r->size);
         switch (r->act) {
             case Act::Button: if (r->arg < buttons_.size()) press(w, buttons_[r->arg]); break;
             case Act::Person: {
@@ -638,7 +763,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                 const Meeting& m = w.meeting();
                 Command c{.kind = r->act == Act::Wed ? Command::Wed : Command::Meet, .player = static_cast<uint8_t>(me_)};
                 if (const Id mover = r->arg == 1 ? m.two : m.one; r->act == Act::Wed && r->arg) {
-                    if (const Deny why = w.canWed(mover); why != Deny::None) { say(w, whyNotWed(w, mover, me_), kRed); break; }
+                    if (const Deny why = w.canWed(mover); why != Deny::None) { say(w, whyNotWed(w, mover, me_), kRed), touch(r->pos, r->size, true); break; }
                     c.units = {mover};
                 }
                 if (r->act == Act::ToMeet) {        // 1: nobody
@@ -763,6 +888,7 @@ void Hud::askWhoGoes(const World& w) {
 
 void Hud::press(const World& w, const Button& b) {
     State& st = *state_;
+    touch(b.pos, b.size, b.state != Deny::None);
     if (b.state != Deny::None) {
         say(w, reason(b.state, w.player(me_), b.cost), kRed);
         return;
@@ -817,7 +943,7 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
         if (SDL_Window* win = SDL_GetWindowFromEvent(&e)) SDL_SetWindowFullscreen(win, !(SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN));
         return;
     }
-    if (c == SDLK_M) { sound = !sound; return; }
+    if (c == SDLK_M) { sound = !sound; reply(w, sound ? "Sound on" : "Sound off"); return; }
     if (c == SDLK_F9 && !st.title) { wish_ = Wish::Load; return; }
     if (st.wall && (c == SDLK_ESCAPE || c == (st.kin ? SDLK_U : SDLK_Y))) { st.wall = false; paused = st.modal(); return; }
     if (c == SDLK_Y && !st.title && !st.elders && st.talk == State::Talk::None) { showWall(); return; }
@@ -845,19 +971,21 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     if (c == SDLK_P || c == SDLK_PAUSE) {
         paused = !paused;
         st.pauseMenu &= paused;
+        tap_ = Tap::Light;
         return;
     }
     if (st.pauseMenu) return;
-    if (c == SDLK_EQUALS || c == SDLK_PLUS || c == SDLK_KP_PLUS) { speed = std::min(speed * 2, 4); return; }
-    if (c == SDLK_MINUS || c == SDLK_KP_MINUS) { speed = std::max(speed / 2, 1); return; }
+    if (c == SDLK_EQUALS || c == SDLK_PLUS || c == SDLK_KP_PLUS) { speed = std::min(speed * 2, 4); reply(w, speed == 4 ? "Four times as fast. It goes no faster." : "Twice as fast"); return; }
+    if (c == SDLK_MINUS || c == SDLK_KP_MINUS) { speed = std::max(speed / 2, 1); reply(w, speed == 1 ? "At its own pace" : "Twice as fast"); return; }
     if (c >= SDLK_0 && c <= SDLK_9) {
         const int n = static_cast<int>(c - SDLK_0);
         if (k.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) {
             groups_[n] = view_.selected;
+            reply(w, "Group " + std::to_string(n) + (view_.selected.empty() ? " is empty now" : ": " + std::to_string(view_.selected.size()) + (view_.selected.size() == 1 ? " is" : " are") + " in it"));
             return;
         }
         std::erase_if(groups_[n], [&](Id id) { return !w.find(id); });
-        if (groups_[n].empty()) return;
+        if (groups_[n].empty()) { reply(w, "Nobody is in group " + std::to_string(n) + ". Ctrl or Cmd with the number puts there whoever is chosen."); return; }
         view_.selected = groups_[n];
         if (st.lastGroup == n && k.timestamp - st.lastGroupAt < 400'000'000) centreOn(cam, w, view_.selected);
         st.lastGroup = n;
@@ -878,6 +1006,7 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
         }
     if (c == SDLK_BACKSPACE) {
         if (st.hasAlert) cam.target = st.alert;
+        else reply(w, "Nothing has happened yet");
     } else if (c == SDLK_H) {
         for (const Entity& e : w.entities())
             if (e.type == Type::Hearth && e.owner == me_) {
@@ -889,7 +1018,7 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
         std::vector<Id> idle;
         for (const Entity& e : w.entities())
             if (e.owner == me_ && isHuman(e.type) && e.task == Task::Idle && (c == SDLK_PERIOD || e.type == Type::Hunter)) idle.push_back(e.id);
-        if (idle.empty()) return;
+        if (idle.empty()) { reply(w, c == SDLK_PERIOD ? "Nobody is idle" : "No hunter is idle"); return; }
         view_.selected = {idle[st.nextIdle++ % idle.size()]};
         centreOn(cam, w, view_.selected);
     } else steer(k, w, scene, cam);
@@ -1111,6 +1240,8 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
     for (Message& m : messages_) m.age += dt;
     for (State::Gain& g : st.gains) g.age += dt;
     std::erase_if(st.gains, [](const State::Gain& g) { return g.age > 1.8f; });
+    for (State::Touch& t : st.touches) t.age += dt;
+    std::erase_if(st.touches, [](const State::Touch& t) { return t.age > 0.4f; });
     std::erase_if(messages_, [](const Message& m) { return m.age > (m.grave ? 14.0f : 7.0f); });
 
     if (!st.modal()) {
@@ -1336,7 +1467,8 @@ void Hud::layoutButtons(const World& w) {
             b.command.type = signOf(g);
             b.state = w.canGive(me_, g);
         };
-        const std::string how = std::string(" ") + mood(w, me_);
+        std::string how = std::string(" ") + mood(w, me_);
+        for (const Entity& p : w.entities()) if (p.owner == me_ && isHuman(p.type) && p.task == Task::Visit) how += " " + nameOf(w, p.id) + " is on the way with a gift just now.";
         gift(Gift::Beads, engine::GlBeads, "Give beads", ("Somebody walks over to the neighbours with a strand of beads. Nothing pleases them more. Friends do not raid, and they feed us when we starve. Friendship fades without new gifts, and they give something back." + how).c_str(), SDLK_Z);
         gift(Gift::Furs, engine::GlFur, "Give furs", ("Somebody carries furs over to the neighbours. A good gift." + how).c_str(), SDLK_U);
         gift(Gift::Food, engine::GlFood, "Give food", ("Somebody carries food over to the neighbours. A small thing when they have enough, never forgotten when they are hungry." + how).c_str(), SDLK_I);

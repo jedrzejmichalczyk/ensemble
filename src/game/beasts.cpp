@@ -58,6 +58,8 @@ float ramp(float t, float from, float to) { return smooth01((t - from) / (to - f
 struct Memory {
     vec2 last{0};
     float phase = 0, moving = 0;
+    bool back = false;                  // it gives ground without turning round
+    float yaw = 0;                      // a heavy body comes round in a curve, not in jerks
     bool placed = false, lying = false;
     int hitTick = -1000;
     float breath = 0;
@@ -95,6 +97,8 @@ class Beasts : public Part {
     void draw(Ctx& c, const Entity& e, vec3 at, float yaw) override {
         Memory& mem = memory_[e.id.v];
         mem.frame = frame_;
+        mem.yaw = mem.placed ? mem.yaw + std::remainder(yaw - mem.yaw, kTau) * (1 - std::exp(-c.dt * (e.type == Type::Mammoth ? 6.0f : 11.0f))) : yaw;
+        yaw = mem.yaw;
         if (e.type == Type::Carcass) carcass(c, e, at, yaw, mem);
         else alive(c, e, at, yaw, mem);
     }
@@ -114,7 +118,9 @@ class Beasts : public Part {
 
         // the legs are driven by the ground actually covered, so they never skate
         const vec2 here(at.x, at.z);
-        const float went = mem.placed ? glm::distance(here, mem.last) : 0;
+        const vec2 step = mem.placed ? here - mem.last : vec2(0);
+        const float went = glm::length(step), onward = went > 1e-5f ? glm::dot(step, vec2(std::sin(yaw), std::cos(yaw))) / went : 0;
+        if (went > 1e-5f) mem.back = onward < (mem.back ? 0.0f : -0.35f);
         mem.last = here;
         mem.placed = true;
         const bool moving = !(e.pos == e.prev);
@@ -124,7 +130,7 @@ class Beasts : public Part {
         const bool leaping = deer && gait == Gait::Gallop;
         const float stride = s.stride / r.scale * size * (gait == Gait::Gallop ? (deer ? 2.0f : 1.55f) : 1.0f);
         const float before = mem.phase;
-        if (went < 1.0f) mem.phase = std::fmod(mem.phase + went / stride, 1.0f);
+        if (went < 1.0f) mem.phase = glm::fract(mem.phase + (mem.back ? -1.35f : 1.0f) * went / stride);
         mem.moving = glm::mix(mem.moving, moving ? 1.0f : 0.0f, std::min(1.0f, c.dt * 9));
         const float walk = mem.moving, p = mem.phase * kTau;
 
@@ -288,7 +294,7 @@ class Beasts : public Part {
         const mat4 root = place(at, yaw, size);
         const mat4 head = figure(c, e, s, pose, root, mem.phase, walk, stride / size, gait, bright, 1, {t, toss});
 
-        if (mammoth && moving && c.dt > 0) {  // the ground shakes under every footfall
+        if (mammoth && moving && !mem.back && c.dt > 0) {  // the ground shakes under every footfall
             for (int leg = 0; leg < 4; ++leg) {
                 const float off = static_cast<float>(leg) * 0.25f;
                 if (std::fmod(before + off, 1.0f) <= std::fmod(mem.phase + off, 1.0f)) continue;

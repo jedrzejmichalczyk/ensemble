@@ -151,6 +151,7 @@ struct Game {
                 case Event::Impaled: s = "a " + lower(def(e.type).name) + " has run onto the spear of " + nameOf(e.who); break;
                 case Event::Smoke: s = "smoke to the " + std::string(bearing(home(), e.at)) + ": the rivals live at " + at(e.at) + ", and you can send them gifts now"; break;
                 case Event::Beaded: s = nameOf(e.who) + " has strung a strand of beads"; break;
+                case Event::Willing: s = nameOf(e.who) + (e.value == Command::Give ? " sets out for the neighbours with the gift" : e.value == Command::Train ? " goes to learn the spear" : " goes about it"); break;
                 case Event::Buried: s = nameOf(e.who) + " has laid " + std::string(kNames[e.value]) + " in the earth"; break;
                 case Event::Unburied: s = "! nobody buried " + std::string(kNames[e.value]) + ", the tribe grieves the more"; bad = true; break;
                 case Event::Gave: s = nameOf(e.who) + " has handed over the gift, the rivals think better of you by " + std::to_string(e.value); break;

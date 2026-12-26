@@ -175,7 +175,11 @@ folds and binds it to the bones below. A new one is an entry in `Wear` (there is
 
 `Likeness` paints whoever is chosen at the bottom of the screen: a second, small picture with a stage, a camera and a light of its own, in the hour and the weather
 of the valley, before a view of the land as it is (`canvas.frag`). It draws the same person the valley does, only finer, so wounds, cold, grief and new clothes show by
-themselves. The small faces of the tribe are painted anew in turn, a few in each frame. Beasts and buildings have portraits too.
+themselves. Beasts and buildings have portraits too.
+
+Whoever sits, sits still, wherever they walk meanwhile: a `Seat` remembers where they were when they sat down. The small faces of the tribe have a clock each,
+and it only runs while a face comes to life for one look or one smile; two at a time do. The others hold still and are painted anew now and then, for the light and for how they are.
+So thirty faces cost no more than three, and none of them jerks because its turn comes too seldom.
 
 In a portrait the mouth and the lids are real: teeth and a tongue behind lips that part, and lids that slide down from under the fold (`mouth()` and `eyelids()` in `figure.cpp`).
 
@@ -204,6 +208,9 @@ hour, and what the year does to the land. `meadow.glsl` decides what grows where
 `Show` decides when one is due, from the events of the simulation, and lets the game wait while the curtain falls: a drawing on rock, then the living
 picture. `Theatre` has the pictures themselves. Each is a function that sets out a piece of land, an hour, people and beasts, and moves them by the
 seconds since the curtain rose. They go into the same `DrawList` as the game and through the same renderer, with four differences:
+
+A moment waits until the player has touched nothing for two seconds and has no menu open. And no click ends a picture before it is lit: otherwise somebody who is busy giving orders would see
+only a game that goes black for two seconds.
 
 - The eye is a real one, with perspective, and stands in the land. `F.eye.w` tells the shaders so.
 - `land.cpp` raises the mountains: noise worn by an imitation of ice and water, in rings that grow coarser with distance. `stage.frag` gives them rock, snow, grass, or the wall of a cave.
@@ -244,6 +251,16 @@ Things to know when changing shaders:
 - Unexplored land is painted with the cave wall by every world shader. The function is shared, so the seams
   do not show.
 - `Frame` in `shaders/common.glsl` mirrors `FrameUniforms` in `src/game/frame.h`. Change both.
+
+- One pixel that is no number (the root of something below nothing, a normal of no length) turns into a black square in the glow, or darkens the whole picture. So
+  use `upright()` for interpolated normals and `max(x, 0.0)` under every `pow` and `sqrt`: with 4x MSAA what is interpolated may lie a little outside its range. Whoever reads a painted
+  picture asks `sound()` first, which looks at the bits, because Metal takes it for granted that there are no such numbers.
+
+## What the player has pressed
+
+Whatever is pressed lights up (`Hud::touch`) and is heard (`Hud::takeTap`), red and dull if it cannot be done. Every order is answered at once by `Hud::answer`, even while the game stands
+still: who goes about it, and what it has cost, rising from the place it was paid at. An order that names nobody (a gift, a painting, a fire to be moved) tells with `Event::Willing` who was found
+for it. **A new kind of `Command` needs a line in `Hud::answer`.** `client_tests answers` presses every button there is and complains about silence.
 
 ## Studio mode
 
@@ -287,4 +304,5 @@ frost, rescue and mourning, forged commands, raids and loot, the five lands of t
 through their first year. `physics_tests` checks the laws of motion: throws land where they are aimed, nothing gains
 energy or sinks into the ground, two thousand stones thrown about a valley all come to rest. `save_tests` loads the saves of all older versions, and takes
 the name of one field after the other out of a save, as if it came from a version that did not have it. `lab_tests.py` checks [the laboratory](../lab/README.md), which plays many
-matches to answer questions about the balance: known answers for its statistics, and that a recording tells the same story as the match. `playtest` lets people, agents and programs play in text; see [PLAYTESTING.md](PLAYTESTING.md).
+matches to answer questions about the balance: known answers for its statistics, and that a recording tells the same story as the match. `client_tests` looks at what the player
+sees, without a window: portraits that hold still, a screen that does not go black under a busy hand, buttons that answer. `playtest` lets people, agents and programs play in text; see [PLAYTESTING.md](PLAYTESTING.md).

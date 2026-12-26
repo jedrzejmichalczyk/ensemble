@@ -12,7 +12,8 @@ public:
     Soundscape(engine::Mixer& mixer, int player);
     void onEvents(const sim::World& w, const Camera& cam);              // after every tick, before clearEvents()
     void update(const sim::World& w, const Camera& cam, float dt, bool paused);
-    void tap() { mixer_.play(id_[static_cast<size_t>(S::Tap)], {.gain = 0.7f, .echo = 0.05f, .bus = 2}); }      // an order was given
+    void tap() { mixer_.play(id_[static_cast<size_t>(S::Tap)], {.gain = 0.7f, .echo = 0.05f, .bus = 2}); }      // an order was given, or something was pressed
+    void refuse() { for (const float late : {0.0f, 0.09f}) mixer_.play(id_[static_cast<size_t>(S::Tap)], {.gain = 0.8f, .pitch = 0.52f, .echo = 0.03f, .delay = late, .bus = 2}); }     // ... and cannot be done: two dull knocks
     void speak(const sim::World& w, const Speech& words, std::span<const sim::Id> chosen);       // whoever is chosen answers, and shouts are taken up
     void silence();                                                     // fade its places out while something else has the stage
     const std::array<int, static_cast<size_t>(S::Count)>& ids() const { return id_; }

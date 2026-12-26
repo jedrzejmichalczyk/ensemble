@@ -288,6 +288,9 @@ struct Hud::State {
     struct Gain { sim::Vec2 at; std::string text; int glyph; float age = 0; };
     std::array<int, 7> larder{};    // what was in store a tick ago: cooked, berries, roots, nuts, dried, fat, raw
     std::vector<Gain> gains;        // what has just been brought in, floating over the store
+    struct Touch { vec2 pos, size; bool refused; float age = 0; };
+    std::vector<Touch> touches;     // what has just been pressed
+    size_t heard = 0;               // so many of the world's events were answered when they came of an order: see Hud::answer
     uint32_t robbed = 0;            // when thieves were last at a store of ours, and where
     vec2 robbedAt{0};
     // Of the wall that is selected: how one gets round it.

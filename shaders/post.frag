@@ -22,6 +22,7 @@ float crevices(float d) {
         float r = 0.07 + 0.95 * pow((float(i) + 0.5) / float(N), 1.5), a = turn + float(i) * 2.39996;
         vec2 o = vec2(cos(a), sin(a)) * r * unit;
         float one = texture(AT(scene), vUv + o).a, two = texture(AT(scene), vUv - o).a;
+        if (!sound(one) || !sound(two)) continue;
         float h = 0.5 * (clamp(one, d - 7.0, d + 7.0) + clamp(two, d - 7.0, d + 7.0)) - d;
         if (staged()) {         // through a lens it is one over the distance that runs evenly along a plane
             float deep = max(F.lens.y - d, 0.3);
@@ -60,14 +61,15 @@ void main() {
     if (F.reel.y > 0.0 && abs(vUv.y - 0.5) > 0.5 - F.reel.y) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
     float night = F.sunColor.w;
     vec4 s = texture(AT(scene), vUv);
-    vec3 c = s.rgb;
+    if (!sound(s.a)) s.a = NO_AIR;
+    vec3 c = sound3(s.rgb);
     float bright = dot(c, vec3(0.3, 0.6, 0.1));
     if (s.a > -60.0 && F.focus.w >= 0.0)      // portraits do without: the ground behind them is seen nearly edge on
         c *= mix(vec3(1.0), vec3(0.30, 0.31, 0.36), crevices(s.a) * (1.0 - smoothstep(0.6, 1.4, bright)));
     vec2 px = 2.0 / F.screen.xy;       // the march is dithered; four taps smooth it out
     vec4 haze = 0.25 * (texture(AT(air), vUv + px * vec2(0.9, 0.4)) + texture(AT(air), vUv + px * vec2(-0.4, 0.9))
                         + texture(AT(air), vUv + px * vec2(-0.9, -0.4)) + texture(AT(air), vUv + px * vec2(0.4, -0.9)));
-    c = c * haze.a + haze.rgb;
+    if (sound(haze.a) && sound3(haze.rgb) == haze.rgb) c = c * haze.a + haze.rgb;
     c += texture(AT(bloom), vUv).rgb * 0.22 + texture(AT(wide), vUv).rgb * mix(0.75, 1.3, night);   // a tight glow and a wide one
 
     c = develop(c);

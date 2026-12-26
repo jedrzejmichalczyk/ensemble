@@ -16,6 +16,12 @@ inline void turnTo(Entity& e, Vec2 at) {
     e.facing = normalize(e.facing + normalize(d) * 0.35_fx);
 }
 
+// The way one walks, one looks. Whoever has to go right about turns on the spot: added up, the two directions would all but cancel out, and they would go backwards for seconds.
+inline void faceWay(Entity& e, Vec2 dir) {
+    if (const Vec2 left{-e.facing.y, e.facing.x}; dot(e.facing, dir) < 0) e.facing = normalize(e.facing + left * (dot(left, dir) < 0 ? -1 : 1));
+    else e.facing = normalize(e.facing + dir * 0.35_fx);
+}
+
 // Stop walking.
 inline void halt(Entity& e) {
     e.path.clear();

@@ -97,29 +97,30 @@ Step stepping(float q, float duty, float cycle, float lift, float push, float st
 }
 }  // namespace
 
-void gait(Pose& p, const Stature& who, float phase, float run, float limp, bool skips, const Manner& m) {
+void gait(Pose& p, const Stature& who, float phase, float run, float limp, bool skips, const Manner& m, const Heading& to) {
     const float a = phase * kTau, duty = glm::mix(0.60f, 0.36f, run), cycle = glm::mix(kStride, kLope, run);
     for (int h = 0; h < 2; ++h) {
         const float x = h == R ? -1.0f : 1.0f, q = glm::fract(phase + (h == R ? 0.0f : 0.5f)), hurt = h == L ? limp : 0.0f;
         const Step s = stepping(q, duty, cycle, glm::mix(0.060f, 0.185f, run) * m.lift * (1 - 0.65f * hurt), glm::mix(0.92f, 1.10f, run) * (1 - 0.7f * hurt), glm::mix(0.34f, 0.08f, run) * (1 - hurt));
-        p.foot[h] = {x * glm::mix(m.wide, m.wide * 0.55f, run), s.y, s.z * (1 - 0.25f * hurt) + 0.012f};
-        p.heel[h] = s.heel, p.toe[h] = m.toes * (1 - 0.5f * run);
+        const float far = s.z * (1 - 0.25f * hurt) * to.part;
+        p.foot[h] = {x * (glm::mix(m.wide, m.wide * 0.55f, run) + 0.030f * std::abs(to.way.x)) + far * to.way.x, s.y, far * to.way.y + 0.012f};
+        p.heel[h] = s.heel * to.part * std::abs(to.way.y), p.toe[h] = m.toes * (1 - 0.5f * run);
     }
     const float c1 = std::cos(a), s1 = std::sin(a), mid = glm::mix(0.0f, 0.18f, run);
     // The hips fall and rise twice in a cycle, swing over the leg that carries, drop on the side that does not, and turn with the leg that reaches out.
     p.hips = {-0.024f * m.sway * s1 * (1 - 0.5f * run),
               glm::mix(0.378f - 0.013f * m.bounce * std::cos(2 * a - 0.5f), 0.352f - 0.034f * m.bounce * std::cos(2 * (a - mid * kTau)), run), 0.010f * std::cos(2 * a + 0.6f)};
-    p.turn = glm::mix(0.17f, 0.20f, run) * std::cos(a - 0.15f);
+    p.turn = glm::mix(0.17f, 0.20f, run) * std::cos(a - 0.15f) * to.part;
     p.list = -0.085f * m.sway * std::sin(a - 0.20f) * (1 - 0.35f * run);
     p.tuck = glm::mix(-0.02f, 0.05f, run);
     // The ribs turn against them a little later, and the head keeps still above it all.
-    p.twist = -glm::mix(0.17f, 0.30f, run) * std::cos(a - 0.42f) * m.swing;
+    p.twist = -glm::mix(0.17f, 0.30f, run) * std::cos(a - 0.42f) * m.swing * to.part;
     p.roll = 0.045f * m.sway * std::sin(a - 0.35f);
-    p.lean = glm::mix(0.085f, 0.33f, run) + m.stoop - 0.020f * std::cos(2 * a);
+    p.lean = (to.back ? -0.030f : glm::mix(0.085f, 0.33f, run) * to.part) + m.stoop - 0.020f * std::cos(2 * a);       // backwards one sits back a little
     p.look = -0.35f * p.twist, p.tilt = -0.30f * p.roll;
     p.nod = glm::mix(0.01f, -0.10f, run) - 0.35f * m.stoop + 0.018f * m.bounce * std::cos(2 * a - 1.4f);
     for (int h = 0; h < 2; ++h) {
-        const float k = (h == R ? -1.0f : 1.0f) * std::cos(a - 0.30f), late = (h == R ? -1.0f : 1.0f) * std::cos(a - 0.85f);         // the forearm trails behind the upper arm
+        const float k = (h == R ? -1.0f : 1.0f) * std::cos(a - 0.30f) * to.part, late = (h == R ? -1.0f : 1.0f) * std::cos(a - 0.85f) * to.part;         // the forearm trails behind the upper arm
         const float ahead = glm::mix(0.03f + 0.46f * k * m.swing, -0.10f + 0.80f * k, run), crook = glm::mix(0.34f + 0.22f * late * m.swing, 1.50f + 0.28f * late, run);
         p.hand[h] = dangle(p, who, h, ahead, glm::mix(0.13f, 0.22f, run), std::max(crook, 0.08f), glm::mix(0.25f, 0.50f, run) + 0.15f * std::max(k, 0.0f));
         p.curl[h] = glm::mix(0.22f, 0.80f, run), p.wrist[h] = 0.10f - 0.10f * late, p.elbow[h] = 0.10f * run;
@@ -750,6 +751,8 @@ float wander(float t, uint32_t seed) {          // slowly to and fro, resting in
 }
 }  // namespace
 
+float beatOf(uint32_t seed) { return engine::hash01(seed * 13u + 9) * kBeat; }
+
 Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
     const auto roll = [&](uint32_t salt) { return engine::hash01(m.seed * 13u + salt); };
     Pose p = m.hunter ? leaning(who, 0, t, breathe) : atEase(who, 1.0f, breathe);
@@ -767,8 +770,7 @@ Pose portray(const Stature& who, const Mien& m, float t, float breathe) {
     vec3 touch(0);                              // where the left hand is on the face, as it was sculpted: the head may move under it
     float touches = 0;
     if (well && since > 2.6f) {                 // now and then something crosses their mind, or itches
-        constexpr float kBeat = 5.5f;
-        const float beat = (t + roll(9) * kBeat) / kBeat, k = std::floor(beat), u = (beat - k) * kBeat;
+        const float beat = (t + beatOf(m.seed)) / kBeat, k = std::floor(beat), u = (beat - k) * kBeat;
         const float pick = engine::hash01(m.seed * 7u + static_cast<uint32_t>(static_cast<int>(k)) * 29u), on = ramp(u, 0.3f, 0.9f) * (1 - ramp(u, 3.4f, 4.3f)) * ramp(since, 2.6f, 3.6f);
         const float side = engine::hash01(static_cast<uint32_t>(static_cast<int>(k)) * 17u + m.seed) < 0.5f ? -1.0f : 1.0f;
         const auto reach = [&](vec3 to, float curl, vec3 thumb, float elbow) {

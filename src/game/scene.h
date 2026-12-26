@@ -72,6 +72,7 @@ struct ViewState {                      // what the player is doing, for markers
     bool orderHostile = false;
     Speech words;                        // what one of the chosen is saying
     float sat = 99;                     // portraits: seconds since they were chosen
+    float awake = 1;                    // ... a small one that is about to hold still opens its eyes: 0 no blinking .. 1
     struct Portrait { float yaw = 0, pitch = 0, height = 0, lift = 0; } portrait;  // studio: a free camera, low and close, when height > 0
     int lineUpOnly = -1;                // ... and which one of them alone, 0..7
     int lineUpWork = 0;                 // ... at work: 1, 2 or 3 for the first, second and third eight acts

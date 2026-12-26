@@ -51,7 +51,7 @@ add_executable(sim_tests tests/sim_tests.cpp)
 target_link_libraries(sim_tests PRIVATE sim warnings)
 target_link_options(sim_tests PRIVATE ${ENSEMBLE_NODE})
 # Every case is its own process, so `ctest -j` spreads the long matches over all cores.
-foreach(case fixed determinism trees fishing hunting building fallen fire cooking snow wildfire children crowds orders walls caves hides larder snares fever sleep courage beasts alarm winter cold wood kin age cousins mark meeting sun north further seals lamps tales gifts burial dying loot raids saving ranges packing falling journey replay silence embers undoing yards passing)
+foreach(case fixed facing determinism trees fishing hunting building fallen fire cooking snow wildfire children crowds orders walls caves hides larder snares fever sleep courage beasts alarm winter cold wood kin age cousins mark meeting sun north further seals lamps tales gifts burial dying loot raids saving ranges packing falling journey replay silence embers undoing yards passing)
   add_test(NAME sim.${case} COMMAND sim_tests ${case})
 endforeach()
 add_executable(physics_tests tests/physics_tests.cpp)
@@ -93,12 +93,22 @@ if(ENSEMBLE_GAME)
   target_link_libraries(engine PUBLIC SDL3::SDL3 glm::glm PRIVATE stb warnings)
   target_compile_definitions(engine PUBLIC GLM_FORCE_DEPTH_ZERO_TO_ONE GLM_ENABLE_EXPERIMENTAL)
 
-  add_executable(ensemble
-    src/game/main.cpp src/game/scene.cpp src/game/score.cpp src/game/renderer.cpp src/game/crags.cpp src/game/soil.cpp src/game/hud.cpp src/game/hud_draw.cpp src/game/pointer.cpp
+  # Everything but the window and the loop, so that the tests can have it too.
+  add_library(client STATIC
+    src/game/scene.cpp src/game/score.cpp src/game/renderer.cpp src/game/crags.cpp src/game/soil.cpp src/game/hud.cpp src/game/hud_draw.cpp src/game/pointer.cpp
     src/game/people.cpp src/game/poses.cpp src/game/skeleton.cpp src/game/joints.cpp src/game/figure.cpp src/game/fuzz.cpp src/game/creature.cpp src/game/beasts.cpp src/game/nature.cpp src/game/growth.cpp src/game/carving.cpp src/game/dwellings.cpp src/game/works.cpp src/game/earthworks.cpp src/game/gear.cpp src/game/loose.cpp src/game/camp.cpp src/game/landmarks.cpp src/game/props.cpp
     src/game/land.cpp src/game/likeness.cpp src/game/theatre.cpp src/game/show.cpp
     src/game/tongue.cpp src/game/sounds.cpp src/game/soundscape.cpp)
-  target_link_libraries(ensemble PRIVATE engine sim warnings Threads::Threads)
+  target_link_libraries(client PUBLIC engine sim Threads::Threads PRIVATE warnings)
+  add_executable(ensemble src/game/main.cpp)
+  target_link_libraries(ensemble PRIVATE client warnings)
+  if(NOT EMSCRIPTEN)
+    add_executable(client_tests tests/client_tests.cpp)
+    target_link_libraries(client_tests PRIVATE client warnings)
+    foreach(case portraits dark answers)
+      add_test(NAME client.${case} COMMAND client_tests ${case})
+    endforeach()
+  endif()
 
   ensemble_shaders(ensemble ${CMAKE_SOURCE_DIR}/shaders)
   if(EMSCRIPTEN)

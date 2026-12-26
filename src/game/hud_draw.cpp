@@ -119,7 +119,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         ui.rect(lo, size, {kBone.r, kBone.g, kBone.b, 0.08f});
         ui.frame(lo, size, kBone, std::max(1.5f, 2 * st.s));
     }
-    if (st.title || onStage) { drawOverlay(ui, w); return; }
+    if (st.title || onStage) { drawOverlay(ui, w), drawTouches(ui); return; }
     for (const State::Gain& g : st.gains) {
         if (g.age < 0) continue;
         const vec2 p = cam.toScreen({g.at.x.toFloat(), std::max(w.map().height(g.at).toFloat(), 0.0f) + 1.5f + g.age * 0.6f, g.at.y.toFloat()});
@@ -187,6 +187,7 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
         if (!what.empty()) centred(ui, what, mid + vec2(0, 52 * st.s), 22 * st.s, color);
     }
     drawOverlay(ui, w);
+    drawTouches(ui);
 }
 
 namespace {
@@ -727,6 +728,17 @@ void Hud::drawCommands(Ui& ui, const World& w) {
     if (!why.empty()) paragraph(ui, why, {at.x + 14 * s, y}, width - 28 * s, px, kRed);
 }
 
+// Whatever is pressed lights up and rings out; what cannot be done just now turns red and shakes its head.
+void Hud::drawTouches(Ui& ui) {
+    for (const State::Touch& t : state_->touches) {
+        const float s = state_->s, u = std::clamp(t.age / (t.refused ? 0.40f : 0.32f), 0.0f, 1.0f), left = 1 - u;
+        const vec4 c = t.refused ? kRed : vec4(1.0f, 0.86f, 0.58f, 1);
+        const vec2 at = t.pos + vec2(t.refused ? std::sin(t.age * 46) * 5 * s * left : 0, 0), out(t.refused ? 0 : 9 * s * (1 - left * left));
+        ui.rect(at, t.size, {c.r, c.g, c.b, 0.50f * left * left});
+        ui.frame(at - out, t.size + 2.0f * out, {c.r, c.g, c.b, left}, std::max(2.0f, 3 * s));
+    }
+}
+
 void Hud::drawMinimap(Ui& ui, const World& w, const Camera& cam) {
     State& st = *state_;
     const float s = st.s, half = 165 * s;
@@ -814,8 +826,9 @@ void Hud::drawMessages(Ui& ui, const World& w) {
         const float width = ui.textWidth(m.text, px, f) + 32 * s;
         if (y - px < 140 * s && st.shelf + width > st.screen.x) y = 146 * s + px;                 // too long to stand beside the stores: below them
         const vec2 at(y - px < 140 * s ? std::max((st.screen.x - width) / 2, st.shelf + 8 * s) : (st.screen.x - width) / 2, y - px);
-        ui.rect(at, {width, px * 1.45f}, {0.07f, 0.05f, 0.03f, (m.grave ? 0.88f : 0.6f) * fade});
-        write(ui, m.text, {at.x + 16 * s, y + px * 0.05f}, px, {m.color.r, m.color.g, m.color.b, fade}, f);
+        ui.rect(at, {width, px * 1.45f}, {0.07f, 0.05f, 0.03f, (m.grave ? 0.88f : 0.76f) * fade});
+        const vec3 ink = m.color == kRed ? vec3(1.0f, 0.46f, 0.33f) : m.color == kMoss ? vec3(0.70f, 0.84f, 0.42f) : vec3(m.color);        // letters this thin need more light
+        write(ui, m.text, {at.x + 16 * s, y + px * 0.05f}, px, vec4(ink, fade), f);
         if (m.hasPlace) st.regions.push_back({at, {width, px * 1.45f}, Act::Message, static_cast<uint32_t>(i)});
         y += px * 1.6f;
     }

@@ -13,7 +13,10 @@ Manner mannerOf(uint32_t seed, Build b, bool old, bool hunter);
 
 constexpr float kStride = 0.94f, kLope = 1.32f;         // how far one goes in a full cycle, walking and running, in heights of the body
 // phase: 0 when the right heel comes down, 0.5 the left. run: 0 walks, 1 runs. limp: 0..1, on the left leg.
-void gait(Pose& p, const Stature& who, float phase, float run, float limp, bool skips, const Manner& m);
+// Where they go, seen from the body: `way` is the direction in which the feet swing, x to the left and y ahead, `part` how long the steps are. Whoever
+// goes backwards goes through the same steps from the end to the beginning, with `way` ahead and the phase running down.
+struct Heading { glm::vec2 way{0, 1}; float part = 1; bool back = false; };
+void gait(Pose& p, const Stature& who, float phase, float run, float limp, bool skips, const Manner& m, const Heading& to = {});
 
 // Ways of standing about, none of them at attention.
 constexpr int kIdles = 9, kArmed = 4;
@@ -64,6 +67,8 @@ struct Mien {
     Mouth mouth{0, 0};                  // ... and what the lips are doing for it
 };
 constexpr float kQuarter = 0.52f;       // how far the trunk is turned
+constexpr float kBeat = 5.5f, kCalm = 4.6f;            // seconds from one passing thought to the next, and when within them the face is at rest again
+float beatOf(uint32_t seed);                            // how far into the first of them somebody is at time 0
 Pose portray(const Stature& who, const Mien& m, float t, float breathe);
 
 }  // namespace game

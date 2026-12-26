@@ -15,7 +15,7 @@ layout(location = 0) out vec4 oColor;   // premultiplied
 // Who walks behind a tree is still there: a shape rubbed on in the colour of the tribe, as if with chalk. The strokes lie where they lie on the
 // picture, so that the tree is seen between them however many hides somebody wears one over the other.
 void main() {
-    vec3 n = normalize(vNormal), view = normalize(cross(F.right.xyz, F.up.xyz));
+    vec3 n = upright(vNormal), view = normalize(cross(F.right.xyz, F.up.xyz));
     vec2 at = gl_FragCoord.xy / max(F.screen.y / 1080.0, 1.0);
     float edge = 1.0 - abs(dot(n, view)), chalk = noise(at * 0.9);
     float stroke = smoothstep(0.0, 0.6, sin((at.x + at.y * 0.8) * 1.15 + 1.5 * noise(at * 0.11)) + 1.1 * (chalk - 0.45));

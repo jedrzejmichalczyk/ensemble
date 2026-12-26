@@ -49,7 +49,7 @@ vec2 sprayEdge(vec2 p) {
 // A twig of a spruce: side shoots leaning forward, every one of them bearded with needles.
 float twigEdge(vec2 p, float px) {
     float x = abs(p.x), side = p.x < 0.0 ? 0.37 : 0.0;
-    float reach = (1.0 - pow(p.y, 2.2)) * (0.55 + 0.45 * smoothstep(0.0, 0.18, p.y)) * 0.96;
+    float reach = (1.0 - pow(max(p.y, 0.0), 2.2)) * (0.55 + 0.45 * smoothstep(0.0, 0.18, p.y)) * 0.96;
     float shoot = p.y * 6.5 - x * 1.9 + side, d = abs(fract(shoot) - 0.5) * 2.0;           // 0 in the middle of a shoot
     float len = reach * (0.80 + 0.20 * hash(vec2(floor(shoot), side)));
     float comb = abs(fract((x * 1.0 + p.y * 2.3) * 15.0) - 0.5) * 2.0;

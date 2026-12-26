@@ -296,7 +296,7 @@ bool World::follow(Entity& e) {
         const Entity* wall = occupantOf(there);
         const bool shut = wall && isBarrier(wall->type) && !lets(*wall, gaitOf(e.type, e.owner)) && !(there == tileOf(e.pos));      // put up while they were on their way
         if ((map_.passableGround(there) || !map_.passableGround(tileOf(e.pos))) && !shut) e.pos = next;  // never up a cliff or into the deep
-        turnTo(e, e.pos + dir);
+        faceWay(e, dir);
         if (d < e.best - 0.02_fx) { e.best = d; e.stuck = 0; }
         else ++e.stuck;
         break;
@@ -366,9 +366,14 @@ void World::separate() {
         if (walkable(b) && (a.x == b.x || a.y == b.y || (walkable({a.x, b.y}) && walkable({b.x, a.y})))) e.pos = p;
     };
     // Two at work beside a bush are a wall, and whoever came between them leaned there for ever. Their own people squeeze past: aside as far as there is room, and hardly pushed back.
-    auto squeeze = [](const Entity& e, const Entity& busy, Vec2 by) {
+    // And whoever is straight in the way is walked round, not leaned against: or both would be shoved backwards, step by step, with their eyes ahead.
+    auto squeeze = [](const Entity& e, const Entity& other, Vec2 by, bool busy) {
         const Fixed back = dot(by, e.facing);
-        return e.owner == busy.owner && isHuman(e.type) && isHuman(busy.type) && e.step < e.path.size() && back < 0 ? by - e.facing * (back * 0.75_fx) : by;
+        if (!isHuman(e.type) || e.step >= e.path.size() || back >= 0) return by;
+        const Vec2 left{-e.facing.y, e.facing.x};
+        const Fixed aside = dot(by, left);
+        if (busy && e.owner == other.owner && isHuman(other.type)) by = by - e.facing * (back * 0.75_fx);
+        return abs(aside) < back * -0.6_fx ? by + left * (back * (aside < 0 ? 0.6_fx : -0.6_fx)) : by;
     };
     for (uint16_t i : actors_) {
         Entity& a = ents_[i];
@@ -396,8 +401,8 @@ void World::separate() {
                         nudge(a, aside);
                         nudge(b, aside * -1);
                     }
-                    if (wa <= wb) nudge(a, wa < wb ? squeeze(a, b, dir * -push) : dir * -push);
-                    if (wb <= wa) nudge(b, wb < wa ? squeeze(b, a, dir * push) : dir * push);
+                    if (wa <= wb) nudge(a, squeeze(a, b, dir * -push, wa < wb));
+                    if (wb <= wa) nudge(b, squeeze(b, a, dir * push, wb < wa));
                 }
     }
 }

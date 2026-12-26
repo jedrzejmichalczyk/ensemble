@@ -116,6 +116,17 @@ struct Args {
     }
 };
 
+// Orders are carried out at once, whether time passes or not, and answered.
+bool obey(sim::World& world, Hud& hud) {
+    const std::vector<sim::Command> orders = hud.takeCommands();
+    for (const sim::Command& c : orders) {
+        const size_t since = world.events().size();
+        world.apply(c);
+        hud.answer(world, c, since);
+    }
+    return !orders.empty();
+}
+
 // A player's hands, for pictures of the interface: see --do.
 void play(const std::string& script, Hud& hud, sim::World& world, const Scene& scene, Camera& cam, const std::function<void()>& step, const std::function<void()>& look) {
     glm::vec2 mouse(0);
@@ -123,7 +134,7 @@ void play(const std::string& script, Hud& hud, sim::World& world, const Scene& s
     auto send = [&](SDL_Event e) {
         hud.onEvent(e, world, scene, cam);
         hud.update(world, scene, cam, 0.01f);
-        for (const sim::Command& c : hud.takeCommands()) world.apply(c);
+        obey(world, hud);
         hud.onTick(world);
         world.clearEvents();
     };
@@ -701,6 +712,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 for (SDL_Event e; SDL_PollEvent(&e);) {
                     const bool enough = (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
                     if (enough || e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_WHEEL) exhibit.touched(show, hud.onTitle());
+                    if (enough || e.type == SDL_EVENT_MOUSE_WHEEL || e.type == SDL_EVENT_MOUSE_BUTTON_UP) show.busy();
                     if (!show.speaking()) hud.onEvent(e, world, scene, cam);
                     else if (enough) show.skip();
                     else if (e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_MOUSE_WHEEL) hud.onEvent(e, world, scene, cam);
@@ -716,10 +728,11 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 show.wanted = hud.scenes && scenes;
 
                 owed += hud.paused || show.on() ? 0 : dt * hud.pace();
-                const std::vector<sim::Command> orders = hud.takeCommands();
+                const bool told = obey(world, hud);
+                const Hud::Tap tap = hud.takeTap();
                 if (hud.takeWords()) sounds.speak(world, hud.view().words, hud.view().selected);
-                else if (!orders.empty()) sounds.tap();
-                for (const sim::Command& c : orders) world.apply(c);
+                else if (tap == Hud::Tap::Refused) sounds.refuse();
+                else if (told || tap == Hud::Tap::Light) sounds.tap();
                 for (int n = 0; owed >= tick; owed -= tick) {
                     if (++n > 14) { owed = 0; break; }  // slow machine: slow the game down rather than spiral
                     rival.think(world);
@@ -759,7 +772,7 @@ int play(const Args& args, uint64_t seed, glm::uvec2 size) {
                 }
                 if (show.stays() && !hud.atEnd()) show.leave();
                 if (exhibit.update(show, hud.onTitle(), static_cast<float>(dt))) over = home = true, land = sim::Land::Valley, seed = SDL_GetPerformanceCounter();
-                show.consider(world, 1);
+                show.consider(world, 1, hud.deciding());
                 show.advance(static_cast<float>(dt));
                 if (show.covers()) sounds.silence();
                 else sounds.update(world, cam, static_cast<float>(dt), hud.paused || show.on());

@@ -23,7 +23,7 @@ void main() {
     if (solid < 0.004) discard;
     vec3 n = vNormal, view = normalize(cross(F.right.xyz, F.up.xyz)), along = vAlong, sunDir = F.sunDir.xyz, sun = F.sunColor.rgb;
     bool hair = vStuff.x == 1;
-    vec3 matter = pow(vTone.rgb * P.dye[hair ? 1 : 2].rgb * mix(0.55, 1.08, open), vec3(1.40)) * P.look.w * mix(hair ? 0.95 : 1.45, 1.0, close);
+    vec3 matter = pow(max(vTone.rgb, vec3(0.0)) * P.dye[hair ? 1 : 2].rgb * mix(0.55, 1.08, open), vec3(1.40)) * P.look.w * mix(hair ? 0.95 : 1.45, 1.0, close);
     matter = settleSnow(matter, n.y, vWorld.xz * 2.0, 0.35);
     float shade_ = shadow(vWorld + n * 0.02), ndl = dot(n, sunDir), facing = abs(dot(n, view));
     float lit = smoothstep(-0.25, 0.85, ndl) * shade_;

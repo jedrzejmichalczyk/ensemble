@@ -21,7 +21,7 @@ void main() {
     vec4 dyed = clamp(vColor, 0.0, 2.0);      // see person.frag
     float dye = min(dyed.a, 1.0);
     if (vKind == HIDE || vKind == PELT) dye *= clamp(0.10 + 1.15 * noise3(vOwn * 4.0) + 0.5 * (noise3(vOwn * 17.0) - 0.5), 0.0, 1.0);        // ochre rubbed in by hand, and worn off again
-    vec3 n = dot(vNormal, vNormal) > 1e-6 ? normalize(vNormal) : vec3(0.0, 1.0, 0.0), albedo = mix(dyed.rgb, vTint.rgb, dye) * vParams.w;
+    vec3 n = upright(vNormal), albedo = mix(dyed.rgb, vTint.rgb, dye) * vParams.w;
     vec3 matter = pow(max(albedo, vec3(0.0)), vec3(1.55)) * 0.98;   // weathered: nothing out here is clean or bright
     float px = length(fwidth(vOwn)) * 0.7, odd = hash(floor(vOrigin.xz * 8.0));
     Stuff s = vKind == WATER ? waterOf(vOwn, vGrain, n) : stuffOf(vKind, matter, vOwn, vGrain, n, px, odd);

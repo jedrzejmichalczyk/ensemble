@@ -23,6 +23,8 @@ layout(std140, set = FRAME_SET, binding = 0) uniform Frame {
 
 const vec3 INK = vec3(0.085, 0.055, 0.045);
 
+// Which way a surface looks. Between corners that look opposite ways there is a point that looks nowhere, and that would be no number.
+vec3 upright(vec3 n) { return dot(n, n) > 1e-6 ? normalize(n) : vec3(0.0, 1.0, 0.0); }
 // Position on the picture plane in world units: fixed to the world while the camera pans.
 vec2 plane(vec3 p) { return vec2(dot(p, F.right.xyz), dot(p, F.up.xyz)); }
 vec3 toEye() { return cross(F.right.xyz, F.up.xyz); }

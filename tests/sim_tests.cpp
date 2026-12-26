@@ -906,6 +906,31 @@ static void winterNightsAreSleptThrough() {
     for (const Entity& e : w.entities()) if (isHuman(e.type) && e.owner == 1 && !e.sick) CHECK(!e.within);   // up with the sun
 }
 
+// Whoever is sent somewhere looks where they go. They used to go backwards, for seconds, whenever the way led right behind them, or somebody was in it.
+static void nobodyWalksBackwards() {
+    int steps = 0, back = 0, longest = 0;
+    for (const uint64_t seed : {1, 2}) {
+        World w(seed);
+        Bot one(1), two(2);
+        std::map<uint32_t, int> spell;
+        for (int i = 0; i < 6000; ++i) {
+            one.think(w), two.think(w), w.tick(), w.clearEvents();
+            for (const Entity& e : w.entities()) {
+                if (!isHuman(e.type) || e.within || e.bearer || e.airborne || e.step >= e.path.size()) continue;
+                const Vec2 went = e.pos - e.prev;
+                const Fixed far = length(went);
+                if (far * 20 < 0.1_fx) continue;
+                const bool wrong = dot(went, e.facing) < far * -0.5_fx;
+                ++steps, back += wrong;
+                spell[e.id.v] = wrong ? spell[e.id.v] + 1 : 0;
+                longest = std::max(longest, spell[e.id.v]);
+            }
+        }
+    }
+    std::printf("  %d steps, %.2f %% of them backwards, %d ticks on end at most\n", steps, 100.0 * back / steps, longest);
+    CHECK(steps > 20000 && back * 100 < steps && longest <= 30);
+}
+
 // The cold. A house without a fire helps a little, and nobody mends in it as they do beside one. Whom it has felled nobody can help where they lie: they are
 // carried to a fire, and without one they die.
 static void onlyAFireHelps() {
@@ -971,6 +996,7 @@ static void onlyAFireHelps() {
 
     // In a hut without a fire it gets cold only a little slower than outside, and hardly anybody mends.
     int left[2] = {}, mended[2] = {};
+    pl.tech[static_cast<size_t>(Tech::Furs)] = pl.tech[static_cast<size_t>(Tech::FurCoats)] = false;         // in what everybody wears: furs halve it
     for (const bool warm : {false, true}) {
         hearth->fuel = warm ? 60 : 0;
         Entity& e = *const_cast<Entity*>(w.find(b));
@@ -2190,7 +2216,7 @@ int main(int argc, char** argv) {
         {"fire", fireKeepsPeopleAlive},
         {"cooking", meatMustBeCooked}, {"snow", snowRemembersFeet}, {"wildfire", fireRunsThroughDryGrass},
         {"children", childrenGrowUpAndGrownUpsLearn},
-        {"crowds", idlePeopleMakeWay},
+        {"crowds", idlePeopleMakeWay}, {"facing", nobodyWalksBackwards},
         {"orders", [] { ordersFromTheWrongPlayerAreIgnored(); absurdOrdersAreHarmless(); ordersDoWhatTheySay(); }},
         {"ranges", everyRangeCanBeCrossed}, {"packing", aCampIsPackedUp}, {"falling", peopleFallAndFindTheirFeet}, {"journey", aJourneyEndsWell},
         {"replay", recordedMatchesReplay},

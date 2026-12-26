@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
+#include "engine/host.h"
 #include "engine/ui.h"
 #include "game/creature.h"
 #include "game/parts.h"
@@ -36,14 +37,28 @@ struct Likeness::Impl {
     float time = 0;
     Id sitter;
     float since = 0;                // ... seconds since they sat down
+    // Whoever sits, sits still, wherever the valley takes them meanwhile: this is where they were when they sat down. (Painted where they were just then,
+    // they moved with every tick, and the picture had to run after them.)
+    struct Seat { vec3 at{0}; bool taken = false; float fire = -1, seen = 0; };     // ... how near a fire is, and when that was last looked at
+    Seat seat;
     vec3 eye{0};                    // where the picture is centred: it follows them slowly
     std::vector<Sitting> out;
-    struct Face { Id who; uint32_t looked = 0, painted = 0; bool there = false; };
+    // The small ones have a clock each, and it only runs while somebody comes to life: a look, a smile, a hand to the hair, and still again. So there is
+    // no need to paint thirty faces in every frame, and nothing jerks because it was painted too seldom.
+    struct Face {
+        Id who;
+        uint32_t looked = 0, painted = 0;
+        bool there = false, lively = false;
+        float clock = 0, pace = 0, owed = 0, woke = -1e6f;      // seconds; how fast the clock runs, 0..1; time not painted yet; when they last came to life
+        Seat seat;
+    };
+    std::unique_ptr<Part> little;   // draws them: what it remembers of a body must not get mixed up with the large picture of the same person
     std::vector<Face> faces = std::vector<Face>(static_cast<size_t>(Ui::kFaces * Ui::kFaces));
     uint32_t frame = 0;
 
     Impl(const Models& m, const std::function<void(Entity&)>& d, const float& t) : models(m), disguise(d), turned(t) {
         parts.push_back(makePeople(m)), parts.push_back(makeBeasts()), parts.push_back(makeNature()), parts.push_back(makeCamp()), parts.push_back(makeLandmarks());
+        little = makePeople(m);
         fx.forward = 0;
     }
 
@@ -68,7 +83,7 @@ struct Likeness::Impl {
         return all;
     }
 
-    void sit(const World& w, const Scene& scene, const DrawList& valley, const ViewState& view, const Entity& who, glm::ivec2 size, int cell, float alpha, float dt) {
+    void sit(const World& w, const Scene& scene, const DrawList& valley, const ViewState& view, const Entity& who, glm::ivec2 size, int cell, float alpha, float dt, Seat& where, float clock, float awake) {
         Sitting& s = out.emplace_back();
         s.size = size, s.cell = cell, s.dug = isDug(who.type);
         DrawList& l = s.picture;
@@ -85,12 +100,14 @@ struct Likeness::Impl {
         if (beast) e.work = Work::None, e.task = Task::Idle, e.target = {};
         const vec2 spot(e.pos.x.toFloat(), e.pos.y.toFloat());
         const float ground = scene.height(w, spot), stands = std::max(ground, 0.0f);
-        const vec3 at(spot.x, isBuilding(e.type) || beast || human ? stands : ground, spot.y);
+        if (!where.taken || !(human || beast)) where.at = {spot.x, isBuilding(e.type) || beast || human ? stands : ground, spot.y}, where.taken = true;
+        const vec3 at = where.at;
 
         ViewState own = view;
         own.selected.clear(), own.revealAll = true, own.lineUp = 0, own.model = -1, own.alone = {}, own.portrait = {}, own.strip = -1;
         own.sat = large ? since : 99.0f;
-        if (!large) own.orderAge = 99;
+        own.awake = awake;
+        if (!large) own.orderAge = 99, own.words = {};
         Camera cam;
         cam.target = spot, cam.height = 9, cam.screen = vec2(size);
 
@@ -110,11 +127,12 @@ struct Likeness::Impl {
         Effects still;                                          // nothing that flies about in a small one
         Effects& bits = large ? fx : still;
         bits.wind = vec3(0.10f, 0, 0.05f);
-        Ctx c{w, cam, own, l, bits, alpha, large ? dt : 0.0f, time, night, snow, {}, {}, {}};
+        Ctx c{w, cam, own, l, bits, alpha, dt, clock, night, snow, {}, {}, {}};
         c.ground = [&](vec2 p) { return scene.height(w, p); };
         c.onScreen = [](vec3, float) { return true; };
         c.seen = [](vec2) { return true; };
-        for (auto& part : parts)
+        if (human && !large) little->strike(c, e, at, facing, Act::Portray, 0);
+        else for (auto& part : parts)
             if (part->owns(e.type)) {
                 if (human) part->strike(c, e, at, facing, Act::Portray, 0);
                 else part->draw(c, e, at, facing);
@@ -160,7 +178,7 @@ struct Likeness::Impl {
             const bool fresh = since <= dt || glm::distance(eye, shot.at) > 1.5f;
             eye = fresh ? shot.at : glm::mix(eye, shot.at, 1 - std::exp(-dt * 2.2f));
             shot.at = eye + (shot.at - eye) * 0.25f;
-            const float slow = time * 0.31f;
+            const float slow = clock * 0.31f;
             shot.turn += 0.035f * std::sin(slow), shot.pitch += 0.012f * std::sin(slow * 1.7f + 1);
             if (human) shot.height *= 1 + 0.05f * std::exp(-since * 3.0f);          // and leans in as they sit down
         }
@@ -172,7 +190,7 @@ struct Likeness::Impl {
         const vec3 side = glm::normalize(glm::cross(vec3(0, 1, 0), back)), up = glm::cross(back, side);
         f.viewProj = glm::perspective(2 * std::atan(half), aspect, far * 0.25f, far * 12) * glm::lookAt(shot.at + back * far, shot.at, up);
         f.right = vec4(side, static_cast<float>(size.y) / shot.height);
-        f.up = vec4(up, std::floor(time * 5));
+        f.up = vec4(up, std::floor(clock * 5));
         f.focus = vec4(shot.at, -1);
         f.lens = {half, far, 0, 0};
         f.reel = {1, 0, 1, -1e6f};
@@ -183,13 +201,16 @@ struct Likeness::Impl {
         for (const Entity& b : w.entities())
             if ((b.type == Type::Hearth || b.type == Type::Campfire) && b.lit())
                 if (const float d = distance(b.pos, e.pos).toFloat(); d < warmest) warmest = d, hearth = &b;
-        const float fire = human ? std::max((hearth ? glm::smoothstep(16.0f, 3.0f, warmest) : 0.0f) * glm::mix(0.35f, 1.0f, night), within ? 0.9f : 0.0f) : 0.0f;
+        const float near = human ? std::max((hearth ? glm::smoothstep(16.0f, 3.0f, warmest) : 0.0f) * glm::mix(0.35f, 1.0f, night), within ? 0.9f : 0.0f) : 0.0f;
+        where.fire = where.fire < 0 ? near : where.fire + (near - where.fire) * (1 - std::exp((where.seen - time) * 1.6f));      // they walk to it and away from it, and the light on them does not leap
+        where.seen = time;
+        const float fire = where.fire;
         const vec3 key = glm::normalize(-side * 0.72f + up * 0.62f + back * 0.50f);
-        f.sunDir = vec4(key, time);
+        f.sunDir = vec4(key, clock);
         const vec3 sun = vec3(day.sunColor) * (s.dug ? 0.62f : 1.0f);          // bare earth is paler than a face
         f.sunColor = vec4(glm::mix(vec3(glm::dot(sun, vec3(0.3f, 0.59f, 0.11f))) * vec3(1.06f, 1.0f, 0.90f), sun, 0.30f) * glm::mix(0.66f, 1.9f, night) * (within ? 0.45f : 1.0f), night);       // less of a morning's orange, or skin turns to brick
         f.ambient = vec4(vec3(day.ambient) * glm::mix(0.92f, 1.55f, night), snow);
-        const float reach = shot.height, flick = 0.86f + 0.14f * std::sin(time * 9) * std::sin(time * 5.3f + 1);
+        const float reach = shot.height, flick = 0.86f + 0.14f * std::sin(clock * 9) * std::sin(clock * 5.3f + 1);
         // from behind the right shoulder: the sky, or the fire
         c.light(shot.at + side * reach * 0.85f + up * reach * 0.45f - back * reach * 0.75f, reach * 2.6f, glm::mix(vec3(day.ambient) * 2.6f + vec3(day.sunColor) * 0.35f, vec3(2.3f, 0.95f, 0.30f) * flick, fire));
         if (!s.dug) c.light(shot.at + back * reach * 1.7f + up * reach * 0.5f + side * reach * 0.25f, reach * 3.6f, vec3(day.ambient) * glm::mix(1.7f, 2.3f, night) + vec3(day.sunColor) * 0.22f);         // and what a pale hide held up before them would throw back
@@ -239,31 +260,53 @@ void Likeness::paint(const World& w, const Scene& scene, const DrawList& valley,
     s.time += dt;
     ++s.frame;
     if (valley.stage) return;           // no portraits while a tableau is on
-    if (!(who == s.sitter)) s.sitter = who, s.since = 0, s.fx = {}, s.fx.forward = 0;
+    if (!(who == s.sitter)) s.sitter = who, s.since = 0, s.seat = {}, s.fx = {}, s.fx.forward = 0;
     else s.since += dt;
-    if (const Entity* e = who ? w.find(who) : nullptr; e && size.x > 8 && size.y > 8) s.sit(w, scene, valley, view, *e, glm::min(size, glm::ivec2(Ui::kSheet)), -1, alpha, dt);
+    if (const Entity* e = who ? w.find(who) : nullptr; e && size.x > 8 && size.y > 8) s.sit(w, scene, valley, view, *e, glm::min(size, glm::ivec2(Ui::kSheet)), -1, alpha, dt, s.seat, s.time, 1);
 
-    // The small ones: whoever has none yet, then the one that has waited longest.
+    // The small ones.
     for (Id id : shown) {
         auto has = std::find_if(s.faces.begin(), s.faces.end(), [&](const Impl::Face& f) { return f.who == id && f.looked; });
         if (has == s.faces.end()) {     // on the place of whoever has not been looked at for the longest time
             has = std::min_element(s.faces.begin(), s.faces.end(), [](const Impl::Face& a, const Impl::Face& b) { return a.looked < b.looked; });
             if (has->looked == s.frame) break;
-            *has = {id, 0, 0, false};
+            *has = {.who = id};
+            if (const Entity* e = w.find(id)) has->clock = std::fmod(2 * kBeat + kCalm - std::fmod(static_cast<float>(e->seed % 97) + beatOf(e->seed), kBeat), kBeat);        // as they look between two thoughts
         }
         has->looked = s.frame;
     }
-    const auto due = [&] {
-        Impl::Face* best = nullptr;
-        for (Impl::Face& f : s.faces)
-            if (f.looked == s.frame && f.painted != s.frame && (!best || f.painted < best->painted)) best = &f;
-        return best;
+    const auto paint = [&](Impl::Face& f, float by) {
+        f.painted = s.frame;
+        if (const Entity* e = w.find(f.who)) s.sit(w, scene, valley, view, *e, glm::ivec2(Ui::kFace), static_cast<int>(&f - s.faces.data()), alpha, by, f.seat, f.clock, f.pace), f.there = true;
     };
-    for (int i = 0; i <= haste; ++i) {          // one more only while somebody still has none
-        Impl::Face* f = due();
-        if (!f || (i == haste && f->there)) break;
-        f->painted = s.frame;
-        if (const Entity* e = w.find(f->who)) s.sit(w, scene, valley, view, *e, glm::ivec2(Ui::kFace), static_cast<int>(f - s.faces.data()), alpha, dt), f->there = true;
+    // Now one comes to life, now another, for as long as one thought takes.
+    constexpr int kAtOnce = engine::kBrowser ? 1 : 2;
+    int lively = 0;
+    float last = -1e6f;
+    Impl::Face* next = nullptr;
+    for (Impl::Face& f : s.faces) {
+        if (f.looked != s.frame) { f.lively = false, f.pace = 0; continue; }
+        lively += f.lively, last = std::max(last, f.woke);
+        if (!f.lively && f.there && (!next || f.woke < next->woke)) next = &f;
+    }
+    if (next && lively < kAtOnce && s.time - last > kBeat / kAtOnce) next->lively = true, next->woke = s.time, next->owed = 0;
+    for (Impl::Face& f : s.faces) {
+        if (!f.lively) continue;
+        const Entity* e = w.find(f.who);
+        const float at = e ? std::fmod(f.clock + static_cast<float>(e->seed % 97) + beatOf(e->seed), kBeat) : kCalm;
+        const bool enough = s.time - f.woke > kBeat / 2 && at >= kCalm;
+        f.pace = std::clamp(f.pace + (enough ? -dt : dt) / 0.45f, 0.0f, 1.0f);
+        f.clock += dt * f.pace, f.owed += dt * f.pace;
+        if (enough && f.pace <= 0) f.lively = false;
+        else if (dt <= 0 || f.owed > 1 / 75.0f || f.pace < 1) paint(f, f.owed), f.owed = 0;         // sixty times a second are enough, however fast the screen is
+    }
+    // The others only have to keep up with the hour and with how they are: whoever has no picture yet, then the one that has waited longest.
+    for (int i = 0; i <= haste; ++i) {
+        Impl::Face* f = nullptr;
+        for (Impl::Face& o : s.faces)
+            if (o.looked == s.frame && o.painted != s.frame && !o.lively && (!f || o.painted < f->painted)) f = &o;
+        if (!f || (f->there && haste == 1 && (i || s.frame % 3))) break;
+        paint(*f, 0);
     }
 }
 

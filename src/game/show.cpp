@@ -9,6 +9,7 @@ using namespace sim;
 
 namespace {
 constexpr float kFall = 0.55f, kDrawn = 1.5f, kWake = 2.6f, kLive = 11.0f, kSink = 1.9f, kShut = 0.35f, kRise = 0.8f, kBars = 0.125f;
+constexpr float kLit = 0.7f, kQuiet = 2.0f;         // a picture is lit after; and nobody has touched anything for
 float ease(float t) { t = std::clamp(t, 0.0f, 1.0f); return t * t * (3 - 2 * t); }
 uint16_t bit(Tableau t) { return static_cast<uint16_t>(1u << (static_cast<unsigned>(t) - 1)); }     // the title is never a moment
 }  // namespace
@@ -37,7 +38,10 @@ void Show::begin(Tableau t, bool stays, bool fromDark) {
         if (dark) t_ = kFall;
     }
 }
+// Somebody in the middle of giving orders does not even notice that a picture is coming. If their next click ended it before it was lit, all they would
+// ever see of it is a game that goes black for two seconds.
 void Show::skip() {
+    if (phase_ == Phase::Drawn && t_ < kLit) return;
     if (stays_ && covers()) go(Phase::Live), t_ = 60, alive_ = light_ = 1;
     else leave();
 }
@@ -59,8 +63,8 @@ void Show::onEvents(const World& w, int player) {
         if (e.player != player) continue;
         if (e.kind == Event::Endured) due(Tableau::Sun, 0, 1e6f, true);
         if (e.kind == Event::Arrived) due(Tableau::GoodLand, 0, 1e6f, true);
-        if (e.kind == Event::Packed) due(Tableau::Leaving, 0, 5);
-        if (e.kind == Event::Strangers) due(Tableau::Strangers, 0, 5);
+        if (e.kind == Event::Packed) due(Tableau::Leaving, 0, 25);
+        if (e.kind == Event::Strangers) due(Tableau::Strangers, 0, 25);
         if (e.kind == Event::Researched && e.tech == Tech::ToolAge) due(Tableau::Hands, 0, 60);
     }
     const bool longNight = w.longNight() && w.night() && w.map().kind == Land::Valley;
@@ -71,9 +75,10 @@ void Show::onEvents(const World& w, int player) {
     noSun_ = noSun;
 }
 
-void Show::consider(const World& w, int player) {
+void Show::consider(const World& w, int player, bool waits) {
     if (due_ == Tableau::Count || on() || w.now() < dueAt_) return;
     if (w.now() > dueUntil_) { due_ = Tableau::Count; return; }
+    if (!dueStays_ && (waits || quiet_ < kQuiet)) return;
     // Nobody wants a picture while somebody bleeds.
     if (!dueStays_)
         for (const Entity& e : w.entities())
@@ -86,6 +91,7 @@ void Show::consider(const World& w, int player) {
 float Show::house() const { return phase_ == Phase::Fall ? 1 - ease(t_ / kFall) : phase_ == Phase::Rise ? ease(t_ / kRise) : 1; }
 
 void Show::advance(float dt) {
+    quiet_ += dt;
     if (!on()) return;
     t_ += dt, since_ += dt;
     const bool cave = theatre_.showing() == Tableau::Cave;
@@ -98,7 +104,7 @@ void Show::advance(float dt) {
             go(Phase::Drawn);
             break;
         case Phase::Drawn:
-            alive_ = 0, light_ = ease(t_ / 0.9f);
+            alive_ = 0, light_ = ease(t_ / kLit);
             if (t_ > (cave ? 1.0f : kDrawn)) go(Phase::Wake);
             break;
         case Phase::Wake:
@@ -147,6 +153,10 @@ void Show::draw(Ui& ui, vec2 screen) const {
     const float w1 = ui.textWidth(say.first, 30 * u), w2 = ui.textWidth(say.second, 24 * u), fit = std::min(1.0f, room / std::max({w1, w2, 1.0f}));
     ui.text(say.first, {x, mid - 9 * u}, 30 * u * fit, {0.90f, 0.84f, 0.72f, shown(1.6f)});
     ui.text(say.second, {x, mid + 26 * u}, 24 * u * fit, {0.70f, 0.64f, 0.54f, shown(3.6f)});
+    if (!stays_) {                                      // the valley waits: nobody should have to guess how to get back to it
+        const char* back = "The valley waits. Any key or click: back to it";
+        ui.text(back, {std::min(left + 1460 * u, screen.x - 24 * u) - ui.textWidth(back, 19 * u), bar / 2 + 7 * u}, 19 * u, {0.62f, 0.56f, 0.46f, 0.85f * shown(0.8f)});
+    }
 }
 
 }  // namespace game

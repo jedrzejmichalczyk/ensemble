@@ -101,7 +101,7 @@ void main() {
         fill = mix(fill, vec3(0.95, 0.85, 0.7), inside(length(p - vec2(-0.36, 0.24)) - 0.11) * 0.6);
         ink = rim(d);
     } else if (shape == BLAZE) {
-        float t = F.sunDir.w * (0.9 + 0.2 * vInfo.z) + seed, y = p.y * 0.5 + 0.5;
+        float t = F.sunDir.w * (0.9 + 0.2 * vInfo.z) + seed, y = clamp(p.y * 0.5 + 0.5, 0.0, 1.0);        // at the rim of the picture a little less than nothing
         float x = p.x + (noise(vec2(y * 2.4 - t * 1.7, seed)) - 0.5) * y * 0.85 + (noise(vec2(y * 7.0 - t * 4.1, seed + 3.0)) - 0.5) * y * 0.22;
         float body = 1.0 - abs(x) / mix(0.66, 0.16, pow(y, 0.7));
         float heat = body * 1.05 + (fbm(vec2(x * 2.7 + seed, y * 1.9 - t * 1.9)) - 0.5) * 1.7 + (fbm(vec2(x * 7.0 - seed, y * 4.4 - t * 3.4)) - 0.5) * 0.9 - y * 0.92 + 0.10;

@@ -48,6 +48,7 @@ void stageAir(float d) {
 
 void main() {
     float d = textureLod(AT(scene), vUv, 0.0).a;
+    if (!sound(d)) d = NO_AIR;
     if (staged()) { stageAir(d); return; }
     if (d < -60.0 || F.focus.w < 0.0) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
     vec3 eye = toEye();
