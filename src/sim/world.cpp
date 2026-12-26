@@ -141,6 +141,7 @@ const char* fate(Cause c) {
         case Cause::Rock: return "falling rocks";
         case Cause::Fire: return "the fire";
         case Cause::Fall: return "a fall";
+        case Cause::Age: return "old age";
         default: return "";
     }
 }
@@ -165,11 +166,12 @@ const char* bearing(Vec2 from, Vec2 to) {
 }
 
 std::string whatEndedThem(const Player& p) {
-    int of[static_cast<size_t>(Cause::Fall) + 1] = {};
+    int of[static_cast<size_t>(Cause::Age) + 1] = {};
     for (int i : p.fallen) ++of[static_cast<size_t>(p.lives[static_cast<size_t>(i)].end)];
     const int cold = of[static_cast<size_t>(Cause::Cold)] + of[static_cast<size_t>(Cause::Illness)], hunger = of[static_cast<size_t>(Cause::Hunger)];
-    const int beasts = of[static_cast<size_t>(Cause::Claws)], spears = of[static_cast<size_t>(Cause::Spear)], most = std::max({cold, hunger, beasts, spears});
+    const int beasts = of[static_cast<size_t>(Cause::Claws)], spears = of[static_cast<size_t>(Cause::Spear)], old = of[static_cast<size_t>(Cause::Age)], most = std::max({cold, hunger, beasts, spears, old});
     if (!most) return "";
+    if (old == most) return "Most died of old age, and too few children came after them.";
     if (cold == most) return p.dark ? "The wood ran out on day " + std::to_string(p.dark) + ", and then the fire. Most died of the cold and of fevers." : "Most died of the cold and of fevers, too far from a fire.";
     if (hunger == most) return "There was too little to eat. Most died of hunger.";
     return beasts == most ? "Most were killed by beasts." : "Most were killed by the other tribe.";
@@ -216,6 +218,7 @@ void World::tick() {
     weather();
     if (dayTick() == kMealtime) eveningMeal();
     pairUp();
+    meetings();
     tales();
     neighbours();
     burials();

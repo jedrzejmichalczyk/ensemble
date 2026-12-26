@@ -85,7 +85,7 @@ void World::alarm(Entity& b, Entity& t) {
     int spears = 0;
     nearby(t.pos, 6, [&](Entity& f) {
         const Entity* site = f.task == Task::Build ? find(f.target) : nullptr;
-        const bool free = f.task == Task::Idle || f.task == Task::Gather || (site && site->type != Type::Cave) || f.task == Task::Warm || f.task == Task::Supper || f.task == Task::Visit || (f.task == Task::Return && !f.hasLoot());
+        const bool free = f.task == Task::Idle || f.task == Task::Gather || (site && site->type != Type::Cave) || f.task == Task::Warm || f.task == Task::Supper || f.task == Task::Visit || f.task == Task::Meet || (f.task == Task::Return && !f.hasLoot());
         if (f.owner != t.owner || !isHuman(f.type) || f.downed() || f.within || f.scared(now_) || !free || !answers(f, t.pos)) return;
         band.push_back(&f);
         spears += f.type == Type::Hunter;
@@ -149,6 +149,7 @@ void World::hold(Entity& e) {
         idle(e);
         e.lastWork = habit;
         if (e.gift != Gift::None) e.task = Task::Visit;
+        else if (meeting_.on && std::find(meeting_.guests.begin(), meeting_.guests.end(), e.id) != meeting_.guests.end()) e.task = Task::Meet;
         else if (go) { e.task = Task::Build; e.target = go; }
         else if (e.cargo) e.task = Task::Return;
         else if (habit != Type::None) e.task = Task::Gather;

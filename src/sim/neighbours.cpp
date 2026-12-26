@@ -141,11 +141,12 @@ void World::neighbours() {
     for (int p = 1; p < kPlayers; ++p) {
         Player &pl = players_[static_cast<size_t>(p)], &them = players_[static_cast<size_t>(other(p))];
         if (!pl.alive || !them.alive) continue;
-        if (const Entity* camp = campOf(other(p)); camp && !pl.met && day() >= 4) {      // a still, cold morning
+        if (const Entity* camp = campOf(other(p)); camp && !pl.met && day() >= 3) {      // a still, cold morning
             pl.met = true;
             emit({.kind = Event::Smoke, .player = static_cast<uint8_t>(p), .at = camp->pos});
         }
-        pl.regard += pl.regard > 0 ? -std::min(3, pl.regard) : std::min(4, -pl.regard);
+        const int rests = inLaws() ? kFriends : 0;                  // where a sister lives one does not steal
+        pl.regard += pl.regard > rests ? -std::min(3, pl.regard - rests) : std::min(std::max(4, -pl.regard / 5), rests - pl.regard);        // anger burns down like any fire
         befriend(p);
         if (pl.owes && day() > pl.owes + 3) {
             pl.owes = 0;

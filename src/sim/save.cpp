@@ -6,7 +6,7 @@
 namespace sim {
 namespace {
 
-constexpr uint32_t kMagic = 0x4C534E45, kVersion = 27;  // "ENSL"
+constexpr uint32_t kMagic = 0x4C534E45, kVersion = 28;  // "ENSL"
 
 }  // namespace
 
@@ -33,15 +33,16 @@ template <class A> void io(A& a, Entity& e) {
 }
 template <class A> void io(A& a, Deed& v) { all(a, v.kind, v.type, v.day, v.who, v.cause, v.told, v.painted); }
 template <class A> void io(A& a, Moment& v) { all(a, v.kind, v.type, v.day, v.who, v.cause, v.times); }
-template <class A> void io(A& a, Life& v) { all(a, v.name, v.day, v.gone, v.end, v.mother, v.father, v.mate, v.since, v.came, v.story); }
+template <class A> void io(A& a, Life& v) { all(a, v.name, v.day, v.gone, v.end, v.mother, v.father, v.mate, v.since, v.came, v.from, v.away, v.born, v.dies, v.story); }
+template <class A> void io(A& a, Meeting& v) { all(a, v.day, v.on, v.at, v.fire, v.guests, v.one, v.two, v.until, v.quiet, v.refused, v.couples); }
 template <class A> void io(A& a, Player& p) {
     all(a, p.lives, p.deeds, p.teller, p.tale, p.taleEnds, p.called, p.beads, p.regard, p.friends, p.met, p.owes, p.giftOn);
-    all(a, p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.unburied, p.fallen, p.births, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry, p.dark);
+    all(a, p.food, p.berries, p.roots, p.nuts, p.dried, p.spoiled, p.lean, p.wood, p.stone, p.parts, p.raw, p.pop, p.popCap, p.grief, p.unburied, p.fallen, p.births, p.took, p.owed, p.tech, p.alive, p.gathered, p.warned, p.warnedAt, p.hungry, p.dark);
     all(a, p.marching, p.embers, p.bearers, p.farthest, p.there, p.arrived, p.leaving, p.saveFat);
 }
 
 template <class Archive> void World::archive(Archive& a) {
-    all(a, gentle_, rng_.state, now_, came_, seals_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, ground_.dug, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
+    all(a, gentle_, rng_.state, now_, came_, meeting_, seals_, ents_, free_, generation_, occupant_, ground_.snow, ground_.worn, ground_.fire, ground_.ash, ground_.dug, burning_, wind_, physics_.bodies, physics_.serials, players_, sight_, region_);
 }
 
 uint64_t World::checksum() const {

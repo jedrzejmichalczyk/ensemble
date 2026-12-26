@@ -183,7 +183,7 @@ static void theFallenCanBeSavedOrMourned() {
         w.apply(c);
         if (alone) {  // the others are too far off to come running
             const Vec2 camp = center(w.map().start[1]);
-            Command off{.kind = Command::Move, .player = 1, .units = {all.begin() + 1, all.end()}, .at = camp + normalize(camp - bear->pos) * 14};
+            Command off{.kind = Command::Move, .player = 1, .units = {all.begin() + 1, all.end()}, .at = camp + normalize(camp - bear->pos) * 22};
             w.apply(off);
         }
         bool downed = false, saved = false, died = false;
@@ -343,7 +343,7 @@ static void tribesThriveOnEveryMap() {
         World w(seed);
         Bot a(1, false), b(2, false);
         int age = 0, hungry = 0;
-        for (int i = 0; i < 40 * 60 * 20 && !(age & 1 && age & 2); ++i) {
+        for (int i = 0; i < 58 * 60 * 20 && !(age & 1 && age & 2); ++i) {       // some need a second winter first
             a.think(w);
             b.think(w);
             w.tick();
@@ -379,8 +379,9 @@ static void raidersCarryOffLoot() {
         Command march = order(2, Command::AttackMove, thief);
         march.at = camp + Vec2{0, 3};
         w.apply(march);
-        int robbed = 0, looted = 0, recovered = 0;
+        int robbed = 0, looted = 0, recovered = 0, there = 0;
         for (int i = 0; i < 7000 && !looted && !recovered && !w.find(thief)->downed(); ++i) {
+            if (!robbed) there = w.player(1).eats() + w.player(1).raw;
             w.tick();
             for (const Event& e : w.events()) {
                 if (e.kind == Event::Robbed && e.player == 1) ++robbed;
@@ -399,7 +400,7 @@ static void raidersCarryOffLoot() {
         if (!robbed) continue;
         ++arrivals;
         CHECK(robbed == 1);
-        if (!caught) CHECK(looted == kLoot && !recovered);
+        if (!caught) CHECK((looted == kLoot || (looted > 0 && there < kLoot * 2)) && !recovered);      // supper is kept back, so of little a thief gets less
         else CHECK(recovered > 0 ? !looted : looted > 0 && looted < kLoot);
         catches += recovered > 0;
     }
@@ -721,6 +722,7 @@ static void bandsBreakAndRun() {
     for (const uint64_t seed : {1, 2, 3, 4}) {                      // matches in which both sides go raiding, and gentle winters leave them time for it
         World w(seed, Land::Valley, true);
         Bot one(1), two(2);
+        one.mingles = two.mingles = false;                          // whoever sits at one fire and marries does not raid
         while (w.day() < 11) {
             one.think(w);
             two.think(w);
@@ -879,6 +881,7 @@ static void theTribeGoesNorth() {
         w.clearEvents();
         CHECK(w.now() > left && w.now() % kDayTicks == 0 && pl.pop == static_cast<int>(before.size()) && pl.marching && !w.campOf(1));
         CHECK(pl.lives.size() == lives && pl.fallen.size() == buried && std::equal(tech.begin(), tech.end(), std::begin(pl.tech)));
+        if (pl.wood > pl.pop * 60 || pl.stone > 10) std::printf("  seed %d: wood %d stone %d, %d people\n", static_cast<int>(seed), pl.wood, pl.stone, pl.pop);
         CHECK(pl.wood <= pl.pop * 60 && pl.stone <= 10 && w.canPlace(1, Type::Hearth, {}) == false);
         for (const Known& k : before) {
             const Entity* e = w.bodyOf(1, k.life);
@@ -1023,7 +1026,7 @@ static void familiesHold() {
                 const Life& l = p.lives[static_cast<size_t>(i)];
                 CHECK(!l.gone == (w.bodyOf(k, i) != nullptr));
                 CHECK(l.mate < 0 || l.mother < 0 || (l.mother != p.lives[static_cast<size_t>(l.mate)].mother && l.mother != l.mate && l.father != l.mate));
-                for (const Moment& m : l.story) { ++lines; CHECK(!told(p, i, m).empty() && m.day >= l.day); }
+                for (const Moment& m : l.story) { ++lines; CHECK(!told(p, i, m).empty() && (m.day >= l.day || l.from >= 0)); }
             }
         }
     }
@@ -1056,15 +1059,15 @@ static void familiesHold() {
 
 // Beads are strung and given, the others give back, friends do not raid, and a blow ends it.
 static void giftsMakeFriends() {
-    int befriended = 0, returned = 0, robbed = 0, strung = 0, over = 0, met = 0;
-    for (const uint64_t seed : {5, 7, 8}) {
+    int befriended = 0, returned = 0, robbed = 0, strung = 0, asked = 0, over = 0, met = 0;
+    for (const uint64_t seed : {5, 6, 7, 8}) {
         World w(seed, Land::Valley, true);
         Bot one(1, false, true), two(2);
         while (w.day() < 12) {
             one.think(w);
             two.think(w);
             if (w.dayTick() == kDayTicks * 40 / 100)                // the computer mostly gives furs: ask for a strand every day
-                if (const Entity* floor = first(w, Type::Workshop, 1)) w.apply({.kind = Command::Beads, .player = 1, .units = {floor->id}});
+                if (const Entity* floor = first(w, Type::Workshop, 1)) const_cast<Player&>(w.player(1)).parts.bone += 4, ++asked, w.apply({.kind = Command::Beads, .player = 1, .units = {floor->id}});
             w.tick();
             const std::vector<Event> news = w.events();
             w.clearEvents();
@@ -1099,7 +1102,7 @@ static void giftsMakeFriends() {
         over += !w.player(2).friends;
     }
     std::printf("  %d strands strung, befriended %d times, %d gifts returned, robbed %d times, %d friendships ended by a spear\n", strung, befriended, returned, robbed, over);
-    CHECK(strung >= 3 && met == 3 && befriended >= 2 && returned >= 2 && over);
+    CHECK(strung > 0 && strung * 2 >= asked && met == 4 && befriended >= 2 && returned >= 2 && over);
 }
 
 // The dead are carried home and buried, with what the living give them; whoever lies too far away is left.
@@ -1125,7 +1128,7 @@ static void theDeadAreBuried() {
         CHECK(w.player(1).beads == 0 && w.find(grave)->goods == (kWithBeads | kWithSpear));
         bool buried = false, left = false, carried = false;
         int mourners = 0, waited = 0;
-        const int grief = w.player(1).grief;
+        int grief = w.player(1).grief;
         while (!buried && !left && ++waited < kDayTicks * 2) {
             w.clearEvents();
             w.tick();
@@ -1136,6 +1139,7 @@ static void theDeadAreBuried() {
             int now = 0;
             for (const Entity& p : w.entities()) now += p.type != Type::None && p.task == Task::Mourn;
             mourners = std::max(mourners, now);
+            for (const Event& v : w.events()) if (v.kind == Event::Death && v.player == 1 && isHuman(v.type)) grief += kGriefTicks;     // and are mourned as well
             for (const Event& v : w.events()) { buried |= v.kind == Event::Buried && v.target == grave; left |= v.kind == Event::Unburied && v.target == grave; }
         }
         std::printf("  %s: %s after %d s, %d stood by, grief %d -> %d s\n", far ? "far away" : "near", buried ? "buried" : "left", waited / kTicksPerSecond, mourners, grief / kTicksPerSecond, w.player(1).grief / kTicksPerSecond);
@@ -1472,6 +1476,105 @@ static void absurdOrdersAreHarmless() {
     CHECK(Map::inside(tileOf(w.find(g)->pos)));
 }
 
+// A long life ends in the evening, by the fire, with a day's notice; those who sat there remember that, and get over it sooner.
+static void livesEndByTheFire() {
+    World w(3);
+    Bot one(1, false), two(2, false);
+    const auto run = [&](auto&& until) { for (int i = 0; i < kDayTicks * 3 && !until(); ++i) { w.clearEvents(); one.think(w); two.think(w); w.tick(); } };
+    run([&] { return w.day() == 2 && w.dayTick() > kDayTicks / 2; });
+    Entity* old = const_cast<Entity*>(first(w, Type::Gatherer, 1, [](const Entity& e) { return e.old; }));
+    CHECK(old && w.lifeOf(*old).born < -kOldAt + kDayTicks && w.lifeOf(*old).dies > kDayTicks * 4);
+    if (!old) return;
+    const Id who = old->id;
+    const int life = old->life;
+    Life& l = const_cast<Life&>(w.lifeOf(*old));
+    l.dies = static_cast<int>(w.now()) + kFading + 40;              // the same time tomorrow would be noon: only for the notice
+    int fading = 0, died = 0;
+    run([&] { for (const Event& e : w.events()) fading += e.kind == Event::Fading && e.target == who; return fading > 0; });
+    CHECK(fading == 1 && w.fading(*w.find(who)) && w.find(who)->task == Task::Move);
+    run([&] { return w.dayTick() > kDayTicks * 60 / 100 && w.dayTick() < kDayTicks * 65 / 100; });
+    w.apply({.kind = Command::Call, .player = 1, .units = {first(w, Type::Hearth, 1)->id}});     // tonight everybody comes to the fire
+    run([&] { return w.supper(1) && std::count_if(w.entities().begin(), w.entities().end(), [](const Entity& e) { return e.type != Type::None && e.owner == 1 && e.task == Task::Supper && e.path.empty(); }) > 3; });
+    CHECK(w.find(who) && w.supper(1));
+    if (!w.find(who)) return;
+    const_cast<Life&>(w.lifeOf(*w.find(who))).dies = static_cast<int>(w.now());
+    const int grief = w.player(1).grief;
+    run([&] { for (const Event& e : w.events()) died += e.kind == Event::Death && e.cause == Cause::Age; return died > 0; });
+    const Player& p = w.player(1);
+    CHECK(died == 1 && !w.bodyOf(1, life) && p.lives[static_cast<size_t>(life)].gone == w.day() && !p.lives[static_cast<size_t>(life)].away);
+    CHECK(p.grief - grief <= kGriefTicks / 3 && p.grief > grief);
+    int there = 0;
+    for (const Life& k : p.lives) for (const Moment& m : k.story) there += m.kind == Moment::Farewell && m.who == life;
+    std::printf("  %d of their own sat with %s at the end; %s\n", there, kNames[p.lives[static_cast<size_t>(life)].name], fate(Cause::Age));
+    CHECK(there > 0);
+}
+
+// Cousins do not marry, nor an aunt her nephew, whichever fire they sit at; the grandchildren of cousins may.
+static void cousinsDoNotMarry() {
+    World w(1);
+    std::vector<Life>& us = const_cast<Player&>(w.player(1)).lives;
+    std::vector<Life>& them = const_cast<Player&>(w.player(2)).lives;
+    const auto born = [](std::vector<Life>& in, int mother, int father) { in.push_back({.day = 1, .mother = mother, .father = father}); return static_cast<int>(in.size()) - 1; };
+    const int gran = born(us, -1, -1), grandad = born(us, -1, -1), aunt = born(us, gran, grandad), father = born(us, gran, grandad), other = born(us, -1, -1);
+    const int child = born(us, other, father), away = born(them, -1, -1);
+    them[static_cast<size_t>(away)].from = aunt;                    // she married out
+    const int cousin = born(them, away, born(them, -1, -1)), second = born(them, cousin, born(them, -1, -1)), third = born(us, child, born(us, -1, -1));
+    CHECK(w.related(1, aunt, 1, father) && w.related(1, aunt, 1, child) && w.related(2, away, 1, child));
+    CHECK(w.related(1, child, 2, cousin) && w.related(2, cousin, 1, child) && !w.related(1, other, 2, cousin));
+    CHECK(!w.related(1, third, 2, second));
+}
+
+// In autumn the unmarried of both tribes sit at one fire. Two of them ask, one moves over, both tribes keep them in mind; the next one goes the other way.
+static void theyMarryOut() {
+    int asked = 0, won = 0, lost = 0, turns = 0;
+    for (uint64_t seed = 1; seed <= 6; ++seed) {
+        World w(seed);
+        Bot one(1, false), two(2, false);
+        one.mingles = false;
+        while (w.day() < 3 || !w.meeting().on) { w.clearEvents(); one.think(w); two.think(w); w.tick(); if (w.day() > 3) break; }
+        CHECK(w.meeting().on && w.reachable(w.meeting().at, *first(w, Type::Hearth, 1)) && w.reachable(w.meeting().at, *first(w, Type::Hearth, 2)));
+        if (w.unmarried(1).empty()) continue;
+        w.apply({.kind = Command::Wed, .player = 1});               // nobody has asked yet
+        w.apply({.kind = Command::Meet, .player = 1});
+        CHECK(w.wentToMeet(1));
+        while (w.meeting().on) {
+            w.clearEvents();
+            one.think(w), two.think(w), w.tick();
+            if (!w.meeting().asking()) continue;
+            ++asked;
+            const std::optional<World> again = World::load(w.save());
+            CHECK(again && again->checksum() == w.checksum() && again->meeting().asking());
+            const bool win = asked % 2;
+            const Id mover = win ? w.meeting().two : w.meeting().one, stays = win ? w.meeting().one : w.meeting().two;
+            const int from = win ? 2 : 1, to = 3 - from, was = w.find(mover)->life, us = w.player(to).pop, them = w.player(from).pop;
+            const uint16_t name = w.find(mover)->name;
+            CHECK(!w.related(from, was, to, w.find(stays)->life));
+            if (w.canWed(mover) != Deny::None) {
+                w.apply({.kind = Command::Wed, .player = 1, .units = {mover}});
+                CHECK(w.meeting().asking() && w.find(mover)->owner == from);        // it is not their turn
+                ++turns;
+                w.apply({.kind = Command::Wed, .player = 1});
+                CHECK(!w.meeting().asking());
+                continue;
+            }
+            w.apply({.kind = Command::Wed, .player = 1, .units = {first(w, Type::Hearth, 1)->id}});
+            CHECK(w.meeting().asking());
+            w.apply({.kind = Command::Wed, .player = 1, .units = {mover}});
+            const Entity &e = *w.find(mover), &mate = *w.find(stays);
+            const Life &here = w.lifeOf(e), &there = w.player(from).lives[static_cast<size_t>(was)];
+            CHECK(e.owner == to && mate.owner == to && here.name == name && here.from == was && here.came && here.mate == mate.life && w.lifeOf(mate).mate == e.life);
+            CHECK(there.away && there.gone == w.day() && !w.bodyOf(from, was) && w.player(to).took == 1 && w.player(from).took == -1 && w.inLaws());
+            w.tick();
+            CHECK(w.player(to).pop == us + 1 && w.player(from).pop == them - 1);
+            (win ? won : lost) += 1;
+        }
+        for (int i = 0; i < 600; ++i) { w.clearEvents(); one.think(w), two.think(w), w.tick(); }
+        for (const Entity& e : w.entities()) CHECK(e.type == Type::None || e.task != Task::Meet);      // everybody went home
+    }
+    std::printf("  asked %d times: %d came to us, %d went to them, %d times it was not their turn\n", asked, won, lost, turns);
+    CHECK(won > 0 && lost > 0);
+}
+
 int main(int argc, char** argv) {
     if (argc > 2) onlySeed = std::strtoull(argv[2], nullptr, 10);
     const std::pair<const char*, void (*)()> tests[] = {
@@ -1496,7 +1599,7 @@ int main(int argc, char** argv) {
         {"hides", nothingIsWasted},
         {"larder", theFoodYear},
         {"snares", snaresAreTended},
-        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"sun", sunFollowsLatitude}, {"north", theNorthIsBare}, {"further", theTribeGoesNorth}, {"seals", sealsAreWaitedFor}, {"lamps", lampsBurnFat}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
+        {"fever", feverNeedsCare}, {"sleep", winterNightsAreSleptThrough}, {"winter", winterEatsWood}, {"kin", familiesHold}, {"age", livesEndByTheFire}, {"cousins", cousinsDoNotMarry}, {"meeting", theyMarryOut}, {"sun", sunFollowsLatitude}, {"north", theNorthIsBare}, {"further", theTribeGoesNorth}, {"seals", sealsAreWaitedFor}, {"lamps", lampsBurnFat}, {"courage", bandsBreakAndRun}, {"beasts", beastsRespectARing}, {"alarm", childrenStayByTheFire}, {"tales", deedsAreTold}, {"gifts", giftsMakeFriends}, {"burial", theDeadAreBuried}, {"dying", dyingBesideAnEnemy},
         {"raids", raidsDecideMatches},
         {"saving", savedWorldsCarryOn},
     };

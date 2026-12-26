@@ -82,6 +82,21 @@ void Hud::onTick(const World& w) {
         st.quiet = w.now() + 20 * kTicksPerSecond;
         st.alert = flat(e.at);
     };
+    if (const Meeting& m = w.meeting(); m.on && st.meetingOn != m.day) {     // told from what is, not from what has just happened: a loaded game has to ask as well
+        st.meetingOn = m.day;
+        if (w.wentToMeet(me_)) {}
+        else if (!w.willing(3 - me_)) say(w, "Today people meet at the fire between the camps. The neighbours will not come: they have not forgotten what was done to them.", kRed, &m.at, true);
+        else if (w.unmarried(me_).empty()) say(w, "Today people meet at the fire between the camps. We have nobody to send.", kDim, &m.at);
+        else st.invited = true;
+    }
+    if (const Meeting& m = w.meeting(); m.asking() && (st.suitor != m.one || st.bride != m.two)) {
+        st.suitor = m.one, st.bride = m.two;
+        st.talk = State::Talk::Asked;
+        paused = true;
+    }
+    if (st.invited && (!w.meeting().on || w.wentToMeet(me_))) st.invited = false;
+    if (st.talk == State::Talk::Asked && !w.meeting().asking()) st.talk = State::Talk::None, paused = st.modal();
+    if (st.invited && !st.modal() && w.now() >= st.quiet) st.invited = false, st.talk = State::Talk::Invited, paused = true;
     const sim::Vec2 home = homeOf(w, me_);
     for (const Event& e : w.events()) {
         if (e.kind == Event::PlayerFallen) {
@@ -95,8 +110,15 @@ void Hud::onTick(const World& w) {
         const auto lifeOf = [&](Id id) { const Entity* p = w.find(id); return p ? p->life : -1; };
         switch (e.kind) {
             case Event::Born: say(w, name + " is born, " + kinOf(w.player(me_), lifeOf(e.target)), kMoss, &e.at); break;
-            case Event::Paired: say(w, nameOf(w, e.who) + " and " + name + " have moved together. They are a couple now.", kMoss, &e.at); break;
+            case Event::Paired: say(w, nameOf(w, e.who) + " and " + name + (e.target && lifeOf(e.target) >= 0 && w.lifeOf(*w.find(e.target)).from >= 0 ? " are a couple now. " + name + " comes to live with us." : " have moved together. They are a couple now."), kMoss, &e.at); break;
             case Event::Grown: say(w, name + " is grown", kMoss, &e.at); break;
+            case Event::Aged: say(w, name + " is old now: slower on the way, and too old for children. Nobody tells a story as they do.", kBone, &e.at); break;
+            case Event::Fading: say(w, name + " is very old and tired. They will not see another evening after the next. Let them sit by the fire, with their own people near.", kBone, &e.at, true); break;
+            case Event::Moved: say(w, name + " has gone to live with " + nameOf(w, e.who) + " at the neighbours' fire. That is not forgotten there.", kOchre, &e.at, true); break;
+            case Event::Parted:
+                if (e.value == 0) say(w, "The meeting is over. Nobody has found anybody this time.", kDim, &e.at);
+                else if (e.value > 0) say(w, "The meeting is over. The fire between the camps burns down.", kDim, &e.at);
+                break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
             case Event::Downed: alarm(e); say(w, name + (e.value ? " collapses from hunger! Bring food." : e.cause == Cause::Trunk ? " is struck by a falling tree! Hurry." : e.cause == Cause::Rock ? " is struck by a boulder! Hurry." : e.cause == Cause::Fire ? " is burnt! Hurry." : e.cause == Cause::Fall ? " lies broken after a fall! Hurry." : " has fallen! Hurry."), kRed, &e.at); break;
             case Event::Saved: {
@@ -112,7 +134,7 @@ void Hud::onTick(const World& w) {
                     const Player& us = w.player(me_);
                     std::string known;
                     for (const int l : us.fallen) if (us.lives[static_cast<size_t>(l)].name == e.value) known = farewell(us, l);
-                    say(w, std::string(kNames[e.value]) + " is dead" + (known.empty() ? "" : ", " + known) + (us.marching ? ". We pile stones over them." : ". Click them to choose what goes into the grave."), kBone, &e.at, true);
+                    say(w, std::string(kNames[e.value]) + " is dead" + (known.empty() ? "" : ", " + known) + (e.cause == Cause::Age ? ", after a long life" : "") + (us.marching ? ". We pile stones over them." : ". Click them to choose what goes into the grave."), kBone, &e.at, true);
                 } else if (isBuilding(e.type) && !isBarrier(e.type)) {     // see Breached
                     alarm(e);
                     say(w, "The " + lower(def(e.type).name) + (e.type == Type::Cave ? " is lost" : " is destroyed"), kRed, &e.at);
@@ -552,6 +574,7 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
                 }
                 if (st.toolAge) st.toolAge = false;
                 else if (st.elders) st.elders = false;
+                else if (st.talk != State::Talk::None) st.talk = State::Talk::None;
                 else st.endingDismissed = true;
                 paused = false;
                 break;
@@ -572,6 +595,20 @@ void Hud::leftDown(const SDL_MouseButtonEvent& b, const World& w, const Scene& s
             case Act::Wall: showWall(); break;
             case Act::Kin: showKin(); break;
             case Act::Life: showKin(static_cast<int>(r->arg)); break;
+            case Act::ToMeet:
+            case Act::Wed: {
+                const Meeting& m = w.meeting();
+                Command c{.kind = r->act == Act::Wed ? Command::Wed : Command::Meet, .player = static_cast<uint8_t>(me_)};
+                if (const Id mover = r->arg == 1 ? m.two : m.one; r->act == Act::Wed && r->arg) {
+                    if (const Deny why = w.canWed(mover); why != Deny::None) { say(w, reason(why, w.player(me_), {}), kRed); break; }
+                    c.units = {mover};
+                }
+                if (r->act == Act::ToMeet) say(w, "They have set out for the fire between the camps", kMoss);
+                commands_.push_back(std::move(c));
+                st.talk = State::Talk::None;
+                paused = false;
+                break;
+            }
             case Act::Panel: break;
         }
         return;
@@ -717,14 +754,15 @@ void Hud::key(const SDL_KeyboardEvent& k, const World& w, const Scene& scene, Ca
     if (c == SDLK_M) { sound = !sound; return; }
     if (c == SDLK_F9 && !st.title) { wish_ = Wish::Load; return; }
     if (st.wall && (c == SDLK_ESCAPE || c == (st.kin ? SDLK_U : SDLK_Y))) { st.wall = false; paused = st.modal(); return; }
-    if (c == SDLK_Y && !st.title && !st.elders) { showWall(); return; }
-    if (c == SDLK_U && !st.title && !st.elders) {
+    if (c == SDLK_Y && !st.title && !st.elders && st.talk == State::Talk::None) { showWall(); return; }
+    if (c == SDLK_U && !st.title && !st.elders && st.talk == State::Talk::None) {
         const Entity* who = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
         showKin(who && who->owner == me_ ? who->life : -1);
         return;
     }
     if (st.wall) return;
-    if (st.title || st.elders || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
+    if (st.talk != State::Talk::None && c == SDLK_ESCAPE) { st.talk = State::Talk::None; paused = false; return; }      // they will do as they think right
+    if (st.title || st.elders || st.talk != State::Talk::None || st.toolAge || (st.ending != Ending::None && !st.endingDismissed)) return;
     if (c == SDLK_ESCAPE || c == SDLK_F10) {        // in full screen some browsers keep Escape for themselves
         if (st.pauseMenu) st.pauseMenu = paused = false;
         else if (st.drawing) st.drawing = false;

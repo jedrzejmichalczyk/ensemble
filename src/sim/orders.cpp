@@ -268,6 +268,28 @@ void World::apply(const Command& given) {
             who->task = Task::Visit;
             break;
         }
+        case Command::Meet: {
+            const std::vector<Id> who = unmarried(c.player);
+            if (!meeting_.on) { deny(Deny::Late); break; }
+            if (who.empty()) { deny(Deny::Nobody); break; }
+            for (const Id id : who) {
+                Entity& e = *get(id);
+                if (std::find(meeting_.guests.begin(), meeting_.guests.end(), id) == meeting_.guests.end()) meeting_.guests.push_back(id);
+                const Type habit = e.lastWork;
+                idle(e);
+                e.lastWork = habit;
+                e.pushed = true;
+                e.task = Task::Meet;
+            }
+            break;
+        }
+        case Command::Wed: {
+            const Id mover = c.units.empty() ? Id{} : c.units[0];
+            if (!meeting_.asking() || (mover && mover != meeting_.one && mover != meeting_.two)) break;
+            if (const Deny why = mover ? canWed(mover) : Deny::None; why != Deny::None) { deny(why); break; }
+            wed(mover);
+            break;
+        }
         case Command::North: {
             Entity* b = c.units.empty() || c.player != 1 ? nullptr : get(c.units[0]);
             if (!b || b->owner != c.player || b->type != Type::Hearth) break;

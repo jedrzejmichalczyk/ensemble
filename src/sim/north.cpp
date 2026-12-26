@@ -50,6 +50,8 @@ World World::further() {
     Player& to = next.players_[1];
     to = pl;
     to.leaving = Type::Count;
+    to.took = 0;
+    for (Life& l : to.lives) l.from = -1;                           // those who went to the neighbours stay behind with them
     to.regard = to.owes = to.giftOn = to.called = to.unburied = 0;  // other people live there, or nobody
     to.friends = to.met = false;
     to.teller = {};

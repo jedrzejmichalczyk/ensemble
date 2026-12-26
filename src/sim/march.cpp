@@ -39,6 +39,8 @@ void World::packUp(Entity& hearth, Type most, int aside) {
     const uint8_t p = hearth.owner;
     Player& pl = players_[p];
     recountPop();
+    for (uint16_t slot : actors_)                                   // first everybody lets go of what they do: a half-learnt hunter gives the spear back
+        if (Entity& e = ents_[slot]; e.owner == p && isHuman(e.type) && !e.downed()) { idle(e); e.lastWork = Type::None; e.cargo = 0; }
     const int room = packRoom(p) * (most == Type::None ? 60 : 100) / 100 - aside, before = burden(p);
     pl.embers = hearth.lit() ? kEmberTicks : 0;
     pl.wood += hearth.fuel / 2 - aside;                             // the half-burnt logs come along
@@ -60,8 +62,6 @@ void World::packUp(Entity& hearth, Type most, int aside) {
     pl.marching = true;
     const Vec2 at = hearth.pos;
     remove(hearth);
-    for (uint16_t slot : actors_)
-        if (Entity& e = ents_[slot]; e.owner == p && isHuman(e.type) && !e.downed()) { idle(e); e.lastWork = Type::None; e.cargo = 0; }
     emit({.kind = Event::Packed, .player = p, .at = at, .value = std::max(0, before - burden(p))});
 }
 

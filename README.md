@@ -43,7 +43,8 @@ sleepers nod by the fire:
 
 And they belong to somebody. A tribe begins as two families; every child after that has a mother and a father, the grown find each other
 by the fire in the evening, and never among their own kin. When somebody is struck down it is mostly a daughter or a brother who comes
-running, and when somebody dies it is their own people who mourn. All of it is remembered, line by line, for as long as the game lasts:
+running, and when somebody dies it is their own people who mourn. They grow old, tell the best stories, and die one evening by the fire. The young
+find somebody at the meeting with the neighbours, and move over there, or bring them home. All of it is remembered, line by line, for as long as the game lasts:
 
 ![Who we are: a tree of four generations, and the life of Varg, whom his daughter Pia saved from the beasts](docs/family.jpg)
 
@@ -232,7 +233,13 @@ live must reach it. Most groups do not.
 - **Know whom you send.** `U` shows who belongs to whom, and what each of them has been through; so does a click on the line under a name. Whoever loses
   one of their own works half as fast for a day, or a quarter of that if they could say goodbye at the grave. Send the last grown-up of a family after a bear, and think of who
   stays behind.
-- **Gifts to the neighbours.** From the morning of day 4 you know where the others live. At the knapping floor you order strands of
+- **People grow old.** After about fifteen days somebody is old: slower on the way, too old for children, and the best of all tellers, from whom children learn twice as much. After
+  nineteen to twenty-three days they die, in the evening. You hear of it a day before: call everybody to the fire that evening (`J`). Whoever sat with them gets over it three times as fast.
+- **The meeting.** Close relatives do not marry, cousins included, so your young people need somebody from another fire. In spring and in autumn both tribes sit at one between the camps, from morning until
+  the afternoon. You are asked whether yours may go. When two have found each other you say where they will live: with you, over there, or not at all. One for one: whoever has taken somebody gives
+  somebody next, friends count less closely, and fewer than ten people do not have to spare anybody. As long as one of theirs lives with you, or one of yours with them, nobody comes to steal. After a raid nobody comes to the fire
+  either, until the anger has cooled. A tribe that stays alone has nobody left who can have children after three years.
+- **Gifts to the neighbours.** From the morning of day 3 you know where the others live. At the knapping floor you order strands of
   beads (4 bones, strung by the fire); from the hearth somebody carries beads (`Z`), furs (`U`) or food (`I`) over to them. The way is long
   and beasts live along it. Several gifts make friends: friends do not raid, and send food when you starve. They give something back and expect
   the same of you, friendship fades without gifts, and a spear ends it. Strands that you keep are worn.

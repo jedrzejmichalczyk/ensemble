@@ -26,10 +26,11 @@ struct Id {
 enum class Task : uint8_t { Idle, Move, Gather, Return, Build, Attack, Flee, Warm, Rest, Tend, Learn, Down, Push, Kindle, Supper, Paint, Beads, Visit,
     Bury, Mourn,               // carry a body to its grave and close it; stand by
     Hold,                      // people: stand together, spears planted
+    Meet,                      // at the fire between the camps, see meeting.cpp
     Menace };                  // beasts: circle, creep or warn before they strike;
 enum class Work : uint8_t { None, Swing, Throw, Eat, Brace };  // what the body is doing right now
 
-enum class Cause : uint8_t { None, Spear, Claws, Cold, Hunger, Illness, Trunk, Rock, Fire, Fall };   // of harm
+enum class Cause : uint8_t { None, Spear, Claws, Cold, Hunger, Illness, Trunk, Rock, Fire, Fall, Age };   // of harm
 
 enum class Rite : uint8_t {   // how far the living have come with one of the dead
     Lying, Carried, Open, Buried,
@@ -165,7 +166,9 @@ std::string told(const Deed& d);              // "Reva killed a cave bear"
 
 // kin.cpp: what became of somebody, one line of it
 struct Moment {
-    enum Kind : uint8_t { Grew, Spear, Kill, Spitted, Saved, Helped, Fever, Sat, Paired, Child, Lost, Buried, Thief, Painted, Gift, Ran, North } kind{};
+    enum Kind : uint8_t { Grew, Spear, Kill, Spitted, Saved, Helped, Fever, Sat, Paired, Child, Lost, Buried, Thief, Painted, Gift, Ran, North,
+        Aged, Farewell,        // is old now; sat with `who` at the end
+        Left } kind{};         // for the other tribe, to live with somebody of that name: `who` is no place in the list here
     Type type = Type::None;    // of beast
     uint16_t day = 0;          // the first time
     int who = -1;              // the other one, a place in Player::lives
@@ -179,7 +182,24 @@ struct Life {                                 // one for everybody who ever sat 
     int mother = -1, father = -1, mate = -1;  // places in the same list; -1: nobody here knows
     uint16_t since = 0;                       // the day they came together
     bool came = false;                        // from another fire
+    int from = -1;                            // ... that of the other tribe: their place in the list over there
+    bool away = false;                        // lives with the other tribe since the day `gone`
+    int born = 0, dies = 0;                   // ticks; `born` can be long before the first day, and `dies` is as old as they can get
     std::vector<Moment> story;
+};
+// The day in autumn when the two tribes of a valley sit at one fire. See meeting.cpp.
+struct Meeting {
+    int day = 0;               // 0: there has not been one yet
+    bool on = false;
+    Vec2 at;                   // halfway between the camps
+    Id fire;                   // lit by whoever comes first
+    std::vector<Id> guests;
+    Id one, two;               // of the first tribe and of the second: they ask to live together
+    uint32_t until = 0;        // so long they wait for an answer; then they do what is fair
+    uint32_t quiet = 0;        // nobody asks before that
+    std::vector<Id> refused;   // they do not ask again
+    int couples = 0;
+    bool asking() const { return on && one && two; }
 };
 enum class Kin : uint8_t { None, Mate, Parent, Child, Sibling, Grandparent, Grandchild };
 
@@ -211,6 +231,7 @@ struct Player {
     int unburied = 0;          // how many of the dead still wait; grief does not fade before that is done
     std::vector<int> fallen;   // the dead, in order: places in `lives`
     int births = 0;
+    int took = 0;              // people from the other tribe who live here now, less those of ours who live there
     int owed = 0;              // food missing from the last meal; people are weak until it is paid
     std::array<bool, static_cast<size_t>(Tech::Count)> tech{};
     bool alive = true;
@@ -239,6 +260,8 @@ struct Command {
         North,                 // to the next land; the hearth in `units`; type as in Pack
         Seals,                 // wait at the breathing hole nearest to `at`
         Lamps,                 // may the tribe burn its fat? the other way round from now on
+        Meet,                  // everybody without a partner goes to the fire between the camps
+        Wed,                   // the two who ask may live together, and the one in `units` moves; nobody in it: they may not
         Pack,                  // the hearth in `units`; type: what to take most of, BerryBush, Tree or None for a light load
         Hold,                  // stand together, spears outwards, until told otherwise
         Call,                  // the hearth in `units`: all come to the fire this evening; again: they need not
@@ -316,7 +339,13 @@ struct Event {
         Escaped,               // ... and has got out again
         Breached,              // the fence or palisade of `player` (type) is broken through at `at`
         Unearthed,             // the roasting pit `who` has been opened: `value` roast meat
-        Paired                 // `who` and `target` are a couple now
+        Paired,                // `who` and `target` are a couple now
+        Aged,                  // `target` is old
+        Fading,                // ... and will hardly see another evening
+        Meeting,               // today the tribes meet at `at`; value: the others will come
+        Courting,                 // `who` of `player` and `target` of the other tribe want to live together
+        Moved,                 // `target` of `player` has gone to live with `who` of the other tribe
+        Parted                 // the meeting is over; value: so many couples
     } kind;
     uint8_t player = 0;
     Vec2 at;
@@ -328,7 +357,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed and Death
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless, Turn, Nobody, Few };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -409,6 +438,17 @@ public:
     bool supper(int p) const;                                       // the end of such a day, or when called: all gather, eat and listen
     int nextDeed(int p, bool toPaint) const;                        // what is worth telling, or painting; -1: nothing
     Deny canGive(int p, Gift g) const;
+    const Meeting& meeting() const { return meeting_; }
+    bool willing(int p) const;                                      // to sit at one fire with the others
+    bool inLaws() const;                                            // somebody lives over there who comes from here, or the other way round
+    std::vector<Id> unmarried(int p) const;                         // who could go there
+    bool wentToMeet(int p) const;
+    Deny canWed(Id mover) const;                                    // of the two who ask
+    Id fairMover() const;                                           // who of the two would go, if nobody said anything
+    bool atMeeting(const Entity& e) const;                          // has taken a seat there
+    bool related(int p, int a, int q, int b) const;                 // too closely to have children: cousins, uncles and nieces, and anybody nearer
+    bool fading(const Entity& e) const { return e.life >= 0 && static_cast<int>(now_) >= lifeOf(e).dies - kFading; }
+    const Life& lifeOf(const Entity& e) const { return player(e.owner).lives[static_cast<size_t>(e.life)]; }
     int motherToBe(int p, int after = 0) const;                     // whose child would be next (a place in Player::lives), and after so many others; -1: nobody's
     const Entity* bodyOf(int p, int life) const;                    // the living one
     const Entity* campOf(int p) const;                              // their hearth
@@ -474,12 +514,23 @@ private:
     Id person(Type t, uint8_t owner, Vec2 pos, Sex sex = Sex::Any);  // somebody with a name and a life before them
     void family(uint8_t owner, std::span<const Vec2> six, int hunters);  // the first people: two families
     void bear(Entity& child, int mother);
+    int evening(int day);                                           // some moment after the meal
+    void aged(Life& l, int age);                                    // that many ticks old today
+    bool growOld(Entity& e);                                        // ... old; true: and died of it
     void remember(uint8_t owner, int life, Moment m);
     void remember(const Event& e);
     void miss(const Entity& dead);
     Entity* ownPeople(const Entity& e);
     void pairUp();
     bool akin(const Entity& a, const Entity& b) const { return a.owner == b.owner && kinship(player(a.owner), a.life, b.life) != Kin::None; }
+    // meeting.cpp
+    void meetings();
+    void openMeeting();
+    void closeMeeting();
+    void attend(Entity& e);
+    void matchmake();
+    void wed(Id mover);
+    void moveOver(Entity& e, const Entity& to);
     // burial.cpp
     void entomb(Entity& g);
     void burials();
@@ -674,6 +725,7 @@ private:
     Map map_;
     Rng rng_;
     uint32_t now_ = 0, came_ = 0;                                   // came_: when the tribe reached this land
+    Meeting meeting_;
     int seals_ = kSeals;                                            // that live along this shore, most of them under water
     std::vector<Entity> ents_;
     std::vector<uint32_t> free_;
@@ -713,6 +765,7 @@ public:
     };
     const Memory& memory() const { return m_; }
     void remember(const Memory& m) { m_ = m; }
+    bool mingles = true;                                            // sends the unmarried to the meeting
 
 private:
     uint8_t me_;
@@ -721,6 +774,7 @@ private:
     Memory m_;
     void settle(World& w);
     void give(World& w, const Entity& hearth);
+    void mingle(World& w);
     void raid(World& w, const Entity& hearth, const std::vector<const Entity*>& hunters);
 };
 

@@ -237,7 +237,7 @@ int World::winterDays() const { return day() % 6 == 5 ? 1 : 2; }
 
 // A fire is a hungry animal: it eats the tribe's wood, and cooks in return.
 void World::burn(Entity& f) {
-    if (!f.built()) return;
+    if (!f.built() || !f.owner) return;                             // that one belongs to nobody, see meeting.cpp
     Player& pl = players_[f.owner];
     const bool wasLit = f.fuel > 0;
     const int before = f.fuel;

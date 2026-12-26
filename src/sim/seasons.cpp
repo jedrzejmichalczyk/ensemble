@@ -70,10 +70,10 @@ void World::newcomers() {
             const bool people = std::any_of(before.begin(), before.end(), [&](uint16_t h) { return isHuman(ents_[h].type) && distance(ents_[h].pos, at) < 10; });
             if (!people && walkable(tileOf(at))) { const Id bear = spawn(Type::Bear, 0, at); get(bear)->home = at; }
         }
-    // Bands that small did not last alone. Word of a warm fire travels, and now and then somebody comes to stay.
+    // Bands that small did not last alone. Word of a warm fire travels, and now and then somebody comes to stay; and more often where there are no neighbours left.
     for (uint8_t p = 1; p < kPlayers; ++p) {
         const Player& pl = players_[p];
-        if (!pl.alive || north() >= kOpen || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || pl.pop > 6 || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
+        if (!pl.alive || north() >= kOpen || (map_.kind == Land::Crossing && !pl.arrived) || winter() || day() < 3 || pl.pop > (players_[3 - p].alive ? 6 : 14) || pl.pop >= pl.popCap || pl.owed || rng_.range(0, 99) >= 40) continue;
         const Entity* fire = nullptr;
         for (uint16_t s : before) if (ents_[s].type == Type::Hearth && ents_[s].owner == p && ents_[s].lit()) fire = &ents_[s];
         if (!fire) continue;

@@ -31,7 +31,7 @@ std::string told(const Deed& d) {
         case Deed::Spitted: return beast(d.type) + " ran onto " + who + "'s spear";
         case Deed::Death: {
             const char* how = d.cause == Cause::Claws ? " was taken by beasts" : d.cause == Cause::Spear ? " fell to a spear" : d.cause == Cause::Cold ? " froze" : d.cause == Cause::Hunger ? " starved" :
-                              d.cause == Cause::Illness ? " died of a fever" : d.cause == Cause::Fire ? " died in the fire" : d.cause == Cause::Fall ? " fell to their death" : " was crushed";
+                              d.cause == Cause::Illness ? " died of a fever" : d.cause == Cause::Fire ? " died in the fire" : d.cause == Cause::Fall ? " fell to their death" : d.cause == Cause::Age ? " grew old and died by the fire" : " was crushed";
             return who + how;
         }
         case Deed::Robbed: return "strangers robbed our stores";
@@ -140,7 +140,7 @@ void World::tales() {
             if (d.told < 100) ++d.told;
             for (Entity* e : round) {
                 e->heart = now_ + kDayTicks;
-                if (child(*e)) e->grownAt -= std::min(e->grownAt - now_, uint32_t{8 * kTicksPerSecond});   // they learn how the world goes
+                if (child(*e)) e->grownAt -= std::min(e->grownAt - now_, uint32_t{8 * kTicksPerSecond} * (teller->old ? 2 : 1));   // they learn how the world goes, and most from the old
             }
             pl.grief -= std::min(pl.grief, kGriefTicks / (pl.has(Tech::Flute) ? 5 : 10));
             pl.tale = -1;
@@ -151,8 +151,9 @@ void World::tales() {
         if (next < 0) continue;
         const uint16_t hero = pl.deeds[static_cast<size_t>(next)].who;
         const bool last = teller == nullptr;
+        const auto since = [&](const Entity* e) { return e->life >= 0 ? lifeOf(*e).born : 0; };
         Entity* who = nullptr;                                      // the hero, if they are here; or the oldest
-        for (Entity* e : round) if (!child(*e) && !e->sick && (!who || (e->name == hero) > (who->name == hero) || ((e->name == hero) == (who->name == hero) && e->born < who->born))) who = e;
+        for (Entity* e : round) if (!child(*e) && !e->sick && (!who || (e->name == hero) > (who->name == hero) || ((e->name == hero) == (who->name == hero) && since(e) < since(who)))) who = e;
         if (!who || !last) continue;
         pl.teller = who->id;
         pl.tale = next;

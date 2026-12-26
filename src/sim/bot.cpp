@@ -13,7 +13,7 @@ void Bot::think(World& w) {
     std::vector<const Entity*> gatherers, idle, hunters, stores;
     std::array<int, static_cast<size_t>(Type::Count)> have{};
     std::array<int, 3> busy{};
-    int kids = 0, sites = 0, training = 0, builders = 0;
+    int kids = 0, old = 0, sites = 0, training = 0, builders = 0;
     for (const Entity& e : w.entities()) {
         if (e.type == Type::None || e.owner != me_) continue;
         ++have[static_cast<size_t>(e.type)];
@@ -25,6 +25,7 @@ void Bot::think(World& w) {
         if (e.type == Type::Gatherer) {
             if (w.child(e)) { if (e.task == Task::Idle) idle.push_back(&e); ++kids; continue; }
             gatherers.push_back(&e);
+            old += e.old;
             if (e.task == Task::Idle) idle.push_back(&e);
             else if (e.task == Task::Build) ++builders;
             else if (e.task == Task::Attack) ++busy[0];
@@ -46,7 +47,7 @@ void Bot::think(World& w) {
     const int wantGatherers = pl.has(Tech::ToolAge) ? 20 : 15;
     // Once there are hands enough, everything is put aside for the Tool Age.
     const bool saving = !roaming_ && gatherers.size() >= 9 && !pl.has(Tech::ToolAge) && pl.has(Tech::Furs);
-    if (!saving && static_cast<int>(gatherers.size()) + kids + training < wantGatherers && hearth->queue.empty() && pl.eats() >= def(Type::Gatherer).cost.food + pl.pop * (w.winter() ? 25 : 14))
+    if (!saving && static_cast<int>(gatherers.size()) - old + kids + training < wantGatherers && hearth->queue.empty() && pl.eats() >= def(Type::Gatherer).cost.food + pl.pop * (w.winter() ? 25 : 14))
         if (w.canQueue(me_, *hearth, Type::Gatherer, Tech::Count) == Deny::None)
             send({.kind = Command::Train, .units = {hearth->id}, .type = Type::Gatherer});
     // From autumn on people cut wood for the winter first, and half of what it will take is not for building or learning.
@@ -225,9 +226,10 @@ void Bot::think(World& w) {
     }
     int moved = 0;
     for (const Entity* g : idle) {
-        if (g->task != Task::Idle || ++moved > 3) continue;
-        if (w.child(*g)) {
-            if (const Entity* b = plants(18)) send({.kind = Command::Target, .units = {g->id}, .target = b->id});
+        if (g->task != Task::Idle) continue;
+        if (moved >= 3) break;
+        if (w.child(*g)) {                      // in winter there is nothing for them to do, and nobody waits for that
+            if (const Entity* b = plants(18)) ++moved, send({.kind = Command::Target, .units = {g->id}, .target = b->id});
             continue;
         }
         std::array<int, 3> order{0, 1, 2};
@@ -254,7 +256,7 @@ void Bot::think(World& w) {
             }
             if (!t) continue;
             send({.kind = Command::Target, .units = {g->id}, .target = t->id});
-            ++busy[static_cast<size_t>(r)];
+            ++busy[static_cast<size_t>(r)], ++moved;
             break;
         }
     }
@@ -300,8 +302,19 @@ void Bot::think(World& w) {
         if (best < 70) send({.kind = Command::Move, .units = {hunters[0]->id}, .at = edge});
     }
 
+    mingle(w);
     give(w, *hearth);
     if (warlike_) raid(w, *hearth, hunters);
+}
+
+// In autumn, when there is no bad blood, the unmarried go to the fire between the camps. The first tribe is asked who moves: what is fair.
+void Bot::mingle(World& w) {
+    const Meeting& m = w.meeting();
+    if (!mingles || !m.on || m_.stage || w.now() % 40 >= 20) return;
+    if (w.willing(me_) && !w.wentToMeet(me_) && !w.unmarried(me_).empty()) w.apply({.kind = Command::Meet, .player = me_});
+    if (me_ != 1 || !m.asking()) return;
+    const Id mover = w.fairMover();
+    w.apply({.kind = Command::Wed, .player = me_, .units = mover ? std::vector<Id>{mover} : std::vector<Id>{}});
 }
 
 // A gift is returned, sooner or later, and hungry friends are fed.
@@ -380,7 +393,7 @@ void Bot::raid(World& w, const Entity& hearth, const std::vector<const Entity*>&
 
     if (m_.stage == 0) {
         const size_t size = std::min({size_t{2} + m_.raids, size_t{6}, std::max<size_t>(hunters.size(), 3) - 1});
-        if (w.player(me_).friends) return;
+        if (w.player(me_).friends || (w.unmarried(me_).size() >= 6 && w.wentToMeet(3 - me_))) return;       // whoever needs partners for so many keeps the peace with those who come to the fire
         if (!foe || w.day() < 7 || w.winter() || w.night() || age < static_cast<uint32_t>(kDayTicks) * (w.player(me_).regard >= 15 ? 3 : 1) * 3 / 2 || hunters.size() < size + 1) return;
         const Vec2 dir = normalize(hearth.pos - foe->pos);
         for (int out = 20; out < 26; ++out) {

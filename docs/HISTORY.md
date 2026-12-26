@@ -94,7 +94,7 @@ every person has a name, and losing one has to stay a tragedy rather than a stat
   a hood once it knows how to make them.
 - **Clothes covered in beads.** The dead of Sungir in Russia, about 34,000 years old, wore thousands of ivory beads; they lay in rows, as they had been sewn onto clothes long gone.
   [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC11212769) *In the game:* whoever has been given beads wears them in rows across shirt and sleeves.
-- **Old people.** One gatherer in six is grey and wrinkled, to be seen and to tell the stories. How many grew old nobody can count; it changes nothing in the rules.
+- **Old people.** One gatherer in six is grey and wrinkled, to be seen and to tell the stories. How many grew old nobody can count, see [Families](#families-mixed).
 
 **Our invention, all of it:** the staff of the elders with its antler and feathers, wolf heads worn as hoods, and the tongue people answer in. Nobody knows a word of what was spoken
 then, so they say syllables that mean nothing.
@@ -140,8 +140,14 @@ No garment survives. Cut, fringes, borders of ochre, wolf hair round the hood an
   [in plain words](https://www.cam.ac.uk/research/news/prehistoric-humans-are-likely-to-have-formed-mating-networks-to-avoid-inbreeding)). It is a handful of genomes, and the authors say so.
 - **Neanderthals too lived in tens, not hundreds.** In a cave in the Altai a father and his teenage daughter were found among others who were related. Ten to
   twenty people fit their genomes best, and more women than men seem to have come from elsewhere ([Skov and others 2022](https://pmc.ncbi.nlm.nih.gov/articles/PMC9581778)).
-- **In the game** a tribe begins with two families, and nobody pairs with parents, children, brothers, sisters, grandparents or grandchildren. Cousins may, for now: the next step is that
-  partners come from the neighbours. How fast children follow each other is a rule of the game and has nothing to do with life then.
+- **In the game** a tribe begins with two families, and nobody pairs with anybody who shares a grandparent with them. Partners come from the neighbours, at a meeting in spring and in autumn, and
+  a son or a daughter moves over. Who moved in the Ice Age is not known, so in the game it may be either. The meeting itself, its two dates and the rule of one for one are our invention; that people of different groups met is what the genomes of Sunghir suggest. How fast children follow each other is a rule of the game and has nothing to do with life then.
+
+- **Growing old was possible, how common it was is disputed.** Among hunters and gatherers of our own time whoever has grown up often reaches about seventy
+  ([Gurven and Kaplan 2007](https://gurven.anth.ucsb.edu/sites/secure.lsit.ucsb.edu.anth.d7_gurven/files/sitefiles/papers/GurvenKaplan2007pdr.pdf)). Among the bones of the Ice Age, one study of teeth found
+  many more older adults than among Neanderthals, two for every young one ([Caspari and Lee 2004](https://pmc.ncbi.nlm.nih.gov/articles/PMC503716)); another found few people over forty in either
+  ([Trinkaus 2011](https://pmc.ncbi.nlm.nih.gov/articles/PMC3029716)). *In the game:* whoever is spared by beasts, cold and fever grows old. A life of about twenty days, more than three game years, is a rule of the game:
+  shorter lives were tried, and the tribes died out.
 
 ## Stories, music and pictures (mixed)
 

@@ -78,6 +78,7 @@ private:
     std::string supper(const sim::World& w);
     void drawWall(engine::Ui& ui, const sim::World& w);
     void drawKin(engine::Ui& ui, const sim::World& w);
+    void drawTalk(engine::Ui& ui, const sim::World& w);
     void layoutButtons(const sim::World& w);
     void press(const sim::World& w, const Button& b);
     void lay(const sim::World& w, glm::vec2 at);                            // puts down what is being placed
