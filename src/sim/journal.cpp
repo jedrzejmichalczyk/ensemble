@@ -34,7 +34,7 @@ std::optional<Journal> Journal::read(const std::filesystem::path& path) {
     return j;
 }
 
-Journal::Replay Journal::replay(uint32_t until) const {
+Journal::Replay Journal::replay(uint32_t until, const Watch& watch) const {
     Replay out{World::load(start)};
     if (!out.world) return out;
     World& w = *out.world;
@@ -43,6 +43,7 @@ Journal::Replay Journal::replay(uint32_t until) const {
     while (w.now() < end) {
         for (; order < orders.size() && orders[order].tick <= w.now(); ++order) w.apply(orders[order].command);
         w.tick();
+        if (watch) watch(w);
         w.clearEvents();
         while (mark < marks.size() && marks[mark].tick < w.now()) ++mark;
         if (mark < marks.size() && marks[mark].tick == w.now() && marks[mark].sum != w.checksum() && !out.strayed) out.strayed = w.now();

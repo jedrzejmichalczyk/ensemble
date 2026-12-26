@@ -3,6 +3,7 @@
 // Unlike a saved game it only fits the rules it was made with. So it knows them, and whoever plays it back has to ask `mine`.
 #pragma once
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -30,7 +31,8 @@ struct Journal {
         std::optional<World> world;                         // as it was at the end; empty if the start cannot be read
         uint32_t strayed = 0;                               // the first fingerprint that did not match, 0 if all did
     };
-    Replay replay(uint32_t until = UINT32_MAX) const;       // up to this tick, or as far as the record goes
+    using Watch = std::function<void(const World&)>;        // called after every tick, with what has just happened still in events()
+    Replay replay(uint32_t until = UINT32_MAX, const Watch& watch = {}) const;       // up to this tick, or as far as the record goes
 };
 
 }  // namespace sim

@@ -770,12 +770,14 @@ public:
     const Memory& memory() const { return m_; }
     void remember(const Memory& m) { m_ = m; }
     bool mingles = true;                                            // sends the unmarried to the meeting
+    bool fresh = false;                                             // has been away: goes through everything once, also what it otherwise thinks of now and then
 
 private:
     uint8_t me_;
     bool warlike_, generous_;                                       // the generous make the first step
     int roaming_;                                                   // 1: goes north once it is ready for it, 2: after every winter, ready or not
     Memory m_;
+    bool due(const World& w, uint32_t ticks) const { return fresh || w.now() % ticks < 20; }       // time to think of it again?
     void settle(World& w);
     void give(World& w, const Entity& hearth);
     void mingle(World& w);
