@@ -16,7 +16,7 @@ using glm::vec2, glm::vec3, glm::vec4;
 inline const vec4 kBone{0.93f, 0.87f, 0.73f, 1}, kDim{0.66f, 0.59f, 0.48f, 1}, kOchre{0.86f, 0.60f, 0.24f, 1}, kRed{0.86f, 0.27f, 0.16f, 1},
     kMoss{0.55f, 0.68f, 0.30f, 1}, kBlue{0.52f, 0.72f, 0.92f, 1}, kShade{0.04f, 0.03f, 0.02f, 0.85f};
 
-enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life };
+enum class Act : uint8_t { Panel, Button, Person, Message, Minimap, CancelJob, Resume, Quit, Continue, Save, Load, Sound, Scenes, Wheel, Winters, NewValley, Newest, Crossing, Again, Morning, Wall, Kin, Life, ToMeet, Wed, Elders };
 struct Region {
     vec2 pos, size;
     Act act = Act::Panel;
@@ -128,7 +128,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
             };
             need(p.eats(), c.food, "food");
             need(p.wood, c.wood, "wood");
-            need(p.stone, c.stone, "stone");
+            need(p.stone, c.stone, "flint");
             need(p.parts.hide, c.parts.hide, "hides");
             need(p.parts.fur, c.parts.fur, "furs");
             need(p.parts.bone, c.parts.bone, "bones");
@@ -152,11 +152,14 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Untold: return "Everything worth telling is on the wall already.";
         case Deny::Late: return "Too late for this evening.";
         case Deny::Frozen: return "The ground is frozen hard: digging takes four times as long. A fire close by would thaw it.";
-        case Deny::Parents: return "Every mother has a small one in her arms, or there is no couple. In the evening, by the fire, the grown and the lonely find each other.";
+        case Deny::Parents: return "Every mother has a small one in her arms, or no couple is young enough. Close relatives do not marry: partners come from the neighbours, at the meeting in spring and in autumn.";
         case Deny::TooSoon: return "First we have to come through a winter here. Then we know what the next one asks of us.";
         case Deny::TooLate: return "The year is too far gone. We set out in the thaw or in summer, or not at all.";
         case Deny::Helpless: return "Somebody lies there who cannot walk, or a child is ill. We leave nobody behind.";
         case Deny::Unknown: return "We do not know where others live. Send a hunter to look, or wait for a clear morning.";
+        case Deny::Turn: return "They have given us somebody already. Now it is our turn.";
+        case Deny::Few: return "They are so few that they cannot spare anybody.";
+        case Deny::Nobody: return "Everybody here has a partner, or is too young or too old.";
         case Deny::None: break;
     }
     return "";
@@ -227,10 +230,15 @@ inline sim::Vec2 middleOf(const World& w, int player) {
 
 struct Hud::State {
     std::vector<Region> regions;    // what was drawn last, topmost last
+    float shelf = 0;                // how far the list of stores reaches to the right
     vec2 screen{1600, 900};
     float s = 1;                    // UI scale
     float time = 0;
     bool buildMenu = false, digMenu = false, wayMenu = false, pauseMenu = false, toolAge = false, title = false, elders = false, wall = false, kin = false, canContinue = false;
+    enum class Talk : uint8_t { None, Invited, Asked } talk = Talk::None;       // of the meeting, see drawTalk
+    bool invited = false;           // ... and it waits for a quiet moment
+    int meetingOn = 0;              // the day of the last one that was spoken of
+    Id suitor, bride;               // whom they have been asked about
     int chosen = -1;                // whose life is told, a place in Player::lives
     Type placing = Type::None;
     bool drawing = false, held = false;                 // a line or an area, the button still down; it begins at ...
@@ -287,7 +295,7 @@ struct Hud::State {
             if (it->has(p)) return &*it;
         return nullptr;
     }
-    bool modal() const { return title || elders || wall || pauseMenu || help || toolAge || (ending != Ending::None && !endingDismissed); }
+    bool modal() const { return title || elders || talk != Talk::None || wall || pauseMenu || help || toolAge || (ending != Ending::None && !endingDismissed); }
 };
 
 }  // namespace game

@@ -61,7 +61,8 @@ std::string kinOf(const Player& p, int life) {
     const bool hers = her(l->name);
     std::string s;
     const auto add = [&](const std::string& t) { s += (s.empty() ? "" : ", ") + t; };
-    if (l->came) add("came from another fire");
+    if (l->came) add(l->from >= 0 ? "came from the neighbours" : "came from another fire");
+    if (l->away) add("lives with the neighbours");
     if (l->mother >= 0 && l->father >= 0) add(std::string(word(Kin::Child, hers)) + " of " + nameIn(p, l->mother) + " and " + nameIn(p, l->father));
     else if (l->mother >= 0 || l->father >= 0) add(std::string(word(Kin::Child, hers)) + " of " + nameIn(p, std::max(l->mother, l->father)));
     if (const Life* m = at(p, l->mate)) add((m->gone ? hers ? "widow of " : "widower of " : "with ") + std::string(kNames[m->name]));
@@ -95,6 +96,9 @@ std::string told(const Player& p, int life, const Moment& m) {
         case Moment::Painted: return "Painted what happened on the wall";
         case Moment::Gift: return m.times > 1 ? "Carried gifts to the neighbours" : "Carried a gift to the neighbours";
         case Moment::Ran: return m.times > 1 ? "Lost heart and ran, more than once" : "Lost heart and ran";
+        case Moment::Aged: return "Grew old";
+        case Moment::Farewell: return std::string("Sat with ") + (hers ? "her " : "his ") + word(kinship(p, life, m.who), she(p, m.who)) + " " + who + " at the end";
+        case Moment::Left: return std::string("Went to live with ") + kNames[m.who] + " at the neighbours' fire";
         case Moment::North: return "Walked north to " + landName(m.who);
     }
     return "";
@@ -136,7 +140,56 @@ Id World::person(Type t, uint8_t owner, Vec2 at, Sex sex) {
     e.name = static_cast<uint16_t>(std::max(name, 0));
     e.life = static_cast<int>(pl.lives.size());
     pl.lives.push_back({.name = e.name, .day = static_cast<uint16_t>(day())});
+    aged(pl.lives.back(), rng_.range(kDayTicks * 2, kDayTicks * 5));
     return id;
+}
+
+// --- How long a life is --------------------------------------------------------------------------------
+
+int World::evening(int day) { return (day - 1) * kDayTicks - kDayTicks * 3 / 10 + kMealtime + kDayTicks * rng_.range(2, 6) / 100; }
+
+// Nobody dies of old age in the middle of the day: it is in the evening, by the fire.
+void World::aged(Life& l, int age) {
+    l.born = static_cast<int>(now_) - age;
+    l.dies = evening((l.born + rng_.range(kLifetime, kLongLife) + kDayTicks * 3 / 10) / kDayTicks + 1);
+}
+
+bool World::growOld(Entity& e) {
+    if (e.life < 0) return false;
+    const int now = static_cast<int>(now_), born = lifeOf(e).born, dies = lifeOf(e).dies;
+    if (!e.old && now - born >= kOldAt) {
+        e.old = true;
+        emit({.kind = Event::Aged, .player = e.owner, .at = e.pos, .target = e.id});
+    }
+    if (now >= dies && !e.airborne && !e.downed()) {
+        e.harm = Cause::Age;
+        die(e);
+        return true;
+    }
+    if (const int gone = now - (dies - kFading); gone >= 0 && gone < 10) {      // home, to the fire
+        emit({.kind = Event::Fading, .player = e.owner, .at = e.pos, .target = e.id});
+        if (const Entity* camp = campOf(e.owner); camp && !e.downed() && e.task != Task::Attack && reachable(e.pos, *camp, peopleOf(e.owner))) {
+            idle(e);
+            e.lastWork = Type::None;
+            e.task = Task::Move;
+            walkTo(e, seatBy(*camp, e));
+        }
+    }
+    return false;
+}
+
+// Everybody has one place they come from, whichever fire they sit at now. Cousins share a grandparent, an uncle's parents are his niece's grandparents.
+bool World::related(int p, int a, int q, int b) const {
+    std::vector<int> mine, theirs;
+    const auto above = [&](auto& self, int of, int life, int deep, std::vector<int>& out) -> void {
+        for (int moves = 0; moves < 8 && at(player(of), life) && at(player(of), life)->from >= 0; ++moves) life = at(player(of), life)->from, of = 3 - of;
+        const Life* l = at(player(of), life);
+        if (!l) return;
+        out.push_back(life * kPlayers + of);
+        if (deep) self(self, of, l->mother, deep - 1, out), self(self, of, l->father, deep - 1, out);
+    };
+    above(above, p, a, 2, mine), above(above, q, b, 2, theirs);
+    return std::any_of(mine.begin(), mine.end(), [&](int i) { return std::find(theirs.begin(), theirs.end(), i) != theirs.end(); });
 }
 
 // Two families: a couple with the mother or father of one of them, and a couple with a child who is grown.
@@ -151,6 +204,9 @@ void World::family(uint8_t owner, std::span<const Vec2> at, int hunters) {
         e.old = i == 1;
     }
     std::vector<Life>& all = players_[owner].lives;
+    constexpr int age[] = {30, 153, 46, 46, 18, 30};                // tenths of a day: the old one lives to see the spring
+    for (int i = 0; i < 6; ++i) aged(all[static_cast<size_t>(life[i])], kDayTicks / 10 * age[i] + rng_.range(-kDayTicks / 4, kDayTicks / 4));
+    all[static_cast<size_t>(life[1])].dies = evening(day() + 5);
     const auto of = [&](int i) -> Life& { return all[static_cast<size_t>(life[i])]; };
     of(0).mate = life[5], of(5).mate = life[0];
     of(2).mate = life[3], of(3).mate = life[2];
@@ -183,6 +239,7 @@ void World::bear(Entity& baby, int mother) {
     const int father = all[static_cast<size_t>(mother)].mate;
     all[static_cast<size_t>(baby.life)].mother = mother;
     all[static_cast<size_t>(baby.life)].father = father;
+    aged(all[static_cast<size_t>(baby.life)], 0);
     for (const int parent : {mother, father}) remember(baby.owner, parent, {.kind = Moment::Child, .who = baby.life});
 }
 
@@ -200,6 +257,7 @@ void World::remember(const Event& e) {
     const auto lifeOf = [&](Id id) { const Entity* p = find(id); return p ? p->life : -1; };
     switch (e.kind) {
         case Event::Grown: of(e.target, {.kind = Moment::Grew}); break;
+        case Event::Aged: of(e.target, {.kind = Moment::Aged}); break;
         case Event::Trained: of(e.who, {.kind = Moment::Spear}); break;
         case Event::Death: if (isAnimal(e.type)) of(e.who, {.kind = Moment::Kill, .type = e.type}); break;
         case Event::Impaled: of(e.who, {.kind = Moment::Spitted, .type = e.type}); break;
@@ -233,8 +291,10 @@ void World::miss(const Entity& dead) {
     for (uint16_t s : actors_) {
         Entity& e = ents_[s];
         if (e.id == dead.id || !isHuman(e.type) || !akin(e, dead)) continue;
-        e.missing = now_ + kMissing;
-        remember(e.owner, e.life, {.kind = Moment::Lost, .who = dead.life, .cause = dead.harm});
+        const bool there = dead.harm == Cause::Age && distance(e.pos, dead.pos) < 9;       // whoever could say goodbye
+        e.missing = now_ + (there ? kMissing / 3 : kMissing);
+        if (there) remember(e.owner, e.life, {.kind = Moment::Farewell, .who = dead.life});
+        else remember(e.owner, e.life, {.kind = Moment::Lost, .who = dead.life, .cause = dead.harm});
     }
 }
 
@@ -267,7 +327,7 @@ void World::pairUp() {
         int most = -1;
         for (const Entity* a : women)
             for (const Entity* b : men) {
-                if (kinship(player(p), a->life, b->life) != Kin::None) continue;
+                if (kinship(player(p), a->life, b->life) != Kin::None || related(p, a->life, p, b->life)) continue;
                 int warm = 0;                                       // what they have been through together
                 for (const Moment& m : all[static_cast<size_t>(a->life)].story) warm += m.who == b->life ? m.times : 0;
                 for (const Moment& m : all[static_cast<size_t>(b->life)].story) warm += m.who == a->life ? m.times : 0;

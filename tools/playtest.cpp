@@ -785,7 +785,7 @@ int north(int seeds, int from, bool rash) {
         auto& lands = all[static_cast<size_t>(s)];
         int at = -1;
         size_t dead = 0;
-        while (w.player(1).alive && w.day() < 6 * 8) {
+        while (w.player(1).alive && w.day() < 6 * 10) {
             us.think(w);
             if (w.player(2).alive) them.think(w);
             const int is = w.north();

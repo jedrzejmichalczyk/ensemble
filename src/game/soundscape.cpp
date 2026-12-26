@@ -130,6 +130,9 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::TreeCracks: at(w, cam, e.at, S::Creak, 0.8f, 14, 0.2f); break;
             case Event::TreeLands: at(w, cam, e.at, S::Crash, 1.0f, 18, 0.3f); break;
             case Event::Dived: at(w, cam, e.at, S::Splash, 0.7f, 12, 0.08f); break;
+            case Event::Meeting: if (mine) { phrase({0, 2, 4, 5, 99, 4, 5, 7}, 0.34f, 0.5f); beats("X.xxX.xxX.xx", 0.22f, 0.45f, 0.3f); } break;
+            case Event::Fading: if (mine) phrase({4, 2, 1, 0}, 0.5f, 0.4f); break;
+            case Event::Aged: case Event::Parted: break;
             case Event::NoFat: if (mine) phrase({2, 0, -1}, 0.45f, 0.4f); break;
             case Event::North: if (mine) { beats("X...x...X...x", 0.4f, 0.5f, 0.6f); phrase({0, 2, 4, 5, 99, 7}, 0.45f, 0.4f, 1.0f); } break;
             case Event::Endured: if (mine) { phrase({0, 2, 4, 5, 7, 99, 5, 7, 9}, 0.36f, 0.55f); play(S::Cheer, 0.6f, 0, 1, 0.3f, 2.5f); } break;
@@ -216,7 +219,7 @@ void Soundscape::onEvents(const World& w, const Camera& cam) {
             case Event::Freezing: if (mine && rest(RFreeze, 12)) phrase({-1, -3}, 0.6f, 0.4f); break;
             case Event::Denied: if (mine && rest(RDenied, 0.3)) play(S::Mallet0, 0.35f, 0, 0.6f); break;
             case Event::Strangers: if (mine) { play(S::Horn, 0.6f, 0, 0.8f, 0.8f); beats("X...X...X", 0.4f, 0.5f, 1.2f); } break;
-            case Event::Joined: case Event::Paired: if (mine) phrase({0, 2, 4, 2}, 0.3f, 0.45f); break;
+            case Event::Joined: case Event::Paired: case Event::Courting: case Event::Moved: if (mine) phrase({0, 2, 4, 2}, 0.3f, 0.45f); break;
             case Event::Rumour: if (mine) phrase({0, 2, 1, 0}, 0.4f, 0.35f); break;
             case Event::LowFire: if (mine) phrase({2, 0, -1}, 0.4f, 0.45f); break;
             case Event::Robbed: if (mine && rest(RHorn, 14)) { play(S::Horn, 0.8f, 0, 1.1f, 0.5f); beats("XXX.XXX", 0.16f, 0.5f, 0.7f); } break;

@@ -17,6 +17,9 @@ constexpr int kMorning = kDayTicks * 25 / 100;     // cooked meat from the day b
 constexpr int kStoke = kDayTicks * 40 / 100, kBury = kDayTicks * 52 / 100, kUnearth = kMealtime - 40;      // the day of a roasting pit
 constexpr int kMaxPop = 30;      // a tribe, not an army: everyone has a name
 constexpr int kChildTicks = kDayTicks * 3 / 2;     // a childhood lasts a day and a half
+constexpr int kOldAt = kDayTicks * 15;             // too old for children, and slower on their feet
+constexpr int kLifetime = kDayTicks * 19, kLongLife = kDayTicks * 23;     // ... and nobody gets older than that
+constexpr int kFading = kDayTicks;                 // the last day, and everybody knows it
 constexpr int kDownedTicks = 45 * kTicksPerSecond;   // how long a fallen person can still be saved; halved with every further fall
 constexpr int kTendTicks = 5 * kTicksPerSecond;
 constexpr int kGriefTicks = 120 * kTicksPerSecond;

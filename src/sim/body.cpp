@@ -112,6 +112,7 @@ void World::tickHuman(Entity& e) {
         case Task::Paint: paint(e); break;
         case Task::Beads: stringBeads(e); break;
         case Task::Visit: visit(e); break;
+        case Task::Meet: attend(e); break;
         case Task::Bury: bury(e); break;
         case Task::Mourn: standBy(e); break;
         case Task::Menace: case Task::Down: break;
@@ -212,6 +213,7 @@ void World::sicken(Entity& e) {
 
 void World::feel(Entity& e) {
     if (e.grownAt && now_ == e.grownAt) emit({.kind = Event::Grown, .player = e.owner, .at = e.pos, .target = e.id});
+    if ((now_ + e.id.v) % 10 == 0 && growOld(e)) return;
     if (e.task == Task::Down) { lieDown(e); return; }
     if (child(e) && e.seed % 3 == 0 && now_ + kFeverAt == e.grownAt) {
         e.hp = std::min(e.hp, def(e.type).hp / 2);
@@ -224,7 +226,7 @@ void World::feel(Entity& e) {
     bool fire = false, low = true, roof = false, cosy = false, cave = false;
     for (uint16_t slot : actors_) {
         const Entity& b = ents_[slot];
-        if (b.owner != e.owner) continue;
+        if (b.owner != e.owner && (b.owner || b.type != Type::Campfire)) continue;      // the fire of the meeting is everybody's
         if (b.type == Type::Hearth || b.type == Type::Campfire) { if (b.lit() && distance(b.pos, e.pos) < (b.burnt ? 3 : 5)) fire = true, low &= b.burnt; }
         else if (b.type == Type::Cave) { if (gap(e.pos, b) < 1.4_fx) { roof = cave = true; cosy |= warmRoof(b); } }
         else if (isRoof(b.type)) { if (b.built() && gap(e.pos, b) < 1.2_fx) { roof = true; cave |= b.type != Type::Hut; cosy |= warmRoof(b); } }
@@ -407,7 +409,7 @@ void World::die(Entity& e) {
         const int all = std::max(2, pl.bearers + 1);
         for (int* have : {&pl.food, &pl.berries, &pl.roots, &pl.nuts, &pl.dried, &pl.parts.fat, &pl.raw, &pl.wood, &pl.stone}) *have -= *have / all;
     }
-    pl.grief = std::min(pl.grief + kGriefTicks, kGriefTicks * 3);
+    pl.grief = std::min(pl.grief + (e.harm == Cause::Age ? kGriefTicks / 3 : kGriefTicks), kGriefTicks * 3);      // a full life is easier to let go
     emit({.kind = Event::Death, .player = owner, .at = at, .target = e.id, .type = e.type, .value = name, .cause = e.harm});
     remove(e);
     const Id cairn = spawn(Type::Grave, owner, at);  // takes over the slot just freed, so nothing moves

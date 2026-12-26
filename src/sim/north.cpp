@@ -50,6 +50,8 @@ World World::further() {
     Player& to = next.players_[1];
     to = pl;
     to.leaving = Type::Count;
+    to.took = 0;
+    for (Life& l : to.lives) l.from = -1;                           // those who went to the neighbours stay behind with them
     to.regard = to.owes = to.giftOn = to.called = to.unburied = 0;  // other people live there, or nobody
     to.friends = to.met = false;
     to.teller = {};
@@ -75,6 +77,30 @@ World World::further() {
     next.updateSight();
     next.emit({.kind = Event::North, .player = 1, .at = center(next.map_.start[1]), .value = next.north()});
     return next;
+}
+
+// Whoever lives in the cold knows how: two more families, warm roofs, the skills of the north, and in autumn the winter's wood is cut.
+void World::natives(Entity& hearth) {
+    const uint8_t p = hearth.owner;
+    const Vec2 c = hearth.pos;
+    const auto level = [&](Tile t) { return walkable(t) && walkable({t.x + 1, t.y}) && walkable({t.x, t.y + 1}) && walkable({t.x + 1, t.y + 1}) && map_.height(t) > 0.12_fx; };
+    for (const int side : {-1, 1})
+        for (int r = 5; r < 12; ++r)
+            if (const Tile at = tileOf(c + Vec2{side * r, r / 2 - 3}); level(at)) {
+                Entity& hut = *get(spawn(Type::Hut, p, Vec2{at.x + 1, at.y + 1}));
+                hut.progress = def(Type::Hut).makeTicks;
+                break;
+            }
+    const Vec2 six[] = {c + Vec2{-3, 1}, c + Vec2{-3, 3}, c + Vec2{0, 4}, c + Vec2{1, 4}, c + Vec2{3, 2}, c + Vec2{2, 4}};
+    Player& pl = players_[p];
+    const size_t before = pl.lives.size();
+    family(p, six, 2);
+    for (size_t i = before; i < pl.lives.size(); ++i)               // the young couple of these is none: both still look for somebody
+        if (Life& l = pl.lives[i]; l.mate >= 0 && kDayTicks * 4 > static_cast<int64_t>(now_) - l.born) l.mate = -1;
+    for (const Tech t : {Tech::HaftedAxe, Tech::Furs, Tech::Lamps, Tech::FurCoats}) pl.tech[static_cast<size_t>(t)] = true;
+    pl.wood += season() == Season::Autumn || winter() ? burns(p) * winterDays() : 60;
+    pl.dried += 12 * kMeal * 2;
+    pl.parts.add({.hide = 10, .fur = 8, .bone = 10, .fat = 60});
 }
 
 // They come up from the south: the lower left edge of the land, as near to it as one can walk from the good places.
