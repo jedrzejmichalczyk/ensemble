@@ -350,13 +350,21 @@ void Bot::give(World& w, const Entity& hearth) {
 void Bot::settle(World& w) {
     Command all{.kind = Command::Move, .player = me_, .at = center(w.map().start[me_]) + Vec2{0, 2}};
     bool there = false, busy = false;
+    const Entity* begun = nullptr;
     for (const Entity& e : w.entities()) {
+        if (e.type == Type::Hearth && e.owner == me_ && !e.built()) begun = &e;
         if (e.type == Type::None || e.owner != me_ || !isHuman(e.type)) continue;
         busy |= e.task == Task::Build;
         there |= distance(e.pos, all.at) < 5 && !w.child(e);
         if (e.task == Task::Idle && !e.downed()) all.units.push_back(e.id);
     }
     if (busy || all.units.empty()) return;
+    // A beast has called them away from it: back to the hearth they have paid for. There is no wood for another.
+    if (begun && w.reachable(w.find(all.units[0])->pos, *begun, peopleOf(me_))) {
+        all.kind = Command::Target, all.target = begun->id;
+        w.apply(all);
+        return;
+    }
     if (there) {
         for (int r = 0; r < 12; ++r)
             for (int k = 0; k < 8 * std::max(r, 1); ++k) {

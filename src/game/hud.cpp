@@ -3,6 +3,7 @@
 #include <cmath>
 #include <span>
 #include "game/hud_state.h"
+#include "game/words.h"
 
 namespace game {
 namespace {
@@ -105,6 +106,7 @@ void Hud::onTick(const World& w) {
         }
         if (e.kind == Event::Pitfall && e.player != me_)
             if (const Entity* t = w.find(e.target); t && t->owner == me_) { alarm(e); say(w, nameOf(w, e.target) + " has fallen into a pit of the other tribe!", kRed, &e.at); }
+        if (e.kind == Event::Death && e.type == Type::Hearth && e.player && e.player != me_ && w.visible(me_, tileOf(e.at))) say(w, "The hearth of the neighbours has fallen. As long as they live they can build another.", kOchre, &e.at);
         if (e.player != me_) continue;
         const std::string name = nameOf(w, e.target);
         const auto lifeOf = [&](Id id) { const Entity* p = w.find(id); return p ? p->life : -1; };
@@ -116,7 +118,7 @@ void Hud::onTick(const World& w) {
             case Event::Fading: say(w, name + " is very old and tired. They will not see another evening after the next. Let them sit by the fire, with their own people near.", kBone, &e.at, true); break;
             case Event::Moved: say(w, name + " has gone to live with " + nameOf(w, e.who) + " at the neighbours' fire. That is not forgotten there.", kOchre, &e.at, true); break;
             case Event::Parted:
-                if (e.value == 0) say(w, "The meeting is over. Nobody has found anybody this time.", kDim, &e.at);
+                if (e.value == 0) { const std::string why = whyNobody(w, me_); say(w, "The meeting is over, and nobody has found anybody." + (why.empty() ? "" : " " + why), kDim, &e.at); }
                 else if (e.value > 0) say(w, "The meeting is over. The fire between the camps burns down.", kDim, &e.at);
                 break;
             case Event::Trained: say(w, nameOf(w, e.who) + " has taken up the spear", kOchre, &e.at); break;
@@ -664,7 +666,8 @@ void Hud::lay(const World& w, vec2 at) {
     if (!pl.canPay(cost)) say(w, reason(Deny::Cost, pl, cost), kRed);
     else if (isDrawn(type) ? w.plan(me_, type, exact(from), exact(at)).empty() : !w.canPlace(me_, type, World::cornerFor(type, exact(at)))) {
         say(w, type == Type::Level ? "It is level enough there, or it is rock." : reason(type == Type::Snare && !w.haresCome(center(World::cornerFor(type, exact(at)))) ? Deny::Scared : Deny::Place, pl, cost), kRed);
-    } else if (st.carried.v) {
+    } else if (!isDrawn(type) && w.shutsIn(me_, type, World::cornerFor(type, exact(at)))) say(w, reason(Deny::Shut, pl, cost), kRed);
+    else if (st.carried.v) {
         order(Command::Shift, std::move(builders), at, st.carried);
         st.placing = Type::None;
     } else if (!builders.empty()) {
@@ -685,7 +688,7 @@ Ghost Hud::ghost(const World& w, vec2 at) const {
     Ghost g;
     g.type = st.placing;
     g.corner = World::cornerFor(st.placing, exact(at));
-    g.allowed = w.canPlace(me_, st.placing, g.corner) && pl.canPay(one);
+    g.allowed = w.canPlace(me_, st.placing, g.corner) && pl.canPay(one) && !w.shutsIn(me_, st.placing, g.corner);
     if (!isDrawn(st.placing) && st.placing != Type::Gate) return g;
     const sim::Vec2 from = exact(st.drawing ? st.drawnFrom : at), to = exact(at);
     g.tiles = World::layout(st.placing, from, to);
@@ -1090,7 +1093,8 @@ void Hud::update(const World& w, const Scene& scene, Camera& cam, float dt) {
     view_.overHole = !w.map().holes.empty() && !st.at(mouse_) && !st.modal() && holeAt(w, groundAt(w, scene, cam, mouse_));
     const Entity* only = view_.selected.size() == 1 ? w.find(view_.selected[0]) : nullptr;
     const bool way = st.wayMenu && only && only->type == Type::Hearth && only->owner == me_;       // the only list that belongs to a fire and not to people
-    if (myPeople(w).empty()) {
+    const bool carrying = st.placing != Type::None && st.carried.v && only && only->id == st.carried;      // a fire is moved by whoever is near, nobody has to be chosen for it
+    if (myPeople(w).empty() && !carrying) {
         attackMove_ = false;
         st.putAway();
     }
@@ -1200,7 +1204,7 @@ void Hud::layoutButtons(const World& w) {
             b.state = w.canGo(me_);
             b.cost = w.firstFire(me_);
         };
-        const std::string all = " Everybody comes along, and everything we have learned. The camp stays behind.";
+        const std::string all = " Everybody comes along, and everything we have learned. The camp stays behind, with the graves and the children not yet born.";
         go(0, engine::GlFood, "Go, food first", ("Full packs, mostly food. There will be little to burn on the first evenings." + all).c_str(), SDLK_Q, Type::BerryBush);
         go(1, engine::GlWood, "Go, wood first", ("Full packs, mostly firewood. It is worth more with every step north, but it does not fill a stomach." + all).c_str(), SDLK_W, Type::Tree);
         add(11, engine::GlCancel, "Stay", "This is a good place.", SDLK_ESCAPE).opens = Button::Opens::Back;

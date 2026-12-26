@@ -43,8 +43,9 @@ const char* kHelp = R"(Ensemble playtest
 )";
 
 const char* kOrders = R"(Orders. WHO is a name, #id, several of them with commas, or: all, idle, gatherers, hunters, kids, grown.
+  A new order to somebody replaces what they were doing; they do not queue up.
   (hunters can also: gather WHO meat, gather WHO wood at half speed, and they carry home what they hunt)
-  gather WHO KIND        berries, roots, nuts, snares, wood, flint, fish, meat (nearest you know of), or #id
+  gather WHO KIND [x,y]  berries, roots, nuts, snares, wood, flint, fish, meat (nearest to the hearth that you know of, or to x,y), or #id
   build WHO KIND [x,y]   hut, rack, stockpile, campfire, lodge, hearth, frame, workshop, smokehouse,
                          bonehouse, pole, snare; without x,y: a free spot near the hearth. Snares (8 wood, at most 8) want
                          to be 6+ tiles from buildings and 4+ from each other; "gather WHO snares" goes round them all
@@ -59,7 +60,8 @@ const char* kOrders = R"(Orders. WHO is a name, #id, several of them with commas
   help WHO #id           build, mend, or tend a fallen friend (also: help WHO NAME)
   burn WHO x,y           set dry grass alight: the wind drives it, beasts run from it, snow, water and worn ground stop it
   push WHO [#id]         heave a boulder off its brink: it goes the steepest way and crushes what it meets
-  hunt WHO KIND|#id      deer, wolf, lion, bear, mammoth (nearest in sight)
+  hunt WHO KIND|#id      deer, wolf, lion, bear, mammoth (in sight, nearest to the first of WHO)
+  move campfire x,y      the nearest of your campfires (or move #id x,y) is to burn over there. Costs nothing; the old one burns until the new one does
   move WHO x,y           march WHO x,y = attack-move
                          hunters who march into the rival camp fight, then fill their arms from its
                          stores (up to 120 each; march on a rack for food, a stockpile for wood and
@@ -73,12 +75,12 @@ const char* kOrders = R"(Orders. WHO is a name, #id, several of them with commas
   beads                  somebody strings a strand of beads in the workshop (4 bones, 40 s, faster in winter)
   lay beads|spear        puts something into the grave of the next of your dead before it is closed: less grief, braver mourners
   give beads|furs|food   somebody carries a gift to the rivals (1 strand, 6 furs or 60 food). Friends do not raid and help in hunger; it fades by 3 of 100 a day
-  call                   everybody to the fire this evening, to eat and hear stories (in autumn and winter they come anyway)
+  call                   everybody to the fire this evening, to eat and hear stories (in autumn and winter they come anyway); again: take it back
   paint                  somebody paints the greatest deed not painted yet, in your cave or on the spirit pole (5 fat)
-  hunter                 teach a gatherer the spear at the lodge
+  hunter                 teach a gatherer the spear at the lodge: whoever is nearest goes. Any other order calls them away from it
   learn TECH             axe, baskets, hooks, furs, atlatl, toolage, coats, boots, shields, picks, harpoons, flute, figures, grindstone, boiling, palisades
   north food|wood        leave for the next land, colder and barer: after a winter lived through here, in the thaw or in summer.
-                         All come along with what they can carry. Then: build all hearth x,y
+                         All come along with what they can carry. Then: build all hearth x,y. "north" alone says what fits and what it costs
   lamps                  whether the stone lamps may burn the fat, or it is kept for eating; again: the other way round
   pack food|wood|light   in a crossing: break camp and march. Stores are on people's backs then: loads slow and tire them, and
                          only a campfire or a new hearth can be built. Everybody must reach the good land

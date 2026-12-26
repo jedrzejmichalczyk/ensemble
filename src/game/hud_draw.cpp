@@ -168,9 +168,9 @@ void Hud::draw(Ui& ui, const World& w, const Camera& cam) {
     drawTribe(ui, w);
     drawSelection(ui, w);
     drawMinimap(ui, w, cam);
+    if (st.wayMenu) drawWay(ui, w);                                 // what the buttons say comes on top of it
     drawCommands(ui, w);
-    if (st.wayMenu) drawWay(ui, w);
-    else drawMessages(ui, w);
+    if (!st.wayMenu) drawMessages(ui, w);
     if (st.keys && !st.modal()) {  // the ring that points
         const vec2 mid = cam.screen * 0.5f;
         const vec4 color = attackMove_ ? kRed : view_.hovered ? kOchre : kBone;
@@ -666,17 +666,20 @@ void Hud::drawCommands(Ui& ui, const World& w) {
     const Tech first = hover->place != Type::None ? w.needs(hover->place) : hover->command.kind == Command::Research ? def(hover->command.tech).needs : Tech::Count;
     const std::string why = hover->state == Deny::Know && first != Tech::Count ? std::string("First learn: ") + def(first).name : hover->progress >= 0 ? "Already being worked out" : hover->state == Deny::Cost ? "" : reason(hover->state, pl, hover->cost);
     // Wrap once off screen to learn the height, then paint the panel and the text on it.
-    int lines = 1;
-    float used = 0;
-    for (size_t i = 0; i < hover->body.size();) {
-        size_t end = hover->body.find(' ', i);
-        if (end == std::string::npos) end = hover->body.size();
-        const float word = ui.textWidth(hover->body.substr(i, end - i + 1), px);
-        if (used + word > width - 28 * s && used > 0) { ++lines; used = 0; }
-        used += word;
-        i = end + 1;
-    }
-    const float height = (60 + (costs ? 32 : 0) + (why.empty() ? 0 : 26)) * s + static_cast<float>(lines) * px * 1.1f;
+    const auto linesOf = [&](const std::string& text) {
+        int lines = 1;
+        float used = 0;
+        for (size_t i = 0; i < text.size();) {
+            size_t end = text.find(' ', i);
+            if (end == std::string::npos) end = text.size();
+            const float word = ui.textWidth(text.substr(i, end - i + 1), px);
+            if (used + word > width - 28 * s && used > 0) { ++lines; used = 0; }
+            used += word;
+            i = end + 1;
+        }
+        return static_cast<float>(lines) * px * 1.1f;
+    };
+    const float height = (60 + (costs ? 32 : 0) + (why.empty() ? 0 : 4)) * s + linesOf(hover->body) + (why.empty() ? 0 : linesOf(why));
     const vec2 at(std::min(st.screen.x - width - 8 * s, hover->pos.x), st.screen.y - 258 * s - height);
     ui.slab(at, {width, height});
     write(ui, hover->title, at + vec2(14, 34) * s, 28 * s, kBone, Font::Title);
@@ -700,7 +703,7 @@ void Hud::drawCommands(Ui& ui, const World& w) {
         if (isLine(hover->place)) write(ui, "for every step", {x, y + 8 * s}, px, kDim);
         y += 34 * s;
     }
-    if (!why.empty()) write(ui, why, {at.x + 14 * s, y}, px, kRed);
+    if (!why.empty()) paragraph(ui, why, {at.x + 14 * s, y}, width - 28 * s, px, kRed);
 }
 
 void Hud::drawMinimap(Ui& ui, const World& w, const Camera& cam) {
@@ -768,6 +771,7 @@ void Hud::drawWay(Ui& ui, const World& w) {
     const int left = 3 - w.day() % 6;                               // days until the winter, once we are there
     const std::string time = left > 1 ? "If we go now, we have " + std::string(left == 3 ? "three days" : "two days") + " for roofs and wood before the winter." : "If we go now, winter comes the day after we arrive. Better go in spring.";
     const std::string age = old * 3 <= all ? "" : " " + std::to_string(old) + " of our " + std::to_string(all) + " are old: who will hunt next year?";
+    paragraph(ui, whatFits(w, me_), {at.x + 94 * s, at.y + size.y - 80 * s}, 680 * s, 20 * s, kBone);
     write(ui, time + age, {at.x + 94 * s, at.y + size.y - 24 * s}, 22 * s, left > 1 && age.empty() ? kMoss : kOchre);
 }
 

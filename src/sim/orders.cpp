@@ -139,6 +139,8 @@ void World::apply(const Command& given) {
             else if (t) {
                 // Behind trees or water: they do what they can, and may find another one close by. But somebody has to say why they come back with nothing.
                 if (isResource(t->type) && t->type != Type::Tree && std::any_of(people.begin(), people.end(), [&](const Entity* e) { return e->type == Type::Gatherer && !reachable(e->pos, *t, peopleOf(c.player)); })) deny(Deny::Stuck);
+                const bool any = std::any_of(people.begin(), people.end(), [&](const Entity* e) { return e->id != c.target && !beyond(*e, *t); });
+                if (!people.empty() && !any) deny(Deny::Child);     // or nobody learns why nothing happens
                 for (Entity* e : people)
                     if (e->id != c.target) assign(*e, *t);
             }
@@ -171,6 +173,7 @@ void World::apply(const Command& given) {
             if (!drawn && !canPlace(c.player, c.type, corner)) { deny(c.type == Type::Snare && !haresCome(center(corner)) ? Deny::Scared : Deny::Place); break; }
             if (c.type == Type::Snare && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::Snare && ents_[s].owner == c.player && haresCome(ents_[s].pos); }) >= kSnares) { deny(Deny::Enough); break; }
             if (c.type == Type::TrapPit && std::count_if(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].type == Type::TrapPit && ents_[s].owner == c.player; }) >= kTrapPits) { deny(Deny::Enough); break; }
+            if (!drawn && shutsIn(c.player, c.type, corner)) { deny(Deny::Shut); break; }
             const Fixed level = levelOf(drawn ? layout(c.type, c.at, c.to) : under(c.type, corner));
             const Fixed half = Fixed::ratio(def(c.type).footprint, 2);
             std::vector<Id> ids;
@@ -212,6 +215,7 @@ void World::apply(const Command& given) {
             const Tile corner = cornerFor(Type::Campfire, c.at);
             const auto can = [&](const Entity& e) { return e.owner == c.player && isHuman(e.type) && !e.downed() && !child(e) && !e.scared(now_) && (e.type == Type::Gatherer || pl.marching); };
             if (!canPlace(c.player, Type::Campfire, corner)) { deny(Deny::Place); break; }
+            if (shutsIn(c.player, Type::Campfire, corner)) { deny(Deny::Shut); break; }
             const Vec2 there = center(corner);
             const Entity* who = nullptr;
             bool any = false;
@@ -412,6 +416,10 @@ void World::idle(Entity& e) {
     e.aggressive = false;
 }
 
+bool World::beyond(const Entity& e, const Entity& t) const {
+    return child(e) && (isAnimal(t.type) || (isResource(t.type) && !isPlant(t.type)) || (isBuilding(t.type) && !t.built()) || t.type == Type::Boulder);
+}
+
 void World::assign(Entity& e, const Entity& t) {
     const bool gatherer = e.type == Type::Gatherer;
     if (isHuman(t.type) && t.owner == e.owner && !child(e) && (t.downed() || (child(t) && t.sick))) {
@@ -421,7 +429,7 @@ void World::assign(Entity& e, const Entity& t) {
         return;
     }
     // Children gather plants and look after the snares; everything else is kept away from them.
-    if (child(e) && (isAnimal(t.type) || (isResource(t.type) && !isPlant(t.type)) || (isBuilding(t.type) && !t.built()))) return;
+    if (beyond(e, t)) return;
     idle(e);
     e.target = t.id;
     if (t.type == Type::Seal) {                                     // not to walk up to it: to wait where it breathes
@@ -433,7 +441,6 @@ void World::assign(Entity& e, const Entity& t) {
     }
     if (t.type == Type::Cave && !t.owner) { e.task = Task::Build; return; }  // to move in
     if (t.type == Type::Boulder) {
-        if (child(e)) return;
         Entity& b = *get(t.id);
         const bool begun = std::any_of(actors_.begin(), actors_.end(), [&](uint16_t s) { return ents_[s].task == Task::Push && ents_[s].target == b.id && ents_[s].id != e.id; });
         if (!begun) {

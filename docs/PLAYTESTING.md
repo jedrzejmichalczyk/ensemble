@@ -59,7 +59,7 @@ What stayed with both, without having been asked for it, was Horn's last evening
 ### What the next three said
 
 The same month, valley 11, on the same game. The *impatient* looked up seldom, the *keeper* played for the people, the *sceptic* looked for holes. All three had eleven people alive at the end. Two lost only old Tavi, to age; the sceptic lost nobody.
-How clear the game was: 3, 4 and 4 of 10. Whether they would play again: 7, 8 and 7. Nothing has been changed since; this is what there is to decide from.
+How clear the game was: 3, 4 and 4 of 5. Whether they would play again: 7, 8 and 7 of 10. What has been mended since stands [further down](#mended-after-these-five).
 
 **One thing all five players ran into: the winter nights.** An order keeps people up for 45 seconds. Whoever gives it again and again has a second working day, and has to click all night for it. The sceptic called it the trick that carried the whole game. So it became a strategy
 and was played in 24 valleys, seven days, against the same player who lets them sleep (all differences beyond chance unless it says otherwise):
@@ -84,7 +84,7 @@ Faults that were looked up and are real. They can be mended without touching the
 - Told to do what a child cannot do, a child does nothing, and nobody says so.
 - The text version does not say who goes to learn hunting or carries a gift (once it was the oldest, 69 steps through the snow), when a beast in sight has died, or that the first hearth in the north costs only what one has. It says the neighbours are known on day 4; it is day 3.
 - When the hearth of the neighbours falls, nobody says a word. They live on without it, so the game is not won, but it looks like a fault.
-- The handbook: a bear in its cave has to be killed also when it sleeps; fewer than ten people do have to give somebody if it is their turn; after a raid some do come to the meeting, if they have nobody at home.
+- The handbook: a bear in its cave has to be killed also when it sleeps; fewer than ten people are spared only if they are also the smaller tribe; after a raid some do come to the meeting, if they have many young people without a partner.
 
 Questions of rules, besides those above:
 
@@ -98,12 +98,12 @@ Where the players were wrong: loaded thieves *are* slower, by 15 in 100. The los
 
 ### The first who played on
 
-Valley 23, twelve days, on the same game: a *planner* with the handbook and a *newcomer* without. Nobody had played beyond day 7 before. The planner ended with 30 people in the valley, the newcomer with 22 in the last trees, 66 degrees north. Each lost only old Esk. Clear: 3 of 5 from the newcomer;
-again: 7 of 10. Both had been started by an agent whose notes mention the marriage meeting, so what they say about discovering it counts for less.
+Valley 23, twelve days, on the same game: a *planner* with the handbook and a *newcomer* without. Nobody had played beyond day 7 before. The planner ended with 30 people in the valley, the newcomer with 22 in the last trees, 66 degrees north. Each lost only old Esk. Clear: 4 and 3 of 5;
+again: 7 of 10 from both. Both had been started by an agent whose notes mention the marriage meeting, so what they say about discovering it counts for less.
 
 **The second year is easier than the first.** The newcomer "never felt in danger" in the new land, the planner had more than enough from noon of day 10 on: 2071 wood where the first winter had begun with 549. More hands, coats and what is known all add up, and nothing grows against them.
 
-**People can be shut in.** The newcomer's knapping floor and tanning frame closed the last way out between hut, lodge, rack and hearth. Four people were locked in on the evening of day 10, seven from noon of day 11 on, until the tribe went north. Nothing checks for it, and nothing that stands can be taken down.
+**People can be shut in.** The newcomer's lodge closed the last way out for two people on the morning of day 10, and nobody noticed. After the knapping floor there were four in the afternoon, and seven a day later, until the tribe went north. Nothing checked for it, and nothing that stands can be taken down.
 Where the computer builds it does not happen (24 valleys, nine days, both camps), because it leaves gaps.
 
 **Meetings come to nothing, and nobody says why.** Three of the seven in these two games. Played by the computer on both sides, 24 valleys, twelve days:
@@ -112,13 +112,32 @@ Where the computer builds it does not happen (24 valleys, nine days, both camps)
 |---|---|---|---|---|---|
 | meetings where nobody found anybody | 4 | 4 | 16 | 2 | 26 of 96 |
 
-In 11 of the 26 only daughters or only sons had come from both sides, in 7 one tribe had nobody to send, 8 had other reasons (kin, or refused before). Two small tribes are too few to find somebody every time, which is what larger gatherings were for. And the place is chosen anew each time: in 8 of 24 valleys it
-moves by more than ten tiles, once by 56. The autumn meeting, the ripe nuts and the herds all fall on the last morning before winter; four of five players who thought about it named that the hardest choice of the game, and two of them the best.
+In 11 of the 26 only daughters or only sons had come from both sides, in 7 one tribe had nobody to send. In the other 8 there were two who would have suited, but they never sat at the fire together: a beast had scared one of them off, or they had got stuck on the way (see below). Two small tribes are too few to find somebody every time, which is what larger gatherings were for. And the place is chosen anew each time: in 8 of 24 valleys it
+moves by more than ten tiles, once by 56. The autumn meeting, the ripe nuts and the herds all fall on the last morning before winter; four players name that among their hardest choices, and the sceptic called it the best in the game.
 
 **Going north is still decided blind.** Both newcomers and the impatient say so. 627 food became 310, 106 flint became 10. The price list says a hearth costs 300 wood and 100 flint, the first one there takes 60 wood; the newcomer stayed three hours to gather flint for it. And one arrives at 7:12 whenever
 one leaves, so leaving just after midnight costs a day.
 
 **Campfires that cannot be put out** cost the planner some 1,200 wood in the first winter. That is the third player who wanted to and could not.
+
+### Mended after these five
+
+Two faults that no player had named were found while looking up what they did say:
+
+- **People leaned against each other for ever.** Whoever works could not be moved, and pushed everybody else back. Two or three at work around a bush were a wall, and who came between them stood there until they gave up. In 24 valleys and six days somebody stood still for two seconds and more 1,386 times on the way to
+  work or home, and 120 times the way home was given up; now it is 254 and 26. It turned up because a guest never arrived at a meeting. Nobody lives better or worse for it that could be measured (24 valleys, nine days). Of the 96 meetings 24 instead of 26 come to nothing, 19 of them because too few had come.
+- **A tribe that the computer led north could freeze beside two hearths.** When a wolf called everybody away from the first one, it paid for a second, until there was no wood for either. Found because it became 2 of 12 when the walking changed; now it goes back to what it has begun, 0 of 36.
+
+And what they had named:
+
+- A building that would close the last way out for people or for a house is refused, on the screen it is drawn in red. Of the 64 building orders in four recorded games it would have refused two, both of the newcomer and both rightly.
+- A campfire can be moved. It costs nothing but the way, and the old one burns until the new one does. It still cannot be put out.
+- When a meeting ends with nobody, everybody reads why. When somebody sees the neighbours' hearth fall, it is told. Children who are told to do what they may not do say so. At thirty people nobody is told to build another hut any more.
+- Before going north, screen and text say how much can be carried, how much there is, when one arrives and what the first hearth takes. On the screen the page about the north also covered the reason why one cannot leave yet.
+- The text version tells a call from taking it back, which answers to a marriage are open and why, who goes to learn the spear or carries a gift, when a beast is dead, and which shoals nobody can get to. The nearest deer is now the nearest to the hunters, wood can be fetched from a place one names, and what it builds without being told where leaves a way round.
+- The handbook, in the three places where it was wrong.
+
+Not touched, because these are questions of rules: work at night in winter, putting fires out and taking buildings down, what a new order does to a load, how easy the second year is, and the meeting itself.
 
 ## What the crossing should be like
 

@@ -194,7 +194,8 @@ live must reach it. Most groups do not.
   quicker, in winter as well.
 - **Cold kills.** A person far from any fire in deep winter has about a minute and a half. A hut is only warm with a
   fire burning not far off. A campfire where you work is quickly built, but as long as it stands it eats nearly half as much
-  wood as the hearth. In winter that is a lot.
+  wood as the hearth. In winter that is a lot. It does not have to stay where it is: select it, press `C` and choose another place. Whoever is
+  nearest lays the fire there, it costs no wood, and the old one burns until the new one does.
 - **Stay in the light.** Wolves, cave lions and bears avoid fires. One hunter is no match for a lion; go in threes.
 - **Go to the fallen.** Someone at zero health has collapsed, not died. Reach them within 45 seconds. A person who
   falls again before they are healed has only half as long, so let them rest by a fire or in a hut.
@@ -210,8 +211,8 @@ live must reach it. Most groups do not.
 - **Where nothing grows, bones build.** From 72 degrees on, what you build takes half the wood and some bones. By the sea the waves bring driftwood.
 - **Wait for seals.** They lie on the beach in summer, and in winter they breathe where the ice is open. Right click a seal or a hole in the ice, and whoever you send sits
   down and does not stir. A seal that sees anybody move is gone. Each gives 45 pieces of fat. Barbed harpoons (learned at the knapping floor) hold one that tries to get away.
-- **Caves are found, not built.** Most have a bear or lions in them. Drive them out, or go in winter while the bear sleeps,
-  then right click the cave with a gatherer to move in. They open at the foot of the cliffs. It sleeps six, keeps food fresh twice as long and, with a campfire at its mouth,
+- **Caves are found, not built.** Most have a bear or lions in them. Kill them or drive them out; a bear that sleeps in winter has to be killed as well,
+  but the first spears hit it three times as hard. Then right click the cave with a gatherer to move in. They open at the foot of the cliffs. It sleeps six, keeps food fresh twice as long and, with a campfire at its mouth,
   is the warmest place in the valley.
 - **Children catch fevers.** One in three does. By the fire with a grown-up at their side they get well; alone they go
   down. Mother or father go by themselves if they are near. If not, right click the child with an adult.
@@ -238,8 +239,10 @@ live must reach it. Most groups do not.
   nineteen to twenty-three days they die, in the evening. You hear of it a day before: call everybody to the fire that evening (`J`). Whoever sat with them gets over it three times as fast.
 - **The meeting.** Close relatives do not marry, cousins included, so your young people need somebody from another fire. In spring and in autumn both tribes sit at one between the camps, from morning until
   the afternoon. You are asked whether yours may go. When two have found each other you say where they will live: with you, over there, or not at all. One for one: whoever has taken somebody gives
-  somebody next, friends count less closely, and fewer than ten people do not have to spare anybody. As long as one of theirs lives with you, or one of yours with them, nobody comes to steal. After a raid nobody comes to the fire
-  either, until the anger has cooled. A tribe that stays alone has nobody left who can have children after three years.
+  somebody next, friends count less closely, and a tribe of fewer than ten does not have to spare anybody if it is also the smaller of the two. As long as one of theirs lives with you, or one of yours with them, nobody comes to steal. After a raid they stay away from the fire
+  until the anger has cooled, unless many of their young people have nobody. A tribe that stays alone has nobody left who can have children after three years.
+- **Leave a way between the houses.** A building that would close the last way out for somebody, or for a house, is refused.
+- **Thirty people** are the most that one fire holds together. More roofs do not change that.
 - **Gifts to the neighbours.** From the morning of day 3 you know where the others live. At the knapping floor you order strands of
   beads (4 bones, strung by the fire); from the hearth somebody carries beads (`Z`), furs (`U`) or food (`I`) over to them. The way is long
   and beasts live along it. Several gifts make friends: friends do not raid, and send food when you starve. They give something back and expect

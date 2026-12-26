@@ -138,7 +138,7 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         }
         case Deny::Stuck: return "They cannot get to it.";
         case Deny::Damp: return "Nothing dry enough to burn there.";
-        case Deny::Pop: return "No room to sleep. Raise a hide hut first.";
+        case Deny::Pop: return p.popCap >= kMaxPop ? "Thirty are as many as one fire can hold together. Another roof changes nothing." : "No room to sleep. Raise a hide hut first.";
         case Deny::Place: return "It cannot be built there.";
         case Deny::People: return "No grown, healthy gatherer is free.";
         case Deny::Busy: return "Not possible just now.";
@@ -159,6 +159,8 @@ inline std::string reason(Deny why, const Player& p, Cost c) {
         case Deny::Unknown: return "We do not know where others live. Send a hunter to look, or wait for a clear morning.";
         case Deny::Turn: return "They have given us somebody already. Now it is our turn.";
         case Deny::Few: return "They are so few that they cannot spare anybody.";
+        case Deny::Shut: return "It would close the last way out between the houses. Leave a gap.";
+        case Deny::Child: return "Children gather plants and look after the snares. Everything else is kept away from them.";
         case Deny::Nobody: return "Everybody here has a partner, or is too young or too old.";
         case Deny::None: break;
     }
@@ -244,7 +246,7 @@ struct Hud::State {
     Id carried;                                         // ... if it is not new: the campfire that is to burn there
     bool drawing = false, held = false;                 // a line or an area, the button still down; it begins at ...
     vec2 drawnFrom{0};
-    void putAway() { placing = Type::None; drawing = buildMenu = digMenu = wayMenu = false; }
+    void putAway() { placing = Type::None; carried = {}; drawing = buildMenu = digMenu = wayMenu = false; }
     Ending ending = Ending::None;
     bool endingDismissed = false;
     float saidAt = -1;                                  // when the last word began, on the clock below

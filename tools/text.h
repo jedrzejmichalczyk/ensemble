@@ -10,6 +10,7 @@
 #include <string>
 #include "facts.h"
 #include "leader.h"
+#include "game/words.h"
 #include "sim/archive.h"
 #include "sim/journal.h"
 #include "sim/world.h"
@@ -99,6 +100,8 @@ struct Game {
             std::string s;
             bool bad = false;
             if (e.kind == Event::PlayerFallen) s = e.player == kMe ? "*** YOUR TRIBE HAS FALLEN *** " + whatEndedThem(w.player(kMe)) : "*** THE RIVAL TRIBE HAS FALLEN. YOU WIN ***", bad = true;
+            else if (e.kind == Event::Death && e.player != kMe && isAnimal(e.type) && w.find(e.who) && w.find(e.who)->owner == kMe) s = "a " + lower(def(e.type).name) + " is dead at " + at(e.at) + ", killed by " + nameOf(e.who);
+            else if (e.kind == Event::Death && e.player && e.player != kMe && e.type == Type::Hearth && w.visible(kMe, tileOf(e.at))) s = "the hearth of the rivals has fallen; as long as they live they can build another";
             else if (e.player != kMe) continue;
             else switch (e.kind) {
                 case Event::Born: s = nameOf(e.target) + " is born, " + kinOf(w.player(kMe), w.find(e.target)->life); break;
@@ -118,7 +121,7 @@ struct Game {
                 case Event::FireOut: s = "! a fire went out at " + at(e.at); bad = true; break;
                 case Event::FireLit: s = "fire lit at " + at(e.at); break;
                 case Event::LowFire: s = "! no wood left, the fire at " + at(e.at) + " is burning down" + (w.player(kMe).parts.bone ? ", soon it will burn your bones" : ""); bad = true; break;
-                case Event::NoWork: s = nameOf(e.target) + " finds no more " + lower(def(e.type).name) + " nearby"; break;
+                case Event::NoWork: s = nameOf(e.target) + " finds no more " + lower(def(e.type).name) + " within reach; there may be some further off, see look"; break;
                 case Event::Hungry: s = "! evening meal: NOT ENOUGH FOOD, " + std::to_string(w.player(kMe).owed) + " short" + (e.value > 1 ? ", people are wasting away" : ", people are weak"); bad = true; break;
                 case Event::Meal: s = "evening meal: ate " + std::to_string(e.value); break;
                 case Event::Built: s = std::string(def(e.type).name) + " finished at " + at(e.at); break;
@@ -168,11 +171,11 @@ struct Game {
                     bad = e.value;
                     break;
                 case Event::Courting:
-                    s = "! " + nameOf(e.who) + " and " + nameOf(e.target) + " of the neighbours want to live together: wed here (" + nameOf(e.target) + " comes to us), wed there (" + nameOf(e.who) + " leaves us) or wed no; otherwise what is fair happens in " + std::to_string((w.meeting().until > w.now() ? w.meeting().until - w.now() : 0) / kTicksPerSecond) + " s";
+                    s = "! " + nameOf(e.who) + " and " + nameOf(e.target) + " of the neighbours want to live together: wed here (" + nameOf(e.target) + " comes to us" + shut(e.target) + "), wed there (" + nameOf(e.who) + " leaves us" + shut(e.who) + ") or wed no; otherwise what is fair happens in " + std::to_string((w.meeting().until > w.now() ? w.meeting().until - w.now() : 0) / kTicksPerSecond) + " s";
                     bad = true;
                     break;
                 case Event::Moved: s = nameOf(e.target) + " has gone to live with " + nameOf(e.who) + " at the neighbours' fire"; break;
-                case Event::Parted: s = "the meeting is over" + std::string(e.value ? "" : ", nobody has found anybody"); break;
+                case Event::Parted: s = "the meeting is over" + (e.value ? "" : ", nobody has found anybody. " + game::whyNobody(w, kMe)); break;
                 case Event::Deposit: income[def(e.type).name] += e.value; break;
                 case Event::Packed: s = "the camp is packed, " + std::to_string(e.value) + " goods stay behind"; break;
                 case Event::Slipped: s = "! " + nameOf(e.target) + " slips at " + at(e.at); break;
@@ -184,8 +187,8 @@ struct Game {
                 case Event::NoFat: if (quietAll(e, 600)) s = "! the last fat is in the lamps"; bad = true; break;
                 case Event::Arrived: s = "*** ALL " + std::to_string(e.value) + " HAVE REACHED THE GOOD LAND ***"; bad = true; break;
                 case Event::Denied: {
-                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep, build a hut", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 4", "the ground is frozen, digging takes four times as long unless a campfire burns close by", "no mother for a child now: each has a small one in her arms, or there is no couple", "first live through a winter here", "too late in the year, leave in the thaw or in summer", "somebody cannot walk, or a child is ill", "they have given us somebody already, now it is our turn", "everybody has a partner, or is too young or too old", "they are so few that they cannot spare anybody"};
-                    static_assert(std::size(why) == static_cast<size_t>(Deny::Few) + 1);
+                    constexpr const char* why[] = {"", "cannot pay for it", "no room to sleep: build a hut; but thirty people are the most a tribe can be", "cannot be built there", "not possible now", "needs a grown, healthy gatherer", "nothing to gather there at this time of year", "a beast lives in that cave, drive it out first", "forest bars the direct way, they are taking a VERY long way round", "something else must be learned first (see --help)", "they cannot get there", "nothing dry enough to burn there", "eight snares and eight trap pits are the most a tribe can look after", "no hare comes there: 6 tiles from buildings, 4 from other snares", "they have lost heart; until they recover they obey only move and rest", "everything worth telling is painted already", "too late for this evening", "nobody knows where the rivals live: explore, or wait for the morning of day 3", "the ground is frozen, digging takes four times as long unless a campfire burns close by", "no mother for a child now: each has a small one in her arms, or there is no couple", "first live through a winter here", "too late in the year, leave in the thaw or in summer", "somebody cannot walk, or a child is ill", "they have given us somebody already, now it is our turn", "everybody has a partner, or is too young or too old", "a tribe of fewer than ten that is also the smaller one does not have to spare anybody", "it would close the last way out between the houses: leave a gap", "children gather plants and look after the snares, everything else is kept away from them"};
+                    static_assert(std::size(why) == static_cast<size_t>(Deny::Child) + 1);
                     s = std::string(e.value == static_cast<int>(Deny::Far) || e.value == static_cast<int>(Deny::Frozen) ? "careful: " : "refused: ") + why[e.value];
                     break;
                 }
@@ -196,9 +199,23 @@ struct Game {
         }
         w.clearEvents();
     }
+    std::string shut(Id mover) const {          // an answer that is not open to them, and why
+        const bool ours = w.find(mover) && w.find(mover)->owner == kMe;
+        switch (w.canWed(mover)) {
+            case Deny::None: return "";
+            case Deny::Few: return ours ? ": NOT POSSIBLE, we are fewer than ten and fewer than they are" : ": NOT POSSIBLE, they are fewer than ten and fewer than we are";
+            case Deny::Turn: return ours ? ": NOT POSSIBLE, one of ours has gone to them already, now it is their turn" : ": NOT POSSIBLE, they have given us somebody already, now it is our turn";
+            default: return ": NOT POSSIBLE";
+        }
+    }
     std::string attacker(Id victim) const {
         for (const Entity& e : w.entities()) if (e.target == victim && e.task == Task::Attack && e.owner != kMe) return (e.owner ? "a rival " : "a ") + lower(def(e.type).name);
         return "something";
+    }
+    std::set<uint32_t> pupils;               // who is learning the spear
+    bool counted = false;                    // ... already when the game was loaded
+    void count() {
+        if (!std::exchange(counted, true)) for (const Entity& e : w.entities()) if (e.type != Type::None && e.owner == kMe && e.task == Task::Learn) pupils.insert(e.id.v);
     }
     std::map<std::string, int> income;      // brought home during this call
     std::map<uint64_t, uint32_t> said;
@@ -242,8 +259,15 @@ struct Game {
         led = w.now();
     }
     void pass() {
+        count();
         rival.think(w);
         w.tick();
+        for (const Entity& e : w.entities()) {
+            if (e.type == Type::None || e.owner != kMe || !isHuman(e.type)) continue;
+            const bool now = e.task == Task::Learn, before = pupils.contains(e.id.v);
+            if (now && !before) pupils.insert(e.id.v), news += "  [" + hour(w) + "] " + nameOf(e.id) + " goes to the lodge to learn the spear; any other order calls them away\n";
+            if (!now && before) pupils.erase(e.id.v), news += e.type == Type::Hunter ? "" : "  [" + hour(w) + "] " + nameOf(e.id) + " has not finished learning the spear\n";
+        }
         for (auto& [day, then] : asOf) if (then.empty() && (w.day() > day || !w.player(kMe).alive)) then = facts.json(w);       // before anything of the next day
         facts.see(w);
         hear();
@@ -261,11 +285,12 @@ struct Game {
                                  (one == "kids" && w.child(e)) || (one == "grown" && !w.child(e));
                 if (hit) { out.push_back(e.id); any = true; }
             }
-            if (!any) news += "  ? nobody called '" + one + "'\n";
+            if (!any) news += one == "idle" ? "  ? nobody is idle just now\n" : one == "kids" ? "  ? there are no children\n" : one == "hunters" ? "  ? there are no hunters\n" : "  ? nobody called '" + one + "'\n";
         }
         return out;
     }
-    const Entity* thing(const std::string& s, bool hunted) {
+    // Nearest to `from`: to the hearth, or to whoever goes hunting, or to a place that was named.
+    const Entity* thing(const std::string& s, bool hunted, Vec2 from) {
         if (s[0] == '#') {
             const Entity* e = w.find(Id{static_cast<uint32_t>(std::strtoul(s.c_str() + 1, nullptr, 10))});
             return e && knows(w, *e) ? e : nullptr;
@@ -280,13 +305,22 @@ struct Game {
         for (const Entity& e : w.entities())
             if ((isTrap(t) ? isTrap(e.type) && e.owner == kMe && e.built() : e.type == t) && knows(w, e) && (e.amount > 0 || isTrap(t) || isAnimal(t) || t == Type::Cave || t == Type::Boulder)) {
                 const bool can = !walker || w.reachable(walker->pos, e, peopleOf(kMe));
-                if (best && (open != can ? open : distance(e.pos, home()) >= distance(best->pos, home()))) continue;
+                if (best && (open != can ? open : distance(e.pos, from) >= distance(best->pos, from))) continue;
                 best = &e, open = can;
             }
         return best;
     }
 
+    bool airy(Type t, Tile corner) const {      // one can walk all round it, as in any camp where people have thought for a moment
+        const int n = def(t).footprint;
+        for (int y = -1; y <= n; ++y)
+            for (int x = -1; x <= n; ++x)
+                if (const Entity* o = w.occupantOf({corner.x + x, corner.y + y}); o && isBuilding(o->type)) return false;
+        return !w.shutsIn(kMe, t, corner);
+    }
+
     void orders(const std::string& all) {      // one after the other, until an alarm
+        count();
         std::stringstream in(all);
         for (std::string one; std::getline(in, one, ';');) {
             if (dropped) news += "  (not carried out" + std::string(over() ? "" : " because of the alarm") + ":" + one + ")\n";
@@ -313,7 +347,8 @@ struct Game {
         if (verb == "wait" || verb == "wait!") {
             int s = 0;
             in >> s;
-            wait(std::clamp(s, 0, 1200), verb == "wait!");
+            if (s <= 0) return fail("how many seconds?");
+            wait(std::min(s, 1200), verb == "wait!");
             return;
         }
         if (verb == "lead") {
@@ -351,9 +386,13 @@ struct Game {
             in >> what;
             const Entity* b = mine(Type::Hearth);
             if (!b) return fail("there is no hearth to leave");
-            if (what != "food" && what != "wood") return fail("north food, or north wood: that is what the packs are filled with");
+            if (what != "food" && what != "wood") {
+                const Deny why = w.canGo(kMe);
+                return fail("north food, or north wood: that is what the packs are filled with. " + game::whatFits(w, kMe) + " Of the rest at most 24 hides, 12 bones and 10 flint come along. Houses, graves and children not yet born stay behind" + (why == Deny::None ? "" : why == Deny::TooSoon ? ". But first a winter has to be lived through here" : why == Deny::TooLate ? ". But the year is too far gone: only in the thaw or in summer" : ". Just now it is not possible"));
+            }
             give({.kind = Command::North, .player = kMe, .units = {b->id}, .type = what == "food" ? Type::BerryBush : Type::Tree});
             hear();
+            if (news.size() == before) news += "  ok: they pack up and go; tomorrow morning they are there\n";
             return;
         }
         if (verb == "lamps") {
@@ -396,7 +435,11 @@ struct Game {
             if (verb == "give" && what != "beads" && what != "furs" && what != "food") return fail("give beads, furs or food");
             give({.kind = verb == "beads" ? Command::Beads : Command::Give, .player = kMe, .units = {b->id}, .type = signOf(what == "furs" ? Gift::Furs : what == "food" ? Gift::Food : Gift::Beads)});
             hear();
-            if (news.size() == before) news += "  ok: " + text + "\n";
+            if (news.size() == before) {
+                news += "  ok: " + text;
+                if (verb == "give") for (const Entity& e : w.entities()) if (e.owner == kMe && isHuman(e.type) && e.task == Task::Visit && e.gift != Gift::None && e.path.empty()) news += ", " + nameOf(e.id) + " carries it over (whoever is free and nearest to the hearth goes)";
+                news += "\n";
+            }
             return;
         }
         if (verb == "lay") {
@@ -416,13 +459,13 @@ struct Game {
             if (!b) return fail(verb == "call" ? "there is no hearth" : "you need a cave of your own, or a spirit pole");
             give({.kind = verb == "call" ? Command::Call : Command::Paint, .player = kMe, .units = {b->id}});
             hear();
-            if (news.size() == before) news += "  ok: " + text + "\n";
+            if (news.size() == before) news += verb == "call" ? w.player(kMe).called == w.day() ? "  ok: all are called to the fire for this evening (call again takes it back)\n" : "  the call is TAKEN BACK, they go on working this evening\n" : "  ok: " + text + "\n";
             return;
         }
         if (verb == "child" || verb == "hunter" || verb == "learn" || verb == "rally") {
             in >> what;
             what = lower(what);
-            if (verb == "hunter" && !what.empty()) news += "  note: hunter takes no name, the nearest free gatherer to the lodge goes\n";
+            if (verb == "hunter" && !what.empty()) news += "  note: hunter takes no name, whoever is nearest to the lodge goes, idle people first\n";
             Type place = verb == "hunter" ? Type::Lodge : Type::Hearth;
             if (verb == "learn") {
                 const auto it = std::find_if(std::begin(kTechWords), std::end(kTechWords), [&](const char* t) { return what == t; });
@@ -448,13 +491,33 @@ struct Game {
         }
         std::string far;
         in >> who >> what >> where >> far;
+        if (verb == "move" && (lower(who) == "campfire" || who[0] == '#')) {        // MOVE CAMPFIRE x,y or MOVE #ID x,y; a person can be called #id as well
+            const Entity* fire = nullptr;
+            if (!point(what)) return fail("where? x,y");
+            if (who[0] == '#') fire = w.find(Id{static_cast<uint32_t>(std::strtoul(who.c_str() + 1, nullptr, 10))});
+            else for (const Entity& e : w.entities()) if (e.owner == kMe && e.type == Type::Campfire && e.built() && (!fire || distance(e.pos, c.at) < distance(fire->pos, c.at))) fire = &e;
+            if (!fire && who[0] != '#') return fail("you have no campfire that burns or could burn");
+            if (fire && fire->type == Type::Campfire) {
+                c.kind = Command::Shift;
+                c.target = fire->id;
+                give(c);
+                hear();
+                if (news.size() != before) return;
+                for (const Entity& e : w.entities()) if (const Entity* site = isHuman(e.type) && e.owner == kMe ? w.find(e.target) : nullptr; site && site->type == Type::Campfire && site->target == c.target) news += "  ok: " + nameOf(e.id) + " lays the fire at " + at(site->pos) + "; when it burns, the old one is taken up\n";
+                return;
+            }
+        }
         c.units = people(who);
         if (c.units.empty()) return;
         what = lower(what);
         if (verb == "gather" || verb == "help" || verb == "settle" || verb == "hunt" || verb == "push") {
             if (what.empty() && verb == "push") what = "boulder";
             if (what.empty() && verb == "settle") what = "cave";
-            const Entity* t = thing(what, verb == "hunt");
+            Vec2 from = home();
+            if (point(where)) from = c.at;
+            else if (!where.empty()) return fail("near where? x,y");
+            else if (const Entity* first = w.find(c.units[0]); first && verb == "hunt") from = first->pos;
+            const Entity* t = thing(what, verb == "hunt", from);
             if (!t) return fail(verb == "hunt" ? "none is in sight" : "you know of no such thing");
             if (verb == "hunt" && t->owner == kMe) return fail("that is your own");
             c.kind = Command::Target;
@@ -483,11 +546,11 @@ struct Game {
                     for (int x = -12; x <= 12; ++x) {
                         const Tile t{h.x + x, h.y + y};
                         const Fixed d = length({x, y});
-                        if (d < 3 || d >= best || !Map::inside(t) || !w.canPlace(kMe, c.type, World::cornerFor(c.type, center(t)))) continue;
+                        if (d < 3 || d >= best || !Map::inside(t) || !w.canPlace(kMe, c.type, World::cornerFor(c.type, center(t))) || !airy(c.type, World::cornerFor(c.type, center(t)))) continue;
                         best = d;
                         c.at = center(t);
                     }
-                if (best == Fixed(1000)) return fail("no free spot near the hearth");
+                if (best == Fixed(1000)) return fail("no free spot near the hearth, or none that leaves a way between the houses");
             } else if (!point(where)) return fail("where? x,y");
             if (!w.canPlace(kMe, c.type, World::cornerFor(c.type, c.at))) {
                 Fixed best = 6;
@@ -527,7 +590,7 @@ struct Game {
     void report() {
         const Player& p = w.player(kMe);
         std::ostringstream o;
-        o << hour(w) << (w.night() ? " NIGHT" : "") << (w.winter() ? " WINTER" : "") << ", " << w.temperature(home()) << " degrees where your people are. Played "
+        o << hour(w) << (w.night() ? " NIGHT" : "") << (w.winter() ? " WINTER" : "") << ", " << w.temperature(home()) << " degrees where your people are, wind to the " << bearing({}, w.wind()) << ". Played "
           << w.now() / kTicksPerSecond / 60 << " min.\n";
         o << "food " << p.eats() << " (cooked " << p.food << ", berries " << p.berries << ", roots " << p.roots << ", nuts " << p.nuts << ", dried " << p.dried << ", fat " << p.parts.fat << ")  raw meat " << p.raw << (w.cold(kMe) ? " (" + std::to_string(w.cold(kMe)) + " of it in pits)" : "") << "  wood " << p.wood << " (a winter day burns " << w.burns(kMe) << ")  flint " << p.stone << "  people " << p.pop << "/" << p.popCap
           << "  (the evening meal at 17:45 takes " << w.mealFor(kMe) << " food)\n";
@@ -597,13 +660,15 @@ struct Game {
         std::map<std::pair<int, bool>, std::vector<const Entity*>> seen;
         for (const Entity& e : w.entities())
             if (e.owner != kMe && knows(w, e)) seen[{index(e.type), e.owner != 0}].push_back(&e);
+        const Entity* walker = nullptr;
+        for (const Entity& e : w.entities()) if (!walker && e.type != Type::None && e.owner == kMe && isHuman(e.type) && !e.downed()) walker = &e;
         for (auto& [key, list] : seen) {
             std::sort(list.begin(), list.end(), [&](const Entity* a, const Entity* b) { return distance(a->pos, home()) < distance(b->pos, home()); });
             o << "  " << (key.second ? "RIVAL " : "") << def(static_cast<Type>(key.first)).name << " x" << list.size() << ":";
             for (size_t i = 0; i < list.size() && i < 4; ++i) {
                 const Entity& e = *list[i];
                 o << "  #" << e.id.v << " at " << at(e.pos) << " (" << distance(e.pos, home()).floor() << " away";
-                if (isResource(e.type)) o << ", " << e.amount << " left";
+                if (isResource(e.type)) o << ", " << e.amount << " left" << (walker && e.type != Type::Tree && !w.reachable(walker->pos, e, peopleOf(kMe)) ? ", NO WAY there" : "");
                 else if (e.type == Type::Cave) o << (w.denned(e) && w.visible(kMe, tileOf(e.pos)) ? ", something lives in it" : e.owner ? "" : ", free or unknown");
                 else if (def(e.type).hp) o << ", hp " << e.hp;
                 if (isAnimal(e.type) && e.task == Task::Attack) o << ", ATTACKING";

@@ -343,7 +343,7 @@ static void tribesThriveOnEveryMap() {
         World w(seed);
         Bot a(1, false), b(2, false);
         int age = 0, hungry = 0;
-        for (int i = 0; i < 58 * 60 * 20 && !(age & 1 && age & 2); ++i) {       // some need a second winter first
+        for (int i = 0; i < 66 * 60 * 20 && !(age & 1 && age & 2); ++i) {       // some need a second winter first, one in twenty until day 12
             a.think(w);
             b.think(w);
             w.tick();
@@ -649,6 +649,106 @@ static void feverNeedsCare() {
     }
 }
 
+// Two at work side by side are no wall for their own people.
+static void nobodyLeansForEver() {
+    int leaning = 0;
+    for (uint64_t seed = 1; seed <= 4; ++seed) {
+        World w(seed);
+        Bot one(1, false), two(2, false);
+        std::map<uint32_t, int> was;
+        while (w.day() <= 2) {
+            one.think(w), two.think(w), w.tick(), w.clearEvents();
+            for (const Entity& e : w.entities()) {
+                if (e.type == Type::None || !isHuman(e.type)) continue;
+                int& before = was[e.id.v];
+                leaning += (e.task == Task::Gather || e.task == Task::Return) && before < 40 && e.stuck >= 40;
+                before = e.stuck;
+            }
+        }
+    }
+    std::printf("  %d times somebody stood still for two seconds on the way to work or home\n", leaning);
+    CHECK(leaning < 30);                                            // it was 61 when whoever works pushed everybody back
+}
+
+// A fire is moved without anybody sitting in the dark, and without paying twice.
+static void firesAreMoved() {
+    for (uint64_t seed = 1; seed <= 4; ++seed) {
+        World w(seed);
+        const Entity* who = first(w, Type::Gatherer, 1);
+        const Vec2 home = first(w, Type::Hearth, 1)->pos;
+        const Id id = who->id;
+        const auto spot = [&](int from) {
+            for (int r = from; r < 14; ++r)
+                for (int k = -r; k <= r; ++k)
+                    for (const Vec2 d : {Vec2{Fixed(r), Fixed(k)}, Vec2{Fixed(-r), Fixed(k)}}) if (w.canPlace(1, Type::Campfire, World::cornerFor(Type::Campfire, home + d))) return home + d;
+            return home;
+        };
+        const auto fires = [&](bool built) { return std::count_if(w.entities().begin(), w.entities().end(), [&](const Entity& e) { return e.type == Type::Campfire && e.owner == 1 && e.built() == built; }); };
+        Command c = order(1, Command::Build, id);
+        c.type = Type::Campfire;
+        c.at = c.to = spot(4);
+        w.apply(c);
+        for (int i = 0; i < 60 * kTicksPerSecond && !fires(true); ++i) w.tick();
+        CHECK(fires(true) == 1);
+        const Id old = first(w, Type::Campfire, 1)->id;
+        Command move{.kind = Command::Shift, .player = 2, .target = old, .at = spot(7)};
+        w.apply(move);
+        CHECK(fires(false) == 0);                                   // it is not theirs
+        move.player = 1;
+        const int wood = w.player(1).wood;
+        w.apply(move);
+        CHECK(fires(false) == 1 && w.player(1).wood == wood);
+        move.at = spot(9);
+        w.apply(move);                                              // thought better of it: the first place is given up
+        CHECK(fires(false) == 1 && w.player(1).wood == wood);
+        if (seed == 2) w = *World::load(w.save());                  // a game that is saved in between goes on with it
+        for (int i = 0; i < 120 * kTicksPerSecond && w.find(old); ++i) { w.tick(); CHECK(fires(true) >= 1); }
+        const Entity* now = first(w, Type::Campfire, 1);
+        CHECK(!w.find(old) && fires(true) == 1 && fires(false) == 0);
+        CHECK(now && distance(now->pos, move.at) < 1 && now->fuel > 0 && !now->target);
+    }
+}
+
+// Houses set close together leave a yard. The one that would close it is refused, and with a gap it is not.
+static void nobodyIsShutIn() {
+    int tried = 0;
+    for (uint64_t seed = 1; seed <= 8; ++seed) {
+        World w(seed);
+        Player& pl = const_cast<Player&>(w.player(1));
+        const Id id = first(w, Type::Gatherer, 1)->id;
+        const Vec2 home = first(w, Type::Hearth, 1)->pos;
+        pl.wood = pl.stone = 5000;
+        pl.parts.hide = 500;
+        std::optional<Tile> yard;                                   // a tile with room for four huts round it
+        for (int y = -12; y <= 12 && !yard; ++y)
+            for (int x = -12; x <= 12 && !yard; ++x) {
+                const Tile t = tileOf(home + Vec2{Fixed(x), Fixed(y)});
+                bool all = true;
+                for (int j = -3; j <= 3 && all; ++j) for (int i = -3; i <= 3 && all; ++i) all = Map::inside({t.x + i, t.y + j}) && w.canPlace(1, Type::Campfire, {t.x + i, t.y + j});
+                if (all) yard = t;
+            }
+        if (!yard) continue;
+        ++tried;
+        const_cast<Entity*>(w.find(id))->pos = center(*yard);
+        const Tile round[] = {{yard->x - 1, yard->y - 2}, {yard->x + 1, yard->y - 1}, {yard->x, yard->y + 1}, {yard->x - 2, yard->y}};        // each closes one side and a corner
+        for (int i = 0; i < 4; ++i) {
+            CHECK(w.shutsIn(1, Type::Hut, round[i]) == (i == 3));
+            CHECK(!w.shutsIn(2, Type::Hut, round[i]));              // of the others nobody is in there
+            Command c = order(1, Command::Build, id);
+            c.type = Type::Hut;
+            c.at = c.to = {Fixed(round[i].x + 1), Fixed(round[i].y + 1)};
+            const auto before = std::count_if(w.entities().begin(), w.entities().end(), [](const Entity& e) { return e.type == Type::Hut && e.owner == 1; });
+            w.clearEvents();
+            w.apply(c);
+            const auto after = std::count_if(w.entities().begin(), w.entities().end(), [](const Entity& e) { return e.type == Type::Hut && e.owner == 1; });
+            CHECK(after - before == (i < 3));
+            if (i == 3) CHECK(std::any_of(w.events().begin(), w.events().end(), [](const Event& e) { return e.kind == Event::Denied && e.value == static_cast<int>(Deny::Shut); }));
+            const_cast<Entity*>(w.find(id))->pos = center(*yard);
+        }
+    }
+    CHECK(tried > 0);
+}
+
 static void winterNightsAreSleptThrough() {
     World w(2, Land::Valley, true);                                 // nobody gives orders in this winter, and a hard one would leave them without fire
     Bot bot(1);
@@ -901,6 +1001,7 @@ static void theTribeGoesNorth() {
             us.think(w), other.think(w), w.tick(), w.clearEvents();
             again.think(*copy), fresh.think(*copy), copy->tick(), copy->clearEvents();
             if (i % 200 == 0) CHECK(w.checksum() == copy->checksum());
+            if (i % 50 == 0) CHECK(std::count_if(w.entities().begin(), w.entities().end(), [](const Entity& e) { return e.type == Type::Hearth && e.owner == 1; }) <= 1);     // a wolf may call them away: then back to this one
         }
         CHECK(w.campOf(1) && pl.alive && !w.player(1).marching);
         CHECK(record && record->orders.size() > 3);
@@ -1118,6 +1219,7 @@ static void theDeadAreBuried() {
         e->task = Task::Down;
         e->downedAt = 1;
         const_cast<Player&>(w.player(1)).beads = 1;
+        const_cast<Player&>(w.player(1)).wood += kGraveSpear.wood, const_cast<Player&>(w.player(1)).stone += kGraveSpear.stone;     // whatever this tribe has just spent
         w.tick();
         const Entity* g = first(w, Type::Grave, 1);
         CHECK(g && g->name == name && g->rite == Rite::Lying);
@@ -1523,6 +1625,17 @@ static void nothingHappensInSilence() {
             CHECK(!can);                                            // in this valley it is cut off
         }
 
+    // A child that is told to cut wood goes on with what it did, and says why.
+    const_cast<Entity*>(g)->grownAt = w.now() + 1000;
+    const_cast<Entity*>(g)->born = w.now();
+    if (w.child(*g)) {
+        Command c = order(1, Command::Target, g->id);
+        c.target = closest(w, Type::Tree, g->pos)->id;
+        w.clearEvents();
+        w.apply(c);
+        CHECK(std::any_of(w.events().begin(), w.events().end(), [](const Event& v) { return v.kind == Event::Denied && v.value == static_cast<int>(Deny::Child); }));
+    } else CHECK(false);
+
     // A world just loaded knows its fires before the first tick.
     const std::optional<World> again = World::load(w.save());
     CHECK(again && w.burns(1) > 0 && again->burns(1) == w.burns(1));
@@ -1598,7 +1711,7 @@ static void theyMarryOut() {
             CHECK(again && again->checksum() == w.checksum() && again->meeting().asking());
             const bool win = asked % 2;
             const Id mover = win ? w.meeting().two : w.meeting().one, stays = win ? w.meeting().one : w.meeting().two;
-            const int from = win ? 2 : 1, to = 3 - from, was = w.find(mover)->life, us = w.player(to).pop, them = w.player(from).pop;
+            const int from = win ? 2 : 1, to = 3 - from, was = w.find(mover)->life, us = w.player(to).pop, them = w.player(from).pop, took = w.player(to).took, gave = w.player(from).took;
             const uint16_t name = w.find(mover)->name;
             CHECK(!w.related(from, was, to, w.find(stays)->life));
             if (w.canWed(mover) != Deny::None) {
@@ -1615,7 +1728,7 @@ static void theyMarryOut() {
             const Entity &e = *w.find(mover), &mate = *w.find(stays);
             const Life &here = w.lifeOf(e), &there = w.player(from).lives[static_cast<size_t>(was)];
             CHECK(e.owner == to && mate.owner == to && here.name == name && here.from == was && here.came && here.mate == mate.life && w.lifeOf(mate).mate == e.life);
-            CHECK(there.away && there.gone == w.day() && !w.bodyOf(from, was) && w.player(to).took == 1 && w.player(from).took == -1 && w.inLaws());
+            CHECK(there.away && there.gone == w.day() && !w.bodyOf(from, was) && w.player(to).took == took + 1 && w.player(from).took == gave - 1 && w.inLaws());
             w.tick();
             CHECK(w.player(to).pop == us + 1 && w.player(from).pop == them - 1);
             (win ? won : lost) += 1;
@@ -1645,6 +1758,9 @@ int main(int argc, char** argv) {
         {"ranges", everyRangeCanBeCrossed}, {"packing", aCampIsPackedUp}, {"falling", peopleFallAndFindTheirFeet}, {"journey", aJourneyEndsWell},
         {"replay", recordedMatchesReplay},
         {"silence", nothingHappensInSilence},
+        {"embers", firesAreMoved},
+        {"yards", nobodyIsShutIn},
+        {"passing", nobodyLeansForEver},
         {"walls", peopleNeverStandInWalls},
         {"thrive", tribesThriveOnEveryMap},
         {"loot", raidersCarryOffLoot},

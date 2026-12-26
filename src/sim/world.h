@@ -359,7 +359,7 @@ struct Event {
     Cause cause = Cause::None;  // of Hit, Downed, Death and Crushed
 };
 
-enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless, Turn, Nobody, Few };
+enum class Deny { None, Cost, Pop, Place, Busy, People, Bare, Den, Far, Know, Stuck, Damp, Enough, Scared, Afraid, Untold, Late, Unknown, Frozen, Parents, TooSoon, TooLate, Helpless, Turn, Nobody, Few, Shut, Child };
 
 // "north" and so on as the player sees it: up on the screen.
 const char* bearing(Vec2 from, Vec2 to);
@@ -463,6 +463,7 @@ public:
     Sun sun() const { const Country& c = country(); return winter() ? c.winter : season() == Season::Summer ? c.summer : c.between; }     // of this day
     bool dark() const { const int t = dayTick() * 10 / (kDayTicks / 100); return t < sun().dawn || t >= sun().dusk; }
 
+    bool shutsIn(int p, Type building, Tile corner) const;          // whether it would close the last way out for people or houses of this tribe
     // Free of everything. Where fences, gates and pits count, ask whether somebody is let through.
     bool passable(Tile t, Gait as) const {
         if (!map_.passableGround(t)) return false;
@@ -582,6 +583,7 @@ private:
     void separate();
     void idle(Entity& e);
     void assign(Entity& e, const Entity& target);
+    bool beyond(const Entity& e, const Entity& t) const;            // what children are kept away from
     Entity* nearestResource(const Entity& e, Type like, Vec2 around, int radius);
     Entity* nearestDropoff(const Entity& e, Res r);
     Entity* nearestFoe(const Entity& e, Fixed radius);
